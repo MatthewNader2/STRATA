@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-test.py — Theory-First Empirical Runner for Unified STRATA (v2).
+test.py — Theory-First Empirical Runner for Unified STRATA.
 
 Legacy routing methods (M0-M11 / OMEGA) were consolidated into STRATA's single
 unified type-directed planner (`method="unified"`) parameterized over the
@@ -48,15 +48,15 @@ from benchmarks.evaluators import audit_sdk_code, verify_literals_consumed  # no
 from config import resolve_profile_spec, settings  # noqa: E402
 from gevr_sandbox import GEVRSandbox  # noqa: E402
 from inference import ModelManager, select_optimal_embedder, select_optimal_llm  # noqa: E402
-from lattice_db import ensure_lattice_compiled, load_compiled_lattice  # noqa: E402
 from profile_adapters import (  # noqa: E402
     build_strata_pipeline_for_profile,
-    build_strata_pipeline_from_trees,
+    build_strata_pipeline_from_modules,
     make_embed_fn,
 )
 from reranker import LocalReranker, get_available_rerankers  # noqa: E402
 from schema import get_attr  # noqa: E402
 from strata_pipeline import PipelineRunResult, StrataPipeline  # noqa: E402
+from universe_db import ensure_universe_compiled, load_compiled_universe  # noqa: E402
 
 
 METHOD_NAME = "unified"
@@ -130,10 +130,10 @@ def _compose_checks(*fns: Callable[[PipelineRunResult], Optional[str]]) -> Calla
     return _combined
 
 
-def _check_live_bridge(min_bridges: int = 1) -> Callable[[PipelineRunResult], Optional[str]]:
+def _check_coercions(min_coercions: int = 1) -> Callable[[PipelineRunResult], Optional[str]]:
     def _chk(res: PipelineRunResult) -> Optional[str]:
-        if res.live_bridge_count < min_bridges:
-            return f"Expected live_bridge_count >= {min_bridges}, got {res.live_bridge_count}"
+        if res.coercion_count < min_coercions:
+            return f"Expected coercion_count >= {min_coercions}, got {res.coercion_count}"
         return None
     return _chk
 
@@ -160,26 +160,26 @@ def _check_domain_purity(
     bad_substrs = [str(s) for s in forbidden_code_substrings if s]
 
     def _chk(res: PipelineRunResult) -> Optional[str]:
-        if res.plan is None:
-            return "No plan produced to verify domain purity"
-        non_bridge_doms: List[str] = []
-        all_doms: List[str] = []
-        for step in _iter_plan_call_steps(res.plan.steps):
-            s_dom = str(get_attr(step.cell, "domain_name", None) or "").strip().lower()
+        if res.derivation is None:
+            return "No derivation produced to verify domain purity"
+        non_coercion_mods: List[str] = []
+        all_mods: List[str] = []
+        for step in _iter_plan_call_steps(res.derivation.steps):
+            s_dom = str(get_attr(step.morphism, "module_name", None) or "").strip().lower()
             if not s_dom:
                 continue
-            all_doms.append(f"{step.cell_id}:{s_dom}")
+            all_mods.append(f"{step.morphism_id}:{s_dom}")
             if s_dom in forbidden_l:
-                return f"Forbidden domain '{s_dom}' leaked via step '{step.cell_id}'"
-            if not getattr(step, "is_live_bridge", False):
-                non_bridge_doms.append(f"{step.cell_id}:{s_dom}")
+                return f"Forbidden domain '{s_dom}' leaked via step '{step.morphism_id}'"
+            if not getattr(step, "is_coercion", False):
+                non_coercion_mods.append(f"{step.morphism_id}:{s_dom}")
                 if allowed_l and s_dom not in allowed_l:
                     return (
-                        f"Disallowed non-bridge step domain '{s_dom}' in '{step.cell_id}' "
-                        f"(expected subset of {sorted(allowed_l)}; steps={all_doms})"
+                        f"Disallowed non-coercion step domain '{s_dom}' in '{step.morphism_id}' "
+                        f"(expected subset of {sorted(allowed_l)}; steps={all_mods})"
                     )
-        if not non_bridge_doms:
-            return "Plan contained zero non-bridge domain steps"
+        if not non_coercion_mods:
+            return "Derivation contained zero non-coercion domain steps"
         for sub in bad_substrs:
             if sub in res.code:
                 return f"Forbidden code substring {sub!r} found in emitted code"
@@ -231,13 +231,13 @@ def _check_sdk_and_purity(
 
 
 class _DomainSetLoader:
-    """Lazy cached loader for standard compiled lattice and custom/haystack domain manifests."""
+    """Lazy cached loader for standard compiled universe and custom/haystack module manifests."""
 
     def __init__(self, root_dir: Path) -> None:
         self.root_dir = root_dir
         self._json_cache: Dict[Path, Dict[str, Any]] = {}
         self._compiled: Any = None
-        self._tree_sets: Dict[str, List[Dict[str, Any]]] = {}
+        self._module_sets: Dict[str, List[Dict[str, Any]]] = {}
 
     def _read_json(self, path: Path) -> Dict[str, Any]:
         resolved = path.resolve()
@@ -247,49 +247,49 @@ class _DomainSetLoader:
 
     def get_compiled_default(self) -> Any:
         if self._compiled is None:
-            db_path = self.root_dir / "trees" / "lattice.db"
-            ensure_lattice_compiled(trees_dir=str(self.root_dir / "trees"), db_path=str(db_path))
-            self._compiled = load_compiled_lattice(db_path)
+            db_path = self.root_dir / "modules" / "universe.db"
+            ensure_universe_compiled(modules_dir=str(self.root_dir / "modules"), db_path=str(db_path))
+            self._compiled = load_compiled_universe(db_path)
         return self._compiled
 
-    def _all_standard_tree_paths(self) -> List[Path]:
+    def _all_standard_module_paths(self) -> List[Path]:
         return sorted(
             p
-            for p in (self.root_dir / "trees").glob("*.json")
+            for p in (self.root_dir / "modules").glob("*.json")
             if p.name not in {"manifest.json", "index.json"}
         )
 
-    def get_trees(self, domain_set: str) -> List[Dict[str, Any]]:
-        if domain_set in self._tree_sets:
-            return self._tree_sets[domain_set]
+    def get_modules(self, domain_set: str) -> List[Dict[str, Any]]:
+        if domain_set in self._module_sets:
+            return self._module_sets[domain_set]
 
-        trees_dir = self.root_dir / "trees"
+        modules_dir = self.root_dir / "modules"
         fixtures_dir = self.root_dir / "benchmarks" / "fixtures"
 
         if domain_set == "cryopulse_only":
-            paths = [trees_dir / "python_core.json", fixtures_dir / "cryopulse" / "cryopulse.json"]
+            paths = [modules_dir / "python_core.json", fixtures_dir / "cryopulse" / "cryopulse.json"]
         elif domain_set == "aetheris_only":
-            paths = [trees_dir / "python_core.json", fixtures_dir / "aetheris" / "aetheris.json"]
+            paths = [modules_dir / "python_core.json", fixtures_dir / "aetheris" / "aetheris.json"]
         elif domain_set == "haystack_cryopulse":
-            paths = self._all_standard_tree_paths() + [fixtures_dir / "cryopulse" / "cryopulse.json"]
+            paths = self._all_standard_module_paths() + [fixtures_dir / "cryopulse" / "cryopulse.json"]
         elif domain_set == "haystack_aetheris":
-            paths = self._all_standard_tree_paths() + [fixtures_dir / "aetheris" / "aetheris.json"]
+            paths = self._all_standard_module_paths() + [fixtures_dir / "aetheris" / "aetheris.json"]
         elif domain_set == "sqlite_only":
-            paths = [trees_dir / "python_core.json", trees_dir / "sqlite3.json"]
+            paths = [modules_dir / "python_core.json", modules_dir / "sqlite3.json"]
         elif domain_set == "cv2_only":
-            paths = [trees_dir / "python_core.json", trees_dir / "numpy.json", trees_dir / "cv2.json"]
+            paths = [modules_dir / "python_core.json", modules_dir / "numpy.json", modules_dir / "cv2.json"]
         elif domain_set == "cv2_and_pillow":
             paths = [
-                trees_dir / "python_core.json",
-                trees_dir / "numpy.json",
-                trees_dir / "cv2.json",
-                trees_dir / "pillow.json",
+                modules_dir / "python_core.json",
+                modules_dir / "numpy.json",
+                modules_dir / "cv2.json",
+                modules_dir / "pillow.json",
             ]
         else:
             raise ValueError(f"Unknown domain_set: {domain_set!r}")
 
         loaded = [self._read_json(p) for p in paths]
-        self._tree_sets[domain_set] = loaded
+        self._module_sets[domain_set] = loaded
         return loaded
 
 
@@ -510,7 +510,7 @@ def _build_test_catalog() -> List[TestCase]:
             kind="formal_bridge",
             prompt=p_cv2_bridge,
             theory_by_profile={p: formal_pass_exact for p in ("0", "A", "B")},
-            check_fn=_check_live_bridge(1),
+            check_fn=_check_coercions(1),
         ),
         TestCase(
             task_id="formal_cross_pillow_cv2_bridge",
@@ -518,7 +518,7 @@ def _build_test_catalog() -> List[TestCase]:
             kind="formal_bridge",
             prompt=p_pillow_cv2_bridge,
             theory_by_profile={p: formal_pass_exact for p in ("0", "A", "B")},
-            check_fn=_check_live_bridge(2),
+            check_fn=_check_coercions(2),
             notes="2-hop cross-domain bridge: pillow Image -> numpy BGR ndarray -> numpy gray -> cv2 Canny",
         ),
         TestCase(
@@ -636,7 +636,7 @@ def _build_test_catalog() -> List[TestCase]:
             group="nl_core",
             kind="nl_implicit_slots",
             prompt=p_nl_cv2_implicit,
-            check_fn=lambda res: None if (res.plan is not None and any(s.cell_id == "CV2_CANNY" for s in _iter_plan_call_steps(res.plan.steps))) else f"Expected CV2_CANNY in plan, got {[s.cell_id for s in _iter_plan_call_steps(res.plan.steps)] if res.plan else None}",
+            check_fn=lambda res: None if (res.derivation is not None and any(s.morphism_id == "CV2_CANNY" for s in _iter_plan_call_steps(res.derivation.steps))) else f"Expected CV2_CANNY in derivation, got {[s.morphism_id for s in _iter_plan_call_steps(res.derivation.steps)] if res.derivation else None}",
             theory_by_profile={
                 "0": formal_nl_refusal,
                 "A": formal_nl_refusal,
@@ -996,7 +996,7 @@ def _build_test_catalog() -> List[TestCase]:
 
 def _print_matrix(catalog: List[TestCase], profiles: List[str]) -> None:
     print("=" * 112)
-    print(" PRE-RUN THEORETICAL PASSABILITY MATRIX  (Method: unified | STRATA v2 Unified Type-Directed Planner)")
+    print(" PRE-RUN THEORETICAL PASSABILITY MATRIX  (Method: unified | STRATA Unified Type-Directed Planner)")
     print("=" * 112)
     hdr = f"{'Group':<13} {'Task ID':<32} {'DomainSet':<18} " + " ".join(f"{p:^6}" for p in profiles)
     print(hdr)
@@ -1027,7 +1027,7 @@ def _print_failure_diagnostic(
     print("!" * 112)
     print(f"Profile      : {rec.profile}")
     print(f"Method       : {rec.method}")
-    print(f"Group        : {tc.group} | DomainSet: {tc.domain_set} ({len(pipe.cells)} cells)")
+    print(f"Group        : {tc.group} | DomainSet: {tc.domain_set} ({len(pipe.morphisms)} morphisms)")
     print(f"Task ID      : {rec.task_id} ({tc.kind})")
     print(f"Expected     : {rec.expected_mode}")
     print(f"Outcome      : {rec.outcome} ({rec.detail})")
@@ -1045,33 +1045,33 @@ def _print_failure_diagnostic(
     if rec.extra_check_error:
         print(f"check_error  : {rec.extra_check_error}")
 
-    if res.ir is not None:
-        print("\n--- Layer 0 TypedIR ---")
-        print(json.dumps(res.ir.model_dump(), indent=2, default=str))
-        print("\n--- Layer 1 Top-5 Retrieved Candidates per Call Node ---")
+    if res.program is not None:
+        print("\n--- Layer 0 ProgramTerm ---")
+        print(json.dumps(res.program.model_dump(), indent=2, default=str))
+        print("\n--- Layer 1 Top-5 Retrieved Candidates per Call Term ---")
         try:
-            _, allowed_doms, strict_map, _ = pipe._resolve_domain_constraints(res.ir)
-            cands_map = pipe.retriever.retrieve_for_ir(
-                res.ir,
+            _, allowed_mods, strict_map, _ = pipe._resolve_module_constraints(res.program)
+            cands_map = pipe.retriever.retrieve_for_program(
+                res.program,
                 top_k=5,
-                allowed_domains=allowed_doms,
-                strict_domains_by_node=strict_map,
+                allowed_modules=allowed_mods,
+                strict_modules_by_term=strict_map,
             )
             for nid, matches in cands_map.items():
                 summary = [
-                    f"{m.cell_id} ({m.domain}, score={m.score:.4f}, mode={m.match_mode})"
+                    f"{m.morphism_id} ({m.module}, score={m.score:.4f}, mode={m.match_mode})"
                     for m in matches
                 ]
                 print(f"  [{nid}]: {summary}")
         except Exception as exc:
             print(f"  <retrieval dump failed: {exc}>")
 
-    if res.plan is not None:
-        print(f"\n--- Layer 2 Chosen Plan (cost={res.plan.total_cost}, open_res={res.plan.open_resources}) ---")
-        for i, st in enumerate(res.plan.steps, start=1):
+    if res.derivation is not None:
+        print(f"\n--- Layer 2 Chosen Derivation (cost={res.derivation.total_cost}, open_res={res.derivation.open_resources}) ---")
+        for i, st in enumerate(res.derivation.steps, start=1):
             print(
-                f"  {i}. {st.cell_id} (bridge={st.is_live_bridge}) "
-                f"in={st.input_wiring} -> out={st.output_var} ({st.output_sig.carrier}[{st.output_sig.typestate}])"
+                f"  {i}. {st.morphism_id} (coercion={st.is_coercion}) "
+                f"in={st.domain_wiring} -> out={st.output_var} ({st.codomain_sig.carrier}[{st.codomain_sig.typestate}])"
             )
 
     if res.code:
@@ -1115,7 +1115,7 @@ def _get_or_init_pipeline(
                 rr_obj = LocalReranker.get_shared(device="auto")
                 if getattr(rr_obj, "model", None) is None:
                     raise RuntimeError(f"Profile '{spec.code}' requires LocalReranker, but model failed to load.")
-            elif not spec.uses_reranker and os.environ.get("NSTL_LOW_VRAM") == "1":
+            elif not spec.uses_reranker and os.environ.get("STRATA_LOW_VRAM") == "1":
                 LocalReranker.release_shared()
         initialized_profiles.add(profile_code)
         print(f"[init] Profile {profile_code} models ready in {(time.perf_counter() - t_init0) * 1000.0:.1f} ms", flush=True)
@@ -1155,9 +1155,9 @@ def _get_or_init_pipeline(
             embed_fn_override=embed_override,
         )
     else:
-        trees = domain_loader.get_trees(domain_set)
-        pipe = build_strata_pipeline_from_trees(
-            trees,
+        modules = domain_loader.get_modules(domain_set)
+        pipe = build_strata_pipeline_from_modules(
+            modules,
             spec,
             model_manager=mm,
             reranker=rr_obj,
@@ -1168,7 +1168,7 @@ def _get_or_init_pipeline(
     if spec.uses_embedder:
         pipe.retriever._ensure_doc_embeddings()
     print(
-        f"[domain] Profile {profile_code} | {domain_set:<18} ({len(pipe.cells)} cells) built in "
+        f"[domain] Profile {profile_code} | {domain_set:<18} ({len(pipe.morphisms)} morphisms) built in "
         f"{(time.perf_counter() - t_pipe0) * 1000.0:.1f} ms",
         flush=True,
     )
@@ -1177,7 +1177,7 @@ def _get_or_init_pipeline(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="STRATA v2 Theory-First Empirical Multi-Profile Runner")
+    ap = argparse.ArgumentParser(description="STRATA Theory-First Empirical Multi-Profile Runner")
     ap.add_argument("--profiles", type=str, default=",".join(DEFAULT_PROFILES), help="Comma-separated profiles (0,A,B,C,D,E,O)")
     ap.add_argument(
         "--group",
@@ -1244,7 +1244,7 @@ def main() -> int:
         if args.no_exec
         else GEVRSandbox(asset_dirs=[ROOT_DIR / "benchmarks" / "fixtures" / "media"])
     )
-    print(f"[env] loaded SQLite v{compiled.schema_version}: {len(compiled.cells)} cells, {len(compiled.state_parents)} typestates\n", flush=True)
+    print(f"[env] loaded SQLite v{compiled.schema_version}: {len(compiled.morphisms)} morphisms, {len(compiled.state_parents)} typestates\n", flush=True)
 
     schedule: List[Tuple[str, str, TestCase, TheoryExpectation]] = []
     for p_code in profiles:
@@ -1299,12 +1299,12 @@ def main() -> int:
                         refusal_kind=res.refusal_kind,
                         stage_failed=res.stage_failed,
                         elapsed_ms=elapsed_ms,
-                        detail=f"bridges={res.live_bridge_count}",
+                        detail=f"coercions={res.coercion_count}",
                         result=res,
                     )
                     print(
                         f"[PASS]           P={p_code} | {tc.group:<12} | {tc.task_id:<32} | "
-                        f"{elapsed_ms:7.1f} ms | bridges={res.live_bridge_count}",
+                        f"{elapsed_ms:7.1f} ms | coercions={res.coercion_count}",
                         flush=True,
                     )
                 else:

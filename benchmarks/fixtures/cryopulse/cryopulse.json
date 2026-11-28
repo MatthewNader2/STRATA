@@ -1,183 +1,177 @@
 {
-  "domain": "cryopulse",
+  "module": "cryopulse",
   "version": "1.0.0",
   "description": "CryoPulse cryogenic dilution-refrigerator telemetry, SQUID flux sampling, quadrature IQ demodulation, TLS defect noise quenching, pi-pulse schedule compilation, and binary cryo-manifest export morphisms.",
   "is_core": false,
   "imports": [
     "python_core"
   ],
-  "types": [
-    {
-      "name": "CryoVessel",
+  "types": {
+    "CryoVessel": {
       "parent": "object"
     },
-    {
-      "name": "FluxChannel",
+    "FluxChannel": {
       "parent": "object"
     },
-    {
-      "name": "SquidTrace",
+    "SquidTrace": {
       "parent": "object"
     },
-    {
-      "name": "IQLattice",
+    "IQLattice": {
       "parent": "object"
     },
-    {
-      "name": "PulseProgram",
+    "PulseProgram": {
       "parent": "object"
     },
-    {
-      "name": "CryoAudit",
+    "CryoAudit": {
       "parent": "dict"
     }
-  ],
+  },
   "top_types": [],
   "typestates": {
-    "domain": "cryopulse",
+    "module": "cryopulse",
     "states": [
       {
-        "name": "chamber_tag",
+        "name": "cryopulse::chamber_tag",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Cryostat vessel identifier string.",
         "properties": {}
       },
       {
-        "name": "millikelvin_setpoint",
+        "name": "cryopulse::millikelvin_setpoint",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Mixing-plate temperature setpoint in mK.",
         "properties": {}
       },
       {
-        "name": "vessel_chilled",
+        "name": "cryopulse::vessel_chilled",
         "parent_state": null,
         "carrier_type": "CryoVessel",
         "description": "Initialized dilution-refrigerator vessel handle.",
         "properties": {}
       },
       {
-        "name": "rail_id",
+        "name": "cryopulse::rail_id",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Superconducting flux coil rail identifier.",
         "properties": {}
       },
       {
-        "name": "bias_current_ua",
+        "name": "cryopulse::bias_current_ua",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Flux coil bias current in microamps.",
         "properties": {}
       },
       {
-        "name": "coil_energized",
+        "name": "cryopulse::coil_energized",
         "parent_state": null,
         "carrier_type": "FluxChannel",
         "description": "Energized flux bias coil channel.",
         "properties": {}
       },
       {
-        "name": "window_ns",
+        "name": "cryopulse::window_ns",
         "parent_state": null,
         "carrier_type": "int",
         "description": "SQUID integration window in nanoseconds.",
         "properties": {}
       },
       {
-        "name": "shot_count",
+        "name": "cryopulse::shot_count",
         "parent_state": null,
         "carrier_type": "int",
         "description": "Hardware readout averaging shot count.",
         "properties": {}
       },
       {
-        "name": "trace_sampled",
+        "name": "cryopulse::trace_sampled",
         "parent_state": null,
         "carrier_type": "SquidTrace",
         "description": "Captured raw time-domain SQUID flux trace.",
         "properties": {}
       },
       {
-        "name": "lo_frequency_ghz",
+        "name": "cryopulse::lo_frequency_ghz",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Local oscillator demodulation frequency in GHz.",
         "properties": {}
       },
       {
-        "name": "iq_demodulated",
+        "name": "cryopulse::iq_demodulated",
         "parent_state": null,
         "carrier_type": "IQLattice",
         "description": "Baseband demodulated quadrature IQ lattice.",
         "properties": {}
       },
       {
-        "name": "iq_gain_normalized",
-        "parent_state": "iq_demodulated",
+        "name": "cryopulse::iq_gain_normalized",
+        "parent_state": "cryopulse::iq_demodulated",
         "carrier_type": "IQLattice",
         "description": "Gain-balanced IQ lattice.",
         "properties": {}
       },
       {
-        "name": "damping_coeff",
+        "name": "cryopulse::damping_coeff",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Two-level-system spectral damping coefficient.",
         "properties": {}
       },
       {
-        "name": "tls_quenched",
+        "name": "cryopulse::tls_quenched",
         "parent_state": null,
         "carrier_type": "IQLattice",
         "description": "IQ lattice after TLS defect noise suppression.",
         "properties": {}
       },
       {
-        "name": "fidelity_target",
+        "name": "cryopulse::fidelity_target",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Target single-qubit gate fidelity.",
         "properties": {}
       },
       {
-        "name": "pulse_compiled",
+        "name": "cryopulse::pulse_compiled",
         "parent_state": null,
         "carrier_type": "PulseProgram",
         "description": "Calibrated microwave pi-pulse schedule.",
         "properties": {}
       },
       {
-        "name": "manifest_path",
+        "name": "cryopulse::manifest_path",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Destination filesystem path for .cym manifest.",
         "properties": {}
       },
       {
-        "name": "manifest_emitted",
+        "name": "cryopulse::manifest_emitted",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Written cryo-manifest path.",
         "properties": {}
       },
       {
-        "name": "temperature_readout",
+        "name": "cryopulse::temperature_readout",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Measured mixing-plate temperature in mK.",
         "properties": {}
       },
       {
-        "name": "snr_audited",
+        "name": "cryopulse::snr_audited",
         "parent_state": null,
         "carrier_type": "CryoAudit",
         "description": "SQUID readout signal-to-noise audit dict.",
         "properties": {}
       },
       {
-        "name": "vessel_vented",
+        "name": "cryopulse::vessel_vented",
         "parent_state": null,
         "carrier_type": "None",
         "description": "Vented vessel lifecycle completion.",
@@ -191,17 +185,17 @@
       "vessel_vented"
     ]
   },
-  "cells": [
+  "morphisms": [
     {
-      "cell_id": "CRYOPULSE_OPEN_CRYO_VESSEL",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_OPEN_CRYO_VESSEL",
+      "module_name": "cryopulse",
       "docstring": "Initializes and thermalizes a dilution-refrigerator CryoVessel handle to the target millikelvin setpoint.",
       "code_template": "{vessel} = cryopulse.open_cryo_vessel(chamber_tag={chamber_tag}, target_mk={target_mk})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "chamber_tag": {
           "carrier": "str",
           "typestate": "cryopulse::chamber_tag",
@@ -222,7 +216,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Unique cryostat vessel chamber identifier string.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "target_mk": {
           "carrier": "float",
@@ -245,10 +239,10 @@
           "required": false,
           "default_value": 15.0,
           "description": "Mixing-plate target temperature in millikelvin.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "vessel": {
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
@@ -267,25 +261,25 @@
           "resource_mode": "acquire",
           "required": true,
           "description": "Initialized dilution-refrigerator CryoVessel handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "chamber_tag",
-      "primary_out": "vessel",
+      "primary_domain_slot": "chamber_tag",
+      "primary_codomain_slot": "vessel",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_ENERGIZE_FLUX_COIL",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_ENERGIZE_FLUX_COIL",
+      "module_name": "cryopulse",
       "docstring": "Energizes a superconducting flux bias coil rail inside an initialized CryoVessel and returns a FluxChannel.",
       "code_template": "{channel} = cryopulse.energize_flux_coil({vessel}, rail_id={rail_id}, bias_ua={bias_ua})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "vessel": {
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
@@ -304,7 +298,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Initialized chilled CryoVessel handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "rail_id": {
           "carrier": "str",
@@ -326,7 +320,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Flux bias rail identifier string.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "bias_ua": {
           "carrier": "float",
@@ -349,10 +343,10 @@
           "required": false,
           "default_value": 42.0,
           "description": "Flux bias current in microamps.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "channel": {
           "carrier": "FluxChannel",
           "typestate": "cryopulse::coil_energized",
@@ -371,25 +365,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Energized superconducting FluxChannel handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "vessel",
-      "primary_out": "channel",
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": "channel",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_SAMPLE_SQUID_FLUX",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_SAMPLE_SQUID_FLUX",
+      "module_name": "cryopulse",
       "docstring": "Captures raw time-domain SQUID flux trace samples from an energized FluxChannel.",
       "code_template": "{trace} = cryopulse.sample_squid_flux({channel}, window_ns={window_ns}, shots={shots})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "channel": {
           "carrier": "FluxChannel",
           "typestate": "cryopulse::coil_energized",
@@ -408,7 +402,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Energized FluxChannel handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "window_ns": {
           "carrier": "int",
@@ -431,7 +425,7 @@
           "required": false,
           "default_value": 256,
           "description": "Integration window duration in nanoseconds.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "shots": {
           "carrier": "int",
@@ -454,10 +448,10 @@
           "required": false,
           "default_value": 1024,
           "description": "Number of hardware readout averaging shots.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "trace": {
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
@@ -476,25 +470,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Captured raw SQUID time-domain flux trace.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "channel",
-      "primary_out": "trace",
+      "primary_domain_slot": "channel",
+      "primary_codomain_slot": "trace",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_DEMODULATE_QUADRATURE",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_DEMODULATE_QUADRATURE",
+      "module_name": "cryopulse",
       "docstring": "Down-converts a captured SquidTrace at local oscillator frequency lo_ghz into a baseband IQLattice.",
       "code_template": "{iq_data} = cryopulse.demodulate_quadrature({trace}, lo_ghz={lo_ghz})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "trace": {
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
@@ -513,7 +507,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Captured SQUID flux trace.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "lo_ghz": {
           "carrier": "float",
@@ -536,10 +530,10 @@
           "required": false,
           "default_value": 5.82,
           "description": "Local oscillator frequency in GHz.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "iq_data": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
@@ -558,25 +552,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Demodulated quadrature IQ lattice.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "trace",
-      "primary_out": "iq_data",
+      "primary_domain_slot": "trace",
+      "primary_codomain_slot": "iq_data",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_QUENCH_TLS_DEFECTS",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_QUENCH_TLS_DEFECTS",
+      "module_name": "cryopulse",
       "docstring": "Suppresses two-level-system (TLS) defect noise spikes in a demodulated IQLattice via spectral damping.",
       "code_template": "{quenched_iq} = cryopulse.quench_tls_defects({iq_data}, damping_gamma={damping_gamma})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "iq_data": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
@@ -595,7 +589,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Demodulated quadrature IQ lattice.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "damping_gamma": {
           "carrier": "float",
@@ -619,10 +613,10 @@
           "required": false,
           "default_value": 0.14,
           "description": "Spectral notch damping coefficient.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "quenched_iq": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::tls_quenched",
@@ -641,25 +635,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "TLS-defect-suppressed IQ lattice.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "iq_data",
-      "primary_out": "quenched_iq",
+      "primary_domain_slot": "iq_data",
+      "primary_codomain_slot": "quenched_iq",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_COMPILE_PI_SCHEDULE",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_COMPILE_PI_SCHEDULE",
+      "module_name": "cryopulse",
       "docstring": "Compiles a calibrated DRAG pi-pulse PulseProgram schedule from a TLS-quenched IQLattice to meet target gate fidelity.",
       "code_template": "{schedule} = cryopulse.compile_pi_schedule({iq_data}, target_fidelity={target_fidelity})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "iq_data": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::tls_quenched",
@@ -678,7 +672,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "TLS-quenched IQLattice required before pi-pulse calibration.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "target_fidelity": {
           "carrier": "float",
@@ -702,10 +696,10 @@
           "required": false,
           "default_value": 0.996,
           "description": "Target single-qubit gate fidelity threshold.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "schedule": {
           "carrier": "PulseProgram",
           "typestate": "cryopulse::pulse_compiled",
@@ -724,25 +718,25 @@
           "resource_mode": "acquire",
           "required": true,
           "description": "Compiled pi-pulse gate schedule.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "iq_data",
-      "primary_out": "schedule",
+      "primary_domain_slot": "iq_data",
+      "primary_codomain_slot": "schedule",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_EMIT_CRYO_MANIFEST",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_EMIT_CRYO_MANIFEST",
+      "module_name": "cryopulse",
       "docstring": "Serializes a compiled PulseProgram to a signed .cym cryo-manifest file on disk.",
       "code_template": "{written_path} = cryopulse.emit_cryo_manifest({schedule}, dest_path={dest_path})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "schedule": {
           "carrier": "PulseProgram",
           "typestate": "cryopulse::pulse_compiled",
@@ -761,7 +755,7 @@
           "resource_mode": "release",
           "required": true,
           "description": "Compiled pi-pulse gate schedule.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "dest_path": {
           "carrier": "str",
@@ -783,10 +777,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Destination .cym manifest filesystem path.",
-          "port_role": "destination"
+          "slot_role": "destination"
         }
       },
-      "outputs": {
+      "codomain": {
         "written_path": {
           "carrier": "str",
           "typestate": "cryopulse::manifest_emitted",
@@ -805,11 +799,11 @@
           "resource_mode": "value",
           "required": true,
           "description": "Filesystem path of the written .cym manifest.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "schedule",
-      "primary_out": "written_path",
+      "primary_domain_slot": "schedule",
+      "primary_codomain_slot": "written_path",
       "effects": [
         "io_write"
       ],
@@ -817,15 +811,15 @@
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_MEASURE_MIXING_PLATE",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_MEASURE_MIXING_PLATE",
+      "module_name": "cryopulse",
       "docstring": "Reads the live mixing-plate thermometry temperature in millikelvin from a CryoVessel.",
       "code_template": "{temp_mk} = cryopulse.measure_mixing_plate({vessel})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "vessel": {
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
@@ -844,10 +838,10 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Initialized CryoVessel handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "temp_mk": {
           "carrier": "float",
           "typestate": "cryopulse::temperature_readout",
@@ -866,25 +860,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Measured mixing-plate temperature in mK.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "vessel",
-      "primary_out": "temp_mk",
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": "temp_mk",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_AUDIT_SQUID_SNR",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_AUDIT_SQUID_SNR",
+      "module_name": "cryopulse",
       "docstring": "Computes signal-to-noise diagnostic metrics for a captured SquidTrace.",
       "code_template": "{report} = cryopulse.audit_squid_snr({trace})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "trace": {
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
@@ -903,10 +897,10 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Captured raw SQUID flux trace.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "report": {
           "carrier": "CryoAudit",
           "typestate": "cryopulse::snr_audited",
@@ -925,25 +919,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Diagnostic SNR audit dictionary.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "trace",
-      "primary_out": "report",
+      "primary_domain_slot": "trace",
+      "primary_codomain_slot": "report",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_NORMALIZE_IQ_GAIN",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_NORMALIZE_IQ_GAIN",
+      "module_name": "cryopulse",
       "docstring": "Balances I and Q quadrature mixer gain asymmetry on a demodulated IQLattice.",
       "code_template": "{balanced_iq} = cryopulse.normalize_iq_gain({iq_data})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "iq_data": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
@@ -962,10 +956,10 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Demodulated quadrature IQ lattice.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "balanced_iq": {
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_gain_normalized",
@@ -984,25 +978,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Gain-normalized IQ lattice.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "iq_data",
-      "primary_out": "balanced_iq",
+      "primary_domain_slot": "iq_data",
+      "primary_codomain_slot": "balanced_iq",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "CRYOPULSE_VENT_CRYO_VESSEL",
-      "domain_name": "cryopulse",
+      "morphism_id": "CRYOPULSE_VENT_CRYO_VESSEL",
+      "module_name": "cryopulse",
       "docstring": "Safely warms and vents an initialized CryoVessel.",
       "code_template": "cryopulse.vent_cryo_vessel({vessel})",
       "code_templates": {},
       "dependencies": [
         "import cryopulse"
       ],
-      "inputs": {
+      "domain": {
         "vessel": {
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
@@ -1021,12 +1015,12 @@
           "resource_mode": "release",
           "required": true,
           "description": "Initialized chilled CryoVessel handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {},
-      "primary_in": "vessel",
-      "primary_out": null,
+      "codomain": {},
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": null,
       "effects": [
         "lifecycle_close"
       ],

@@ -2,15 +2,15 @@
 """
 benchmarks/external_bfcl.py - Standardized External Public Benchmark (BFCL v3).
 
-Evaluates STRATA v2 (domain-neutral JSON schema -> TreeSchema compilation + typed
+Evaluates STRATA (domain-neutral JSON schema -> ModuleManifest compilation + typed
 retrieval/planning/binding) against matched single-shot (`skill_md_gguf`) and
 zero-oracle iterative (`react_skill_md_gguf`) GGUF baselines on a stratified N=120
 subset of UC Berkeley's Berkeley Function Calling Leaderboard v3
 (`gorilla-llm/Berkeley-Function-Calling-Leaderboard`: 40 simple, 40 multiple,
 40 irrelevance).
 
-Zero hardcoded tool or domain names: every BFCL function schema is compiled on the
-fly into a generic STRATA v2 TreeSchema manifest.
+Zero hardcoded tool or module names: every BFCL function schema is compiled on the
+fly into a generic STRATA ModuleManifest.
 """
 from __future__ import annotations
 
@@ -145,16 +145,16 @@ def load_bfcl_v3_tasks(
     return tasks
 
 
-def bfcl_functions_to_strata_tree(
+def bfcl_functions_to_strata_module(
     functions: Sequence[Dict[str, Any]],
     *,
-    domain_name: str = "bfcl_tools",
+    module_name: str = "bfcl_tools",
 ) -> Dict[str, Any]:
     """
-    Domain-neutrally compile arbitrary BFCL JSON tool schemas into a valid STRATA v2 TreeSchema dict.
+    Domain-neutrally compile arbitrary BFCL JSON tool schemas into a valid STRATA ModuleManifest dict.
     Zero hardcoded function names.
     """
-    cells: List[Dict[str, Any]] = []
+    morphisms: List[Dict[str, Any]] = []
     for fn in functions:
         fn_name = str(fn.get("name") or "").strip()
         if not fn_name:
@@ -165,11 +165,11 @@ def bfcl_functions_to_strata_tree(
         req_set = {str(r) for r in (params_obj.get("required") or ())}
 
         prop_names = [str(pn) for pn in raw_props.keys()]
-        out_port = "result"
-        while out_port in prop_names:
-            out_port = f"{out_port}_out" if out_port != "result" else "out_val"
+        out_slot = "result"
+        while out_slot in prop_names:
+            out_slot = f"{out_slot}_out" if out_slot != "result" else "out_val"
 
-        inputs_spec: Dict[str, Dict[str, Any]] = {}
+        domain_spec: Dict[str, Dict[str, Any]] = {}
         for pname, pspec in raw_props.items():
             p_str = str(pname)
             ps = pspec if isinstance(pspec, dict) else {}
@@ -178,7 +178,7 @@ def bfcl_functions_to_strata_tree(
             raw_enum = ps.get("enum")
             is_enum = isinstance(raw_enum, list) and len(raw_enum) > 0
             has_default = "default" in ps and ps.get("default") is not None
-            inputs_spec[p_str] = {
+            domain_spec[p_str] = {
                 "carrier": carrier,
                 "typestate": "any",
                 "value_class": "enum" if is_enum else "literal",
@@ -190,38 +190,38 @@ def bfcl_functions_to_strata_tree(
             }
 
         args_tmpl = ", ".join(f"{pn}={{{pn}}}" for pn in prop_names)
-        code_tmpl = f"{{{out_port}}} = {fn_name}({args_tmpl})"
-        cells.append(
+        code_tmpl = f"{{{out_slot}}} = {fn_name}({args_tmpl})"
+        morphisms.append(
             {
-                "cell_id": fn_name,
-                "domain_name": domain_name,
+                "morphism_id": fn_name,
+                "module_name": module_name,
                 "docstring": desc or f"Invoke {fn_name}.",
                 "code_template": code_tmpl,
                 "dependencies": [],
-                "inputs": inputs_spec,
-                "outputs": {
-                    out_port: {
+                "domain": domain_spec,
+                "codomain": {
+                    out_slot: {
                         "carrier": "any",
-                        "typestate": f"{domain_name}::call_result",
+                        "typestate": f"{module_name}::call_result",
                         "value_class": "data",
                         "resource_mode": "value",
                         "required": True,
                     }
                 },
-                "primary_out": out_port,
+                "primary_codomain_slot": out_slot,
                 "mutation_type": "pure",
             }
         )
 
     return {
-        "domain": domain_name,
-        "version": "2.0.0",
-        "description": "Dynamically compiled external function-calling domain manifest.",
+        "module": module_name,
+        "version": "0.1.0-alpha",
+        "description": "Dynamically compiled external function-calling module manifest.",
         "is_core": False,
-        "aliases": [domain_name],
+        "aliases": [module_name],
         "imports": ["python_core"],
         "types": {},
-        "cells": cells,
+        "morphisms": morphisms,
     }
 
 
@@ -603,7 +603,7 @@ def _run_bfcl_strata(
 ) -> Path:
     from config import resolve_profile_spec, settings
     from inference import ModelManager
-    from profile_adapters import build_strata_pipeline_from_trees, make_embed_fn
+    from profile_adapters import build_strata_pipeline_from_modules, make_embed_fn
     from reranker import LocalReranker
 
     if args.n_ctx is not None:
@@ -629,12 +629,12 @@ def _run_bfcl_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
-    arm_id = f"strata_v2_{spec.code}{rr_tag}"
-    model_id = f"strata_v2_{spec.code.lower()}{rr_tag}_{resolved_llm}"
-    model_display = f"STRATA v2 Profile {spec.code}{rr_disp} ({resolved_llm})"
+    arm_id = f"strata_{spec.code}{rr_tag}"
+    model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
+    model_display = f"STRATA Profile {spec.code}{rr_disp} ({resolved_llm})"
 
-    python_core_raw = json.loads((ROOT_DIR / "trees" / "python_core.json").read_text(encoding="utf-8"))
-    python_core_base = {**python_core_raw, "cells": []}
+    python_core_raw = json.loads((ROOT_DIR / "modules" / "python_core.json").read_text(encoding="utf-8"))
+    python_core_base = {**python_core_raw, "morphisms": []}
     embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
     embed_override = None
     if spec.uses_embedder:
@@ -653,9 +653,9 @@ def _run_bfcl_strata(
     records: List[Dict[str, Any]] = []
     try:
         for idx, task in enumerate(tasks, 1):
-            bfcl_tree = bfcl_functions_to_strata_tree(task.get("functions") or ())
-            pipe = build_strata_pipeline_from_trees(
-                [python_core_base, bfcl_tree],
+            bfcl_mod = bfcl_functions_to_strata_module(task.get("functions") or ())
+            pipe = build_strata_pipeline_from_modules(
+                [python_core_base, bfcl_mod],
                 spec,
                 model_manager=mm,
                 reranker=rr_obj,
@@ -667,7 +667,7 @@ def _run_bfcl_strata(
             t0 = time.perf_counter()
             expected = str(task.get("expected") or "synthesize")
 
-            res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_tree["cells"])))
+            res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_mod["morphisms"])))
             code = res.code or ""
 
             if expected == "refuse":
@@ -697,7 +697,7 @@ def _run_bfcl_strata(
                     "arm": arm_id,
                     "model_id": model_id,
                     "model_display": model_display,
-                    "family": "STRATA-v2",
+                    "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
                     "quant": "Q4_K_M",
@@ -733,16 +733,16 @@ def _run_bfcl_strata(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_bfcl_strata_v2_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    out_path = out_dir / f"results_bfcl_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "benchmark": "BFCL_v3",
                 "arm": arm_id,
                 "model_id": model_id,
                 "model_display": model_display,
-                "family": "STRATA-v2",
+                "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
@@ -895,7 +895,7 @@ def _run_bfcl_gguf(
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "benchmark": "BFCL_v3",
                 "arm": arm_tag,
                 "model_id": f"{resolved_llm}_{arm_tag}",
@@ -925,11 +925,11 @@ def _run_bfcl_gguf(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="STRATA v2 Standardized External Benchmark Runner (BFCL v3)")
+    ap = argparse.ArgumentParser(description="STRATA Standardized External Benchmark Runner (BFCL v3)")
     ap.add_argument(
         "--arm",
-        choices=["strata_v2", "skill_md_gguf", "react_skill_md_gguf"],
-        default="strata_v2",
+        choices=["strata", "skill_md_gguf", "react_skill_md_gguf"],
+        default="strata",
     )
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O")
     ap.add_argument("--llm", default="")
@@ -959,7 +959,7 @@ def main() -> None:
     hook = LlamaTelemetry()
     hook.install()
 
-    if args.arm == "strata_v2":
+    if args.arm == "strata":
         _run_bfcl_strata(args, tasks, hook, out_dir)
     else:
         _run_bfcl_gguf(args, tasks, hook, out_dir)

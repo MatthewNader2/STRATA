@@ -1,26 +1,27 @@
 """
 src/type_system.py — Pure Algebraic Type, Shape, Typestate, and Refinement System for STRATA.
 
-Implements the formal 4-component graded port type T = <carrier, layout, (typestate, mode), refinement>:
+Implements the formal 4-component graded slot type T = <carrier, layout, (typestate, mode), refinement>:
   - `CarrierType` & `parse_carrier`: parametric type AST supporting variance on containers,
     tuples, Optionals, Unions, and contravariant/covariant Callables.
-  - `BoundedPoset`: acyclic multi-parent DAG partial order over carriers and domain-namespaced
+  - `CarrierLattice`: acyclic multi-parent DAG partial order over carriers and module-namespaced
     typestates with BFS subtyping, cycle validation, LUB (`join_*`), and GLB (`meet_*`).
-  - `RefinementSet`: decidable real-interval and side-predicate lattice with entailment,
+  - `RefinementAlgebra`: decidable real-interval and side-predicate refinement algebra with entailment,
     lattice join, and literal refinement checking.
   - `unify_shapes` / `join_shapes`: symbolic and concrete dimensional shape unification.
 
-Zero external dependencies, zero regex, zero domain/library hardcodes.
+Zero external dependencies, zero regex, zero module/library hardcodes.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 try:
-    from .schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, normalize_typestate
+    from .schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
 except (ImportError, ValueError):
-    from schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, normalize_typestate
+    from schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
 
 
 _CANONICAL_DISPLAY_HEADS: Dict[str, str] = {
@@ -39,22 +40,88 @@ _CANONICAL_DISPLAY_HEADS: Dict[str, str] = {
     "type": "Type",
 }
 
-_VARIANCE_CONTAINER_HEADS: Set[str] = {
-    "list",
-    "tuple",
-    "set",
-    "sequence",
-    "iterable",
-    "iterator",
-    "collection",
-    "file",
-    "contextmanager",
-    "type",
-    "dict",
-    "mapping",
-}
 
-_SEQUENCE_LIKE_HEADS: Set[str] = {"sequence", "iterable", "collection"}
+def normalize_variance_token(tok: Any) -> str:
+    """Normalize declarative parameter variance token to '+', '-', or '=' (sound invariant default)."""
+    t = str(tok or "").strip().lower()
+    if t in ("+", "covariant", "co"):
+        return "+"
+    if t in ("-", "contravariant", "contra"):
+        return "-"
+    return "="
+
+
+@dataclass
+class UnificationEnv:
+    """Single-environment substitution state shared across all domain slots of a morphism."""
+
+    carrier_lo: Dict[str, "CarrierType"] = field(default_factory=dict)
+    carrier_hi: Dict[str, "CarrierType"] = field(default_factory=dict)
+    shape_vars: Dict[str, Union[int, str]] = field(default_factory=dict)
+    rank_vars: Dict[str, Union[int, str]] = field(default_factory=dict)
+    dtype_vars: Dict[str, str] = field(default_factory=dict)
+
+    def copy(self) -> "UnificationEnv":
+        return UnificationEnv(
+            carrier_lo=dict(self.carrier_lo),
+            carrier_hi=dict(self.carrier_hi),
+            shape_vars=dict(self.shape_vars),
+            rank_vars=dict(self.rank_vars),
+            dtype_vars=dict(self.dtype_vars),
+        )
+
+    def update_from(self, other: "UnificationEnv") -> None:
+        self.carrier_lo.clear()
+        self.carrier_lo.update(other.carrier_lo)
+        self.carrier_hi.clear()
+        self.carrier_hi.update(other.carrier_hi)
+        self.shape_vars.clear()
+        self.shape_vars.update(other.shape_vars)
+        self.rank_vars.clear()
+        self.rank_vars.update(other.rank_vars)
+        self.dtype_vars.clear()
+        self.dtype_vars.update(other.dtype_vars)
+
+    def substitute_carrier(
+        self,
+        ct: "CarrierType",
+        _visited: Optional[Set[str]] = None,
+    ) -> Tuple["CarrierType", Set[str]]:
+        seen = set(_visited or ())
+        if ct.is_ellipsis:
+            return ct, set()
+        if ct.is_arg_list:
+            sub_args: List[CarrierType] = []
+            free: Set[str] = set()
+            for a in ct.args:
+                sa, af = self.substitute_carrier(a, seen)
+                sub_args.append(sa)
+                free.update(af)
+            return CarrierType(head=ct.head, args=tuple(sub_args), is_arg_list=True), free
+        if ct.is_var:
+            vkey = ct.head.lower()
+            vlabel = vkey.upper() if len(vkey) == 1 else vkey
+            if vkey in seen:
+                return ct, {vlabel}
+            bound = self.carrier_lo.get(vkey)
+            if bound is None:
+                bound = self.carrier_hi.get(vkey)
+            if bound is None:
+                return ct, {vlabel}
+            return self.substitute_carrier(bound, seen | {vkey})
+        if ct.args:
+            sub_args2: List[CarrierType] = []
+            free2: Set[str] = set()
+            for a in ct.args:
+                sa, af = self.substitute_carrier(a, seen)
+                sub_args2.append(sa)
+                free2.update(af)
+            return CarrierType(head=ct.head, args=tuple(sub_args2)), free2
+        return ct, set()
+
+    def free_carrier_vars(self, ct: "CarrierType") -> Set[str]:
+        _, free = self.substitute_carrier(ct)
+        return free
 
 
 def _split_top_level_commas(text: str) -> List[str]:
@@ -194,12 +261,12 @@ def _detect_graph_cycles(graph: Dict[str, Set[str]], label: str) -> List[str]:
     return cycles
 
 
-class BoundedPoset:
+class CarrierLattice:
     """
-    Bounded Multi-Parent DAG Partial Order over parametric carriers and domain typestates.
+    Bounded Multi-Parent DAG Partial Order over parametric carriers and module typestates.
 
-    Supports multiple inheritance, structural parametric subtyping, cycle validation,
-    and lattice join (LUB) / meet (GLB) operations.
+    Supports multiple inheritance, declarative constructor variance, Format Ontology edges,
+    cycle validation, single-environment unification, and lattice join (LUB) / meet (GLB).
     """
 
     def __init__(
@@ -207,6 +274,13 @@ class BoundedPoset:
         type_parents: Optional[Dict[str, Union[str, Iterable[str]]]] = None,
         state_parents: Optional[Dict[str, Union[str, Iterable[str]]]] = None,
         top_types: Optional[Iterable[str]] = None,
+        type_variances: Optional[Dict[str, Sequence[str]]] = None,
+        variadic_variances: Optional[Dict[str, str]] = None,
+        formats: Optional[Dict[str, Any]] = None,
+        *,
+        precomputed_type_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
+        precomputed_state_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
+        precomputed_type_lubs: Optional[Dict[Tuple[str, str], str]] = None,
     ) -> None:
         self.type_parents: Dict[str, Set[str]] = _normalize_parent_graph(type_parents)
         self.state_parents: Dict[str, Set[str]] = {}
@@ -226,8 +300,104 @@ class BoundedPoset:
             if tl:
                 self.top_types.add(tl)
 
-        # Reverse type index built lazily for GLB meet queries
+        self.type_variances: Dict[str, Tuple[str, ...]] = {}
+        for head, v_seq in (type_variances or {}).items():
+            h_l = str(head or "").strip().lower()
+            if h_l and isinstance(v_seq, (list, tuple)):
+                self.type_variances[h_l] = tuple(normalize_variance_token(tok) for tok in v_seq)
+
+        self.variadic_variances: Dict[str, str] = {}
+        for head, vv in (variadic_variances or {}).items():
+            h_l = str(head or "").strip().lower()
+            if h_l and vv is not None:
+                self.variadic_variances[h_l] = normalize_variance_token(vv)
+
+        self.formats: Dict[str, Any] = {}
+        self._ext_to_formats: Dict[str, List[Any]] = {}
+        for fk, fmt_obj in (formats or {}).items():
+            fid = str(get_attr(fmt_obj, "format_id", None) or fk or "").strip().lower()
+            if not fid:
+                continue
+            self.formats[fid] = fmt_obj
+            pf = str(get_attr(fmt_obj, "parent_format", None) or "").strip().lower()
+            mod = str(get_attr(fmt_obj, "modality", None) or "").strip().lower()
+            if pf and pf != fid:
+                self.type_parents.setdefault(fid, set()).add(pf)
+            elif mod:
+                mod_parent = mod if mod.endswith("_format") else f"{mod}_format"
+                if mod_parent != fid:
+                    self.type_parents.setdefault(fid, set()).add(mod_parent)
+            for raw_ext in (get_attr(fmt_obj, "extensions", None) or ()):
+                ext_l = str(raw_ext or "").strip().lower()
+                if not ext_l:
+                    continue
+                if not ext_l.startswith("."):
+                    ext_l = f".{ext_l}"
+                self._ext_to_formats.setdefault(ext_l, []).append(fmt_obj)
+
+        # Reverse type index and O(1) read-through caches seeded optionally from compiled DB
         self._type_children: Optional[Dict[str, Set[str]]] = None
+        self._type_ancestors_cache: Dict[str, Dict[str, int]] = {
+            str(k).strip().lower(): dict(v)
+            for k, v in (precomputed_type_ancestors or {}).items()
+            if str(k).strip() and isinstance(v, dict)
+        }
+        self._state_ancestors_cache: Dict[str, Dict[str, int]] = {
+            normalize_typestate(str(k or "")): dict(v)
+            for k, v in (precomputed_state_ancestors or {}).items()
+            if normalize_typestate(str(k or "")) != "any" and isinstance(v, dict)
+        }
+        self._head_subtype_cache: Dict[Tuple[str, str], bool] = {}
+        self._is_subtype_cache: Dict[Tuple[str, str], bool] = {}
+        self._lub_cache: Dict[Tuple[str, str], str] = {}
+        for pair_key, lub_val in (precomputed_type_lubs or {}).items():
+            if isinstance(pair_key, tuple) and len(pair_key) == 2 and lub_val:
+                pa, pb = str(pair_key[0]), str(pair_key[1])
+                self._lub_cache[(pa, pb)] = str(lub_val)
+                self._lub_cache[(pb, pa)] = str(lub_val)
+
+    def param_variance(self, head: str, idx: int) -> str:
+        """Return declared parameter variance ('+', '-', '=') at `idx`, defaulting soundly to '='."""
+        h_l = str(head or "").strip().lower()
+        vars_tup = self.type_variances.get(h_l)
+        if vars_tup and 0 <= idx < len(vars_tup):
+            return vars_tup[idx]
+        vv = self.variadic_variances.get(h_l)
+        if vv:
+            return vv
+        return "="
+
+    def resolve_path_formats(self, path_str: str) -> List[Any]:
+        """Resolve matching Format Ontology entries from a file path or URI extension without regex."""
+        raw = str(path_str or "").strip().lower()
+        if not raw:
+            return []
+        for sep in ("?", "#"):
+            if sep in raw:
+                raw = raw.split(sep, 1)[0]
+        slash_idx = max(raw.rfind("/"), raw.rfind("\\"))
+        leaf = raw[slash_idx + 1 :] if slash_idx >= 0 else raw
+        dot_idx = leaf.rfind(".")
+        if dot_idx <= 0 or dot_idx == len(leaf) - 1:
+            return []
+        ext = leaf[dot_idx:]
+        return list(self._ext_to_formats.get(ext, ()))
+
+    def path_satisfies_file_carrier(self, path_str: str, target_carrier: str) -> Optional[bool]:
+        """Return True/False if `path_str` extension resolves in `formats` against `File[...]`, else None."""
+        tgt_ct = parse_carrier(target_carrier)
+        if tgt_ct.head != "file":
+            return None
+        matched_fmts = self.resolve_path_formats(path_str)
+        if not matched_fmts:
+            return None
+        for fmt_obj in matched_fmts:
+            fid = str(get_attr(fmt_obj, "format_id", "") or "").strip()
+            mod = str(get_attr(fmt_obj, "modality", "") or "any").strip()
+            cand_carrier = f"File[{mod}, {fid}]" if fid else f"File[{mod}, any]"
+            if self.is_subtype(cand_carrier, target_carrier):
+                return True
+        return False
 
     def validate_acyclic(self) -> List[str]:
         """Verify both type and typestate hierarchies form valid DAGs without cycles."""
@@ -241,6 +411,9 @@ class BoundedPoset:
         start = str(head_or_type or "").strip().lower()
         if not start:
             return {}
+        cached = self._type_ancestors_cache.get(start)
+        if cached is not None:
+            return cached
         dists: Dict[str, int] = {start: 0}
         queue: List[Tuple[str, int]] = [(start, 0)]
         idx = 0
@@ -257,6 +430,7 @@ class BoundedPoset:
                 if bare and bare not in dists:
                     dists[bare] = d + 1
                     queue.append((bare, d + 1))
+        self._type_ancestors_cache[start] = dists
         return dists
 
     def _type_descendants(self, head: str) -> Dict[str, int]:
@@ -282,23 +456,28 @@ class BoundedPoset:
     def _is_head_subtype(self, sub_head: str, sup_head: str) -> bool:
         s_l = str(sub_head or "").strip().lower()
         p_l = str(sup_head or "").strip().lower()
+        cache_key = (s_l, p_l)
+        cached = self._head_subtype_cache.get(cache_key)
+        if cached is not None:
+            return cached
         if p_l in self.top_types:
-            return True
-        if not s_l:
-            return False
-        if s_l in UNIVERSAL_BOTTOM_SYMBOLS:
-            return True
-        if s_l == p_l:
-            return True
-        if s_l in self.top_types:
-            return False
-
-        ancs = self.type_ancestors(s_l)
-        if p_l in ancs:
-            return True
-        if "::" not in p_l:
-            return any("::" in anc and anc.split("::", 1)[1] == p_l for anc in ancs)
-        return False
+            res = True
+        elif not s_l:
+            res = False
+        elif s_l in UNIVERSAL_BOTTOM_SYMBOLS or s_l == p_l:
+            res = True
+        elif s_l in self.top_types:
+            res = False
+        else:
+            ancs = self.type_ancestors(s_l)
+            if p_l in ancs:
+                res = True
+            elif "::" not in p_l:
+                res = any("::" in anc and anc.split("::", 1)[1] == p_l for anc in ancs)
+            else:
+                res = False
+        self._head_subtype_cache[cache_key] = res
+        return res
 
     def _bind_var_lower(
         self,
@@ -316,7 +495,8 @@ class BoundedPoset:
             elif self._is_carrier_subtype(prev, sub_ct):
                 lo_bounds[var_head] = sub_ct
             else:
-                return False
+                lub_str = self.join_carriers(format_carrier(prev), format_carrier(sub_ct))
+                lo_bounds[var_head] = parse_carrier(lub_str)
         else:
             lo_bounds[var_head] = sub_ct
         if var_head in hi_bounds:
@@ -339,12 +519,61 @@ class BoundedPoset:
             elif self._is_carrier_subtype(sup_ct, prev):
                 hi_bounds[var_head] = sup_ct
             else:
-                return False
+                glb_str = self.meet_carriers(format_carrier(prev), format_carrier(sup_ct))
+                glb_ct = parse_carrier(glb_str)
+                if glb_ct.head in UNIVERSAL_BOTTOM_SYMBOLS:
+                    return False
+                hi_bounds[var_head] = glb_ct
         else:
             hi_bounds[var_head] = sup_ct
         if var_head in lo_bounds:
             return self._is_carrier_subtype(lo_bounds[var_head], hi_bounds[var_head])
         return True
+
+    def _check_arg_with_variance(
+        self,
+        sa: CarrierType,
+        pa: CarrierType,
+        variance: str,
+        lo_bounds: Optional[Dict[str, CarrierType]],
+        hi_bounds: Optional[Dict[str, CarrierType]],
+    ) -> bool:
+        lo_c = dict(lo_bounds) if lo_bounds is not None else None
+        hi_c = dict(hi_bounds) if hi_bounds is not None else None
+        if variance == "+":
+            ok = self._is_carrier_subtype(sa, pa, lo_c, hi_c)
+        elif variance == "-":
+            ok = self._is_carrier_subtype(pa, sa, lo_c, hi_c)
+        else:
+            ok = (
+                self._is_carrier_subtype(sa, pa, lo_c, hi_c)
+                and self._is_carrier_subtype(pa, sa, lo_c, hi_c)
+            )
+        if ok and lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+            lo_bounds.update(lo_c)
+            hi_bounds.update(hi_c)
+        return ok
+
+    def _canonicalize_file_args(self, ct: CarrierType) -> Tuple[CarrierType, CarrierType]:
+        """Canonicalize parameterized File carriers to `(modality, format_or_any)`."""
+        if len(ct.args) >= 2:
+            return ct.args[0], ct.args[1]
+        if len(ct.args) == 1:
+            arg = ct.args[0]
+            if arg.is_var or arg.is_ellipsis:
+                return arg, CarrierType(head="any")
+            arg_l = arg.head.lower()
+            if arg_l in self.formats:
+                mod = str(get_attr(self.formats[arg_l], "modality", "any") or "any").strip()
+                return parse_carrier(mod), arg
+            if arg_l.endswith("_format") and len(arg_l) > len("_format"):
+                return parse_carrier(arg_l[:-len("_format")]), arg
+            if arg_l.endswith("format") and len(arg_l) > len("format"):
+                return parse_carrier(arg_l[:-len("format")]), arg
+            if arg_l.endswith("_file"):
+                return arg, arg
+            return arg, CarrierType(head="any")
+        return CarrierType(head="any"), CarrierType(head="any")
 
     def _is_carrier_subtype(
         self,
@@ -364,6 +593,9 @@ class BoundedPoset:
         if s.head in self.top_types:
             return False
 
+        # Source union decomposes first: (S1 | S2) <= T  iff  S1 <= T and S2 <= T.
+        if s.head == "union" and s.args:
+            return all(self._is_carrier_subtype(sa, p, lo_bounds, hi_bounds) for sa in s.args)
         if p.head == "union" and p.args:
             for pa in p.args:
                 lo_c = dict(lo_bounds) if lo_bounds is not None else None
@@ -375,8 +607,6 @@ class BoundedPoset:
                         hi_bounds.update(hi_c)
                     return True
             return False
-        if s.head == "union" and s.args:
-            return all(self._is_carrier_subtype(sa, p, lo_bounds, hi_bounds) for sa in s.args)
 
         if p.head == "optional" and len(p.args) == 1:
             if s.head in ("none", "nonetype", "null", "nil"):
@@ -393,21 +623,38 @@ class BoundedPoset:
             if not p.args:
                 return True
             if not s.args:
-                return len(p.args) == 2 and (p.args[0].is_ellipsis or (p.args[0].is_arg_list and all(a.is_var or a.head in self.top_types for a in p.args[0].args))) and (p.args[1].is_var or p.args[1].head in self.top_types)
+                if not (
+                    len(p.args) == 2
+                    and p.args[0].is_ellipsis
+                ):
+                    return False
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                if not self._is_carrier_subtype(CarrierType(head="any"), p.args[1], lo_c, hi_c):
+                    return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             if len(s.args) == 2 and len(p.args) == 2:
                 s_params, s_ret = s.args
                 p_params, p_ret = p.args
-                if not self._is_carrier_subtype(s_ret, p_ret, lo_bounds, hi_bounds):
-                    return False
-                if s_params.is_ellipsis or p_params.is_ellipsis:
-                    return True
-                if s_params.is_arg_list and p_params.is_arg_list and len(s_params.args) == len(p_params.args):
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                if not s_params.is_ellipsis and not p_params.is_ellipsis:
+                    if not (s_params.is_arg_list and p_params.is_arg_list and len(s_params.args) == len(p_params.args)):
+                        return False
                     # Contravariant on parameter types
-                    return all(
-                        self._is_carrier_subtype(pa, sa, lo_bounds, hi_bounds)
-                        for sa, pa in zip(s_params.args, p_params.args)
-                    )
-                return False
+                    for sa, pa in zip(s_params.args, p_params.args):
+                        if not self._is_carrier_subtype(pa, sa, lo_c, hi_c):
+                            return False
+                # Covariant on return type
+                if not self._is_carrier_subtype(s_ret, p_ret, lo_c, hi_c):
+                    return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             return False
 
         if s.head == "callable" and p.head != "callable":
@@ -419,14 +666,63 @@ class BoundedPoset:
             if not p.args:
                 return True
             if not s.args:
-                return all(a.is_ellipsis or a.is_var or a.head in self.top_types for a in p.args)
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for idx, a in enumerate(p.args):
+                    if a.is_ellipsis:
+                        continue
+                    if not self._check_arg_with_variance(
+                        CarrierType(head="any"),
+                        a,
+                        self.param_variance("tuple", idx),
+                        lo_c,
+                        hi_c,
+                    ):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             if len(p.args) == 2 and p.args[1].is_ellipsis:
+                elem_var = self.param_variance("tuple", 0)
                 if len(s.args) == 2 and s.args[1].is_ellipsis:
-                    return self._is_carrier_subtype(s.args[0], p.args[0], lo_bounds, hi_bounds)
-                return all(self._is_carrier_subtype(sa, p.args[0], lo_bounds, hi_bounds) for sa in s.args)
+                    return self._check_arg_with_variance(s.args[0], p.args[0], elem_var, lo_bounds, hi_bounds)
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for sa in s.args:
+                    if not self._check_arg_with_variance(sa, p.args[0], elem_var, lo_c, hi_c):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             if len(s.args) == len(p.args):
-                return all(self._is_carrier_subtype(sa, pa, lo_bounds, hi_bounds) for sa, pa in zip(s.args, p.args))
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for idx, (sa, pa) in enumerate(zip(s.args, p.args)):
+                    if not self._check_arg_with_variance(sa, pa, self.param_variance("tuple", idx), lo_c, hi_c):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             return False
+
+        if s.head == "file" and p.head == "file" and (s.args or p.args):
+            if not p.args:
+                return True
+            s_mod, s_fmt = self._canonicalize_file_args(s)
+            p_mod, p_fmt = self._canonicalize_file_args(p)
+            lo_c = dict(lo_bounds) if lo_bounds is not None else None
+            hi_c = dict(hi_bounds) if hi_bounds is not None else None
+            if not self._check_arg_with_variance(s_mod, p_mod, self.param_variance("file", 0), lo_c, hi_c):
+                return False
+            if not self._check_arg_with_variance(s_fmt, p_fmt, self.param_variance("file", 1), lo_c, hi_c):
+                return False
+            if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                lo_bounds.update(lo_c)
+                hi_bounds.update(hi_c)
+            return True
 
         if s.args or p.args:
             if not self._is_head_subtype(s.head, p.head):
@@ -434,27 +730,115 @@ class BoundedPoset:
             if not p.args:
                 return True
             if not s.args:
-                return all(a.is_ellipsis or a.is_var or a.head in self.top_types for a in p.args)
-            if s.head == "file" and p.head == "file" and len(s.args) != len(p.args):
-                return self._is_carrier_subtype(s.args[-1], p.args[-1], lo_bounds, hi_bounds)
-            if p.head in _SEQUENCE_LIKE_HEADS and len(p.args) == 1:
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for idx, a in enumerate(p.args):
+                    if a.is_ellipsis:
+                        continue
+                    if not self._check_arg_with_variance(
+                        CarrierType(head="any"),
+                        a,
+                        self.param_variance(p.head, idx),
+                        lo_c,
+                        hi_c,
+                    ):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
+            if len(p.args) == 1 and self.param_variance(p.head, 0) == "+" and s.head == "tuple":
                 elem_sup = p.args[0]
                 elem_subs = [sa for sa in s.args if not sa.is_ellipsis]
-                return bool(elem_subs) and all(self._is_carrier_subtype(sa, elem_sup, lo_bounds, hi_bounds) for sa in elem_subs)
+                if not elem_subs:
+                    return False
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for sa in elem_subs:
+                    if not self._is_carrier_subtype(sa, elem_sup, lo_c, hi_c):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             if len(s.args) == len(p.args):
-                return all(self._is_carrier_subtype(sa, pa, lo_bounds, hi_bounds) for sa, pa in zip(s.args, p.args))
+                lo_c = dict(lo_bounds) if lo_bounds is not None else None
+                hi_c = dict(hi_bounds) if hi_bounds is not None else None
+                for idx, (sa, pa) in enumerate(zip(s.args, p.args)):
+                    if sa.is_ellipsis and pa.is_ellipsis:
+                        continue
+                    if sa.is_ellipsis or pa.is_ellipsis:
+                        return False
+                    if not self._check_arg_with_variance(sa, pa, self.param_variance(p.head, idx), lo_c, hi_c):
+                        return False
+                if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                    lo_bounds.update(lo_c)
+                    hi_bounds.update(hi_c)
+                return True
             return False
 
         return self._is_head_subtype(s.head, p.head)
 
     def is_subtype(self, sub: str, sup: str) -> bool:
-        """Decide `sub <= sup` over multi-parent carrier DAG, parametric variance, and variable bounds."""
-        return self._is_carrier_subtype(parse_carrier(sub), parse_carrier(sup), {}, {})
+        """Decide `sub <= sup` over multi-parent carrier DAG, declarative variance, and variable bounds."""
+        cache_key = (str(sub or ""), str(sup or ""))
+        cached = self._is_subtype_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        res = self._is_carrier_subtype(parse_carrier(sub), parse_carrier(sup), {}, {})
+        self._is_subtype_cache[cache_key] = res
+        return res
+
+    def is_subtype_with_env(self, sub: str, sup: str, uenv: UnificationEnv) -> bool:
+        """Check `sub <= sup` against a shared UnificationEnv transactionally."""
+        lo_c = dict(uenv.carrier_lo)
+        hi_c = dict(uenv.carrier_hi)
+        ok = self._is_carrier_subtype(parse_carrier(sub), parse_carrier(sup), lo_c, hi_c)
+        if ok:
+            uenv.carrier_lo = lo_c
+            uenv.carrier_hi = hi_c
+        return ok
+
+    def _join_same_head(self, ca: CarrierType, cb: CarrierType) -> Optional[str]:
+        head = ca.head
+        if not (ca.args and cb.args and head == cb.head and head != "callable" and len(ca.args) == len(cb.args)):
+            return None
+        joined_args: List[CarrierType] = []
+        for idx, (xa, xb) in enumerate(zip(ca.args, cb.args)):
+            if xa.is_ellipsis and xb.is_ellipsis:
+                joined_args.append(xa)
+                continue
+            if xa.is_ellipsis or xb.is_ellipsis:
+                return None
+            sa = format_carrier(xa)
+            sb = format_carrier(xb)
+            var = self.param_variance(head, idx)
+            if var == "+":
+                joined_args.append(parse_carrier(self.join_carriers(sa, sb)))
+            elif var == "-":
+                m = self.meet_carriers(sa, sb)
+                if m.lower() in UNIVERSAL_BOTTOM_SYMBOLS:
+                    return None
+                joined_args.append(parse_carrier(m))
+            else:
+                if not (self.is_subtype(sa, sb) and self.is_subtype(sb, sa)):
+                    return None
+                joined_args.append(xa)
+        return format_carrier(CarrierType(head=head, args=tuple(joined_args)))
 
     def join_carriers(self, a: str, b: str) -> str:
-        """Compute least upper bound (LUB) `a \\sqcup b` in the bounded carrier poset."""
+        """Compute least upper bound (LUB) `a \\sqcup b` respecting declarative variance."""
         a_s = str(a or "").strip() or "any"
         b_s = str(b or "").strip() or "any"
+        cache_key = (a_s, b_s)
+        cached = self._lub_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        res = self._compute_join_carriers(a_s, b_s)
+        self._lub_cache[cache_key] = res
+        return res
+
+    def _compute_join_carriers(self, a_s: str, b_s: str) -> str:
         if self.is_subtype(a_s, b_s):
             return b_s
         if self.is_subtype(b_s, a_s):
@@ -462,25 +846,21 @@ class BoundedPoset:
 
         ca = parse_carrier(a_s)
         cb = parse_carrier(b_s)
-        if (
-            ca.args
-            and cb.args
-            and ca.head == cb.head
-            and ca.head != "callable"
-            and len(ca.args) == len(cb.args)
-        ):
-            joined_args = tuple(
-                parse_carrier(self.join_carriers(format_carrier(xa), format_carrier(xb)))
-                for xa, xb in zip(ca.args, cb.args)
-            )
-            return format_carrier(CarrierType(head=ca.head, args=joined_args))
+        same_head_attempted = False
+        if ca.args and cb.args and ca.head == cb.head and ca.head != "callable" and len(ca.args) == len(cb.args):
+            same_head_attempted = True
+            joined = self._join_same_head(ca, cb)
+            if joined is not None:
+                return joined
 
         ancs_a = self.type_ancestors(ca.head)
         ancs_b = self.type_ancestors(cb.head)
         common_non_top = [
             anc
             for anc in ancs_a
-            if anc in ancs_b and anc not in self.top_types
+            if anc in ancs_b
+            and anc not in self.top_types
+            and not (same_head_attempted and anc == ca.head)
         ]
         bare_non_top = [c for c in common_non_top if "::" not in c]
         pool = bare_non_top if bare_non_top else common_non_top
@@ -494,6 +874,21 @@ class BoundedPoset:
         ]
         candidates = minimal if minimal else pool
         best = min(candidates, key=lambda c: (ancs_a[c] + ancs_b[c], c))
+
+        if (
+            ca.args
+            and cb.args
+            and len(self.type_variances.get(best, ())) == 1
+            and self.param_variance(best, 0) == "+"
+        ):
+            a_elems = [x for x in ca.args if not x.is_ellipsis]
+            b_elems = [x for x in cb.args if not x.is_ellipsis]
+            if a_elems and b_elems and (len(a_elems) == 1 or ca.head == "tuple") and (len(b_elems) == 1 or cb.head == "tuple"):
+                elem_lub = format_carrier(a_elems[0])
+                for item in a_elems[1:] + b_elems:
+                    elem_lub = self.join_carriers(elem_lub, format_carrier(item))
+                return format_carrier(CarrierType(head=best, args=(parse_carrier(elem_lub),)))
+
         return best
 
     def meet_carriers(self, a: str, b: str) -> str:
@@ -525,6 +920,9 @@ class BoundedPoset:
         start = normalize_typestate(state)
         if start == "any":
             return {"any": 0}
+        cached = self._state_ancestors_cache.get(start)
+        if cached is not None:
+            return cached
         dists: Dict[str, int] = {start: 0}
         queue: List[Tuple[str, int]] = [(start, 0)]
         idx = 0
@@ -535,6 +933,7 @@ class BoundedPoset:
                 if par not in dists:
                     dists[par] = d + 1
                     queue.append((par, d + 1))
+        self._state_ancestors_cache[start] = dists
         return dists
 
     @staticmethod
@@ -549,16 +948,16 @@ class BoundedPoset:
         prod_state: Optional[str],
         cons_state: Optional[str],
         cons_accepted: Iterable[str] = (),
-        prod_domain: str = "",
-        cons_domain: str = "",
+        prod_module: str = "",
+        cons_module: str = "",
     ) -> bool:
         """Multi-parent typestate compatibility over DAG ancestors and disjunctive `accepted_states`."""
-        p_st = normalize_typestate(prod_state, prod_domain)
-        c_st = normalize_typestate(cons_state, cons_domain)
+        p_st = normalize_typestate(prod_state, prod_module)
+        c_st = normalize_typestate(cons_state, cons_module)
 
         targets: List[str] = []
         for s in (cons_accepted or ()):
-            sn = normalize_typestate(s, cons_domain)
+            sn = normalize_typestate(s, cons_module)
             if sn != "any":
                 targets.append(sn)
         if c_st != "any" and c_st not in targets:
@@ -571,19 +970,19 @@ class BoundedPoset:
 
         ancs = self.state_ancestors(p_st)
         for anc in ancs:
-            anc_dom, anc_name = self._split_ns(anc)
+            anc_mod, anc_name = self._split_ns(anc)
             for tgt in targets:
                 if anc == tgt:
                     return True
-                tgt_dom, tgt_name = self._split_ns(tgt)
-                if (not anc_dom or not tgt_dom or anc_dom == tgt_dom) and anc_name == tgt_name:
+                tgt_mod, tgt_name = self._split_ns(tgt)
+                if (not anc_mod or not tgt_mod or anc_mod == tgt_mod) and anc_name == tgt_name:
                     return True
         return False
 
-    def join_states(self, a: Optional[str], b: Optional[str], dom_a: str = "", dom_b: str = "") -> str:
+    def join_states(self, a: Optional[str], b: Optional[str], mod_a: str = "", mod_b: str = "") -> str:
         """Compute LUB typestate `sa \\sqcup sb`, returning `'any'` when states are incomparable."""
-        sa = normalize_typestate(a, dom_a)
-        sb = normalize_typestate(b, dom_b)
+        sa = normalize_typestate(a, mod_a)
+        sb = normalize_typestate(b, mod_b)
         if sa == "any" or sb == "any":
             return "any"
         if self.is_state_compatible(sa, sb):
@@ -605,9 +1004,30 @@ class BoundedPoset:
         return min(candidates, key=lambda c: (ancs_a[c] + ancs_b[c], c))
 
 
+REFINEMENT_SAT = "SAT"
+REFINEMENT_UNSAT = "UNSAT"
+REFINEMENT_UNDECIDED = "UNDECIDED"
+
+
 def _parse_float_token(raw: str) -> Optional[float]:
     try:
-        return float(str(raw).strip())
+        val = float(str(raw).strip())
+        if math.isnan(val):
+            return None
+        return val
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_int_token(raw: str) -> Optional[int]:
+    try:
+        s = str(raw).strip()
+        if not s:
+            return None
+        f = float(s)
+        if not math.isfinite(f) or not f.is_integer():
+            return None
+        return int(f)
     except (TypeError, ValueError):
         return None
 
@@ -620,27 +1040,79 @@ def _split_kv(item: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-@dataclass(frozen=True)
-class RefinementSet:
-    """
-    Decidable numeric interval + boolean-property + predicate refinement lattice.
+def _parse_range_token(raw_v: str) -> Optional[Tuple[float, bool, float, bool]]:
+    s = str(raw_v or "").strip()
+    if not s:
+        return None
+    lo_strict = False
+    hi_strict = False
+    if s[0] in ("[", "("):
+        lo_strict = s[0] == "("
+        s = s[1:]
+    if s and s[-1] in ("]", ")"):
+        hi_strict = s[-1] == ")"
+        s = s[:-1]
+    if ".." in s:
+        parts = s.split("..", 1)
+    elif "," in s:
+        parts = s.split(",", 1)
+    else:
+        return None
+    if len(parts) != 2:
+        return None
+    lo = _parse_float_token(parts[0])
+    hi = _parse_float_token(parts[1])
+    if lo is None or hi is None:
+        return None
+    return lo, lo_strict, hi, hi_strict
 
-    Supports sound entailment (`min=1 |= min=0`, `min=1 |= gt=0`, `min=1 |= nonzero=True`),
-    lattice join (interval hull), and concrete literal bound verification.
+
+def _parse_paren_int(low: str, prefix: str) -> Optional[int]:
+    if not (low.startswith(prefix + "(") and low.endswith(")")):
+        return None
+    inner = low[len(prefix) + 1 : -1].strip()
+    return _parse_int_token(inner)
+
+
+@dataclass(frozen=True)
+class RefinementAlgebra:
+    """
+    Tri-valued decidable interval, divisibility/parity, length, and predicate refinement algebra.
+
+    Detects unsatisfiable bottom (SAT | UNSAT | UNDECIDED) so unknown predicates never silently
+    pass as SAT, and supports exact entailment and lattice join.
     """
 
     lo: Optional[float] = None
     lo_strict: bool = False
     hi: Optional[float] = None
     hi_strict: bool = False
+    ne_vals: Tuple[float, ...] = ()
     nonzero: bool = False
+    finite: bool = False
     non_empty: bool = False
+    len_min: Optional[int] = None
+    len_max: Optional[int] = None
+    parity: Optional[str] = None  # "odd" | "even"
+    divisible_by: Tuple[int, ...] = ()
     dtype: Optional[str] = None
-    predicates: Tuple[str, ...] = ()
+    unknown_predicates: Tuple[str, ...] = ()
+    unsatisfiable: bool = False
+    unsat_reason: Optional[str] = None
+
+    @property
+    def predicates(self) -> Tuple[str, ...]:
+        out: List[str] = []
+        if self.parity:
+            out.append(self.parity)
+        for d in self.divisible_by:
+            out.append(f"divisible_by({d})")
+        out.extend(self.unknown_predicates)
+        return tuple(out)
 
     @property
     def effective_nonzero(self) -> bool:
-        if self.nonzero:
+        if self.nonzero or 0.0 in self.ne_vals or self.parity == "odd":
             return True
         if self.lo is not None and (self.lo > 0.0 or (self.lo == 0.0 and self.lo_strict)):
             return True
@@ -648,176 +1120,473 @@ class RefinementSet:
             return True
         return False
 
+    @property
+    def effective_len_min(self) -> Optional[int]:
+        if self.non_empty:
+            return max(1, self.len_min) if self.len_min is not None else 1
+        return self.len_min
+
+    @property
+    def effective_div_lcm(self) -> int:
+        divs = list(self.divisible_by)
+        if self.parity == "even":
+            divs.append(2)
+        if not divs:
+            return 1
+        acc = 1
+        for d in divs:
+            if d > 0:
+                acc = math.lcm(acc, d)
+        return acc
+
+    def _has_numeric_constraint(self) -> bool:
+        return bool(
+            self.lo is not None
+            or self.hi is not None
+            or self.ne_vals
+            or self.effective_nonzero
+            or self.finite
+            or self.parity is not None
+            or self.divisible_by
+        )
+
     @classmethod
-    def from_invariants(cls, raw_invs: Optional[Iterable[str]]) -> "RefinementSet":
+    def from_invariants(cls, raw_invs: Optional[Iterable[str]]) -> "RefinementAlgebra":
         lo: Optional[float] = None
         lo_strict = False
         hi: Optional[float] = None
         hi_strict = False
+        ne_set: Set[float] = set()
         nonzero = False
+        finite = False
         non_empty = False
+        len_min: Optional[int] = None
+        len_max: Optional[int] = None
+        parity: Optional[str] = None
+        div_set: Set[int] = set()
         dtype: Optional[str] = None
-        preds: Set[str] = set()
+        unknown_preds: Set[str] = set()
+        unsat_reasons: List[str] = []
+
+        def _tighten_lo(num: float, strict: bool) -> None:
+            nonlocal lo, lo_strict
+            if lo is None or num > lo or (num == lo and strict and not lo_strict):
+                lo, lo_strict = num, strict
+
+        def _tighten_hi(num: float, strict: bool) -> None:
+            nonlocal hi, hi_strict
+            if hi is None or num < hi or (num == hi and strict and not hi_strict):
+                hi, hi_strict = num, strict
 
         for raw in (raw_invs or ()):
             s = str(raw or "").strip()
             if not s:
                 continue
             low = s.lower()
-            if low == "non_empty":
+
+            if low in ("non_empty", "nonempty"):
                 non_empty = True
                 continue
-            if low == "nonzero":
+            if low in ("nonzero", "non_zero"):
                 nonzero = True
+                continue
+            if low == "positive":
+                _tighten_lo(0.0, True)
+                continue
+            if low == "negative":
+                _tighten_hi(0.0, True)
+                continue
+            if low in ("non_negative", "nonnegative"):
+                _tighten_lo(0.0, False)
+                continue
+            if low in ("non_positive", "nonpositive"):
+                _tighten_hi(0.0, False)
+                continue
+            if low == "finite":
+                finite = True
+                continue
+            if low in ("odd", "even"):
+                if parity is not None and parity != low:
+                    unsat_reasons.append(f"contradictory parity '{parity}' and '{low}'")
+                parity = low
+                continue
+
+            div_p = _parse_paren_int(low, "divisible_by") or _parse_paren_int(low, "multiple_of")
+            if div_p is not None or (
+                (low.startswith("divisible_by(") or low.startswith("multiple_of(")) and low.endswith(")")
+            ):
+                if div_p is None or div_p <= 0:
+                    unsat_reasons.append(f"invalid divisor in '{s}'")
+                else:
+                    div_set.add(div_p)
                 continue
 
             kv = _split_kv(low)
             if kv is not None:
                 k, v = kv
-                if k in ("min", "gte"):
+                if k in ("min", "gte", "ge"):
                     num = _parse_float_token(v)
                     if num is not None:
-                        if lo is None or num > lo:
-                            lo, lo_strict = num, False
+                        _tighten_lo(num, False)
                         continue
                 elif k == "gt":
                     num = _parse_float_token(v)
                     if num is not None:
-                        if lo is None or num > lo or (num == lo and not lo_strict):
-                            lo, lo_strict = num, True
+                        _tighten_lo(num, True)
                         continue
-                elif k in ("max", "lte"):
+                elif k in ("max", "lte", "le"):
                     num = _parse_float_token(v)
                     if num is not None:
-                        if hi is None or num < hi:
-                            hi, hi_strict = num, False
+                        _tighten_hi(num, False)
                         continue
                 elif k == "lt":
                     num = _parse_float_token(v)
                     if num is not None:
-                        if hi is None or num < hi or (num == hi and not hi_strict):
-                            hi, hi_strict = num, True
+                        _tighten_hi(num, True)
                         continue
-                elif k == "nonzero":
-                    if v in ("true", "1", "yes"):
-                        nonzero = True
+                elif k == "eq":
+                    num = _parse_float_token(v)
+                    if num is not None:
+                        _tighten_lo(num, False)
+                        _tighten_hi(num, False)
+                        continue
+                elif k in ("ne", "neq"):
+                    num = _parse_float_token(v)
+                    if num is not None:
+                        ne_set.add(num)
+                        continue
+                elif k == "range":
+                    rng = _parse_range_token(v)
+                    if rng is not None:
+                        _tighten_lo(rng[0], rng[1])
+                        _tighten_hi(rng[2], rng[3])
+                        continue
+                elif k in ("nonzero", "non_zero") and v in ("true", "1", "yes"):
+                    nonzero = True
                     continue
-                elif k == "non_empty":
-                    if v in ("true", "1", "yes"):
-                        non_empty = True
+                elif k in ("non_empty", "nonempty") and v in ("true", "1", "yes"):
+                    non_empty = True
                     continue
+                elif k == "finite" and v in ("true", "1", "yes"):
+                    finite = True
+                    continue
+                elif k in ("odd", "even") and v in ("true", "1", "yes"):
+                    if parity is not None and parity != k:
+                        unsat_reasons.append(f"contradictory parity '{parity}' and '{k}'")
+                    parity = k
+                    continue
+                elif k in ("divisible_by", "multiple_of"):
+                    dv = _parse_int_token(v)
+                    if dv is None or dv <= 0:
+                        unsat_reasons.append(f"invalid divisor in '{s}'")
+                    else:
+                        div_set.add(dv)
+                    continue
+                elif k in ("len_min", "min_len", "min_length"):
+                    lv = _parse_int_token(v)
+                    if lv is not None:
+                        len_min = max(len_min, lv) if len_min is not None else lv
+                        continue
+                elif k in ("len_max", "max_len", "max_length"):
+                    lv = _parse_int_token(v)
+                    if lv is not None:
+                        len_max = min(len_max, lv) if len_max is not None else lv
+                        continue
+                elif k in ("len", "length"):
+                    lv = _parse_int_token(v)
+                    if lv is not None:
+                        len_min = max(len_min, lv) if len_min is not None else lv
+                        len_max = min(len_max, lv) if len_max is not None else lv
+                        continue
                 elif k == "dtype":
                     if v and v not in ("any", "*"):
+                        if dtype is not None and dtype != v:
+                            unsat_reasons.append(f"conflicting dtypes '{dtype}' and '{v}'")
                         dtype = v
                     continue
 
-            preds.add(low)
+            unknown_preds.add(low)
+
+        if lo is not None and hi is not None:
+            if lo > hi or (lo == hi and (lo_strict or hi_strict)):
+                op_l = ">" if lo_strict else ">="
+                op_h = "<" if hi_strict else "<="
+                unsat_reasons.append(f"empty interval ({op_l} {lo:g} and {op_h} {hi:g})")
+            elif lo == hi and (lo in ne_set or (lo == 0.0 and nonzero)):
+                unsat_reasons.append(f"singleton value {lo:g} excluded by disequality")
+
+        eff_len_min = max(1, len_min) if (non_empty and len_min is not None) else (1 if non_empty else len_min)
+        if len_max is not None and len_max < 0:
+            unsat_reasons.append(f"negative len_max={len_max}")
+        if eff_len_min is not None and len_max is not None and eff_len_min > len_max:
+            unsat_reasons.append(f"empty length range (len_min={eff_len_min} > len_max={len_max})")
+
+        div_lcm = 1
+        for d in sorted(div_set):
+            div_lcm = math.lcm(div_lcm, d)
+        if parity == "odd" and div_lcm % 2 == 0:
+            unsat_reasons.append(f"odd value cannot be divisible by {div_lcm}")
+
+        if not unsat_reasons and (parity is not None or div_lcm > 1):
+            all_excl = set(ne_set) | ({0.0} if nonzero else set())
+            if lo is not None and hi is not None and math.isfinite(lo) and math.isfinite(hi):
+                int_lo = math.floor(lo) + 1 if lo_strict else math.ceil(lo)
+                int_hi = math.ceil(hi) - 1 if hi_strict else math.floor(hi)
+                if int_lo > int_hi:
+                    unsat_reasons.append(f"interval contains no integers for {parity or f'divisible_by({div_lcm})'}")
+                else:
+                    found_int = False
+                    if parity == "odd":
+                        rem = int_lo % div_lcm
+                        cand = int_lo if rem == 0 else int_lo + (div_lcm - rem)
+                        if cand % 2 == 0:
+                            cand += div_lcm
+                        step = 2 * div_lcm
+                        checks = 0
+                        while cand <= int_hi and checks <= len(all_excl) + 2:
+                            if float(cand) not in all_excl:
+                                found_int = True
+                                break
+                            cand += step
+                            checks += 1
+                    else:
+                        step = math.lcm(div_lcm, 2 if parity == "even" else 1)
+                        rem = int_lo % step
+                        cand = int_lo if rem == 0 else int_lo + (step - rem)
+                        checks = 0
+                        while cand <= int_hi and checks <= len(all_excl) + 2:
+                            if float(cand) not in all_excl:
+                                found_int = True
+                                break
+                            cand += step
+                            checks += 1
+                    if not found_int:
+                        unsat_reasons.append("bounded integer domain has no satisfying solution")
 
         return cls(
             lo=lo,
             lo_strict=lo_strict,
             hi=hi,
             hi_strict=hi_strict,
+            ne_vals=tuple(sorted(ne_set)),
             nonzero=nonzero,
+            finite=finite,
             non_empty=non_empty,
+            len_min=len_min,
+            len_max=len_max,
+            parity=parity,
+            divisible_by=tuple(sorted(div_set)),
             dtype=dtype,
-            predicates=tuple(sorted(preds)),
+            unknown_predicates=tuple(sorted(unknown_preds)),
+            unsatisfiable=bool(unsat_reasons),
+            unsat_reason="; ".join(unsat_reasons) if unsat_reasons else None,
         )
 
-    def entails(self, other: "RefinementSet", *, prod_dtype: Optional[str] = None) -> bool:
-        """Return True iff every value satisfying `self` necessarily satisfies `other`."""
+    def entails_status(self, other: "RefinementAlgebra", *, prod_dtype: Optional[str] = None) -> str:
+        """Return tri-valued entailment status (SAT | UNSAT | UNDECIDED) for `self |= other`."""
+        if other.unsatisfiable:
+            return REFINEMENT_UNSAT
+        if self.unsatisfiable:
+            return REFINEMENT_SAT
+
         if other.lo is not None:
             if self.lo is None:
-                return False
+                return REFINEMENT_UNSAT
             if self.lo < other.lo:
-                return False
+                return REFINEMENT_UNSAT
             if self.lo == other.lo and other.lo_strict and not self.lo_strict:
-                return False
+                return REFINEMENT_UNSAT
 
         if other.hi is not None:
             if self.hi is None:
-                return False
+                return REFINEMENT_UNSAT
             if self.hi > other.hi:
-                return False
+                return REFINEMENT_UNSAT
             if self.hi == other.hi and other.hi_strict and not self.hi_strict:
-                return False
+                return REFINEMENT_UNSAT
 
         if other.effective_nonzero and not self.effective_nonzero:
-            return False
+            return REFINEMENT_UNSAT
 
-        if other.non_empty and not self.non_empty:
-            return False
+        for req_ne in other.ne_vals:
+            excluded = req_ne in self.ne_vals or (req_ne == 0.0 and self.effective_nonzero)
+            if not excluded and self.lo is not None and (req_ne < self.lo or (req_ne == self.lo and self.lo_strict)):
+                excluded = True
+            if not excluded and self.hi is not None and (req_ne > self.hi or (req_ne == self.hi and self.hi_strict)):
+                excluded = True
+            if not excluded and self.parity == "odd" and req_ne.is_integer() and int(req_ne) % 2 == 0:
+                excluded = True
+            if not excluded and self.parity == "even" and (not req_ne.is_integer() or int(req_ne) % 2 != 0):
+                excluded = True
+            if not excluded and self.effective_div_lcm > 1 and (not req_ne.is_integer() or int(req_ne) % self.effective_div_lcm != 0):
+                excluded = True
+            if not excluded:
+                return REFINEMENT_UNSAT
+
+        if other.finite and not self.finite:
+            has_finite_bounds = (
+                self.lo is not None
+                and self.hi is not None
+                and math.isfinite(self.lo)
+                and math.isfinite(self.hi)
+            )
+            if not has_finite_bounds:
+                return REFINEMENT_UNSAT
+
+        if other.non_empty:
+            self_lmin = self.effective_len_min
+            if not self.non_empty and (self_lmin is None or self_lmin < 1):
+                return REFINEMENT_UNSAT
+
+        if other.len_min is not None:
+            self_lmin = self.effective_len_min
+            if self_lmin is None or self_lmin < other.len_min:
+                return REFINEMENT_UNSAT
+
+        if other.len_max is not None:
+            if self.len_max is None or self.len_max > other.len_max:
+                return REFINEMENT_UNSAT
+
+        if other.parity == "odd" and self.parity != "odd":
+            return REFINEMENT_UNSAT
+        if other.parity == "even" and self.parity != "even" and self.effective_div_lcm % 2 != 0:
+            return REFINEMENT_UNSAT
+
+        if other.divisible_by:
+            self_lcm = self.effective_div_lcm
+            for req_d in other.divisible_by:
+                if req_d <= 0 or self_lcm % req_d != 0:
+                    return REFINEMENT_UNSAT
 
         if other.dtype:
             eff_dt = self.dtype or (str(prod_dtype).strip().lower() if prod_dtype else None)
             if eff_dt != other.dtype:
-                return False
+                return REFINEMENT_UNSAT
 
-        if other.predicates:
-            p_set = set(self.predicates)
-            for req_p in other.predicates:
-                if req_p not in p_set:
-                    return False
+        if other.unknown_predicates:
+            u_set = set(self.unknown_predicates)
+            if not set(other.unknown_predicates).issubset(u_set):
+                return REFINEMENT_UNDECIDED
 
-        return True
+        return REFINEMENT_SAT
 
-    def check_literal(self, val: Any) -> Tuple[bool, Optional[str]]:
-        """Validate a concrete literal value against interval, parity, nonzero, and non_empty bounds."""
-        has_numeric = self.lo is not None or self.hi is not None or self.effective_nonzero
-        pred_set = {p.lower() for p in self.predicates}
-        req_odd = "odd" in pred_set or "odd=true" in pred_set
-        req_even = "even" in pred_set or "even=true" in pred_set
+    def entails(self, other: "RefinementAlgebra", *, prod_dtype: Optional[str] = None) -> bool:
+        """Return True iff `self |= other` evaluates strictly to REFINEMENT_SAT."""
+        return self.entails_status(other, prod_dtype=prod_dtype) == REFINEMENT_SAT
+
+    def evaluate_literal(self, val: Any, *, enum_values: Optional[Sequence[Any]] = None) -> Tuple[str, Optional[str]]:
+        """Evaluate concrete literal against refinements, returning `(SAT | UNSAT | UNDECIDED, reason)`."""
+        if self.unsatisfiable:
+            return REFINEMENT_UNSAT, self.unsat_reason or "unsatisfiable refinement invariant"
+
+        if enum_values:
+            matched_enum = any(
+                (type(val) is bool) == (type(ev) is bool) and val == ev
+                for ev in enum_values
+            )
+            if not matched_enum:
+                return REFINEMENT_UNSAT, f"value {val!r} not in allowed enum {list(enum_values)}"
+
+        has_num = self._has_numeric_constraint()
+        eff_lmin = self.effective_len_min
 
         if val is None:
-            if has_numeric or self.non_empty or req_odd or req_even:
-                return False, "None violates active refinement constraint"
-            return True, None
+            if has_num or eff_lmin is not None or self.len_max is not None:
+                return REFINEMENT_UNSAT, "None violates active refinement constraint"
+            if self.unknown_predicates:
+                return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+            return REFINEMENT_SAT, None
 
         if isinstance(val, (list, tuple)):
-            if self.non_empty and len(val) == 0:
-                return False, f"expected non_empty value, got empty {type(val).__name__}"
-            if has_numeric or req_odd or req_even:
-                if not val:
-                    return False, f"empty {type(val).__name__} violates numeric refinement"
+            n_items = len(val)
+            if eff_lmin is not None and n_items < eff_lmin:
+                return REFINEMENT_UNSAT, f"length {n_items} violates len_min={eff_lmin}"
+            if self.len_max is not None and n_items > self.len_max:
+                return REFINEMENT_UNSAT, f"length {n_items} violates len_max={self.len_max}"
+            any_undecided: Optional[str] = None
+            if has_num:
+                if n_items == 0:
+                    return REFINEMENT_UNSAT, f"empty {type(val).__name__} violates numeric refinement"
+                elem_ref = replace(self, non_empty=False, len_min=None, len_max=None, unknown_predicates=())
                 for elem in val:
-                    ok_e, err_e = self.check_literal(elem)
-                    if not ok_e:
-                        return False, err_e
-            return True, None
+                    st_e, err_e = elem_ref.evaluate_literal(elem)
+                    if st_e == REFINEMENT_UNSAT:
+                        return REFINEMENT_UNSAT, err_e
+                    if st_e == REFINEMENT_UNDECIDED and any_undecided is None:
+                        any_undecided = err_e
+            if self.unknown_predicates:
+                return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+            if any_undecided is not None:
+                return REFINEMENT_UNDECIDED, any_undecided
+            return REFINEMENT_SAT, None
 
-        if self.non_empty and isinstance(val, (str, dict, set)) and len(val) == 0:
-            return False, f"expected non_empty value, got empty {type(val).__name__}"
+        if isinstance(val, (str, dict, set, bytes)):
+            n_items = len(val)
+            if eff_lmin is not None and n_items < eff_lmin:
+                return REFINEMENT_UNSAT, f"length {n_items} violates len_min={eff_lmin}"
+            if self.len_max is not None and n_items > self.len_max:
+                return REFINEMENT_UNSAT, f"length {n_items} violates len_max={self.len_max}"
+            if has_num:
+                return REFINEMENT_UNSAT, f"non-numeric value {val!r} violates numeric refinement"
+            if self.unknown_predicates:
+                return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+            return REFINEMENT_SAT, None
 
         if isinstance(val, bool):
-            if has_numeric or req_odd or req_even:
-                return False, f"boolean {val!r} violates numeric refinement"
-            return True, None
+            if has_num or eff_lmin is not None or self.len_max is not None:
+                return REFINEMENT_UNSAT, f"boolean {val!r} violates numeric/length refinement"
+            if self.unknown_predicates:
+                return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+            return REFINEMENT_SAT, None
 
         if isinstance(val, (int, float)):
+            if eff_lmin is not None or self.len_max is not None:
+                return REFINEMENT_UNSAT, f"scalar {val!r} violates length refinement"
             fval = float(val)
+            if math.isnan(fval) or ((self.finite or self.lo is not None or self.hi is not None) and not math.isfinite(fval)):
+                return REFINEMENT_UNSAT, f"non-finite value {val!r} violates finite/bounded invariant"
             if self.lo is not None:
                 if fval < self.lo or (self.lo_strict and fval == self.lo):
                     op = ">" if self.lo_strict else ">="
-                    return False, f"value {val} violates {op} {self.lo:g}"
+                    return REFINEMENT_UNSAT, f"value {val} violates {op} {self.lo:g}"
             if self.hi is not None:
                 if fval > self.hi or (self.hi_strict and fval == self.hi):
                     op = "<" if self.hi_strict else "<="
-                    return False, f"value {val} violates {op} {self.hi:g}"
+                    return REFINEMENT_UNSAT, f"value {val} violates {op} {self.hi:g}"
             if self.effective_nonzero and fval == 0.0:
-                return False, f"value {val} violates nonzero invariant"
-            if req_odd and not (fval.is_integer() and int(fval) % 2 != 0):
-                return False, f"value {val} violates odd invariant"
-            if req_even and not (fval.is_integer() and int(fval) % 2 == 0):
-                return False, f"value {val} violates even invariant"
-            return True, None
+                return REFINEMENT_UNSAT, f"value {val} violates nonzero invariant"
+            for nv in self.ne_vals:
+                if fval == nv:
+                    return REFINEMENT_UNSAT, f"value {val} violates != {nv:g}"
+            if self.parity == "odd" and not (fval.is_integer() and int(fval) % 2 != 0):
+                return REFINEMENT_UNSAT, f"value {val} violates odd invariant"
+            if self.parity == "even" and not (fval.is_integer() and int(fval) % 2 == 0):
+                return REFINEMENT_UNSAT, f"value {val} violates even invariant"
+            for d in self.divisible_by:
+                if not (fval.is_integer() and int(fval) % d == 0):
+                    return REFINEMENT_UNSAT, f"value {val} violates divisible_by({d})"
+            if self.unknown_predicates:
+                return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+            return REFINEMENT_SAT, None
 
-        if has_numeric or req_odd or req_even:
-            return False, f"non-numeric value {val!r} violates numeric refinement"
+        if has_num or eff_lmin is not None or self.len_max is not None:
+            return REFINEMENT_UNSAT, f"value {val!r} violates active refinement"
+        if self.unknown_predicates:
+            return REFINEMENT_UNDECIDED, f"Undecidable refinement predicate(s): {', '.join(self.unknown_predicates)}"
+        return REFINEMENT_SAT, None
 
-        return True, None
+    def check_literal(self, val: Any, *, enum_values: Optional[Sequence[Any]] = None) -> Tuple[bool, Optional[str]]:
+        """Validate a concrete literal value; returns True iff evaluation status is strictly SAT."""
+        status, reason = self.evaluate_literal(val, enum_values=enum_values)
+        return status == REFINEMENT_SAT, reason
 
-    def join(self, other: "RefinementSet") -> "RefinementSet":
-        """Least upper bound: outer interval hull and intersection of guaranteed flags/predicates."""
+    def join(self, other: "RefinementAlgebra") -> "RefinementAlgebra":
+        """Least upper bound: outer interval hull, bottom identity, GCD divisors, and common predicates."""
+        if self.unsatisfiable:
+            return other
+        if other.unsatisfiable:
+            return self
+
         if self.lo is not None and other.lo is not None:
             if self.lo < other.lo:
                 j_lo, j_lo_strict = self.lo, self.lo_strict
@@ -839,19 +1608,34 @@ class RefinementSet:
             j_hi, j_hi_strict = None, False
 
         j_nz = self.effective_nonzero and other.effective_nonzero
-        j_ne = self.non_empty and other.non_empty
+        j_ne = tuple(sorted(set(self.ne_vals) & set(other.ne_vals)))
+        j_fin = self.finite and other.finite
+        s_lmin = self.effective_len_min
+        o_lmin = other.effective_len_min
+        j_lmin = min(s_lmin, o_lmin) if (s_lmin is not None and o_lmin is not None) else None
+        j_lmax = max(self.len_max, other.len_max) if (self.len_max is not None and other.len_max is not None) else None
+        j_ne_flag = self.non_empty and other.non_empty
+        j_par = self.parity if self.parity == other.parity else None
+        j_gcd = math.gcd(self.effective_div_lcm, other.effective_div_lcm)
+        j_divs = (j_gcd,) if j_gcd > 1 and j_par != "even" else ((j_gcd,) if j_gcd > 2 else ())
         j_dt = self.dtype if self.dtype == other.dtype else None
-        j_preds = tuple(sorted(set(self.predicates) & set(other.predicates)))
+        j_unk = tuple(sorted(set(self.unknown_predicates) & set(other.unknown_predicates)))
 
-        return RefinementSet(
+        return RefinementAlgebra(
             lo=j_lo,
             lo_strict=j_lo_strict,
             hi=j_hi,
             hi_strict=j_hi_strict,
+            ne_vals=j_ne,
             nonzero=j_nz,
-            non_empty=j_ne,
+            finite=j_fin,
+            non_empty=j_ne_flag,
+            len_min=j_lmin,
+            len_max=j_lmax,
+            parity=j_par,
+            divisible_by=j_divs,
             dtype=j_dt,
-            predicates=j_preds,
+            unknown_predicates=j_unk,
         )
 
     def to_invariants(self) -> Tuple[str, ...]:
@@ -862,14 +1646,160 @@ class RefinementSet:
         if self.hi is not None:
             key = "lt" if self.hi_strict else "max"
             items.append(f"{key}={self.hi:g}")
+        for nv in self.ne_vals:
+            items.append(f"ne={nv:g}")
         if self.nonzero:
             items.append("nonzero=true")
+        if self.finite:
+            items.append("finite")
         if self.non_empty:
             items.append("non_empty")
+        if self.len_min is not None:
+            items.append(f"len_min={self.len_min}")
+        if self.len_max is not None:
+            items.append(f"len_max={self.len_max}")
+        if self.parity:
+            items.append(self.parity)
+        for d in self.divisible_by:
+            items.append(f"divisible_by({d})")
         if self.dtype:
             items.append(f"dtype={self.dtype}")
-        items.extend(self.predicates)
+        items.extend(self.unknown_predicates)
         return tuple(items)
+
+
+class UnitAlgebra:
+    """Declarative dimensional and affine physical/domain unit conversion algebra (zero regex)."""
+
+    def __init__(self, units: Optional[Dict[str, Any]] = None) -> None:
+        self.units: Dict[str, Any] = {}
+        self._exact_map: Dict[str, Any] = {}
+        self._ci_map: Dict[str, Any] = {}
+        ci_conflicts: Set[str] = set()
+
+        for sym_k, spec in (units or {}).items():
+            sym = str(get_attr(spec, "symbol", None) or sym_k or "").strip()
+            if not sym:
+                continue
+            self.units[sym] = spec
+            self._exact_map[sym] = spec
+            sym_l = sym.lower()
+            if sym_l in self._ci_map and self._ci_map[sym_l] is not spec:
+                ci_conflicts.add(sym_l)
+            else:
+                self._ci_map[sym_l] = spec
+            for raw_al in (get_attr(spec, "aliases", None) or ()):
+                al = str(raw_al or "").strip()
+                if not al:
+                    continue
+                self._exact_map.setdefault(al, spec)
+                al_l = al.lower()
+                if al_l not in self._ci_map:
+                    self._ci_map[al_l] = spec
+                elif self._ci_map[al_l] is not spec:
+                    ci_conflicts.add(al_l)
+
+        for amb in ci_conflicts:
+            self._ci_map.pop(amb, None)
+
+    def resolve_unit(self, token: str) -> Optional[Any]:
+        t = str(token or "").strip()
+        if not t:
+            return None
+        if t in self._exact_map:
+            return self._exact_map[t]
+        return self._ci_map.get(t.lower())
+
+    @staticmethod
+    def parse_quantity(raw: Any) -> Optional[Tuple[float, Optional[str]]]:
+        """Parse int/float or `'15 mK'` string into `(numeric_value, unit_token_or_None)` without regex."""
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, (int, float)):
+            fv = float(raw)
+            return (fv, None) if math.isfinite(fv) else None
+        if not isinstance(raw, str):
+            return None
+        s = raw.strip()
+        if not s:
+            return None
+
+        n = len(s)
+        i = 0
+        if s[i] in ("+", "-"):
+            i += 1
+        saw_digit = False
+        while i < n and s[i].isdigit():
+            saw_digit = True
+            i += 1
+        if i < n and s[i] == ".":
+            i += 1
+            while i < n and s[i].isdigit():
+                saw_digit = True
+                i += 1
+        if not saw_digit:
+            return None
+        if i < n and s[i] in ("e", "E"):
+            exp_idx = i + 1
+            if exp_idx < n and s[exp_idx] in ("+", "-"):
+                exp_idx += 1
+            if exp_idx < n and s[exp_idx].isdigit():
+                i = exp_idx
+                while i < n and s[i].isdigit():
+                    i += 1
+
+        try:
+            num = float(s[:i])
+        except ValueError:
+            return None
+        if not math.isfinite(num):
+            return None
+
+        rest = s[i:].strip()
+        if not rest:
+            return num, None
+        if any(ch.isspace() for ch in rest):
+            return None
+        return num, rest
+
+    def convert(self, value: float, from_unit: str, to_unit: str) -> Tuple[bool, Optional[float], Optional[str]]:
+        u_from = self.resolve_unit(from_unit)
+        u_to = self.resolve_unit(to_unit)
+        if u_from is None or u_to is None:
+            return False, None, f"Unknown unit in conversion: {from_unit!r} -> {to_unit!r}"
+        dim_from = str(get_attr(u_from, "dimension", "") or "").strip().lower()
+        dim_to = str(get_attr(u_to, "dimension", "") or "").strip().lower()
+        if dim_from != dim_to:
+            return False, None, f"Incompatible unit dimensions: '{from_unit}' ({dim_from}) vs '{to_unit}' ({dim_to})"
+        s_from = float(get_attr(u_from, "scale_to_base", 1.0))
+        o_from = float(get_attr(u_from, "offset_to_base", 0.0))
+        s_to = float(get_attr(u_to, "scale_to_base", 1.0))
+        o_to = float(get_attr(u_to, "offset_to_base", 0.0))
+        if s_to == 0.0:
+            return False, None, f"Zero scale_to_base on target unit '{to_unit}'"
+        base_val = float(value) * s_from + o_from
+        out_val = (base_val - o_to) / s_to
+        return True, out_val, None
+
+    def coerce_value(self, raw: Any, target_unit: Optional[str]) -> Tuple[bool, Any, Optional[str]]:
+        if not target_unit:
+            return True, raw, None
+        if isinstance(raw, (list, tuple)):
+            converted: List[Any] = []
+            for item in raw:
+                ok_i, val_i, err_i = self.coerce_value(item, target_unit)
+                if not ok_i:
+                    return False, None, err_i
+                converted.append(val_i)
+            return True, (tuple(converted) if isinstance(raw, tuple) else converted), None
+
+        parsed = self.parse_quantity(raw)
+        if parsed is None:
+            return False, None, f"Cannot parse quantity {raw!r} for unit '{target_unit}'"
+        num, src_unit = parsed
+        if src_unit is None:
+            return True, raw, None
+        return self.convert(num, src_unit, target_unit)
 
 
 _SHAPE_WILDCARDS: Tuple[str, ...] = ("", "*", "?", "any", "none", "_")
@@ -879,6 +1809,36 @@ def _is_concrete_int(val: Any) -> bool:
     return isinstance(val, int) and not isinstance(val, bool)
 
 
+def _validate_opaque_cons_shape(
+    cons_shape: Sequence[Union[int, str, None]],
+    prod_rank: Optional[Union[int, str]],
+    shared_cons_bindings: Optional[Dict[str, Union[int, str]]],
+) -> bool:
+    """Permit missing producer shape ONLY when rank matches and consumer dims are fresh distinct symbols/wildcards."""
+    if not _is_concrete_int(prod_rank) or int(prod_rank) != len(cons_shape):
+        return False
+    seen_syms: Set[str] = set()
+    new_bindings: Dict[str, Union[int, str]] = {}
+    for c_dim in cons_shape:
+        if _is_concrete_int(c_dim):
+            return False
+        if c_dim is None:
+            continue
+        sym = str(c_dim).strip()
+        if sym.lower() in _SHAPE_WILDCARDS:
+            continue
+        if sym in seen_syms:
+            return False
+        if shared_cons_bindings is not None and sym in shared_cons_bindings:
+            return False
+        seen_syms.add(sym)
+        if shared_cons_bindings is not None:
+            new_bindings[sym] = f"opaque_dim:{sym}"
+    if shared_cons_bindings is not None:
+        shared_cons_bindings.update(new_bindings)
+    return True
+
+
 def unify_shapes(
     prod_shape: Optional[Sequence[Union[int, str, None]]],
     cons_shape: Optional[Sequence[Union[int, str, None]]],
@@ -886,27 +1846,52 @@ def unify_shapes(
     prod_length: Optional[Union[int, str]] = None,
     cons_length: Optional[Union[int, str]] = None,
     cons_rank_poly: bool = False,
+    prod_rank: Optional[Union[int, str]] = None,
+    strict_layout: bool = True,
+    shared_cons_bindings: Optional[Dict[str, Union[int, str]]] = None,
 ) -> bool:
     """
-    Unify producer and consumer dimensional shapes and container lengths.
+    Unify producer and consumer dimensional shapes and container lengths across shared slot bindings.
 
-    Enforces concrete equality and consistent symbolic dimension variable bindings
-    (e.g., `["N", "N"]` accepts `[4, 4]` and rejects `[3, 4]`), treating `*`/`?`/`_` as wildcards.
+    Under `strict_layout=True`, unshaped producers (`prod_shape is None`) are rejected unless
+    `cons_rank_poly=True` or `prod_rank` matches `len(cons_shape)` and every consumer dimension
+    is a wildcard or fresh distinct unbound symbolic variable.
     """
-    if _is_concrete_int(cons_length) and _is_concrete_int(prod_length):
-        if int(prod_length) != int(cons_length):
+    if _is_concrete_int(cons_length):
+        if _is_concrete_int(prod_length):
+            if int(prod_length) != int(cons_length):
+                return False
+        elif strict_layout and not cons_rank_poly:
             return False
 
-    if cons_rank_poly or cons_shape is None or prod_shape is None:
+    if cons_rank_poly or cons_shape is None:
         return True
+
+    if prod_shape is None:
+        if not strict_layout:
+            return True
+        return _validate_opaque_cons_shape(cons_shape, prod_rank, shared_cons_bindings)
 
     if len(prod_shape) != len(cons_shape):
         return False
 
+    cons_bindings: Dict[str, Union[int, str]] = dict(shared_cons_bindings or ())
     prod_bindings: Dict[str, Union[int, str]] = {}
-    cons_bindings: Dict[str, Union[int, str]] = {}
+    opaque_idx = 0
     for p_dim, c_dim in zip(prod_shape, cons_shape):
-        if p_dim is None or c_dim is None:
+        if c_dim is None:
+            continue
+        if p_dim is None:
+            if not strict_layout:
+                continue
+            if _is_concrete_int(c_dim):
+                return False
+            sym = str(c_dim).strip()
+            if sym.lower() not in _SHAPE_WILDCARDS:
+                if sym in cons_bindings:
+                    return False
+                opaque_idx += 1
+                cons_bindings[sym] = f"opaque_dim:{sym}:{opaque_idx}"
             continue
         if _is_concrete_int(p_dim) and _is_concrete_int(c_dim):
             if int(p_dim) != int(c_dim):
@@ -936,6 +1921,9 @@ def unify_shapes(
                     if p_sym in prod_bindings and prod_bindings[p_sym] != p_target:
                         return False
                     prod_bindings[p_sym] = p_target
+
+    if shared_cons_bindings is not None:
+        shared_cons_bindings.update(cons_bindings)
     return True
 
 
@@ -950,11 +1938,17 @@ def join_shapes(
 
 
 __all__ = [
+    "REFINEMENT_SAT",
+    "REFINEMENT_UNSAT",
+    "REFINEMENT_UNDECIDED",
+    "normalize_variance_token",
     "CarrierType",
+    "UnificationEnv",
     "parse_carrier",
     "format_carrier",
-    "BoundedPoset",
-    "RefinementSet",
+    "CarrierLattice",
+    "RefinementAlgebra",
+    "UnitAlgebra",
     "unify_shapes",
     "join_shapes",
 ]

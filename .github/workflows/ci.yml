@@ -12,7 +12,7 @@ on:
 
 jobs:
   lint-and-validate:
-    name: Lint, Compile & Validate Lattice
+    name: Lint, Compile & Validate Universe
     runs-on: ubuntu-latest
 
     steps:
@@ -44,19 +44,19 @@ jobs:
         run: |
           python -c "import ast, pathlib, sys; hits = [f'{p}:{n.lineno}' for d in ('src', 'scripts', 'tools', 'benchmarks', 'tests') if pathlib.Path(d).is_dir() for p in sorted(pathlib.Path(d).rglob('*.py')) for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'), str(p))) if isinstance(n, ast.Name) and n.id == 'frozenset']; print('frozenset hits:', hits) if hits else print('ZERO_FROZENSET_OK'); sys.exit(1 if hits else 0)"
 
-      - name: Domain Tree Schema & Integrity Linting
+      - name: Module Manifest Schema & Integrity Linting
         run: |
-          python scripts/lint_trees.py --include-fixtures
+          python scripts/lint_modules.py --include-fixtures
 
-      - name: Strict Five-Axis & Neutrality Tree Audit
+      - name: Strict Five-Axis & Neutrality Module Audit
         run: |
-          python scripts/audit_trees.py --strict-five-axis --strict-neutral --include-fixtures
+          python scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures
 
       - name: Canonical Manifest Idempotency Check
         run: |
-          python scripts/neutralize_trees.py --check --include-fixtures
+          python scripts/neutralize_modules.py --check --include-fixtures
 
-      - name: Compile, Validate & Audit SQLite v4 Lattice
+      - name: Compile, Validate & Audit SQLite v5 Universe
         run: |
           python strata_cli.py compile --clean
           python strata_cli.py validate

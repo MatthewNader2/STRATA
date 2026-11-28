@@ -1,0 +1,4507 @@
+{
+  "module": "audio",
+  "version": "1.0.0",
+  "description": "Audio waveform ingestion, sample rate conversion, spectral transforms, normalization, and audio synthesis morphisms.",
+  "is_core": false,
+  "imports": [
+    "matplotlib",
+    "numpy",
+    "python_core"
+  ],
+  "types": {
+    "audio_waveform": {
+      "parent": "ndarray"
+    },
+    "sample_rate": {
+      "parent": "int"
+    },
+    "spectrogram": {
+      "parent": "ndarray"
+    },
+    "stft_matrix": {
+      "parent": "ndarray"
+    },
+    "audio_file": {
+      "parent": "File[audio_format]"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "audio",
+    "states": [
+      {
+        "name": "audio::amplitude_value",
+        "description": "Scalar peak absolute amplitude measurement."
+      },
+      {
+        "name": "audio::audio_file_path",
+        "description": "Filesystem path pointing to an encoded audio format file (.wav, .flac, .ogg)."
+      },
+      {
+        "name": "audio::channel_count",
+        "description": "Discrete integer count of spatial audio channels or Mel frequency bands."
+      },
+      {
+        "name": "audio::clipped",
+        "parent_state": "audio::floating_waveform",
+        "description": "Waveform with dynamic range constrained within hard amplitude thresholds."
+      },
+      {
+        "name": "audio::coefficient",
+        "description": "Difference equation pre-emphasis multiplier scalar."
+      },
+      {
+        "name": "audio::concatenated",
+        "parent_state": "audio::floating_waveform",
+        "description": "Sequentially appended composite audio waveform."
+      },
+      {
+        "name": "audio::db_scale",
+        "description": "Decibel gain factor or ratio scalar."
+      },
+      {
+        "name": "audio::destination_path",
+        "description": "Filesystem destination path for persisting audio, image, or serialized data."
+      },
+      {
+        "name": "audio::duration_sec",
+        "description": "Temporal length or offset scalar specified in seconds."
+      },
+      {
+        "name": "audio::duty_cycle",
+        "description": "Square wave duty cycle scalar bounded in [0.0, 1.0]."
+      },
+      {
+        "name": "audio::energy_value",
+        "description": "Scalar root-mean-square or zero-crossing rate energy metric."
+      },
+      {
+        "name": "audio::faded",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform with boundary fade-in or fade-out envelopes applied."
+      },
+      {
+        "name": "audio::filter_order",
+        "description": "Polynomial order of an infinite impulse response or Butterworth filter."
+      },
+      {
+        "name": "audio::filter_q",
+        "description": "Dimensionless quality factor Q specifying notch filter resonance bandwidth."
+      },
+      {
+        "name": "audio::filtered",
+        "parent_state": "audio::floating_waveform",
+        "description": "Time-domain signal processed through frequency-selective filters."
+      },
+      {
+        "name": "audio::floating_waveform",
+        "description": "Floating-point numeric audio time-series tensor (typically bounded in [-1.0, 1.0])."
+      },
+      {
+        "name": "audio::frequency_hz",
+        "description": "Frequency metric or sampling rate scalar specified in Hertz (Hz)."
+      },
+      {
+        "name": "audio::gain_adjusted",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform scaled by a decibel gain multiplier."
+      },
+      {
+        "name": "audio::integer_waveform",
+        "parent_state": "audio::floating_waveform",
+        "description": "Integer PCM audio time-series tensor (e.g. 16-bit or 24-bit PCM)."
+      },
+      {
+        "name": "audio::max_amplitude",
+        "description": "Scalar amplitude limit or scaling parameter."
+      },
+      {
+        "name": "audio::mel_spectrum",
+        "description": "Non-linear Mel-scale filtered spectral energy representation."
+      },
+      {
+        "name": "audio::mono_waveform",
+        "parent_state": "audio::floating_waveform",
+        "description": "Single-channel monophonic audio waveform."
+      },
+      {
+        "name": "audio::padded",
+        "parent_state": "audio::floating_waveform",
+        "description": "Waveform prepended or appended with silence padding."
+      },
+      {
+        "name": "audio::peak_normalized",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform scaled such that peak absolute amplitude matches target."
+      },
+      {
+        "name": "audio::plot_saved",
+        "description": "Rendered visual image successfully written to storage disk."
+      },
+      {
+        "name": "audio::resampled",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform converted to a target sampling frequency."
+      },
+      {
+        "name": "audio::reversed",
+        "parent_state": "audio::floating_waveform",
+        "description": "Waveform with reversed time axis (retrograde playback)."
+      },
+      {
+        "name": "audio::rms_normalized",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform scaled such that root-mean-square loudness matches target."
+      },
+      {
+        "name": "audio::spectrogram_db",
+        "description": "Decibel-scaled logarithmic spectrogram representation."
+      },
+      {
+        "name": "audio::spectrogram_magnitude",
+        "description": "Real-valued magnitude or power distribution over time and frequency."
+      },
+      {
+        "name": "audio::stereo_waveform",
+        "parent_state": "audio::floating_waveform",
+        "description": "Dual-channel stereophonic audio waveform."
+      },
+      {
+        "name": "audio::stft_complex",
+        "description": "Short-Time Fourier Transform complex-valued time-frequency representation."
+      },
+      {
+        "name": "audio::synthetic",
+        "parent_state": "audio::floating_waveform",
+        "description": "Waveform procedurally generated via mathematical synthesis."
+      },
+      {
+        "name": "audio::trimmed",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform with temporal slices or low-energy silence removed."
+      },
+      {
+        "name": "audio::unnormalized",
+        "parent_state": "audio::floating_waveform",
+        "description": "Audio waveform with unconstrained or arbitrary amplitude scaling."
+      },
+      {
+        "name": "audio::window_size",
+        "description": "Sample count per Fourier transform window segment."
+      },
+      {
+        "name": "audio::written",
+        "description": "File successfully written and verified on storage disk."
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "AUDIO_READ_SOUNDFILE",
+      "module_name": "audio",
+      "docstring": "Reads an audio file from disk into a NumPy floating point array and sample rate integer.",
+      "code_template": "{waveform}, {sample_rate} = sf.read({filepath})",
+      "code_templates": {},
+      "dependencies": [
+        "import soundfile as sf"
+      ],
+      "domain": {
+        "filepath": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::audio_file_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to audio file (.wav, .flac, .ogg).",
+          "slot_role": "source_data"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio signal data as NumPy array.",
+          "slot_role": "data_output"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "filepath",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_READ_SCIPY_WAV",
+      "module_name": "audio",
+      "docstring": "Reads an uncompressed WAV file using scipy.io.wavfile.",
+      "code_template": "{sample_rate}, {waveform} = wavfile.read({filepath})",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy.io import wavfile"
+      ],
+      "domain": {
+        "filepath": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::audio_file_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to standard WAV audio file.",
+          "slot_role": "source_data"
+        }
+      },
+      "codomain": {
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_output"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::integer_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Raw audio waveform data array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "filepath",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GENERATE_SINE_WAVE",
+      "module_name": "audio",
+      "docstring": "Generates a synthetic sine tone waveform given frequency, duration, and sampling rate.",
+      "code_template": "_t = np.linspace(0.0, {duration}, int({sample_rate} * {duration}), endpoint=False)\n{waveform} = ({amplitude} * np.sin(2.0 * np.pi * {frequency} * _t)).astype(np.float32)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "frequency": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Frequency of sine wave in Hz.",
+          "slot_role": "configuration"
+        },
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration in seconds.",
+          "slot_role": "configuration"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 44100,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "amplitude": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Peak amplitude of generated waveform.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::synthetic",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Synthesized sine wave array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "duration",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GENERATE_SQUARE_WAVE",
+      "module_name": "audio",
+      "docstring": "Generates a periodic square wave audio signal with a specified duty cycle.",
+      "code_template": "_t = np.linspace(0.0, {duration}, int({sample_rate} * {duration}), endpoint=False)\n{waveform} = ({amplitude} * signal.square(2.0 * np.pi * {frequency} * _t, duty={duty})).astype(np.float32)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np",
+        "from scipy import signal"
+      ],
+      "domain": {
+        "frequency": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Frequency of square wave in Hz.",
+          "slot_role": "configuration"
+        },
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration in seconds.",
+          "slot_role": "configuration"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 44100,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "amplitude": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Peak amplitude of generated signal.",
+          "slot_role": "configuration"
+        },
+        "duty": {
+          "carrier": "float",
+          "typestate": "audio::duty_cycle",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.5,
+          "description": "Duty cycle fraction between 0.0 and 1.0.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::synthetic",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Synthesized square wave array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "duration",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GENERATE_WHITE_NOISE",
+      "module_name": "audio",
+      "docstring": "Generates a uniform random white noise buffer of specified duration.",
+      "code_template": "{waveform} = np.random.uniform(-{amplitude}, {amplitude}, int({sample_rate} * {duration})).astype(np.float32)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration in seconds.",
+          "slot_role": "configuration"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 44100,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "configuration"
+        },
+        "amplitude": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Maximum absolute amplitude of noise signal.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::synthetic",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Synthesized uniform white noise waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "duration",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GENERATE_SILENCE",
+      "module_name": "audio",
+      "docstring": "Creates a zeroed waveform array representing silence of given duration and channels.",
+      "code_template": "_num_samples = int({sample_rate} * {duration})\n{waveform} = np.zeros((_num_samples, {num_channels}) if {num_channels} > 1 else (_num_samples,), dtype=np.float32)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration in seconds.",
+          "slot_role": "configuration"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 44100,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "num_channels": {
+          "carrier": "int",
+          "typestate": "audio::channel_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "description": "Number of audio channels (1 for mono, 2 for stereo).",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::synthetic",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Zero-filled silent waveform array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "duration",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GENERATE_CHIRP",
+      "module_name": "audio",
+      "docstring": "Generates a linear frequency-swept chirp waveform over a specified duration.",
+      "code_template": "_t = np.linspace(0.0, {duration}, int({sample_rate} * {duration}), endpoint=False)\n{waveform} = signal.chirp(_t, f0={f0}, t1={duration}, f1={f1}, method='linear').astype(np.float32)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np",
+        "from scipy import signal"
+      ],
+      "domain": {
+        "f0": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Starting frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "f1": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Terminal frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration of sweep in seconds.",
+          "slot_role": "configuration"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 44100,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::synthetic",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Synthesized chirp sweep waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "duration",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GET_DURATION",
+      "module_name": "audio",
+      "docstring": "Calculates the total duration in seconds from waveform length and sampling rate.",
+      "code_template": "{duration} = float(len({waveform}) / {sample_rate})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duration of the audio signal in seconds.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "duration",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GET_SAMPLE_RATE",
+      "module_name": "audio",
+      "docstring": "Extracts integer sampling frequency from sample rate metadata container.",
+      "code_template": "{sample_rate} = int({sample_rate_in})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "sample_rate_in": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input sampling frequency container or descriptor.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extracted sampling frequency in Hz.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "sample_rate_in",
+      "primary_codomain_slot": "sample_rate",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GET_NUM_CHANNELS",
+      "module_name": "audio",
+      "docstring": "Inspects waveform array dimension to determine channel count (mono vs stereo/multichannel).",
+      "code_template": "{num_channels} = 1 if {waveform}.ndim == 1 else {waveform}.shape[1]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio signal array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "num_channels": {
+          "carrier": "int",
+          "typestate": "audio::channel_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Channel count (1 for mono, 2+ for multichannel).",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "num_channels",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GET_RMS_ENERGY",
+      "module_name": "audio",
+      "docstring": "Calculates root-mean-square (RMS) energy metric across the waveform array.",
+      "code_template": "{rms} = float(np.sqrt(np.mean(np.square({waveform}))))",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio signal array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "rms": {
+          "carrier": "float",
+          "typestate": "audio::energy_value",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Root-mean-square amplitude energy.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "rms",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_GET_PEAK_AMPLITUDE",
+      "module_name": "audio",
+      "docstring": "Calculates maximum absolute peak amplitude across all samples.",
+      "code_template": "{peak} = float(np.max(np.abs({waveform})))",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio signal array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "peak": {
+          "carrier": "float",
+          "typestate": "audio::amplitude_value",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Maximum absolute amplitude.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "peak",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_COMPUTE_ZERO_CROSSING_RATE",
+      "module_name": "audio",
+      "docstring": "Calculates zero-crossing rate indicating frequency content and noisiness.",
+      "code_template": "_mono = {waveform}.mean(axis=1) if {waveform}.ndim > 1 else {waveform}\n{zcr} = float(np.mean(np.abs(np.diff(np.signbit(_mono)))))",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "zcr": {
+          "carrier": "float",
+          "typestate": "audio::energy_value",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Zero-crossing rate across the waveform buffer.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "zcr",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_STEREO_TO_MONO",
+      "module_name": "audio",
+      "docstring": "Downmixes multichannel or stereo audio to single-channel mono by averaging across channels.",
+      "code_template": "{mono_waveform} = np.mean({waveform}, axis=-1) if {waveform}.ndim > 1 else {waveform}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::stereo_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stereo or multi-channel audio array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "mono_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Downmixed single-channel mono waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "mono_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "layout",
+          "typestate"
+        ],
+        "cost_tier": 10.0,
+        "lossy": true,
+        "requires_intent": true
+      }
+    },
+    {
+      "morphism_id": "AUDIO_MONO_TO_STEREO",
+      "module_name": "audio",
+      "docstring": "Expands single-channel mono audio to 2-channel stereo by duplicating the channel.",
+      "code_template": "{stereo_waveform} = np.column_stack([{waveform}, {waveform}]) if {waveform}.ndim == 1 else {waveform}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Single-channel mono audio waveform.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "stereo_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::stereo_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Duplicated two-channel stereo waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "stereo_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "layout",
+          "typestate"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
+    },
+    {
+      "morphism_id": "AUDIO_SPLIT_CHANNELS",
+      "module_name": "audio",
+      "docstring": "Splits 2-channel stereo audio into separate left and right mono arrays.",
+      "code_template": "{left_channel} = {waveform}[:, 0]\n{right_channel} = {waveform}[:, 1]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::stereo_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stereo audio array with shape (N, 2).",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "left_channel": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left channel audio array.",
+          "slot_role": "data_output"
+        },
+        "right_channel": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right channel audio array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "left_channel",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_MERGE_CHANNELS",
+      "module_name": "audio",
+      "docstring": "Stacks discrete left and right mono channel arrays into a stereo matrix.",
+      "code_template": "{stereo_waveform} = np.column_stack([{left_channel}, {right_channel}])",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "left_channel": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left audio channel array.",
+          "slot_role": "data_input"
+        },
+        "right_channel": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::mono_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right audio channel array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "stereo_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::stereo_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Merged stereo waveform array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "left_channel",
+      "primary_codomain_slot": "stereo_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_NORMALIZE_PEAK",
+      "module_name": "audio",
+      "docstring": "Normalizes waveform amplitude to peak target level (e.g. 1.0 or 0.95) to prevent clipping.",
+      "code_template": "_max = np.max(np.abs({waveform}))\n{norm_waveform} = ({waveform} / _max * {target_peak}) if _max > 0 else {waveform}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::unnormalized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "target_peak": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.95,
+          "description": "Target absolute maximum amplitude.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "norm_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::peak_normalized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Normalized audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "norm_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_NORMALIZE_RMS",
+      "module_name": "audio",
+      "docstring": "Scales waveform amplitude so that root-mean-square loudness reaches target level.",
+      "code_template": "_rms = np.sqrt(np.mean(np.square({waveform})))\n{norm_waveform} = ({waveform} / _rms * {target_rms}) if _rms > 0 else {waveform}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::unnormalized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "target_rms": {
+          "carrier": "float",
+          "typestate": "audio::energy_value",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.1,
+          "description": "Target root-mean-square amplitude.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "norm_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::rms_normalized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "RMS-normalized audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "norm_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_APPLY_GAIN_DB",
+      "module_name": "audio",
+      "docstring": "Adjusts waveform amplitude using decibel gain multiplier factor.",
+      "code_template": "{gained_waveform} = {waveform} * (10.0 ** ({gain_db} / 20.0))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "gain_db": {
+          "carrier": "float",
+          "typestate": "audio::db_scale",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Gain adjustment in decibels.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "gained_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::gain_adjusted",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Gain-adjusted audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "gained_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_FADE_IN",
+      "module_name": "audio",
+      "docstring": "Applies a smooth linear ramp fade-in envelope to the start of audio waveform.",
+      "code_template": "_samples = min(int({sample_rate} * {fade_duration}), len({waveform}))\n{faded_waveform} = np.concatenate([{waveform}[:_samples] * (np.linspace(0.0, 1.0, _samples)[:, None] if {waveform}.ndim > 1 else np.linspace(0.0, 1.0, _samples)), {waveform}[_samples:]], axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "fade_duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.1,
+          "description": "Fade-in ramp duration in seconds.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "faded_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::faded",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform with fade-in envelope applied.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "faded_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_FADE_OUT",
+      "module_name": "audio",
+      "docstring": "Applies a smooth linear decay fade-out envelope to the tail of audio waveform.",
+      "code_template": "_samples = min(int({sample_rate} * {fade_duration}), len({waveform}))\n{faded_waveform} = np.concatenate([{waveform}[:-_samples], {waveform}[-_samples:] * (np.linspace(1.0, 0.0, _samples)[:, None] if {waveform}.ndim > 1 else np.linspace(1.0, 0.0, _samples))], axis=0) if _samples > 0 else {waveform}.copy()",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "fade_duration": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.1,
+          "description": "Fade-out ramp duration in seconds.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "faded_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::faded",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform with fade-out envelope applied.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "faded_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_HARD_CLIP",
+      "module_name": "audio",
+      "docstring": "Clamps waveform sample amplitudes within symmetric hard threshold limits.",
+      "code_template": "{clipped_waveform} = np.clip({waveform}, -{threshold}, {threshold})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "threshold": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Symmetric clipping threshold boundary.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "clipped_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::clipped",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform clamped to [-threshold, threshold].",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "clipped_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_TRIM_SLICE",
+      "module_name": "audio",
+      "docstring": "Extracts temporal subsegment from waveform between start_sec and end_sec timestamps.",
+      "code_template": "{sliced_waveform} = {waveform}[max(0, int({start_sec} * {sample_rate})):min(len({waveform}), int({end_sec} * {sample_rate}))]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "start_sec": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.0,
+          "description": "Start time offset in seconds.",
+          "slot_role": "configuration"
+        },
+        "end_sec": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "End time offset in seconds.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "sliced_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::trimmed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Segment sliced between start_sec and end_sec.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "sliced_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_TRIM_SILENCE",
+      "module_name": "audio",
+      "docstring": "Trims leading and trailing audio samples whose absolute amplitude remains below threshold.",
+      "code_template": "_idx = np.where(np.max(np.abs({waveform}), axis=-1) > {threshold} if {waveform}.ndim > 1 else np.abs({waveform}) > {threshold})[0]\n{trimmed_waveform} = {waveform}[_idx[0]:_idx[-1] + 1] if len(_idx) > 0 else {waveform}[:0]",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "threshold": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.01,
+          "description": "Absolute amplitude threshold for silence.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "trimmed_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::trimmed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform with leading and trailing silence stripped.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "trimmed_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_CONCATENATE",
+      "module_name": "audio",
+      "docstring": "Concatenates two audio waveforms sequentially along the time dimension.",
+      "code_template": "{concat_waveform} = np.concatenate([{waveform_a}, {waveform_b}], axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform_a": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First audio signal segment.",
+          "slot_role": "data_input"
+        },
+        "waveform_b": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second audio signal segment.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "concat_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::concatenated",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Concatenated audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform_a",
+      "primary_codomain_slot": "concat_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_TIME_REVERSE",
+      "module_name": "audio",
+      "docstring": "Reverses audio waveform samples temporally for backwards playback.",
+      "code_template": "{reversed_waveform} = {waveform}[::-1]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "reversed_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::reversed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Temporally inverted waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "reversed_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
+        "source_slot": "waveform"
+      }
+    },
+    {
+      "morphism_id": "AUDIO_TIME_PAD",
+      "module_name": "audio",
+      "docstring": "Pads start and end of audio signal with specified durations of silence.",
+      "code_template": "{padded_waveform} = np.pad({waveform}, ((int({pad_start_sec} * {sample_rate}), int({pad_end_sec} * {sample_rate})), (0, 0)) if {waveform}.ndim > 1 else ((int({pad_start_sec} * {sample_rate}), int({pad_end_sec} * {sample_rate})),), mode='constant')",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "pad_start_sec": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.5,
+          "description": "Duration of leading silence padding in seconds.",
+          "slot_role": "configuration"
+        },
+        "pad_end_sec": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.5,
+          "description": "Duration of trailing silence padding in seconds.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "padded_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::padded",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform padded with silence at start and end.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "padded_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_RESAMPLE_SCIPY",
+      "module_name": "audio",
+      "docstring": "Resamples audio signal to target sampling rate using Fourier method via scipy.signal.resample.",
+      "code_template": "{resampled_waveform}, {new_sr} = signal.resample({waveform}, int(round(len({waveform}) * float({target_sr}) / float({orig_sr}))), axis=0).astype({waveform}.dtype), int({target_sr})",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "orig_sr": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Original sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "target_sr": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target sampling rate in Hz.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "resampled_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::resampled",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Resampled audio waveform array.",
+          "slot_role": "data_output"
+        },
+        "new_sr": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated sampling rate in Hz.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "resampled_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_ADD_ECHO",
+      "module_name": "audio",
+      "docstring": "Applies a single-tap delay echo reflection with exponential decay.",
+      "code_template": "_pad = np.zeros((int({delay_sec} * {sample_rate}), {waveform}.shape[1]) if {waveform}.ndim > 1 else (int({delay_sec} * {sample_rate}),), dtype={waveform}.dtype)\n{echo_waveform} = np.concatenate([{waveform}, _pad], axis=0) + {decay} * np.concatenate([_pad, {waveform}], axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "delay_sec": {
+          "carrier": "float",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.25,
+          "description": "Echo delay offset in seconds.",
+          "slot_role": "configuration"
+        },
+        "decay": {
+          "carrier": "float",
+          "typestate": "audio::max_amplitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.4,
+          "description": "Decay factor / feedback amplitude.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "echo_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform with added echo delay.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "echo_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_COMPUTE_STFT",
+      "module_name": "audio",
+      "docstring": "Computes Short-Time Fourier Transform (STFT) matrix using scipy.signal.stft.",
+      "code_template": "{freqs}, {times}, {zxx} = signal.stft({waveform}, fs={sample_rate}, nperseg={nperseg})",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "nperseg": {
+          "carrier": "int",
+          "typestate": "audio::window_size",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1024,
+          "description": "Length of each STFT segment window.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "freqs": {
+          "carrier": "ndarray",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of sample frequencies.",
+          "slot_role": "data_output"
+        },
+        "times": {
+          "carrier": "ndarray",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of segment times.",
+          "slot_role": "data_output"
+        },
+        "zxx": {
+          "carrier": "stft_matrix",
+          "typestate": "audio::stft_complex",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "STFT of waveform as complex array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "zxx",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_COMPUTE_ISTFT",
+      "module_name": "audio",
+      "docstring": "Computes Inverse Short-Time Fourier Transform (ISTFT) matrix back to time domain signal.",
+      "code_template": "{times}, {waveform} = signal.istft({zxx}, fs={sample_rate})",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "zxx": {
+          "carrier": "stft_matrix",
+          "typestate": "audio::stft_complex",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Complex STFT matrix.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "times": {
+          "carrier": "ndarray",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reconstructed time array.",
+          "slot_role": "data_output"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reconstructed time-domain waveform array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "zxx",
+      "primary_codomain_slot": "waveform",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_COMPUTE_SPECTROGRAM",
+      "module_name": "audio",
+      "docstring": "Computes magnitude/power spectrogram matrix via scipy.signal.spectrogram.",
+      "code_template": "{freqs}, {times}, {spectrogram} = signal.spectrogram({waveform}, fs={sample_rate}, nperseg={nperseg})",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "nperseg": {
+          "carrier": "int",
+          "typestate": "audio::window_size",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1024,
+          "description": "Length of each STFT segment.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "freqs": {
+          "carrier": "ndarray",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of sample frequencies.",
+          "slot_role": "data_output"
+        },
+        "times": {
+          "carrier": "ndarray",
+          "typestate": "audio::duration_sec",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of segment time markers.",
+          "slot_role": "data_output"
+        },
+        "spectrogram": {
+          "carrier": "spectrogram",
+          "typestate": "audio::spectrogram_magnitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Spectrogram matrix of power/magnitude.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "spectrogram",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_COMPUTE_MEL_FILTERBANK",
+      "module_name": "audio",
+      "docstring": "Maps linear magnitude spectrogram into perceptual Mel-scale frequency filterbanks.",
+      "code_template": "_m = 700.0 * (10.0 ** (np.linspace(0.0, 2595.0 * np.log10(1.0 + ({sample_rate} / 2.0) / 700.0), {n_mels} + 2) / 2595.0) - 1.0)\n{mel_spectrogram} = np.maximum(0.0, np.minimum((np.linspace(0.0, {sample_rate} / 2.0, {spectrogram}.shape[0])[None, :] - _m[:-2, None]) / np.maximum(_m[1:-1, None] - _m[:-2, None], 1e-12), (_m[2:, None] - np.linspace(0.0, {sample_rate} / 2.0, {spectrogram}.shape[0])[None, :]) / np.maximum(_m[2:, None] - _m[1:-1, None], 1e-12))).astype(np.float32) @ {spectrogram}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "spectrogram": {
+          "carrier": "spectrogram",
+          "typestate": "audio::spectrogram_magnitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Linear magnitude/power spectrogram matrix (F, T).",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        },
+        "n_mels": {
+          "carrier": "int",
+          "typestate": "audio::channel_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 40,
+          "description": "Number of Mel frequency bands.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "mel_spectrogram": {
+          "carrier": "spectrogram",
+          "typestate": "audio::mel_spectrum",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Mel-scaled filterbank energy spectrogram (n_mels, T).",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "spectrogram",
+      "primary_codomain_slot": "mel_spectrogram",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_SPECTROGRAM_TO_DB",
+      "module_name": "audio",
+      "docstring": "Converts power/magnitude spectrogram into decibel scale (10 * log10(S / ref)).",
+      "code_template": "_clamped = np.maximum({spectrogram}, 1e-10)\n{spectrogram_db} = 10.0 * np.log10(_clamped / float({ref_value}))",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "spectrogram": {
+          "carrier": "spectrogram",
+          "typestate": "audio::spectrogram_magnitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Magnitude or power spectrogram matrix.",
+          "slot_role": "data_input"
+        },
+        "ref_value": {
+          "carrier": "float",
+          "typestate": "audio::energy_value",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Reference power value for decibel ratio.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "spectrogram_db": {
+          "carrier": "spectrogram",
+          "typestate": "audio::spectrogram_db",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Spectrogram converted to decibel scale (dB).",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "spectrogram",
+      "primary_codomain_slot": "spectrogram_db",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_PREEMPHASIS",
+      "module_name": "audio",
+      "docstring": "Applies a pre-emphasis filter to boost high frequency components y[t] = x[t] - alpha * x[t-1].",
+      "code_template": "{emphasized_waveform} = np.append({waveform}[0], {waveform}[1:] - {alpha} * {waveform}[:-1]) if {waveform}.ndim == 1 else np.vstack([{waveform}[:1], {waveform}[1:] - {alpha} * {waveform}[:-1]])",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "alpha": {
+          "carrier": "float",
+          "typestate": "audio::coefficient",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.97,
+          "description": "Pre-emphasis filter coefficient (typically 0.95 - 0.97).",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "emphasized_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::filtered",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pre-emphasized audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "emphasized_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_BUTTER_LOWPASS",
+      "module_name": "audio",
+      "docstring": "Applies a Butterworth lowpass filter to remove frequencies above cutoff.",
+      "code_template": "_sos = signal.butter({order}, {cutoff_freq}, btype='lowpass', fs={sample_rate}, output='sos')\n{filtered_waveform} = signal.sosfilt(_sos, {waveform}, axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "cutoff_freq": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 4000.0,
+          "description": "Cutoff frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "order": {
+          "carrier": "int",
+          "typestate": "audio::filter_order",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 4,
+          "description": "Butterworth filter order.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "filtered_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::filtered",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lowpass filtered audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "filtered_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_BUTTER_HIGHPASS",
+      "module_name": "audio",
+      "docstring": "Applies a Butterworth highpass filter to remove low frequency rumble below cutoff.",
+      "code_template": "_sos = signal.butter({order}, {cutoff_freq}, btype='highpass', fs={sample_rate}, output='sos')\n{filtered_waveform} = signal.sosfilt(_sos, {waveform}, axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "cutoff_freq": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 100.0,
+          "description": "Highpass cutoff frequency in Hz.",
+          "slot_role": "configuration"
+        },
+        "order": {
+          "carrier": "int",
+          "typestate": "audio::filter_order",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 4,
+          "description": "Butterworth filter order.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "filtered_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::filtered",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Highpass filtered audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "filtered_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_BUTTER_BANDPASS",
+      "module_name": "audio",
+      "docstring": "Applies a Butterworth bandpass filter passing frequencies between lowcut and highcut.",
+      "code_template": "_sos = signal.butter({order}, [{lowcut}, {highcut}], btype='bandpass', fs={sample_rate}, output='sos')\n{filtered_waveform} = signal.sosfilt(_sos, {waveform}, axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "lowcut": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 300.0,
+          "description": "Lower passband edge in Hz.",
+          "slot_role": "configuration"
+        },
+        "highcut": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 3000.0,
+          "description": "Upper passband edge in Hz.",
+          "slot_role": "configuration"
+        },
+        "order": {
+          "carrier": "int",
+          "typestate": "audio::filter_order",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 4,
+          "description": "Filter order.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "filtered_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::filtered",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Bandpass filtered audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "filtered_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_NOTCH_FILTER",
+      "module_name": "audio",
+      "docstring": "Removes a specific narrowband frequency interference (e.g. 50/60Hz mains hum) using an IIR notch filter.",
+      "code_template": "_b, _a = signal.iirnotch({notch_freq}, {quality_factor}, fs={sample_rate})\n{filtered_waveform} = signal.lfilter(_b, _a, {waveform}, axis=0)",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy import signal"
+      ],
+      "domain": {
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        },
+        "notch_freq": {
+          "carrier": "float",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 60.0,
+          "description": "Frequency to notch out in Hz.",
+          "slot_role": "configuration"
+        },
+        "quality_factor": {
+          "carrier": "float",
+          "typestate": "audio::filter_q",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 30.0,
+          "description": "Quality factor Q of the notch filter.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "filtered_waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::filtered",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Notch filtered audio waveform.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "filtered_waveform",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_WRITE_SOUNDFILE",
+      "module_name": "audio",
+      "docstring": "Writes audio waveform array to disk in standard formats (WAV, FLAC, OGG).",
+      "code_template": "sf.write({filepath}, {waveform}, {sample_rate})\n{out_path} = {filepath}",
+      "code_templates": {},
+      "dependencies": [
+        "import soundfile as sf"
+      ],
+      "domain": {
+        "filepath": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::destination_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination file path on disk.",
+          "slot_role": "destination"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform data to persist.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_path": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::written",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to the written audio file.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "out_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_WRITE_SCIPY_WAV",
+      "module_name": "audio",
+      "docstring": "Serializes audio waveform to standard 16-bit PCM WAV file format via scipy.io.wavfile.",
+      "code_template": "wavfile.write({filepath}, {sample_rate}, (np.clip({waveform}, -1.0, 1.0) * 32767).astype(np.int16) if np.issubdtype({waveform}.dtype, np.floating) else {waveform})\n{out_path} = {filepath}",
+      "code_templates": {},
+      "dependencies": [
+        "from scipy.io import wavfile",
+        "import numpy as np"
+      ],
+      "domain": {
+        "filepath": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::destination_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination WAV file path.",
+          "slot_role": "destination"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform data array.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling frequency in Hz.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_path": {
+          "carrier": "File[audio_format]",
+          "typestate": "audio::written",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to the written WAV file.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "out_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_SAVE_SPECTROGRAM_IMAGE",
+      "module_name": "audio",
+      "docstring": "Renders and exports spectrogram matrix visualization to an image file.",
+      "code_template": "plt.imsave({image_path}, {spectrogram}, origin='lower', cmap='magma')\n{out_image_path} = {image_path}",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "image_path": {
+          "carrier": "File[image_format]",
+          "typestate": "audio::destination_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File path for spectrogram plot image (.png, .jpg).",
+          "slot_role": "destination"
+        },
+        "spectrogram": {
+          "carrier": "spectrogram",
+          "typestate": "audio::spectrogram_magnitude",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Spectrogram matrix to visualize.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_image_path": {
+          "carrier": "File[image_format]",
+          "typestate": "audio::plot_saved",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to the saved spectrogram visualization.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "spectrogram",
+      "primary_codomain_slot": "out_image_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_SAVE_WAVEFORM_PLOT",
+      "module_name": "audio",
+      "docstring": "Plots amplitude envelope of audio waveform and saves image to disk.",
+      "code_template": "plt.plot(np.linspace(0.0, len({waveform}) / float({sample_rate}), len({waveform}), endpoint=False), {waveform}, linewidth=0.5)\nplt.savefig({image_path}, dpi=150)",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt",
+        "import numpy as np"
+      ],
+      "domain": {
+        "image_path": {
+          "carrier": "File[image_format]",
+          "typestate": "audio::destination_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File path for waveform image (.png, .jpg).",
+          "slot_role": "destination"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audio waveform to plot.",
+          "slot_role": "data_input"
+        },
+        "sample_rate": {
+          "carrier": "sample_rate",
+          "typestate": "audio::frequency_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sampling rate in Hz for time-axis scaling.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": null,
+      "effects": [
+        "io_write"
+      ],
+      "mutation_type": "sink",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "AUDIO_WRITE_NUMPY",
+      "module_name": "audio",
+      "docstring": "Serializes audio waveform or spectral tensor array directly to a NumPy .npy binary file.",
+      "code_template": "np.save({filepath}, {waveform})\n{out_path} = {filepath}",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "filepath": {
+          "carrier": "File[binary_format]",
+          "typestate": "audio::destination_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File path for NumPy array file (.npy).",
+          "slot_role": "destination"
+        },
+        "waveform": {
+          "carrier": "audio_waveform",
+          "typestate": "audio::floating_waveform",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Waveform or spectral tensor to persist.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_path": {
+          "carrier": "File[binary_format]",
+          "typestate": "audio::written",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to the persisted NumPy array.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "waveform",
+      "primary_codomain_slot": "out_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    }
+  ],
+  "aliases": [
+    "soundfile",
+    "scipy_audio"
+  ],
+  "formats": {
+    "wav": {
+      "format_id": "wav",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".wav"
+      ],
+      "mime_types": [
+        "audio/wav"
+      ],
+      "description": "Waveform uncompressed PCM audio file."
+    },
+    "mp3": {
+      "format_id": "mp3",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".mp3"
+      ],
+      "mime_types": [
+        "audio/mpeg"
+      ],
+      "description": "MPEG Audio Layer III compressed file."
+    },
+    "flac": {
+      "format_id": "flac",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".flac"
+      ],
+      "mime_types": [
+        "audio/flac"
+      ],
+      "description": "Free Lossless Audio Codec file."
+    },
+    "ogg": {
+      "format_id": "ogg",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".ogg"
+      ],
+      "mime_types": [
+        "audio/ogg"
+      ],
+      "description": "Ogg Vorbis/Opus compressed audio container."
+    }
+  }
+}

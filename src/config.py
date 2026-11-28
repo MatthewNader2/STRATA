@@ -36,7 +36,7 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
         aliases=("0", "SYMBOLIC", "ZERO", "PURE"),
         display_name="Profile 0 (Pure Symbolic)",
         short_label="Symbolic",
-        description="Deterministic formal-syntax parsing + exact cell lookup + live type-directed bridging (zero neural models).",
+        description="Deterministic formal-syntax parsing + exact morphism lookup + categorical coercion synthesis (zero neural models).",
         pure_symbolic=True,
         quick_shortcut="1",
     ),
@@ -45,7 +45,7 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
         aliases=("A",),
         display_name="Profile A (Dense Embedder Only)",
         short_label="Embedder",
-        description="Formal-syntax frontend with dense bi-encoder retrieval over neutral API docs (no reranker, no LLM).",
+        description="Formal-syntax frontend with dense bi-encoder retrieval over neutral morphism signatures (no reranker, no LLM).",
         uses_embedder=True,
         quick_shortcut="2",
     ),
@@ -62,9 +62,9 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
     "C": ProfileSpec(
         code="C",
         aliases=("C",),
-        display_name="Profile C (SLM Compiler + Dense Embedder)",
-        short_label="SLM+Dense",
-        description="Natural-language SLM TypedIR compiler + dense retrieval + type-directed bridging (no slot-fill, no reranker).",
+        display_name="Profile C (Neural Frontend + Hybrid Retrieval)",
+        short_label="SLM+Hybrid",
+        description="Natural-language Stage-1 IntentDecomposer + calibrated hybrid retrieval + categorical coercion synthesis (no Stage-2 schema binder, no reranker).",
         uses_embedder=True,
         uses_llm=True,
         quick_shortcut="4",
@@ -72,9 +72,9 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
     "D": ProfileSpec(
         code="D",
         aliases=("D",),
-        display_name="Profile D (SLM Compiler + Dense + Slot-Fill)",
-        short_label="SLM+SlotFill",
-        description="Natural-language SLM TypedIR compiler + dense retrieval + schema-constrained non-asset slot filling.",
+        display_name="Profile D (Neural Frontend + Hybrid + Schema Binder)",
+        short_label="SLM+Binder",
+        description="Natural-language Stage-1 IntentDecomposer + calibrated hybrid retrieval + Stage-2 closed-loop SchemaGroundedBinder.",
         uses_embedder=True,
         uses_llm=True,
         uses_slot_fill=True,
@@ -83,9 +83,9 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
     "E": ProfileSpec(
         code="E",
         aliases=("E",),
-        display_name="Profile E (SLM Compiler + Dense + Reranker + Slot-Fill)",
-        short_label="SLM+Rerank+Fill",
-        description="Natural-language SLM TypedIR compiler + dense retrieval + neural reranker + constrained slot filling.",
+        display_name="Profile E (Neural Frontend + Hybrid + Reranker + Schema Binder)",
+        short_label="SLM+Rerank+Bind",
+        description="Natural-language Stage-1 IntentDecomposer + calibrated hybrid retrieval + neural reranker + Stage-2 closed-loop SchemaGroundedBinder.",
         uses_embedder=True,
         uses_reranker=True,
         uses_llm=True,
@@ -97,7 +97,7 @@ PROFILE_SPECS: Dict[str, ProfileSpec] = {
         aliases=("O", "OMEGA", "Ω"),
         display_name="Profile Omega (Full STRATA Pipeline)",
         short_label="Omega",
-        description="Full STRATA: SLM TypedIR + asymmetric dense retrieval + neural reranking + logprob choice scoring + constrained slot fill.",
+        description="Full STRATA: Stage-1 IntentDecomposer + calibrated hybrid retrieval + neural reranking + logprob choice scoring + Stage-2 SchemaGroundedBinder.",
         uses_embedder=True,
         uses_reranker=True,
         uses_llm=True,
@@ -123,16 +123,16 @@ def resolve_profile_spec(profile: Optional[str]) -> ProfileSpec:
 
 def active_profile_spec() -> ProfileSpec:
     """Return the currently active ProfileSpec from environment or settings."""
-    env_p = os.environ.get("NSTL_PROFILE")
+    env_p = os.environ.get("STRATA_PROFILE")
     raw = env_p if env_p is not None and env_p.strip() else settings.profile
     return resolve_profile_spec(raw or "0")
 
 
-class NSTLSettings(BaseSettings):
-    """All STRATA configuration values, resolved from environment variables with NSTL_ prefix."""
+class StrataSettings(BaseSettings):
+    """All STRATA configuration values, resolved from environment variables with STRATA_ prefix."""
 
     model_config = SettingsConfigDict(
-        env_prefix="NSTL_",
+        env_prefix="STRATA_",
         env_file=(str(Path(__file__).resolve().parent.parent / ".env"), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
@@ -140,7 +140,7 @@ class NSTLSettings(BaseSettings):
 
     # Paths
     project_root: Path = Path(__file__).resolve().parent.parent
-    trees_dir: Optional[Path] = None
+    modules_dir: Optional[Path] = None
     logs_dir: Optional[Path] = None
     models_dir: Optional[Path] = None
     rerankers_dir: Optional[Path] = None
@@ -169,23 +169,91 @@ class NSTLSettings(BaseSettings):
     llm_max_tokens: int = Field(default=1024, ge=64)
     llm_stop_tokens: List[str] = Field(default_factory=list, description="Optional extra stop sequences for LLM generation.")
     llm_seed: Optional[int] = Field(default=None, description="Optional deterministic RNG seed passed to GGUF chat completions.")
+    llm_n_gpu_layers: Optional[int] = Field(
+        default=None,
+        description="Override GPU offload layer count (-1 for all, 0 for CPU, None for VRAM-aware auto).",
+    )
+    llm_flash_attn: bool = Field(
+        default=True,
+        description="Enable flash attention in GGUF runtime when supported.",
+    )
+    llm_disable_thinking: bool = Field(
+        default=True,
+        description="Suppress chain-of-thought reasoning blocks for low-latency structured synthesis.",
+    )
+    embedding_cache_path: Optional[Path] = Field(
+        default=None,
+        description="Path to persistent content-addressed float16 embedding cache database.",
+    )
+    reranker_vram_headroom_mb: int = Field(
+        default=1600,
+        ge=256,
+        description="Minimum free GPU memory (MB) required to keep reranker resident on GPU after a batch.",
+    )
     max_embedding_cache_size: int = Field(default=16384, ge=128)
 
-    # Retrieval & Type-Directed Planning
-    retrieval_domain_hint_bonus: float = Field(
+    # Retrieval & Categorical Planning
+    retrieval_module_hint_bonus: float = Field(
         default=0.0,
         ge=0.0,
         le=1.0,
-        description="Optional additive similarity tie-breaker when subgoal domain_hint matches candidate domain.",
+        description="Optional additive similarity tie-breaker when subgoal module_hint matches candidate module.",
     )
-    max_bridge_hops: int = Field(default=3, ge=0, le=8)
+    retrieval_bm25_weight: float = Field(
+        default=0.25,
+        ge=0.0,
+        le=1.0,
+        description="Noisy-OR weight on IDF-weighted lexical coverage in non-reranked hybrid retrieval.",
+    )
+    retrieval_rrf_k: int = Field(
+        default=60,
+        ge=1,
+        description="Reciprocal Rank Fusion constant combining dense and BM25 rankings.",
+    )
+    ood_dense_threshold: float = Field(
+        default=0.38,
+        ge=0.0,
+        le=1.0,
+        description="Calibrated H_0 out-of-universe minimum dense cosine similarity floor.",
+    )
+    ood_lex_override_coverage: float = Field(
+        default=0.45,
+        ge=0.0,
+        le=1.0,
+        description="Minimum IDF lexical coverage permitting dense-OOD override when dense similarity >= 0.20.",
+    )
+    ood_rerank_threshold: float = Field(
+        default=0.55,
+        ge=0.0,
+        le=1.0,
+        description="Calibrated H_0 out-of-universe minimum reranker probability floor.",
+    )
+    mdl_coercion_weight: float = Field(
+        default=0.25,
+        ge=0.0,
+        le=5.0,
+        description="MDL prior weight per unit lossless coercion cost.",
+    )
+    enable_prerequisite_planning: bool = Field(
+        default=False,
+        description="Opt-in bounded same-module stateful prerequisite planning fallback.",
+    )
+    max_prerequisite_hops: int = Field(
+        default=2,
+        ge=0,
+        le=4,
+        description="Maximum hop depth for opt-in bounded stateful prerequisite search.",
+    )
+    max_coercion_hops: int = Field(default=3, ge=0, le=8)
     ambiguity_temperature: float = Field(default=0.10, gt=0.0)
     ambiguity_entropy_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
     ambiguity_margin_threshold: float = Field(default=0.15, ge=0.0, le=1.0)
 
     def model_post_init(self, __context: Any) -> None:
-        if self.trees_dir is None:
-            self.trees_dir = self.project_root / "trees"
+        if self.modules_dir is None:
+            self.modules_dir = self.project_root / "modules"
+        if self.embedding_cache_path is None:
+            self.embedding_cache_path = (self.modules_dir or (self.project_root / "modules")) / "embedding_cache.db"
         if self.logs_dir is None:
             self.logs_dir = self.project_root / "logs"
         if self.models_dir is None:
@@ -194,11 +262,10 @@ class NSTLSettings(BaseSettings):
             self.rerankers_dir = (self.models_dir or (self.project_root / "models")) / "rerankers"
 
 
-settings = NSTLSettings()
-STRATASettings = NSTLSettings
+settings = StrataSettings()
 
 PROJECT_ROOT = settings.project_root
-TREES_DIR = str(settings.trees_dir)
+MODULES_DIR = str(settings.modules_dir)
 LOGS_DIR = str(settings.logs_dir)
 MODELS_DIR = str(settings.models_dir)
 RERANKERS_DIR = str(settings.rerankers_dir)

@@ -8,6 +8,7 @@ network socket isolation, ephemeral filesystem confinement, declarative domain
 from __future__ import annotations
 
 import ast
+import atexit
 import builtins
 import contextlib
 import importlib
@@ -16,9 +17,11 @@ import logging
 import multiprocessing
 import os
 import pickle as _pickle
+import select as _select
 import shutil
 import signal
 import socket as _real_socket
+import struct as _struct
 import sys
 import tempfile
 import threading
@@ -74,7 +77,7 @@ def _enforce_posix_resource_limits(max_memory_mb: int = 8192, max_cpu_seconds: i
     if _resource is None:
         return
     try:
-        env_mem = os.environ.get("NSTL_SANDBOX_MAX_MEMORY_MB")
+        env_mem = os.environ.get("STRATA_SANDBOX_MAX_MEMORY_MB")
         if env_mem:
             try:
                 max_memory_mb = int(env_mem)
@@ -226,7 +229,7 @@ class ASTLoopBounder(ast.NodeTransformer):
     def visit_While(self, node: ast.While) -> Any:
         self.generic_visit(node)
         self._loop_count += 1
-        counter_name = f"_nstl_iter_{self._loop_count}"
+        counter_name = f"_strata_iter_{self._loop_count}"
         inc_stmt = ast.AugAssign(
             target=ast.Name(id=counter_name, ctx=ast.Store()),
             op=ast.Add(),
@@ -254,6 +257,301 @@ _SANDBOX_CTX_LOCK = threading.Lock()
 _SANDBOX_WARMUP_STARTED = False
 
 
+def _write_all_fd(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    written = 0
+    total = len(data)
+    while written < total:
+        n = os.write(fd, view[written:])
+        if n <= 0:
+            raise BrokenPipeError("Short write to sandbox pipe")
+        written += n
+
+
+def _send_framed_fd(fd: int, obj: Any) -> None:
+    data = _pickle.dumps(obj, protocol=_pickle.HIGHEST_PROTOCOL)
+    _write_all_fd(fd, _struct.pack("!Q", len(data)))
+    _write_all_fd(fd, data)
+
+
+def _recv_exact_fd(fd: int, n_bytes: int, deadline: float) -> Tuple[Optional[bytes], bool]:
+    """Read exactly `n_bytes` from `fd` before `deadline`, returning `(data_or_None, timed_out)`."""
+    chunks: List[bytes] = []
+    remaining_bytes = n_bytes
+    while remaining_bytes > 0:
+        timeout_rem = deadline - time.monotonic()
+        if timeout_rem <= 0.0:
+            return None, True
+        rlist, _, _ = _select.select([fd], [], [], min(timeout_rem, 0.25))
+        if not rlist:
+            continue
+        chunk = os.read(fd, min(65536, remaining_bytes))
+        if not chunk:
+            return None, False
+        chunks.append(chunk)
+        remaining_bytes -= len(chunk)
+    return b"".join(chunks), False
+
+
+def _recv_framed_fd(fd: int, timeout_s: float) -> Tuple[Optional[Any], bool]:
+    """Read a length-prefixed pickled payload from `fd` within `timeout_s`."""
+    deadline = time.monotonic() + max(float(timeout_s), 0.05)
+    hdr, timed_out = _recv_exact_fd(fd, 8, deadline)
+    if timed_out:
+        return None, True
+    if hdr is None or len(hdr) < 8:
+        return None, False
+    (payload_len,) = _struct.unpack("!Q", hdr)
+    if payload_len == 0:
+        return None, False
+    body, timed_out = _recv_exact_fd(fd, payload_len, deadline)
+    if timed_out:
+        return None, True
+    if body is None:
+        return None, False
+    return _pickle.loads(body), False
+
+
+class _FdResultConn:
+    """Minimal Pipe-compatible single-write sender wrapping an OS pipe write descriptor."""
+
+    def __init__(self, write_fd: int) -> None:
+        self._fd: Optional[int] = write_fd
+
+    def send(self, obj: Any) -> None:
+        if self._fd is not None:
+            _send_framed_fd(self._fd, obj)
+
+    def close(self) -> None:
+        if self._fd is not None:
+            try:
+                os.close(self._fd)
+            except OSError:
+                pass
+            self._fd = None
+
+
+def _zygote_loop(req_conn: Any, resp_conn: Any) -> None:
+    """
+    Pristine single-threaded CPU zygote worker spawned once per process.
+    For each job, forks an isolated grandchild to execute `_sandbox_worker_exec`
+    with zero CUDA/thread contamination while leaving the zygote environment untouched.
+    """
+    try:
+        while True:
+            try:
+                job = req_conn.recv()
+            except (EOFError, BrokenPipeError):
+                break
+            if job is None:
+                break
+
+            (worker_args, exec_timeout) = job
+            r_fd, w_fd = os.pipe()
+            try:
+                pid = os.fork()
+            except Exception as fork_err:
+                for fd in (r_fd, w_fd):
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                resp_conn.send((None, 1, False, f"fork failed: {fork_err}"))
+                continue
+
+            if pid == 0:
+                try:
+                    os.close(r_fd)
+                except OSError:
+                    pass
+                for conn_obj in (req_conn, resp_conn):
+                    try:
+                        conn_obj.close()
+                    except Exception:
+                        pass
+                fd_conn = _FdResultConn(w_fd)
+                (
+                    code_str,
+                    context,
+                    runtime_aliases,
+                    smoke_test,
+                    egress_set,
+                    mem_limit,
+                    cpu_limit,
+                    allowed_caps_list,
+                    staged_inputs,
+                    capture_egress,
+                    max_egress_bytes,
+                    runtime_setups,
+                ) = worker_args
+                try:
+                    _sandbox_worker_exec(
+                        code_str,
+                        context,
+                        runtime_aliases,
+                        fd_conn,
+                        smoke_test=smoke_test,
+                        egress_paths=egress_set,
+                        max_memory_mb=mem_limit,
+                        max_cpu_seconds=cpu_limit,
+                        allowed_capabilities=allowed_caps_list,
+                        ingress_paths=staged_inputs,
+                        capture_egress=capture_egress,
+                        max_egress_bytes=max_egress_bytes,
+                        runtime_setups=runtime_setups,
+                    )
+                except BaseException:
+                    pass
+                finally:
+                    fd_conn.close()
+                    os._exit(0)
+
+            try:
+                os.close(w_fd)
+            except OSError:
+                pass
+
+            payload: Optional[Dict[str, Any]] = None
+            timed_out = False
+            try:
+                payload, timed_out = _recv_framed_fd(r_fd, exec_timeout)
+            except Exception:
+                payload = None
+            finally:
+                try:
+                    os.close(r_fd)
+                except OSError:
+                    pass
+
+            if timed_out:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+            exitcode = 1
+            try:
+                _, status = os.waitpid(pid, 0)
+                if os.WIFEXITED(status):
+                    exitcode = os.WEXITSTATUS(status)
+                elif os.WIFSIGNALED(status):
+                    exitcode = -os.WTERMSIG(status)
+            except ChildProcessError:
+                exitcode = 1
+
+            resp_conn.send((payload, exitcode, timed_out, None))
+    except BaseException:
+        pass
+    finally:
+        for conn_obj in (req_conn, resp_conn):
+            try:
+                conn_obj.close()
+            except Exception:
+                pass
+
+
+class _SandboxZygoteManager:
+    """Thread-safe controller managing the single spawned clean fork zygote."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._proc: Any = None
+        self._req_conn: Any = None
+        self._resp_conn: Any = None
+
+    def _close_locked(self) -> None:
+        if self._req_conn is not None:
+            try:
+                self._req_conn.send(None)
+            except Exception:
+                pass
+            try:
+                self._req_conn.close()
+            except Exception:
+                pass
+            self._req_conn = None
+        if self._resp_conn is not None:
+            try:
+                self._resp_conn.close()
+            except Exception:
+                pass
+            self._resp_conn = None
+        if self._proc is not None:
+            try:
+                self._proc.join(timeout=0.5)
+                if self._proc.is_alive():
+                    self._proc.terminate()
+                    self._proc.join(timeout=0.5)
+            except Exception:
+                pass
+            self._proc = None
+
+    def _ensure_started_locked(self) -> None:
+        if self._proc is not None and self._proc.is_alive() and self._req_conn is not None and self._resp_conn is not None:
+            return
+        self._close_locked()
+        ctx = multiprocessing.get_context("spawn")
+        p_req_r, p_req_w = ctx.Pipe(duplex=False)
+        p_resp_r, p_resp_w = ctx.Pipe(duplex=False)
+        proc = ctx.Process(target=_zygote_loop, args=(p_req_r, p_resp_w), daemon=True)
+        proc.start()
+        try:
+            p_req_r.close()
+        except Exception:
+            pass
+        try:
+            p_resp_w.close()
+        except Exception:
+            pass
+        self._proc = proc
+        self._req_conn = p_req_w
+        self._resp_conn = p_resp_r
+
+    def warmup(self) -> None:
+        with self._lock:
+            self._ensure_started_locked()
+
+    def shutdown(self) -> None:
+        with self._lock:
+            self._close_locked()
+
+    def run_job(
+        self,
+        worker_args: Tuple[Any, ...],
+        exec_timeout: float,
+    ) -> Tuple[Optional[Dict[str, Any]], int, bool, Optional[str]]:
+        with self._lock:
+            for attempt in range(2):
+                try:
+                    self._ensure_started_locked()
+                    self._req_conn.send((worker_args, exec_timeout))
+                    outer_wait = max(float(exec_timeout) + 2.0, 2.5)
+                    if not self._resp_conn.poll(timeout=outer_wait):
+                        self._close_locked()
+                        return None, 1, True, None
+                    return self._resp_conn.recv()
+                except (EOFError, BrokenPipeError, ConnectionResetError) as pipe_err:
+                    self._close_locked()
+                    if attempt == 1:
+                        return None, 1, False, f"zygote IPC error: {pipe_err}"
+            return None, 1, False, "zygote execution unavailable"
+
+
+_SANDBOX_ZYGOTE_MANAGER = _SandboxZygoteManager()
+atexit.register(_SANDBOX_ZYGOTE_MANAGER.shutdown)
+
+
+def _should_use_sandbox_zygote() -> bool:
+    if not sys.platform.startswith("linux") or not hasattr(os, "fork"):
+        return False
+    if os.environ.get("STRATA_SANDBOX_ZYGOTE", "1").strip() == "0":
+        return False
+    forced = os.environ.get("STRATA_SANDBOX_START_METHOD", "").strip().lower()
+    if forced in ("spawn", "forkserver"):
+        return False
+    return True
+
+
 def _get_sandbox_mp_context() -> Any:
     global _SANDBOX_MP_CTX
     if _SANDBOX_MP_CTX is not None:
@@ -261,7 +559,7 @@ def _get_sandbox_mp_context() -> Any:
     with _SANDBOX_CTX_LOCK:
         if _SANDBOX_MP_CTX is not None:
             return _SANDBOX_MP_CTX
-        forced = os.environ.get("NSTL_SANDBOX_START_METHOD", "").strip().lower()
+        forced = os.environ.get("STRATA_SANDBOX_START_METHOD", "").strip().lower()
         if forced == "spawn":
             _SANDBOX_MP_CTX = multiprocessing.get_context("spawn")
             return _SANDBOX_MP_CTX
@@ -277,7 +575,7 @@ def _get_sandbox_mp_context() -> Any:
 
 def warmup_sandbox_async() -> None:
     global _SANDBOX_WARMUP_STARTED
-    if os.environ.get("NSTL_SANDBOX_WARMUP", "1") == "0":
+    if os.environ.get("STRATA_SANDBOX_WARMUP", "1") == "0":
         return
     with _SANDBOX_CTX_LOCK:
         if _SANDBOX_WARMUP_STARTED:
@@ -286,6 +584,9 @@ def warmup_sandbox_async() -> None:
 
     def _warm() -> None:
         try:
+            if _should_use_sandbox_zygote():
+                _SANDBOX_ZYGOTE_MANAGER.warmup()
+                return
             ctx = _get_sandbox_mp_context()
             if getattr(ctx, "_name", "") == "forkserver":
                 import multiprocessing.forkserver as _fs
@@ -293,7 +594,7 @@ def warmup_sandbox_async() -> None:
         except Exception:
             pass
 
-    threading.Thread(target=_warm, name="sandbox-forkserver-warmup", daemon=True).start()
+    threading.Thread(target=_warm, name="sandbox-zygote-warmup", daemon=True).start()
 
 
 def _apply_declarative_runtime_setups(
@@ -358,8 +659,8 @@ def _sandbox_worker_exec(
 ) -> None:
     """Subprocess worker executing code under AST, RLIMIT, socket, and FS confinement."""
     allowed_caps_set = set(allowed_capabilities or [])
-    if "NSTL_ALLOWED_CAPABILITIES" in os.environ:
-        allowed_caps_set.update(c.strip() for c in os.environ["NSTL_ALLOWED_CAPABILITIES"].split(",") if c.strip())
+    if "STRATA_ALLOWED_CAPABILITIES" in os.environ:
+        allowed_caps_set.update(c.strip() for c in os.environ["STRATA_ALLOWED_CAPABILITIES"].split(",") if c.strip())
 
     try:
         sec_policy: Optional[SecurityPolicy] = SecurityPolicy(allowed_capabilities=allowed_caps_set)
@@ -413,7 +714,7 @@ def _sandbox_worker_exec(
     orig_io_open = None
     orig_cio_open = None
 
-    with tempfile.TemporaryDirectory(prefix="nstl_sandbox_") as ephemeral_dir:
+    with tempfile.TemporaryDirectory(prefix="strata_sandbox_") as ephemeral_dir:
         try:
             parsed_ast = ast.parse(code_str)
             if sec_policy is not None:
@@ -645,7 +946,7 @@ class GEVRSandbox:
     ) -> None:
         self.default_timeout = float(
             os.environ.get(
-                "NSTL_SANDBOX_TIMEOUT",
+                "STRATA_SANDBOX_TIMEOUT",
                 settings.sandbox_timeout if settings else default_timeout,
             )
         )
@@ -757,8 +1058,6 @@ class GEVRSandbox:
 
         exec_timeout = timeout if timeout is not None else self.default_timeout
         context = context or {}
-        ctx = _get_sandbox_mp_context()
-        parent_conn, child_conn = ctx.Pipe(duplex=False)
 
         smoke_test = bool(kwargs.get("smoke_test", False))
         capture_egress = bool(kwargs.get("capture_egress", False))
@@ -770,16 +1069,19 @@ class GEVRSandbox:
         if allowed_caps is None:
             allowed_caps = self.allowed_capabilities
         allowed_caps_list = list(allowed_caps) if isinstance(allowed_caps, (set, list, tuple)) else []
-        if not allowed_caps_list and "NSTL_ALLOWED_CAPABILITIES" in os.environ:
-            allowed_caps_list = [c.strip() for c in os.environ["NSTL_ALLOWED_CAPABILITIES"].split(",") if c.strip()]
+        if not allowed_caps_list and "STRATA_ALLOWED_CAPABILITIES" in os.environ:
+            allowed_caps_list = [c.strip() for c in os.environ["STRATA_ALLOWED_CAPABILITIES"].split(",") if c.strip()]
 
-        worker = ctx.Process(
-            target=_sandbox_worker_exec,
-            args=(
+        payload: Optional[Dict[str, Any]] = None
+        timed_out = False
+        exitcode: int = 1
+        dispatched_zygote = False
+
+        if _should_use_sandbox_zygote():
+            worker_args = (
                 code,
                 context,
                 dict(runtime_aliases or {}),
-                child_conn,
                 smoke_test,
                 list(egress_set),
                 mem_limit,
@@ -789,59 +1091,85 @@ class GEVRSandbox:
                 capture_egress,
                 max_egress_bytes,
                 runtime_setups,
-            ),
-            daemon=True,
-        )
-
-        worker.start()
-        try:
-            child_conn.close()
-        except Exception:
-            pass
-
-        deadline = time.monotonic() + max(float(exec_timeout), 0.05)
-        payload: Optional[Dict[str, Any]] = None
-        timed_out = False
-        try:
-            remaining = max(0.05, deadline - time.monotonic())
-            if parent_conn.poll(timeout=remaining):
-                payload = parent_conn.recv()
+            )
+            z_payload, z_exit, z_to, z_err = _SANDBOX_ZYGOTE_MANAGER.run_job(worker_args, exec_timeout)
+            if z_err is None:
+                payload, exitcode, timed_out = z_payload, z_exit, z_to
+                dispatched_zygote = True
             else:
-                timed_out = True
-        except (EOFError, BrokenPipeError, ConnectionResetError):
-            payload = None
-        except Exception as recv_err:
-            logger.warning("[SANDBOX] Result reception failed: %s", recv_err)
-            payload = None
-        finally:
+                logger.debug("[SANDBOX] Zygote dispatch fell back to mp context: %s", z_err)
+
+        if not dispatched_zygote:
+            ctx = _get_sandbox_mp_context()
+            parent_conn, child_conn = ctx.Pipe(duplex=False)
+            worker = ctx.Process(
+                target=_sandbox_worker_exec,
+                args=(
+                    code,
+                    context,
+                    dict(runtime_aliases or {}),
+                    child_conn,
+                    smoke_test,
+                    list(egress_set),
+                    mem_limit,
+                    cpu_limit,
+                    allowed_caps_list,
+                    staged_inputs,
+                    capture_egress,
+                    max_egress_bytes,
+                    runtime_setups,
+                ),
+                daemon=True,
+            )
+
+            worker.start()
             try:
-                parent_conn.close()
+                child_conn.close()
             except Exception:
                 pass
 
-        if payload is None and worker.is_alive():
-            timed_out = True
-            worker.terminate()
-            worker.join(timeout=0.5)
-            if worker.is_alive():
+            deadline = time.monotonic() + max(float(exec_timeout), 0.05)
+            try:
+                remaining = max(0.05, deadline - time.monotonic())
+                if parent_conn.poll(timeout=remaining):
+                    payload = parent_conn.recv()
+                else:
+                    timed_out = True
+            except (EOFError, BrokenPipeError, ConnectionResetError):
+                payload = None
+            except Exception as recv_err:
+                logger.warning("[SANDBOX] Result reception failed: %s", recv_err)
+                payload = None
+            finally:
                 try:
-                    if hasattr(signal, "SIGKILL"):
-                        os.kill(worker.pid, signal.SIGKILL)
-                    else:
-                        worker.kill()
-                except ProcessLookupError:
+                    parent_conn.close()
+                except Exception:
                     pass
-                worker.join()
 
-        if payload is not None:
-            worker.join(timeout=1.0)
-            if worker.is_alive():
+            if payload is None and worker.is_alive():
+                timed_out = True
                 worker.terminate()
                 worker.join(timeout=0.5)
+                if worker.is_alive():
+                    try:
+                        if hasattr(signal, "SIGKILL"):
+                            os.kill(worker.pid, signal.SIGKILL)
+                        else:
+                            worker.kill()
+                    except ProcessLookupError:
+                        pass
+                    worker.join()
+
+            if payload is not None:
+                worker.join(timeout=1.0)
+                if worker.is_alive():
+                    worker.terminate()
+                    worker.join(timeout=0.5)
+            exitcode = worker.exitcode if worker.exitcode is not None else 1
 
         envelope: Dict[str, Any] = {
             "success": False,
-            "returncode": worker.exitcode if worker.exitcode is not None else 1,
+            "returncode": exitcode,
             "stdout": "",
             "stderr": "",
             "error": "",

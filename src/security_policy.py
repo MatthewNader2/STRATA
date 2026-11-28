@@ -120,14 +120,14 @@ DEFAULT_CAPABILITY_MODULES: Dict[str, str] = {
 
 class SecurityPolicy:
     """
-    Enforces the security floor and evaluates tree-declared capabilities.
+    Enforces the security floor and evaluates module-declared capabilities.
     Default-deny: capability-gated modules require explicit authorization.
     """
 
     def __init__(
         self,
         allowed_capabilities: Optional[Set[str]] = None,
-        tree_capabilities: Optional[Dict[str, Set[str]]] = None,
+        module_capabilities: Optional[Dict[str, Set[str]]] = None,
     ) -> None:
         self.allowed_capabilities: Set[str] = set(allowed_capabilities or set())
         # Mapping from module name to required capability set
@@ -137,9 +137,9 @@ class SecurityPolicy:
         for mod, cap in DEFAULT_CAPABILITY_MODULES.items():
             self.module_to_capabilities.setdefault(mod, set()).add(cap)
 
-        # Merge tree-declared capabilities
-        if tree_capabilities:
-            for cap_name, modules in tree_capabilities.items():
+        # Merge module-declared capabilities
+        if module_capabilities:
+            for cap_name, modules in module_capabilities.items():
                 for mod in modules:
                     self.module_to_capabilities.setdefault(mod, set()).add(cap_name)
 

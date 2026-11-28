@@ -3,11 +3,13 @@ src/inference.py — STRATA Unified Multi-Profile Inference Runtime.
 
 Manages lazy neural model discovery and execution (SentenceTransformer embedders,
 GGUF Llama models, and first-token logprob choice scoring) driven strictly by
-ProfileSpec and NSTLSettings, with zero hardcoded model names or legacy profile classes.
+ProfileSpec and StrataSettings, with zero hardcoded model names or legacy profile classes.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import gc
+import hashlib
 import inspect
 import json
 import math
@@ -63,13 +65,103 @@ def _trim_host_memory() -> None:
 
 
 def _instantiate_llama(llama_cls: Any, **kwargs: Any) -> Any:
-    """Instantiate Llama with flash_attn=True when supported, falling back cleanly."""
-    if "flash_attn" not in kwargs:
+    """Instantiate Llama with flash_attn when enabled and supported, falling back cleanly."""
+    call_kw = dict(kwargs)
+    use_fa = bool(getattr(settings, "llm_flash_attn", True)) and "flash_attn" not in call_kw
+    if use_fa:
         try:
-            return llama_cls(**kwargs, flash_attn=True)
+            return llama_cls(**call_kw, flash_attn=True)
         except TypeError:
             pass
-    return llama_cls(**kwargs)
+    try:
+        return llama_cls(**call_kw)
+    except TypeError:
+        if "n_batch" in call_kw:
+            call_kw.pop("n_batch", None)
+            if use_fa:
+                try:
+                    return llama_cls(**call_kw, flash_attn=True)
+                except TypeError:
+                    pass
+            return llama_cls(**call_kw)
+        raise
+
+
+def _compute_safe_gpu_layers(model_file: str, device: str, n_ctx: int) -> int:
+    """Determine GPU layer offload count from settings override or free CUDA VRAM headroom."""
+    override = getattr(settings, "llm_n_gpu_layers", None)
+    if override is not None:
+        return int(override)
+    if device not in ("cuda", "mps", "metal", "rocm"):
+        return 0
+    if device == "cuda" and _ensure_torch() and torch is not None and torch.cuda.is_available():
+        try:
+            free_b, _ = torch.cuda.mem_get_info()
+            model_bytes = os.path.getsize(model_file) if os.path.isfile(model_file) else 0
+            needed = model_bytes + int(n_ctx) * 160_000 + 512 * 1024 * 1024
+            if needed <= free_b:
+                return -1
+            avail_for_layers = max(0, free_b - 768 * 1024 * 1024)
+            return max(0, min(64, int(36 * avail_for_layers / max(1, model_bytes))))
+        except Exception:
+            return -1
+    return -1
+
+
+_GBNF_GRAMMAR_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+_GBNF_GRAMMAR_CACHE_LOCK = threading.RLock()
+_GBNF_CACHE_STATS: Dict[str, int] = {"hits": 0, "misses": 0}
+_GBNF_CACHE_MAX_ENTRIES = 256
+
+
+def clear_gbnf_grammar_cache() -> None:
+    """Clear compiled GBNF grammar cache and reset hit/miss telemetry counters."""
+    with _GBNF_GRAMMAR_CACHE_LOCK:
+        _GBNF_GRAMMAR_CACHE.clear()
+        _GBNF_CACHE_STATS["hits"] = 0
+        _GBNF_CACHE_STATS["misses"] = 0
+
+
+def get_gbnf_grammar_cache_stats() -> Dict[str, int]:
+    """Return compiled GBNF grammar cache hit/miss/size statistics."""
+    with _GBNF_GRAMMAR_CACHE_LOCK:
+        return {
+            "hits": int(_GBNF_CACHE_STATS["hits"]),
+            "misses": int(_GBNF_CACHE_STATS["misses"]),
+            "size": len(_GBNF_GRAMMAR_CACHE),
+        }
+
+
+def _get_cached_llama_grammar(schema: Dict[str, Any]) -> Optional[Any]:
+    """Compile and LRU-cache a LlamaGrammar instance keyed by canonical JSON Schema SHA-256."""
+    try:
+        canonical_json = json.dumps(schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        schema_sha = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+    except Exception:
+        return None
+
+    with _GBNF_GRAMMAR_CACHE_LOCK:
+        cached = _GBNF_GRAMMAR_CACHE.get(schema_sha)
+        if cached is not None:
+            _GBNF_CACHE_STATS["hits"] += 1
+            _GBNF_GRAMMAR_CACHE.move_to_end(schema_sha)
+            return cached
+
+    try:
+        from llama_cpp import LlamaGrammar
+
+        grammar = LlamaGrammar.from_json_schema(canonical_json, verbose=False)
+    except Exception as exc:
+        logger.debug("[INFERENCE] GBNF grammar compilation failed, falling back to response_format: %s", exc)
+        return None
+
+    with _GBNF_GRAMMAR_CACHE_LOCK:
+        _GBNF_CACHE_STATS["misses"] += 1
+        _GBNF_GRAMMAR_CACHE[schema_sha] = grammar
+        _GBNF_GRAMMAR_CACHE.move_to_end(schema_sha)
+        while len(_GBNF_GRAMMAR_CACHE) > _GBNF_CACHE_MAX_ENTRIES:
+            _GBNF_GRAMMAR_CACHE.popitem(last=False)
+    return grammar
 
 
 def _validate_json_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: int = 0) -> bool:
@@ -260,7 +352,7 @@ def _llm_supports_kwarg(llm: Any, method_name: str, kwarg_name: str) -> bool:
 
 def _get_no_think_chat_handler(llm: Any) -> Optional[Any]:
     """Build or return a cached llama_cpp chat handler with enable_thinking=False forced."""
-    cached = getattr(llm, "_nstl_no_think_handler", None)
+    cached = getattr(llm, "_strata_no_think_handler", None)
     if cached is not None:
         return cached
     meta = getattr(llm, "metadata", None)
@@ -305,7 +397,7 @@ def _get_no_think_chat_handler(llm: Any) -> Optional[Any]:
             formatter = _NoThinkJinja2Formatter(template=tmpl, eos_token=eos, bos_token=bos)
         handler = formatter.to_chat_handler()
         try:
-            setattr(llm, "_nstl_no_think_handler", handler)
+            setattr(llm, "_strata_no_think_handler", handler)
         except Exception:
             pass
         return handler
@@ -314,17 +406,18 @@ def _get_no_think_chat_handler(llm: Any) -> Optional[Any]:
 
 
 def _call_llama_chat_no_think(llm: Any, lock: threading.Lock, call_kwargs: Dict[str, Any]) -> Any:
-    """Invoke create_chat_completion with thinking suppressed."""
+    """Invoke create_chat_completion with thinking suppressed when enabled in settings."""
     kw = dict(call_kwargs)
     kw["messages"] = [dict(m) for m in (kw.get("messages") or [])]
-    supports_ctk = _llm_supports_kwarg(llm, "create_chat_completion", "chat_template_kwargs")
+    disable_thinking = bool(getattr(settings, "llm_disable_thinking", True))
+    supports_ctk = disable_thinking and _llm_supports_kwarg(llm, "create_chat_completion", "chat_template_kwargs")
     if supports_ctk:
         ctk = dict(kw.get("chat_template_kwargs") or {})
         ctk["enable_thinking"] = False
         kw["chat_template_kwargs"] = ctk
 
     with lock:
-        if not supports_ctk:
+        if disable_thinking and not supports_ctk:
             nt_handler = _get_no_think_chat_handler(llm)
             if nt_handler is not None and hasattr(llm, "chat_handler"):
                 prev_handler = llm.chat_handler
@@ -337,7 +430,7 @@ def _call_llama_chat_no_think(llm: Any, lock: threading.Lock, call_kwargs: Dict[
 
 
 def _count_fixed_leaves(sch: Any, depth: int) -> Optional[int]:
-    if not isinstance(sch, dict) or depth > 2:
+    if not isinstance(sch, dict) or depth > 3:
         return None
     if any(k in sch for k in ("anyOf", "oneOf", "allOf")):
         return None
@@ -483,29 +576,98 @@ def _map_label_logprobs_to_probs(token_lps: Dict[str, float], label_to_cid: Dict
     return {label_to_cid[lbl]: exps[lbl] / z for lbl in label_to_cid}
 
 
+def _record_chat_usage(response: Any, usage_out: Optional[Dict[str, int]]) -> None:
+    if usage_out is None or not isinstance(response, dict):
+        return
+    u = response.get("usage")
+    if not isinstance(u, dict):
+        return
+    pt = int(u.get("prompt_tokens") or 0)
+    ct = int(u.get("completion_tokens") or 0)
+    tt = int(u.get("total_tokens") or (pt + ct))
+    usage_out["prompt_tokens"] = usage_out.get("prompt_tokens", 0) + pt
+    usage_out["completion_tokens"] = usage_out.get("completion_tokens", 0) + ct
+    usage_out["total_tokens"] = usage_out.get("total_tokens", 0) + tt
+
+
+def _apply_schema_grammar(llm: Any, gbnf_kwargs: Dict[str, Any], schema: Dict[str, Any]) -> None:
+    """Attach a cached LlamaGrammar when supported; avoid passing response_format alongside grammar."""
+    gram = (
+        _get_cached_llama_grammar(schema)
+        if _llm_supports_kwarg(llm, "create_chat_completion", "grammar")
+        else None
+    )
+    if gram is not None:
+        gbnf_kwargs.pop("response_format", None)
+        gbnf_kwargs["grammar"] = gram
+    else:
+        gbnf_kwargs.pop("grammar", None)
+        gbnf_kwargs["response_format"] = {"type": "json_object", "schema": schema}
+
+
+def _attach_schema_hint_messages(
+    messages: List[Dict[str, str]],
+    schema: Dict[str, Any],
+) -> List[Dict[str, str]]:
+    """Attach compact single-line TypeSpec hint when not already provided in system prompt."""
+    hinted = [dict(m) for m in messages]
+    sys_txt = hinted[0]["content"] if (hinted and hinted[0].get("role") == "system") else ""
+    if (
+        len(hinted) <= 2
+        and "Example format" not in sys_txt
+        and "Available loaded modules" not in sys_txt
+        and "Loaded modules" not in sys_txt
+        and "TypeSpec:" not in sys_txt
+    ):
+        spec_str = _render_schema_skeleton(schema)
+        if len(spec_str) > 2000:
+            spec_str = spec_str[:2000] + "...}"
+        req_keys = list(schema.get("required") or ()) if isinstance(schema, dict) else []
+        req_note = (
+            f" MUST include all required keys ({', '.join(req_keys)} — use [] or \"\" if none)."
+            if req_keys
+            else ""
+        )
+        schema_hint = (
+            "\nOutput ONLY ONE valid minified single-line JSON object adhering to this type specification:"
+            f"{req_note}\nTypeSpec: {spec_str}"
+        )
+        if hinted and hinted[0].get("role") == "system":
+            hinted[0]["content"] = sys_txt + schema_hint
+        else:
+            hinted.insert(0, {"role": "system", "content": schema_hint.strip()})
+    return hinted
+
+
 def _generate_llama_with_optional_schema(
     llm: Any,
     lock: threading.Lock,
     messages: List[Dict[str, str]],
     kwargs: Dict[str, Any],
     schema: Optional[dict],
+    usage_out: Optional[Dict[str, int]] = None,
 ) -> str:
-    """Run llama_cpp chat completion with optional JSON Schema enforcement."""
+    """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement and no-think support."""
     if not schema:
         call_kwargs = dict(kwargs)
-        call_kwargs["messages"] = messages
-        with lock:
-            response = llm.create_chat_completion(**call_kwargs)
-        return (response["choices"][0]["message"]["content"] or "").strip()
+        call_kwargs["messages"] = [dict(m) for m in messages]
+        response = _call_llama_chat_no_think(llm, lock, call_kwargs)
+        _record_chat_usage(response, usage_out)
+        raw_txt = (response["choices"][0]["message"]["content"] or "").strip()
+        if getattr(settings, "llm_disable_thinking", True):
+            return _strip_thinking_blocks(raw_txt)
+        return raw_txt
 
+    hinted_msgs = _attach_schema_hint_messages(messages, schema)
     leaves = _count_fixed_leaves(schema, 0)
-    if leaves is not None and 1 <= leaves <= 6:
+    if leaves is not None and 1 <= leaves <= 4:
         gbnf_kwargs = dict(kwargs)
-        gbnf_kwargs["messages"] = [dict(m) for m in messages]
+        gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
         gbnf_kwargs["temperature"] = 0.0
         gbnf_kwargs["repeat_penalty"] = 1.0
-        gbnf_kwargs["response_format"] = {"type": "json_object", "schema": schema}
+        _apply_schema_grammar(llm, gbnf_kwargs, schema)
         response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs)
+        _record_chat_usage(response, usage_out)
         raw = (response["choices"][0]["message"]["content"] or "").strip()
         validated = _parse_and_validate_schema_output(raw, schema)
         if validated is not None:
@@ -513,36 +675,12 @@ def _generate_llama_with_optional_schema(
         raise ValueError("Structured LLM output failed JSON schema validation.")
 
     try:
-        fast_msgs = [dict(m) for m in messages]
-        sys_txt = fast_msgs[0]["content"] if (fast_msgs and fast_msgs[0].get("role") == "system") else ""
-        if (
-            len(fast_msgs) <= 2
-            and "Example format" not in sys_txt
-            and "Available loaded domains" not in sys_txt
-            and "Loaded domains" not in sys_txt
-        ):
-            spec_str = _render_schema_skeleton(schema)
-            if len(spec_str) > 2000:
-                spec_str = spec_str[:2000] + "...}"
-            req_keys = list(schema.get("required") or ()) if isinstance(schema, dict) else []
-            req_note = (
-                f" MUST include all required keys ({', '.join(req_keys)} — use [] or \"\" if none)."
-                if req_keys
-                else ""
-            )
-            schema_hint = (
-                "\nOutput ONLY ONE valid minified single-line JSON object adhering to this type specification:"
-                f"{req_note}\nTypeSpec: {spec_str}"
-            )
-            if fast_msgs and fast_msgs[0].get("role") == "system":
-                fast_msgs[0]["content"] = sys_txt + schema_hint
-            else:
-                fast_msgs.insert(0, {"role": "system", "content": schema_hint.strip()})
         fast_kwargs = dict(kwargs)
-        fast_kwargs["messages"] = fast_msgs
+        fast_kwargs["messages"] = [dict(m) for m in hinted_msgs]
         fast_kwargs["temperature"] = 0.0
         fast_kwargs["repeat_penalty"] = 1.0
         fast_resp = _call_llama_chat_no_think(llm, lock, fast_kwargs)
+        _record_chat_usage(fast_resp, usage_out)
         fast_raw = (fast_resp["choices"][0]["message"]["content"] or "").strip()
         validated_fast = _parse_and_validate_schema_output(fast_raw, schema)
         if validated_fast is not None:
@@ -551,11 +689,12 @@ def _generate_llama_with_optional_schema(
         logger.debug("[INFERENCE] Fast JSON path fell back to GBNF schema: %s", exc)
 
     gbnf_kwargs = dict(kwargs)
-    gbnf_kwargs["messages"] = [dict(m) for m in messages]
+    gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
     gbnf_kwargs["temperature"] = 0.0
     gbnf_kwargs["repeat_penalty"] = 1.0
-    gbnf_kwargs["response_format"] = {"type": "json_object", "schema": schema}
+    _apply_schema_grammar(llm, gbnf_kwargs, schema)
     response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs)
+    _record_chat_usage(response, usage_out)
     raw = (response["choices"][0]["message"]["content"] or "").strip()
     validated = _parse_and_validate_schema_output(raw, schema)
     if validated is not None:
@@ -892,6 +1031,32 @@ class ModelManager:
         self._dim: int = 0
         self._embedder_lock = threading.Lock()
         self._llm_lock = threading.Lock()
+        self.total_prompt_tokens: int = 0
+        self.total_completion_tokens: int = 0
+        self.last_token_usage: Dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+    def reset_token_stats(self) -> None:
+        self.total_prompt_tokens = 0
+        self.total_completion_tokens = 0
+        self.last_token_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+    def get_token_stats(self) -> Dict[str, Any]:
+        return {
+            "prompt_tokens": self.total_prompt_tokens,
+            "completion_tokens": self.total_completion_tokens,
+            "total_tokens": self.total_prompt_tokens + self.total_completion_tokens,
+            "last": dict(self.last_token_usage),
+        }
+
+    def _accumulate_usage(self, usage: Dict[str, int]) -> None:
+        if not usage:
+            return
+        pt = int(usage.get("prompt_tokens") or 0)
+        ct = int(usage.get("completion_tokens") or 0)
+        tt = int(usage.get("total_tokens") or (pt + ct))
+        self.total_prompt_tokens += pt
+        self.total_completion_tokens += ct
+        self.last_token_usage = {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt}
 
     @classmethod
     def get_instance(cls) -> "ModelManager":
@@ -937,13 +1102,27 @@ class ModelManager:
             raise FileNotFoundError(f"No GGUF model file found in {llm_dir}")
         unified_ggufs = [f for f in ggufs if not is_split_gguf_shard(f)]
         model_file = os.path.join(llm_dir, unified_ggufs[0] if unified_ggufs else ggufs[0])
-        gpu_layers = -1 if device in ("cuda", "mps", "metal", "rocm") else 0
+        if device == "cuda":
+            try:
+                try:
+                    from .reranker import LocalReranker
+                except (ImportError, ValueError):
+                    from reranker import LocalReranker
+                if hasattr(LocalReranker, "offload_shared_to_cpu"):
+                    LocalReranker.offload_shared_to_cpu()
+            except Exception:
+                pass
+            if _ensure_torch() and torch is not None and torch.cuda.is_available():
+                gc.collect()
+                torch.cuda.empty_cache()
+        gpu_layers = _compute_safe_gpu_layers(model_file, device, int(settings.llm_context_length))
         n_threads = max(1, (os.cpu_count() or 4) - 1)
         self.llm = _instantiate_llama(
             Llama,
             model_path=model_file,
             n_ctx=settings.llm_context_length,
             n_gpu_layers=gpu_layers,
+            n_batch=512,
             n_threads=n_threads,
             logits_all=bool(logits_all),
             verbose=False,
@@ -1026,7 +1205,7 @@ class ModelManager:
                     self._llm_logits_all = False
                     self._load_llm(target_llm, device, logits_all=need_logits)
 
-            if os.environ.get("NSTL_LOW_VRAM") == "1" and not spec.uses_reranker:
+            if os.environ.get("STRATA_LOW_VRAM") == "1" and not spec.uses_reranker:
                 try:
                     try:
                         from .reranker import LocalReranker
@@ -1102,7 +1281,18 @@ class ModelManager:
             kwargs["stop"] = list(settings.llm_stop_tokens)
         if settings.llm_seed is not None:
             kwargs["seed"] = int(settings.llm_seed)
-        return _generate_llama_with_optional_schema(self.llm, self._llm_lock, messages, kwargs, schema)
+        usage_out: Dict[str, int] = {}
+        try:
+            return _generate_llama_with_optional_schema(
+                self.llm,
+                self._llm_lock,
+                messages,
+                kwargs,
+                schema,
+                usage_out=usage_out,
+            )
+        finally:
+            self._accumulate_usage(usage_out)
 
     def score_choices(self, prompt: str, candidates: List[str], context_desc: str = "") -> Dict[str, float]:
         """Single-pass 1-token option-label logprob scorer over candidate operation IDs."""

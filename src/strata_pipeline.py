@@ -1,40 +1,42 @@
 """
-src/strata_pipeline.py — Unified, domain-agnostic STRATA pipeline runner.
+src/strata_pipeline.py — Unified, module-agnostic STRATA pipeline runner.
 
 Connects:
-  Layer 0: Unified TypedIR Frontend (formal syntax for model-free profiles; SLM compiler otherwise)
-  Layer 1: Neutral Per-Subgoal Candidate Retrieval (zero keyword-stuffing reliance)
-  Layer 2: Type-Directed Planning with Live Cross-Domain Bridges & Linear Resource Checks
-  Layer 3: Pure Algebraic Port Binding & LanguageBackend Code Emission
-  Layer 4/5: Declarative Domain Runtime Setups & Optional Sandboxed Execution
+  Layer 0: Unified ProgramTerm Frontend (formal syntax for model-free profiles; neural frontend otherwise)
+  Layer 1: Neutral Per-Subgoal Morphism Retrieval (zero keyword-stuffing reliance)
+  Layer 2: Categorical Derivation Planning with Coherent Cross-Module Coercions & Linear Resource Checks
+  Layer 3: Pure Algebraic Derivation Lowering & LanguageBackend Code Emission
+  Layer 4/5: Declarative Module Runtime Setups & Optional Sandboxed Execution
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 import json
 import os
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 try:
-    from .bridge_graph import LiveBridgeGraph, SimpleTypePoset
+    from .categorical_planner import CandidateDerivation, CategoricalPlanner, DerivationStep
+    from .coercion_graph import CarrierLattice, CoercionSubcategory, PrerequisiteGraph
     from .config import settings
-    from .frontends import compile_prompt_to_ir
+    from .derivation_lowerer import LoweredStep, lower_and_emit
+    from .frontends import compile_prompt_to_term
+    from .intent_ir import ProgramTerm
     from .language_backend import get_active_language_spec, get_language_backend, set_active_language_spec
-    from .port_binder import BoundStep, bind_and_emit
-    from .schema import TreeSchema, get_attr, normalize_typestate
-    from .subgoal_retrieval import NeutralSubgoalRetriever
-    from .typed_ir import TypedIR
-    from .typed_planner import CandidatePlan, PlannedStep, TypedIRPlanner
+    from .morphism_retriever import MorphismRetriever
+    from .schema import ModuleManifest, get_attr, normalize_typestate
+    from .type_system import UnitAlgebra
 except (ImportError, ValueError):
-    from bridge_graph import LiveBridgeGraph, SimpleTypePoset
+    from categorical_planner import CandidateDerivation, CategoricalPlanner, DerivationStep
+    from coercion_graph import CarrierLattice, CoercionSubcategory, PrerequisiteGraph
     from config import settings
-    from frontends import compile_prompt_to_ir
+    from derivation_lowerer import LoweredStep, lower_and_emit
+    from frontends import compile_prompt_to_term
+    from intent_ir import ProgramTerm
     from language_backend import get_active_language_spec, get_language_backend, set_active_language_spec
-    from port_binder import BoundStep, bind_and_emit
-    from schema import TreeSchema, get_attr, normalize_typestate
-    from subgoal_retrieval import NeutralSubgoalRetriever
-    from typed_ir import TypedIR
-    from typed_planner import CandidatePlan, PlannedStep, TypedIRPlanner
+    from morphism_retriever import MorphismRetriever
+    from schema import ModuleManifest, get_attr, normalize_typestate
+    from type_system import UnitAlgebra
 
 
 @dataclass(frozen=True)
@@ -44,29 +46,29 @@ class PipelineRunResult:
     refusal_kind: Optional[str] = None
     error: Optional[str] = None
     warnings: Tuple[str, ...] = ()
-    ir: Optional[TypedIR] = None
-    plan: Optional[CandidatePlan] = None
-    plan_candidates: Tuple[CandidatePlan, ...] = ()
-    bound_steps: Tuple[BoundStep, ...] = ()
+    program: Optional[ProgramTerm] = None
+    derivation: Optional[CandidateDerivation] = None
+    derivation_candidates: Tuple[CandidateDerivation, ...] = ()
+    lowered_steps: Tuple[LoweredStep, ...] = ()
     code: str = ""
-    live_bridge_count: int = 0
+    coercion_count: int = 0
     runtime_setups: Tuple[Dict[str, Any], ...] = ()
     sandbox_result: Optional[Dict[str, Any]] = None
 
 
-def _count_live_bridges(steps: Iterable[PlannedStep]) -> int:
+def _count_coercions(steps: Iterable[DerivationStep]) -> int:
     total = 0
     for step in steps:
-        if step.is_live_bridge:
+        if step.is_coercion:
             total += 1
         if step.body_steps:
-            total += _count_live_bridges(step.body_steps)
+            total += _count_coercions(step.body_steps)
         if step.else_steps:
-            total += _count_live_bridges(step.else_steps)
+            total += _count_coercions(step.else_steps)
     return total
 
 
-def _iter_leaf_steps(steps: Iterable[PlannedStep]) -> Iterable[PlannedStep]:
+def _iter_leaf_steps(steps: Iterable[DerivationStep]) -> Iterable[DerivationStep]:
     for step in steps:
         if step.kind == "call":
             yield step
@@ -128,145 +130,231 @@ def _extract_dep_roots_plain(deps: Iterable[Any]) -> Set[str]:
     return roots
 
 
+def _split_alnum_words(text: str) -> List[str]:
+    """Split `text` into lowercased contiguous alphanumeric tokens without regex."""
+    words: List[str] = []
+    cur: List[str] = []
+    for ch in str(text or "").lower():
+        if ch.isalnum():
+            cur.append(ch)
+        elif cur:
+            words.append("".join(cur))
+            cur.clear()
+    if cur:
+        words.append("".join(cur))
+    return words
+
+
+_MODULE_PRE_FRAME: Tuple[str, ...] = (
+    "using",
+    "with",
+    "in",
+    "via",
+    "from",
+    "library",
+    "module",
+    "package",
+    "sdk",
+    "framework",
+    "backend",
+    "tool",
+)
+_MODULE_POST_FRAME: Tuple[str, ...] = (
+    "only",
+    "library",
+    "module",
+    "package",
+    "sdk",
+    "framework",
+    "backend",
+)
+
+
+def _has_explicit_module_framing(raw_prompt_low: str, req_l: str) -> bool:
+    """Return True iff `req_l` appears adjacent to explicit library-selection framing words."""
+    prompt_words = _split_alnum_words(raw_prompt_low)
+    req_words = _split_alnum_words(req_l)
+    if not prompt_words or not req_words or len(req_words) > len(prompt_words):
+        return False
+    rw_len = len(req_words)
+    limit = len(prompt_words) - rw_len + 1
+    for i in range(limit):
+        if prompt_words[i : i + rw_len] != req_words:
+            continue
+        pre_slice = prompt_words[max(0, i - 3) : i]
+        if any(w in _MODULE_PRE_FRAME for w in pre_slice):
+            return True
+        post_idx = i + rw_len
+        if post_idx < len(prompt_words) and prompt_words[post_idx] in _MODULE_POST_FRAME:
+            return True
+    return False
+
+
 class StrataPipeline:
-    """Single canonical, hot-swappable pipeline orchestrator over typed lattice domains."""
+    """Single canonical, hot-swappable pipeline orchestrator over a compiled categorical universe."""
 
     def __init__(
         self,
-        cells: Iterable[Any],
-        poset: Any,
+        morphisms: Iterable[Any],
+        lattice: Any,
         *,
         has_llm: bool = False,
         generate_fn: Optional[Callable[..., str]] = None,
         embed_fn: Optional[Callable[..., List[List[float]]]] = None,
         rerank_fn: Optional[Callable[[str, List[str]], List[float]]] = None,
+        rerank_batch_fn: Optional[Callable[[Sequence[Tuple[str, List[str]]]], List[List[float]]]] = None,
         choice_scorer_fn: Optional[Callable[[str, List[str]], List[float]]] = None,
-        slot_fill_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        schema_bind_fn: Optional[Callable[..., Any]] = None,
         sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
-        domain_runtime_setups: Optional[Dict[str, Dict[str, Any]]] = None,
-        domain_imports: Optional[Dict[str, List[str]]] = None,
-        domain_aliases: Optional[Dict[str, List[str]]] = None,
-        core_domains: Optional[Iterable[str]] = None,
+        module_runtime_setups: Optional[Dict[str, Dict[str, Any]]] = None,
+        module_imports: Optional[Dict[str, List[str]]] = None,
+        module_aliases: Optional[Dict[str, List[str]]] = None,
+        core_modules: Optional[Iterable[str]] = None,
         language_spec: Optional[Any] = None,
-        max_bridge_hops: Optional[int] = None,
+        units: Optional[Dict[str, Any]] = None,
+        max_coercion_hops: Optional[int] = None,
+        enable_prerequisite_planning: Optional[bool] = None,
+        max_prerequisite_hops: Optional[int] = None,
+        precomputed_coercion_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
+        precomputed_bm25: Optional[Dict[str, Any]] = None,
     ) -> None:
-        self.cells: List[Any] = list(cells)
-        if poset is not None and hasattr(poset, "validate_acyclic"):
-            cycles = poset.validate_acyclic()
+        self.morphisms: List[Any] = list(morphisms)
+        if lattice is not None and hasattr(lattice, "validate_acyclic"):
+            cycles = lattice.validate_acyclic()
             if cycles:
                 raise ValueError("; ".join(cycles))
-        self.poset = poset
+        self.lattice = lattice
+        self.unit_algebra = UnitAlgebra(units)
         self.has_llm = bool(has_llm)
         self.generate_fn = generate_fn
-        self.slot_fill_fn = slot_fill_fn
+        self.schema_bind_fn = schema_bind_fn
         self.sandbox_exec_fn = sandbox_exec_fn
         self.language_spec = language_spec
         self.language_backend = get_language_backend(language_spec) if language_spec is not None else None
-        self.domain_runtime_setups: Dict[str, Dict[str, Any]] = {
+        self.module_runtime_setups: Dict[str, Dict[str, Any]] = {
             str(k).strip().lower(): dict(v)
-            for k, v in (domain_runtime_setups or {}).items()
+            for k, v in (module_runtime_setups or {}).items()
             if str(k).strip() and isinstance(v, dict)
         }
-        self.domain_imports: Dict[str, List[str]] = {
+        self.module_imports: Dict[str, List[str]] = {
             str(k).strip().lower(): [str(imp).strip().lower() for imp in v if str(imp).strip()]
-            for k, v in (domain_imports or {}).items()
+            for k, v in (module_imports or {}).items()
             if str(k).strip() and isinstance(v, (list, tuple))
         }
-        self.core_domains: Set[str] = {
-            str(d).strip().lower() for d in (core_domains or ()) if str(d).strip()
+        self.core_modules: Set[str] = {
+            str(m).strip().lower() for m in (core_modules or ()) if str(m).strip()
         }
-        self._declared_domain_aliases: Dict[str, List[str]] = {
+        self._declared_module_aliases: Dict[str, List[str]] = {
             str(k).strip().lower(): [str(a).strip().lower() for a in v if str(a).strip()]
-            for k, v in (domain_aliases or {}).items()
+            for k, v in (module_aliases or {}).items()
             if str(k).strip() and isinstance(v, (list, tuple))
         }
-        self.loaded_domains: List[str] = sorted(
+        self.loaded_modules: List[str] = sorted(
             {
-                str(get_attr(c, "domain_name", None) or "").strip().lower()
-                for c in self.cells
-                if str(get_attr(c, "domain_name", None) or "").strip()
+                str(get_attr(m, "module_name", None) or "").strip().lower()
+                for m in self.morphisms
+                if str(get_attr(m, "module_name", None) or "").strip()
             }
-            | set(self.domain_imports.keys())
+            | set(self.module_imports.keys())
         )
-        loaded_set: Set[str] = set(self.loaded_domains)
-        self._alias_to_domain, self._domain_to_aliases = self._build_alias_maps(loaded_set)
-        self.missing_imported_domains: Dict[str, List[str]] = {}
+        loaded_set: Set[str] = set(self.loaded_modules)
+        self._alias_to_module, self._module_to_aliases = self._build_alias_maps(loaded_set)
+        self.missing_imported_modules: Dict[str, List[str]] = {}
         self.import_warnings: Tuple[str, ...] = ()
         imp_warns: List[str] = []
-        for dom, imps in sorted(self.domain_imports.items()):
+        for mod, imps in sorted(self.module_imports.items()):
             missing = [imp for imp in imps if imp not in loaded_set]
             if missing:
-                self.missing_imported_domains[dom] = missing
+                self.missing_imported_modules[mod] = missing
                 imp_warns.append(
-                    f"Domain '{dom}' declares import(s) {missing} not present in loaded domains."
+                    f"Module '{mod}' declares import(s) {missing} not present in loaded modules."
                 )
         self.import_warnings = tuple(imp_warns)
 
-        self.bridge_graph = LiveBridgeGraph.build(self.cells, poset)
-        self.retriever = NeutralSubgoalRetriever(
-            self.cells,
+        self.coercion_graph = CoercionSubcategory.build(
+            self.morphisms,
+            lattice,
+            precomputed_paths=precomputed_coercion_paths,
+        )
+        eff_prereq = (
+            bool(settings.enable_prerequisite_planning)
+            if enable_prerequisite_planning is None
+            else bool(enable_prerequisite_planning)
+        )
+        self.prerequisite_graph = (
+            PrerequisiteGraph.build(self.morphisms, lattice) if eff_prereq else None
+        )
+        self.retriever = MorphismRetriever(
+            self.morphisms,
             embed_fn=embed_fn,
             rerank_fn=rerank_fn,
-            domain_hint_bonus=settings.retrieval_domain_hint_bonus,
+            rerank_batch_fn=rerank_batch_fn,
+            precomputed_bm25=precomputed_bm25,
+            module_hint_bonus=settings.retrieval_module_hint_bonus,
+            lattice=lattice,
         )
-        self.planner = TypedIRPlanner(
-            self.bridge_graph,
-            poset,
+        self.planner = CategoricalPlanner(
+            self.coercion_graph,
+            lattice,
             choice_scorer_fn=choice_scorer_fn,
-            max_bridge_hops=max_bridge_hops,
+            max_coercion_hops=max_coercion_hops,
+            prerequisite_graph=self.prerequisite_graph,
+            enable_prerequisite_planning=enable_prerequisite_planning,
+            max_prerequisite_hops=max_prerequisite_hops,
+            unit_algebra=self.unit_algebra,
         )
 
     def _build_alias_maps(self, loaded_set: Set[str]) -> Tuple[Dict[str, str], Dict[str, Set[str]]]:
-        """Build bidirectional domain alias maps from loaded domains, manifest aliases, and cell dependencies."""
-        alias_to_dom: Dict[str, str] = {}
-        dom_to_aliases: Dict[str, Set[str]] = {}
+        """Build bidirectional module alias maps from loaded modules, manifest aliases, and morphism dependencies."""
+        alias_to_mod: Dict[str, str] = {}
+        mod_to_aliases: Dict[str, Set[str]] = {}
 
-        for dom in sorted(loaded_set):
-            alias_to_dom[dom] = dom
-            dom_to_aliases.setdefault(dom, set()).add(dom)
+        for mod in sorted(loaded_set):
+            alias_to_mod[mod] = mod
+            mod_to_aliases.setdefault(mod, set()).add(mod)
 
-        for dom, aliases in self._declared_domain_aliases.items():
-            if dom not in loaded_set:
+        for mod, aliases in self._declared_module_aliases.items():
+            if mod not in loaded_set:
                 continue
             for al in aliases:
-                alias_to_dom.setdefault(al, dom)
-                dom_to_aliases.setdefault(dom, set()).add(al)
+                alias_to_mod.setdefault(al, mod)
+                mod_to_aliases.setdefault(mod, set()).add(al)
 
-        dom_dep_counts: Dict[str, Dict[str, int]] = {}
-        for c in self.cells:
-            dom = str(get_attr(c, "domain_name", None) or "").strip().lower()
-            if not dom or dom not in loaded_set:
+        mod_dep_counts: Dict[str, Dict[str, int]] = {}
+        for m in self.morphisms:
+            mod = str(get_attr(m, "module_name", None) or "").strip().lower()
+            if not mod or mod not in loaded_set:
                 continue
-            deps = get_attr(c, "dependencies", ()) or ()
-            counts = dom_dep_counts.setdefault(dom, {})
+            deps = get_attr(m, "dependencies", ()) or ()
+            counts = mod_dep_counts.setdefault(mod, {})
             for root in _extract_dep_roots_plain(deps):
                 counts[root] = counts.get(root, 0) + 1
 
-        for dom, counts in dom_dep_counts.items():
-            if dom in self.core_domains or not counts:
+        for mod, counts in mod_dep_counts.items():
+            if mod in self.core_modules or not counts:
                 continue
             foreign_only = {r: cnt for r, cnt in counts.items() if r not in loaded_set}
             if foreign_only:
                 top_pkg = max(foreign_only, key=lambda r: (foreign_only[r], r))
-                if counts.get(dom, 0) == 0 and foreign_only[top_pkg] >= max(1, sum(foreign_only.values()) // 2):
-                    alias_to_dom.setdefault(top_pkg, dom)
-                    dom_to_aliases.setdefault(dom, set()).add(top_pkg)
+                if counts.get(mod, 0) == 0 and foreign_only[top_pkg] >= max(1, sum(foreign_only.values()) // 2):
+                    alias_to_mod.setdefault(top_pkg, mod)
+                    mod_to_aliases.setdefault(mod, set()).add(top_pkg)
 
-        return alias_to_dom, dom_to_aliases
+        return alias_to_mod, mod_to_aliases
 
-    def _resolve_domain_constraints(
-        self, ir: TypedIR
+    def _resolve_module_constraints(
+        self, program: ProgramTerm
     ) -> Tuple[Optional[str], Optional[Set[str]], Dict[str, str], List[str]]:
         """
-        Resolve explicit user-specified domain constraints into per-node strict filters,
-        global allowed domain subsets, or an unavailable-domain refusal.
+        Resolve explicit user-specified module constraints into per-term strict filters,
+        global allowed module subsets, or an unavailable-module refusal.
         """
-        raw_prompt_low = str(ir.raw_prompt or "").lower()
-        prompt_tokens = _tokenize_prompt_words(ir.raw_prompt)
-        strict_domains_by_node: Dict[str, str] = {}
+        raw_prompt_low = str(program.raw_prompt or "").lower()
+        prompt_tokens = _tokenize_prompt_words(program.raw_prompt)
+        strict_modules_by_term: Dict[str, str] = {}
         warn_list: List[str] = []
 
-        def _is_grounded_domain_mention(raw_name: str, resolved_dom: Optional[str]) -> bool:
+        def _is_grounded_module_mention(raw_name: str, resolved_mod: Optional[str]) -> bool:
             name_l = str(raw_name or "").strip().lower()
             if name_l in prompt_tokens:
                 return True
@@ -275,46 +363,49 @@ class StrataPipeline:
                     return True
                 if variant and " " in variant and variant in raw_prompt_low:
                     return True
-            if resolved_dom is not None:
-                for al in self._domain_to_aliases.get(resolved_dom, ()):
+            if resolved_mod is not None:
+                for al in self._module_to_aliases.get(resolved_mod, ()):
                     if al in prompt_tokens:
                         return True
                     if " " in al and al in raw_prompt_low:
                         return True
             return False
 
-        if ir.source_mode == "formal_syntax":
-            for node in ir.flatten_nodes():
-                if node.kind != "call" or not node.domain_hint:
+        if program.source_mode == "formal_syntax":
+            for term in program.flatten_terms():
+                if term.kind != "call" or not term.module_hint:
                     continue
-                hint_l = node.domain_hint.strip().lower()
-                resolved = self._alias_to_domain.get(hint_l)
+                hint_l = term.module_hint.strip().lower()
+                resolved = self._alias_to_module.get(hint_l)
                 if resolved is None:
                     return (
-                        f"Explicitly specified domain '{hint_l}' is not loaded (loaded: {self.loaded_domains}).",
+                        f"Explicitly specified module '{hint_l}' is not loaded (loaded: {self.loaded_modules}).",
                         None,
                         {},
                         warn_list,
                     )
-                strict_domains_by_node[node.id] = resolved
-            return None, None, strict_domains_by_node, warn_list
+                strict_modules_by_term[term.id] = resolved
+            return None, None, strict_modules_by_term, warn_list
 
         required_resolved: Set[str] = set()
-        for req in (ir.required_domains or ()):
+        for req in (program.required_modules or ()):
             req_l = str(req or "").strip().lower()
             if not req_l:
                 continue
-            resolved = self._alias_to_domain.get(req_l)
+            resolved = self._alias_to_module.get(req_l)
             if resolved is None and len(req_l) >= 4:
-                pref_matches = [dom for dom in self.loaded_domains if dom.startswith(req_l)]
+                pref_matches = [mod for mod in self.loaded_modules if mod.startswith(req_l)]
                 if len(pref_matches) == 1:
                     resolved = pref_matches[0]
-            if not _is_grounded_domain_mention(req_l, resolved):
-                warn_list.append(f"Ignored ungrounded required_domain '{req}' absent from user prompt.")
+            if not _is_grounded_module_mention(req_l, resolved):
+                warn_list.append(f"Ignored ungrounded required_module '{req}' absent from user prompt.")
                 continue
             if resolved is None:
+                if not _has_explicit_module_framing(raw_prompt_low, req_l):
+                    warn_list.append(f"Ignored unframed non-module phrase '{req}' in required_modules.")
+                    continue
                 return (
-                    f"Explicitly requested domain/library '{req}' is not loaded (loaded: {self.loaded_domains}).",
+                    f"Explicitly requested module/library '{req}' is not loaded (loaded: {self.loaded_modules}).",
                     None,
                     {},
                     warn_list,
@@ -322,27 +413,31 @@ class StrataPipeline:
             required_resolved.add(resolved)
 
         if required_resolved:
-            allowed_domains = set(required_resolved) | set(self.core_domains)
-            for dom in self.loaded_domains:
-                if dom in allowed_domains:
+            allowed_modules = set(required_resolved) | set(self.core_modules)
+            for mod in self.loaded_modules:
+                if mod in allowed_modules:
                     continue
-                aliases_for_dom = set(self._domain_to_aliases.get(dom, ()))
-                aliases_for_dom.add(dom)
-                for al in aliases_for_dom:
+                aliases_for_mod = set(self._module_to_aliases.get(mod, ()))
+                aliases_for_mod.add(mod)
+                for al in aliases_for_mod:
                     if al in prompt_tokens or (len(al) >= 3 and " " in al and al in raw_prompt_low):
-                        allowed_domains.add(dom)
+                        allowed_modules.add(mod)
                         break
-            return None, allowed_domains, strict_domains_by_node, warn_list
+            return None, allowed_modules, strict_modules_by_term, warn_list
 
-        return None, None, strict_domains_by_node, warn_list
+        return None, None, strict_modules_by_term, warn_list
 
     @classmethod
-    def from_trees(cls, trees: Iterable[Any], **kwargs: Any) -> "StrataPipeline":
-        """Build a live pipeline directly from any collection of TreeSchema / tree JSON dicts."""
+    def from_modules(cls, modules: Iterable[Any], **kwargs: Any) -> "StrataPipeline":
+        """Build a live pipeline directly from any collection of ModuleManifest / module JSON dicts."""
         type_parents: Dict[str, Set[str]] = {}
         state_parents: Dict[str, Set[str]] = {}
         top_types: List[str] = []
-        all_cells: List[Any] = []
+        type_variances: Dict[str, List[str]] = {}
+        variadic_variances: Dict[str, str] = {}
+        formats_map: Dict[str, Any] = {}
+        units_map: Dict[str, Any] = {}
+        all_morphisms: List[Any] = []
         setups: Dict[str, Dict[str, Any]] = {}
         imports_map: Dict[str, List[str]] = {}
         aliases_map: Dict[str, List[str]] = {}
@@ -351,57 +446,65 @@ class StrataPipeline:
         core_lang_spec: Any = None
         fallback_lang_spec: Any = None
 
-        def _add_type_parent(child: str, parent: str, dom_l: str) -> None:
+        def _add_type_parent(child: str, parent: str, mod_l: str) -> None:
             child_l = str(child or "").strip().lower()
             parent_l = str(parent or "").strip().lower()
             if not child_l or not parent_l:
                 return
             type_parents.setdefault(child_l, set()).add(parent_l)
-            if "::" not in child_l and dom_l:
-                type_parents.setdefault(f"{dom_l}::{child_l}", set()).add(parent_l)
+            if "::" not in child_l and mod_l:
+                type_parents.setdefault(f"{mod_l}::{child_l}", set()).add(parent_l)
 
-        for raw_tree in trees:
-            tree = raw_tree if isinstance(raw_tree, TreeSchema) else TreeSchema(**raw_tree)
-            dom = str(tree.domain or "").strip().lower()
-            if dom:
-                imports_map[dom] = [str(i).strip().lower() for i in (tree.imports or ()) if str(i).strip()]
-                aliases_map[dom] = [str(a).strip().lower() for a in (tree.aliases or ()) if str(a).strip()]
-                if tree.is_core:
-                    core_set.add(dom)
-            if tree.runtime_setup is not None and dom:
-                setups[dom] = tree.runtime_setup.model_dump()
-            if tree.language_spec is not None:
-                if tree.is_core and core_lang_spec is None:
-                    core_lang_spec = tree.language_spec
-                elif fallback_lang_spec is None and dom:
-                    fallback_lang_spec = tree.language_spec
+        for raw_mod in modules:
+            manifest = raw_mod if isinstance(raw_mod, ModuleManifest) else ModuleManifest(**raw_mod)
+            mod = str(manifest.module or "").strip().lower()
+            if mod:
+                imports_map[mod] = [str(i).strip().lower() for i in (manifest.imports or ()) if str(i).strip()]
+                aliases_map[mod] = [str(a).strip().lower() for a in (manifest.aliases or ()) if str(a).strip()]
+                if manifest.is_core:
+                    core_set.add(mod)
+            if manifest.runtime_setup is not None and mod:
+                setups[mod] = manifest.runtime_setup.model_dump()
+            if manifest.language_spec is not None:
+                for head, v_list in (manifest.language_spec.generic_variance_defaults or {}).items():
+                    h_l = str(head or "").strip().lower()
+                    if h_l and isinstance(v_list, (list, tuple)) and h_l not in type_variances:
+                        type_variances[h_l] = [str(x).strip() for x in v_list]
+                if manifest.is_core and core_lang_spec is None:
+                    core_lang_spec = manifest.language_spec
+                elif fallback_lang_spec is None and mod:
+                    fallback_lang_spec = manifest.language_spec
 
-            for tt in (tree.top_types or ()):
+            for fk, fobj in (manifest.formats or {}).items():
+                formats_map[str(getattr(fobj, "format_id", None) or fk).strip().lower()] = fobj
+            for uk, uobj in (manifest.units or {}).items():
+                sym = str(getattr(uobj, "symbol", None) or uk).strip()
+                if sym:
+                    units_map[sym] = uobj
+
+            for tt in (manifest.top_types or ()):
                 tt_s = str(tt or "").strip().lower()
                 if tt_s:
                     top_types.append(tt_s)
 
-            raw_types = tree.types or {}
+            raw_types = manifest.types or {}
             if isinstance(raw_types, dict):
                 for tname, tinfo in raw_types.items():
+                    t_l = str(tname or "").strip().lower()
                     if isinstance(tinfo, dict):
                         for par in (tinfo.get("parents") or ()):
-                            _add_type_parent(str(tname), str(par), dom)
+                            _add_type_parent(str(tname), str(par), mod)
                         for k_p in ("parent", "parent_type"):
                             if tinfo.get(k_p):
-                                _add_type_parent(str(tname), str(tinfo[k_p]), dom)
-            elif isinstance(raw_types, list):
-                for tinfo in raw_types:
-                    if isinstance(tinfo, dict):
-                        tname = tinfo.get("name") or tinfo.get("type_name")
-                        if tname:
-                            for par in (tinfo.get("parents") or ()):
-                                _add_type_parent(str(tname), str(par), dom)
-                            for k_p in ("parent", "parent_type"):
-                                if tinfo.get(k_p):
-                                    _add_type_parent(str(tname), str(tinfo[k_p]), dom)
+                                _add_type_parent(str(tname), str(tinfo[k_p]), mod)
+                        raw_var = tinfo.get("variance") if tinfo.get("variance") is not None else tinfo.get("variances")
+                        if isinstance(raw_var, (list, tuple)) and t_l:
+                            type_variances[t_l] = [str(x).strip() for x in raw_var]
+                        raw_vv = tinfo.get("variadic_variance")
+                        if raw_vv is not None and str(raw_vv).strip() and t_l:
+                            variadic_variances[t_l] = str(raw_vv).strip()
 
-            ts_block = tree.typestates
+            ts_block = manifest.typestates
             states_seq = list(getattr(ts_block, "states", []) or []) if ts_block is not None else []
             for st_item in states_seq:
                 sname = st_item.get("name") if isinstance(st_item, dict) else getattr(st_item, "name", None)
@@ -411,67 +514,93 @@ class StrataPipeline:
                     else getattr(st_item, "parent_state", None)
                 )
                 if sname and sparent:
-                    sn = normalize_typestate(str(sname), dom)
+                    sn = normalize_typestate(str(sname), mod)
                     sp_vals = sparent if isinstance(sparent, (list, tuple, set)) else (sparent,)
                     for sp_raw in sp_vals:
-                        sp = normalize_typestate(str(sp_raw), dom)
+                        sp = normalize_typestate(str(sp_raw), mod)
                         if sn != "any" and sp != "any":
                             state_parents.setdefault(sn, set()).add(sp)
 
-            for cell in (tree.cells or ()):
-                c_copy = cell.model_copy(deep=True) if hasattr(cell, "model_copy") else cell
-                if dom and not getattr(c_copy, "domain_name", None):
-                    c_copy.domain_name = dom
-                all_cells.append(c_copy)
+            for morph in (manifest.morphisms or ()):
+                m_copy = morph.model_copy(deep=True) if hasattr(morph, "model_copy") else morph
+                if mod and not getattr(m_copy, "module_name", None):
+                    m_copy.module_name = mod
+                all_morphisms.append(m_copy)
 
         if lang_spec is None:
             lang_spec = core_lang_spec or fallback_lang_spec
 
-        poset = SimpleTypePoset(
+        lattice = CarrierLattice(
             type_parents=type_parents,
             state_parents=state_parents,
             top_types=top_types,
+            type_variances=type_variances,
+            variadic_variances=variadic_variances,
+            formats=formats_map,
         )
         return cls(
-            all_cells,
-            poset,
-            domain_runtime_setups=setups,
-            domain_imports=imports_map,
-            domain_aliases=aliases_map,
-            core_domains=core_set,
+            all_morphisms,
+            lattice,
+            module_runtime_setups=setups,
+            module_imports=imports_map,
+            module_aliases=aliases_map,
+            core_modules=core_set,
             language_spec=lang_spec,
+            units=units_map,
             **kwargs,
         )
 
     @classmethod
-    def from_compiled(cls, compiled: Any, **kwargs: Any) -> "StrataPipeline":
-        """Build a live pipeline from a compiled CompiledLattice snapshot."""
-        cells = list(getattr(compiled, "cells", ()) or ())
+    def from_compiled_universe(cls, compiled: Any, **kwargs: Any) -> "StrataPipeline":
+        """Build a live pipeline from a compiled CompiledUniverse snapshot."""
+        morphisms = list(getattr(compiled, "morphisms", ()) or ())
         tp = getattr(compiled, "type_parents", None) or {}
         sp = getattr(compiled, "state_parents", None) or {}
         tt = getattr(compiled, "top_types", None) or ()
-        setups = dict(getattr(compiled, "domain_runtime_setups", None) or {})
-        imports_map = dict(getattr(compiled, "domain_imports", None) or {})
-        aliases_map = dict(getattr(compiled, "domain_aliases", None) or {})
-        core_set = set(getattr(compiled, "core_domains", None) or ())
+        tv = getattr(compiled, "type_variances", None) or {}
+        vv = getattr(compiled, "variadic_variances", None) or {}
+        fmts = getattr(compiled, "formats", None) or {}
+        units_map = getattr(compiled, "units", None) or {}
+        setups = dict(getattr(compiled, "module_runtime_setups", None) or {})
+        imports_map = dict(getattr(compiled, "module_imports", None) or {})
+        aliases_map = dict(getattr(compiled, "module_aliases", None) or {})
+        core_set = set(getattr(compiled, "core_modules", None) or ())
         lang_spec = kwargs.pop("language_spec", getattr(compiled, "language_spec", None))
-        poset = SimpleTypePoset(type_parents=tp, state_parents=sp, top_types=tt)
+        pre_type_ancs = getattr(compiled, "precomputed_type_ancestors", None) or {}
+        pre_state_ancs = getattr(compiled, "precomputed_state_ancestors", None) or {}
+        pre_type_lubs = getattr(compiled, "precomputed_type_lubs", None) or {}
+        pre_coercions = getattr(compiled, "precomputed_coercion_paths", None) or {}
+        pre_bm25 = getattr(compiled, "precomputed_bm25", None)
+        lattice = CarrierLattice(
+            type_parents=tp,
+            state_parents=sp,
+            top_types=tt,
+            type_variances=tv,
+            variadic_variances=vv,
+            formats=fmts,
+            precomputed_type_ancestors=pre_type_ancs,
+            precomputed_state_ancestors=pre_state_ancs,
+            precomputed_type_lubs=pre_type_lubs,
+        )
         return cls(
-            cells,
-            poset,
-            domain_runtime_setups=setups,
-            domain_imports=imports_map,
-            domain_aliases=aliases_map,
-            core_domains=core_set,
+            morphisms,
+            lattice,
+            module_runtime_setups=setups,
+            module_imports=imports_map,
+            module_aliases=aliases_map,
+            core_modules=core_set,
             language_spec=lang_spec,
+            units=units_map,
+            precomputed_coercion_paths=pre_coercions,
+            precomputed_bm25=pre_bm25,
             **kwargs,
         )
 
     @classmethod
-    def from_trees_dir(cls, trees_dir: Union[str, os.PathLike[str]], **kwargs: Any) -> "StrataPipeline":
+    def from_modules_dir(cls, modules_dir: Union[str, os.PathLike[str]], **kwargs: Any) -> "StrataPipeline":
         """Load all *.json manifests from a directory into a live hot-swappable pipeline."""
-        root_dir = os.fspath(trees_dir)
-        raw_trees: List[Dict[str, Any]] = []
+        root_dir = os.fspath(modules_dir)
+        raw_modules: List[Dict[str, Any]] = []
         if os.path.isdir(root_dir):
             for fname in sorted(os.listdir(root_dir)):
                 if not fname.endswith(".json"):
@@ -479,8 +608,8 @@ class StrataPipeline:
                 fpath = os.path.join(root_dir, fname)
                 if os.path.isfile(fpath):
                     with open(fpath, "r", encoding="utf-8") as fh:
-                        raw_trees.append(json.load(fh))
-        return cls.from_trees(raw_trees, **kwargs)
+                        raw_modules.append(json.load(fh))
+        return cls.from_modules(raw_modules, **kwargs)
 
     def run(self, prompt: str, *, execute: bool = False, top_k: int = 8) -> PipelineRunResult:
         if self.language_spec is None:
@@ -495,15 +624,15 @@ class StrataPipeline:
     def _execute_run(self, prompt: str, *, execute: bool = False, top_k: int = 8) -> PipelineRunResult:
         active_backend = self.language_backend
 
-        # Layer 0: Prompt -> TypedIR
-        fe_res = compile_prompt_to_ir(
+        # Layer 0: Prompt -> ProgramTerm
+        fe_res = compile_prompt_to_term(
             prompt,
             has_llm=self.has_llm,
             generate_fn=self.generate_fn,
-            loaded_domains=self.loaded_domains,
+            loaded_modules=self.loaded_modules,
         )
         warnings_tup = tuple(dict.fromkeys(list(self.import_warnings) + list(fe_res.warnings)))
-        if not fe_res.ok or fe_res.ir is None:
+        if not fe_res.ok or fe_res.term is None:
             return PipelineRunResult(
                 ok=False,
                 stage_failed="frontend",
@@ -512,12 +641,12 @@ class StrataPipeline:
                 warnings=warnings_tup,
             )
 
-        ir = fe_res.ir
+        program = fe_res.term
 
-        # Layer 0.5: Explicit Domain Specification Constraints
-        unavail_err, allowed_domains, strict_domains_by_node, dom_warnings = self._resolve_domain_constraints(ir)
-        if dom_warnings:
-            warnings_tup = tuple(dict.fromkeys(list(warnings_tup) + dom_warnings))
+        # Layer 0.5: Explicit Module Specification Constraints
+        unavail_err, allowed_modules, strict_modules_by_term, mod_warnings = self._resolve_module_constraints(program)
+        if mod_warnings:
+            warnings_tup = tuple(dict.fromkeys(list(warnings_tup) + mod_warnings))
         if unavail_err:
             return PipelineRunResult(
                 ok=False,
@@ -525,87 +654,112 @@ class StrataPipeline:
                 refusal_kind="UNAVAILABLE_DOMAIN",
                 error=unavail_err,
                 warnings=warnings_tup,
-                ir=ir,
+                program=program,
             )
 
-        # Layer 1: Neutral Per-Subgoal Retrieval (call nodes only)
-        cands_by_node = self.retriever.retrieve_for_ir(
-            ir,
+        # Layer 1: Calibrated Hybrid Per-Subgoal Morphism Retrieval with H_0 OOD Gate
+        ret_res = self.retriever.retrieve_program_with_diagnostics(
+            program,
             top_k=top_k,
-            allowed_domains=allowed_domains,
-            strict_domains_by_node=strict_domains_by_node,
+            allowed_modules=allowed_modules,
+            strict_modules_by_term=strict_modules_by_term,
         )
-        missing_nodes = [
-            f"{node.id} ({node.intent!r})"
-            for node in ir.flatten_nodes()
-            if node.kind == "call" and not cands_by_node.get(node.id)
-        ]
-        if missing_nodes:
+        if ret_res.ood_terms:
+            return PipelineRunResult(
+                ok=False,
+                stage_failed="retrieval",
+                refusal_kind="OUT_OF_UNIVERSE",
+                error=f"Out-of-universe operation(s) rejected under H_0 calibration: {', '.join(ret_res.ood_terms.values())}",
+                warnings=warnings_tup,
+                program=program,
+            )
+        if ret_res.missing_terms:
             return PipelineRunResult(
                 ok=False,
                 stage_failed="retrieval",
                 refusal_kind="NO_MATCHING_OPERATION",
-                error=f"No matching operations retrieved for node(s): {', '.join(missing_nodes)}",
+                error=f"No matching morphisms retrieved for term(s): {', '.join(ret_res.missing_terms)}",
                 warnings=warnings_tup,
-                ir=ir,
+                program=program,
             )
+        cands_by_term = ret_res.candidates_by_term
 
-        # Layer 2: Type-Directed Planning with Live Cross-Domain Bridges & Control Flow
-        plan_res = self.planner.plan(ir, cands_by_node, allowed_domains=allowed_domains)
-        if not plan_res.ok or plan_res.chosen_plan is None:
+        # Layer 1.5: Stage 2 Closed-Loop Schema-Grounded GBNF Binding
+        if program.source_mode == "slm_compiled" and self.schema_bind_fn is not None:
+            bind_res = self.schema_bind_fn(
+                program,
+                cands_by_term,
+                unit_algebra=self.unit_algebra,
+            )
+            if bind_res is not None:
+                if getattr(bind_res, "program", None) is not None:
+                    program = bind_res.program
+                b_warns = list(getattr(bind_res, "warnings", ()) or ())
+                if b_warns:
+                    warnings_tup = tuple(dict.fromkeys(list(warnings_tup) + b_warns))
+
+        # Layer 2: Categorical Derivation Planning with Coherent Coercions & Control Flow
+        deriv_res = self.planner.derive(
+            program,
+            cands_by_term,
+            allowed_modules=allowed_modules,
+            h0_thresholds=ret_res.h0_thresholds,
+        )
+        if not deriv_res.ok or deriv_res.chosen_derivation is None:
             return PipelineRunResult(
                 ok=False,
                 stage_failed="planning",
-                refusal_kind=plan_res.refusal_kind,
-                error=plan_res.reason,
+                refusal_kind=deriv_res.refusal_kind,
+                error=deriv_res.reason,
                 warnings=warnings_tup,
-                ir=ir,
-                plan_candidates=plan_res.candidates,
+                program=program,
+                derivation_candidates=deriv_res.candidates,
             )
 
-        chosen = plan_res.chosen_plan
-        live_bridge_count = _count_live_bridges(chosen.steps)
+        chosen = deriv_res.chosen_derivation
+        coercion_count = _count_coercions(chosen.steps)
 
-        # Layer 3: Algebraic Port Binding & LanguageBackend Emission
-        bind_res = bind_and_emit(
+        # Layer 3: Algebraic Derivation Lowering & LanguageBackend Emission
+        lower_res = lower_and_emit(
             chosen,
-            ir,
-            slot_fill_fn=self.slot_fill_fn,
+            program,
             language_backend=active_backend,
+            unit_algebra=self.unit_algebra,
+            lattice=self.lattice,
         )
-        if not bind_res.ok:
+        if not lower_res.ok:
             return PipelineRunResult(
                 ok=False,
                 stage_failed="binding",
-                refusal_kind=bind_res.refusal_kind,
-                error=bind_res.error,
+                refusal_kind=lower_res.refusal_kind,
+                error=lower_res.error,
                 warnings=warnings_tup,
-                ir=ir,
-                plan=chosen,
-                plan_candidates=plan_res.candidates,
-                live_bridge_count=live_bridge_count,
+                program=program,
+                derivation=chosen,
+                derivation_candidates=deriv_res.candidates,
+                coercion_count=coercion_count,
             )
 
         # Layer 4/5: Declarative Runtime Setups, Explicit Input Assets & Optional Execution
-        used_doms: List[str] = []
+        used_mods: List[str] = []
         used_setups: List[Dict[str, Any]] = []
         leaf_steps = list(_iter_leaf_steps(chosen.steps))
         for step in leaf_steps:
-            s_dom = str(get_attr(step.cell, "domain_name", None) or "").strip().lower()
-            if s_dom and s_dom not in used_doms and s_dom in self.domain_runtime_setups:
-                used_doms.append(s_dom)
-                used_setups.append(self.domain_runtime_setups[s_dom])
+            s_mod = str(get_attr(step.morphism, "module_name", None) or "").strip().lower()
+            if s_mod and s_mod not in used_mods and s_mod in self.module_runtime_setups:
+                used_mods.append(s_mod)
+                used_setups.append(self.module_runtime_setups[s_mod])
 
-        input_assets = list(bind_res.input_assets)
-        egress_paths = list(bind_res.egress_paths)
+        input_assets = list(lower_res.input_assets)
+        egress_paths = list(lower_res.egress_paths)
         if not input_assets and not egress_paths:
             input_assets = [
-                str(val) for val in ir.grounded_assets().values() if val is not None and str(val).strip()
+                str(val) for val in program.grounded_assets().values() if val is not None and str(val).strip()
             ]
         sb_res: Optional[Dict[str, Any]] = None
         if execute and self.sandbox_exec_fn is not None:
             sb_res = self.sandbox_exec_fn(
-                bind_res.code,
+                lower_res.code,
                 runtime_setups=list(used_setups),
                 input_assets=input_assets,
                 egress_paths=egress_paths,
@@ -622,32 +776,32 @@ class StrataPipeline:
                     refusal_kind="SANDBOX_ERROR",
                     error=err_msg,
                     warnings=warnings_tup,
-                    ir=ir,
-                    plan=chosen,
-                    plan_candidates=plan_res.candidates,
-                    bound_steps=bind_res.steps,
-                    code=bind_res.code,
-                    live_bridge_count=live_bridge_count,
+                    program=program,
+                    derivation=chosen,
+                    derivation_candidates=deriv_res.candidates,
+                    lowered_steps=lower_res.steps,
+                    code=lower_res.code,
+                    coercion_count=coercion_count,
                     runtime_setups=tuple(used_setups),
                     sandbox_result=sb_res if isinstance(sb_res, dict) else None,
                 )
 
-            if ir.deliverable:
+            if program.deliverable:
                 sb_scope = sb_res.get("results") or {}
                 planned_vars = {s.output_var for s in leaf_steps if s.output_var}
-                if ir.deliverable in planned_vars and ir.deliverable in sb_scope and sb_scope[ir.deliverable] is None:
+                if program.deliverable in planned_vars and program.deliverable in sb_scope and sb_scope[program.deliverable] is None:
                     return PipelineRunResult(
                         ok=False,
                         stage_failed="sandbox",
                         refusal_kind="DELIVERABLE_NONE",
-                        error=f"Deliverable '{ir.deliverable}' evaluated to None in sandbox execution.",
+                        error=f"Deliverable '{program.deliverable}' evaluated to None in sandbox execution.",
                         warnings=warnings_tup,
-                        ir=ir,
-                        plan=chosen,
-                        plan_candidates=plan_res.candidates,
-                        bound_steps=bind_res.steps,
-                        code=bind_res.code,
-                        live_bridge_count=live_bridge_count,
+                        program=program,
+                        derivation=chosen,
+                        derivation_candidates=deriv_res.candidates,
+                        lowered_steps=lower_res.steps,
+                        code=lower_res.code,
+                        coercion_count=coercion_count,
                         runtime_setups=tuple(used_setups),
                         sandbox_result=sb_res,
                     )
@@ -655,12 +809,12 @@ class StrataPipeline:
         return PipelineRunResult(
             ok=True,
             warnings=warnings_tup,
-            ir=ir,
-            plan=chosen,
-            plan_candidates=plan_res.candidates,
-            bound_steps=bind_res.steps,
-            code=bind_res.code,
-            live_bridge_count=live_bridge_count,
+            program=program,
+            derivation=chosen,
+            derivation_candidates=deriv_res.candidates,
+            lowered_steps=lower_res.steps,
+            code=lower_res.code,
+            coercion_count=coercion_count,
             runtime_setups=tuple(used_setups),
             sandbox_result=sb_res,
         )

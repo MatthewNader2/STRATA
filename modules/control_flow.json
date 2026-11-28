@@ -1,0 +1,3759 @@
+{
+  "module": "control_flow",
+  "version": "1.0.0",
+  "description": "Higher-Order Lattice Combinators (Cartesian Closed Category morphisms) for modular, language-agnostic control flow synthesis in STRATA.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {},
+  "top_types": [],
+  "typestates": {
+    "module": "control_flow",
+    "states": [],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "CF_FUNCTION_DEF",
+      "module_name": "control_flow",
+      "docstring": "Lambda Abstraction / Morphism Definition: Encapsulates a parameterized sub-pipeline into a named, reusable Callable function with explicit signature and scope.",
+      "code_template": "def {fn_name}({arg_names}):\n    return ({body_pipeline})({arg_names})\n{function_handle} = {fn_name}",
+      "code_templates": {
+        "python": "def {fn_name}({arg_names}):\n    return ({body_pipeline})({arg_names})\n{function_handle} = {fn_name}",
+        "cpp": "auto {fn_name} = []({arg_names}) { return {body_pipeline}({arg_names}); };\nauto {function_handle} = {fn_name};",
+        "rust": "let {fn_name} = |{arg_names}| {body_pipeline}({arg_names});\nlet {function_handle} = {fn_name};"
+      },
+      "dependencies": [],
+      "domain": {
+        "fn_name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Identifier bound to the defined function object."
+        },
+        "arg_names": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Comma-separated formal parameter list for the function."
+        },
+        "body_pipeline": {
+          "carrier": "Callable[..., R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable body pipeline invoked with bound function arguments."
+        }
+      },
+      "codomain": {
+        "function_handle": {
+          "carrier": "Callable[..., R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Defined callable function handle."
+        }
+      },
+      "primary_domain_slot": "body_pipeline",
+      "primary_codomain_slot": "function_handle",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_LAMBDA",
+      "module_name": "control_flow",
+      "docstring": "Anonymous Curried Morphism: Constructs an inline anonymous lambda closure mapping bound arguments to an expression.",
+      "code_template": "{closure} = lambda {arg_names}: {expression}({arg_names})",
+      "code_templates": {
+        "python": "{closure} = lambda {arg_names}: {expression}({arg_names})",
+        "cpp": "auto {closure} = []({arg_names}) { return {expression}({arg_names}); };",
+        "rust": "let {closure} = |{arg_names}| {expression}({arg_names});"
+      },
+      "dependencies": [],
+      "domain": {
+        "arg_names": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Comma-separated parameter names for the anonymous lambda."
+        },
+        "expression": {
+          "carrier": "Callable[..., R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable expression evaluated by the lambda closure."
+        }
+      },
+      "codomain": {
+        "closure": {
+          "carrier": "Callable[..., R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Anonymous callable lambda closure."
+        }
+      },
+      "primary_domain_slot": "expression",
+      "primary_codomain_slot": "closure",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_CLASS_DEF",
+      "module_name": "control_flow",
+      "docstring": "Object Coalgebra Encapsulation: Defines a class state machine bundling internal typestate fields and member method morphisms.",
+      "code_template": "class {class_name}:\n    def __init__(self, {init_params}):\n        {init_assignments}\n    def {method_name}(self, {method_params}):\n        return {method_body}(self, {method_params})\n{class_handle} = {class_name}",
+      "code_templates": {
+        "python": "class {class_name}:\n    def __init__(self, {init_params}):\n        {init_assignments}\n    def {method_name}(self, {method_params}):\n        return {method_body}(self, {method_params})\n{class_handle} = {class_name}",
+        "cpp": "class {class_name} {\npublic:\n    {class_name}({init_params}) { {init_assignments} }\n    auto {method_name}({method_params}) { return {method_body}(*this, {method_params}); }\n};\nusing {class_handle} = {class_name};",
+        "rust": "struct {class_name};\nimpl {class_name} {\n    fn new({init_params}) -> Self { let _ = ({init_assignments}); {class_name} }\n    fn {method_name}(&self, {method_params}) { {method_body}(self, {method_params}); }\n}\ntype {class_handle} = {class_name};"
+      },
+      "dependencies": [],
+      "domain": {
+        "class_name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Identifier assigned to the generated class type."
+        },
+        "init_params": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Comma-separated constructor parameter names for __init__."
+        },
+        "init_assignments": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Attribute initialization statements executed in __init__."
+        },
+        "method_name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Name of the member method defined on the class."
+        },
+        "method_params": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Comma-separated parameter names after self for the member method."
+        },
+        "method_body": {
+          "carrier": "Callable[..., R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable body invoked by the member method."
+        }
+      },
+      "codomain": {
+        "class_handle": {
+          "carrier": "Type[C]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Newly defined class type handle."
+        }
+      },
+      "primary_domain_slot": "class_name",
+      "primary_codomain_slot": "class_handle",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_RECURSIVE_FUNC",
+      "module_name": "control_flow",
+      "docstring": "Structural Recursion (Fixpoint Operator): Defines a self-referential recursive morphism with base predicate, base action, and inductive recursive step.",
+      "code_template": "def {fn_name}(_x):\n    if {base_predicate}(_x):\n        return {base_action}(_x)\n    return {step_action}(_x, {fn_name})\n{result} = {fn_name}({data})",
+      "code_templates": {
+        "python": "def {fn_name}(_x):\n    if {base_predicate}(_x):\n        return {base_action}(_x)\n    return {step_action}(_x, {fn_name})\n{result} = {fn_name}({data})",
+        "cpp": "std::function<{R}({T})> {fn_name} = [&](const {T}& _x) -> {R} {\n    if ({base_predicate}(_x)) return {base_action}(_x);\n    return {step_action}(_x, {fn_name});\n};\n{R} {result} = {fn_name}({data});",
+        "rust": "fn {fn_name}(x: &{T}) -> {R} {\n    if {base_predicate}(x) { return {base_action}(x); }\n    {step_action}(x, |sub| {fn_name}(sub))\n}\nlet {result} = {fn_name}(&{data});"
+      },
+      "dependencies": [],
+      "domain": {
+        "fn_name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Identifier assigned to the recursive fixpoint function."
+        },
+        "base_predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Predicate testing whether an input hits the recursion base case."
+        },
+        "base_action": {
+          "carrier": "Callable[[T], R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Base-case transformation evaluated when base_predicate holds."
+        },
+        "step_action": {
+          "carrier": "Callable[[T, Callable[[T], R]], R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Inductive step combining current state and recursive call handle."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial argument passed to the top-level recursive invocation."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "R",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Final computed value returned from the recursive evaluation."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_DIVIDE_AND_CONQUER",
+      "module_name": "control_flow",
+      "docstring": "Branching Divide-and-Conquer Recursion: Recursively partitions a problem into subproblems, evaluates them recursively, and combines subproblem outputs (e.g. MergeSort, QuadTree, Tree Traversal).",
+      "code_template": "def {fn_name}(_x):\n    if {base_predicate}(_x):\n        return {base_action}(_x)\n    _subs = {split_fn}(_x)\n    _sub_results = [{fn_name}(_sub) for _sub in _subs]\n    return {combine_fn}(_x, _sub_results)\n{result} = {fn_name}({data})",
+      "code_templates": {
+        "python": "def {fn_name}(_x):\n    if {base_predicate}(_x):\n        return {base_action}(_x)\n    _subs = {split_fn}(_x)\n    _sub_results = [{fn_name}(_sub) for _sub in _subs]\n    return {combine_fn}(_x, _sub_results)\n{result} = {fn_name}({data})",
+        "cpp": "std::function<{R}({T})> {fn_name} = [&](const {T}& _x) -> {R} {\n    if ({base_predicate}(_x)) return {base_action}(_x);\n    auto _subs = {split_fn}(_x);\n    std::vector<{R}> _sub_results;\n    for (const auto& _s : _subs) _sub_results.push_back({fn_name}(_s));\n    return {combine_fn}(_x, _sub_results);\n};\n{R} {result} = {fn_name}({data});",
+        "rust": "fn {fn_name}(x: &{T}) -> {R} {\n    if {base_predicate}(x) { return {base_action}(x); }\n    let subs = {split_fn}(x);\n    let sub_results: Vec<{R}> = subs.iter().map(|s| {fn_name}(s)).collect();\n    {combine_fn}(x, sub_results)\n}\nlet {result} = {fn_name}(&{data});"
+      },
+      "dependencies": [],
+      "domain": {
+        "fn_name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Identifier assigned to the divide-and-conquer function."
+        },
+        "base_predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Predicate identifying leaf problems solvable without splitting."
+        },
+        "base_action": {
+          "carrier": "Callable[[T], R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Direct solver evaluated on base-case inputs."
+        },
+        "split_fn": {
+          "carrier": "Callable[[T], List[T]]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Decomposer partitioning an input into smaller subproblems."
+        },
+        "combine_fn": {
+          "carrier": "Callable[[T, List[R]], R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Aggregator merging solved subproblem results for the node."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Root problem instance solved recursively."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "R",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Combined solution over all recursive subproblems."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_COND_CHAIN",
+      "module_name": "control_flow",
+      "docstring": "Arbitrary N-Ary Conditional Dispatcher (if / elif ... / elif / else): Evaluates an ordered list of (predicate, action) pairs sequentially until one matches, falling back to default.",
+      "code_template": "_matched = False\nfor _pred, _act in {branch_table}:\n    if _pred({data}):\n        {result} = _act({data})\n        _matched = True\n        break\nif not _matched:\n    {result} = {default_action}({data})",
+      "code_templates": {
+        "python": "_matched = False\nfor _pred, _act in {branch_table}:\n    if _pred({data}):\n        {result} = _act({data})\n        _matched = True\n        break\nif not _matched:\n    {result} = {default_action}({data})",
+        "cpp": "{R} {result};\nbool _matched = false;\nfor (const auto& [_pred, _act] : {branch_table}) {\n    if (_pred({data})) {\n        {result} = _act({data});\n        _matched = true;\n        break;\n    }\n}\nif (!_matched) { {result} = {default_action}({data}); }",
+        "rust": "let mut {result}: Option<{R}> = None;\nfor (_pred, _act) in &{branch_table} {\n    if _pred(&{data}) {\n        {result} = Some(_act(&{data}));\n        break;\n    }\n}\nlet {result} = {result}.unwrap_or_else(|| {default_action}(&{data}));"
+      },
+      "dependencies": [],
+      "domain": {
+        "branch_table": {
+          "carrier": "List[Tuple[Callable[[T], bool], Callable[[T], R]]]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Ordered sequence of (predicate, branch_fn) dispatch pairs."
+        },
+        "default_action": {
+          "carrier": "Callable[[T], R]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Fallback callable invoked when no predicate matches."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input datum tested against predicates and transformed by matching branch."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "R",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Output yielded by the first matching conditional branch or default."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_NESTED_FOR_EACH",
+      "module_name": "control_flow",
+      "docstring": "Hierarchical 2D Nested Iteration: Evaluates a loop inside a loop across outer and inner collections, threading an accumulated state forward across all coordinate points.",
+      "code_template": "{final_state} = {init_state}\nfor _outer in {outer_collection}:\n    for _inner in {inner_generator}(_outer):\n        {final_state} = {body_fn}(_outer, _inner, {final_state})",
+      "code_templates": {
+        "python": "{final_state} = {init_state}\nfor _outer in {outer_collection}:\n    for _inner in {inner_generator}(_outer):\n        {final_state} = {body_fn}(_outer, _inner, {final_state})",
+        "cpp": "{State} {final_state} = {init_state};\nfor (const auto& _outer : {outer_collection}) {\n    for (const auto& _inner : {inner_generator}(_outer)) {\n        {final_state} = {body_fn}(_outer, _inner, {final_state});\n    }\n}",
+        "rust": "let mut {final_state} = {init_state};\nfor _outer in &{outer_collection} {\n    for _inner in {inner_generator}(_outer) {\n        {final_state} = {body_fn}(_outer, &_inner, {final_state});\n    }\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "outer_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Outer sequence iterated at top level."
+        },
+        "inner_generator": {
+          "carrier": "Callable[[T], List[U]]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable generating inner items from each outer element."
+        },
+        "body_fn": {
+          "carrier": "Callable[[T, U, S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Ternary state transition (outer, inner, state) -> next_state."
+        },
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial accumulator state before nested traversal starts."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Final accumulated state after visiting all (outer, inner) pairs."
+        }
+      },
+      "primary_domain_slot": "outer_collection",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_TOP_K",
+      "module_name": "control_flow",
+      "docstring": "Ranked slice morphism: Sorts a collection in descending order via an extracted scalar key projection function and extracts the top K elements (e.g. largest K contours).",
+      "code_template": "{output_collection} = sorted({collection}, key={key_fn}, reverse=True)[:{k}]",
+      "code_templates": {
+        "python": "{output_collection} = sorted({collection}, key={key_fn}, reverse=True)[:{k}]",
+        "cpp": "std::vector<{T}> {output_collection};\nstd::partial_sort_copy({collection}.begin(), {collection}.end(), std::back_inserter({output_collection}), {k}, [](const {T}& a, const {T}& b) { return {key_fn}(a) > {key_fn}(b); });",
+        "rust": "let mut {output_collection} = {collection}.clone();\n{output_collection}.sort_by(|a, b| {key_fn}(b).partial_cmp(&{key_fn}(a)).unwrap());\n{output_collection}.truncate({k} as usize);"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input collection from which the largest K elements are extracted."
+        },
+        "key_fn": {
+          "carrier": "Callable[[T], Comparable]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Comparable scalar key extractor for ranking elements."
+        },
+        "k": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Maximum number of top-ranked elements to retain."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Top K elements sorted in descending key order."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_BOTTOM_K",
+      "module_name": "control_flow",
+      "docstring": "Ranked bottom slice morphism: Sorts a collection in ascending order via an extracted scalar key projection function and extracts the smallest K elements.",
+      "code_template": "{output_collection} = sorted({collection}, key={key_fn}, reverse=False)[:{k}]",
+      "code_templates": {
+        "python": "{output_collection} = sorted({collection}, key={key_fn}, reverse=False)[:{k}]",
+        "cpp": "std::vector<{T}> {output_collection};\nstd::partial_sort_copy({collection}.begin(), {collection}.end(), std::back_inserter({output_collection}), {k}, [](const {T}& a, const {T}& b) { return {key_fn}(a) < {key_fn}(b); });",
+        "rust": "let mut {output_collection} = {collection}.clone();\n{output_collection}.sort_by(|a, b| {key_fn}(a).partial_cmp(&{key_fn}(b)).unwrap());\n{output_collection}.truncate({k} as usize);"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input collection from which the smallest K elements are extracted."
+        },
+        "key_fn": {
+          "carrier": "Callable[[T], Comparable]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Comparable scalar key extractor for ranking elements."
+        },
+        "k": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Maximum number of bottom-ranked elements to retain."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Smallest K elements sorted in ascending key order."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_MAP",
+      "module_name": "control_flow",
+      "docstring": "Element-wise Functor morphism: Applies a unary transformation to every element of a collection [T] -> [U].",
+      "code_template": "{output_collection} = [{transform}(item) for item in {collection}]",
+      "code_templates": {
+        "python": "{output_collection} = [{transform}(item) for item in {collection}]",
+        "cpp": "std::vector<{U}> {output_collection};\nstd::transform({collection}.begin(), {collection}.end(), std::back_inserter({output_collection}), {transform});",
+        "rust": "let {output_collection}: Vec<{U}> = {collection}.iter().map(|item| {transform}(item)).collect();"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Source list whose elements are mapped."
+        },
+        "transform": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Unary element transformation callable T -> U."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of transformed elements in original order."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FILTER",
+      "module_name": "control_flow",
+      "docstring": "Predicate Selection Sub-collection morphism: Filters elements of a collection matching a boolean predicate function.",
+      "code_template": "{output_collection} = [item for item in {collection} if {predicate}(item)]",
+      "code_templates": {
+        "python": "{output_collection} = [item for item in {collection} if {predicate}(item)]",
+        "cpp": "std::vector<{T}> {output_collection};\nstd::copy_if({collection}.begin(), {collection}.end(), std::back_inserter({output_collection}), {predicate});",
+        "rust": "let {output_collection}: Vec<{T}> = {collection}.into_iter().filter(|item| {predicate}(item)).collect();"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Source list filtered by predicate."
+        },
+        "predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Boolean predicate callable retaining matching items."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sub-list containing elements satisfying predicate."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FLAT_MAP",
+      "module_name": "control_flow",
+      "docstring": "Monadic Bind morphism: Maps each element to a collection and flattens the resulting collections into a single one-dimensional list.",
+      "code_template": "{output_collection} = [elem for sublist in ({transform}(item) for item in {collection}) for elem in sublist]",
+      "code_templates": {
+        "python": "{output_collection} = [elem for sublist in ({transform}(item) for item in {collection}) for elem in sublist]",
+        "cpp": "std::vector<{U}> {output_collection};\nfor (const auto& item : {collection}) {\n    auto sub = {transform}(item);\n    {output_collection}.insert({output_collection}.end(), sub.begin(), sub.end());\n}",
+        "rust": "let {output_collection}: Vec<{U}> = {collection}.iter().flat_map(|item| {transform}(item)).collect();"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Source list whose items expand to sub-collections."
+        },
+        "transform": {
+          "carrier": "Callable[[T], List[U]]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable mapping each element T to a List[U]."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Single flattened list concatenating all inner results."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FOLD_REDUCE",
+      "module_name": "control_flow",
+      "docstring": "Catamorphism / Accumulator morphism: Iteratively applies a binary associative operator over a collection, folding it into a single accumulated State value.",
+      "code_template": "{accumulated_state} = functools.reduce({accumulator}, {collection}, {initial})",
+      "code_templates": {
+        "python": "{accumulated_state} = functools.reduce({accumulator}, {collection}, {initial})",
+        "cpp": "{State} {accumulated_state} = std::accumulate({collection}.begin(), {collection}.end(), {initial}, {accumulator});",
+        "rust": "let {accumulated_state}: {State} = {collection}.iter().fold({initial}, |acc, item| {accumulator}(acc, item));"
+      },
+      "dependencies": [
+        "import functools"
+      ],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input list folded sequentially left to right."
+        },
+        "accumulator": {
+          "carrier": "Callable[[S, T], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Binary fold operator combining (state, element) -> next_state."
+        },
+        "initial": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial accumulator seed state."
+        }
+      },
+      "codomain": {
+        "accumulated_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Final reduced state after folding the entire collection."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "accumulated_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_ZIP_WITH",
+      "module_name": "control_flow",
+      "docstring": "Applicative Zipper morphism: Pairs elements from two lists, applying a binary zipper function to produce a unified list.",
+      "code_template": "{output_collection} = [{zipper}(a, b) for a, b in zip({collection_a}, {collection_b})]",
+      "code_templates": {
+        "python": "{output_collection} = [{zipper}(a, b) for a, b in zip({collection_a}, {collection_b})]",
+        "cpp": "std::vector<{V}> {output_collection};\nsize_t _zip_n = std::min({collection_a}.size(), {collection_b}.size());\n{output_collection}.reserve(_zip_n);\nfor (size_t _i = 0; _i < _zip_n; ++_i) { {output_collection}.push_back({zipper}({collection_a}[_i], {collection_b}[_i])); }",
+        "rust": "let {output_collection}: Vec<{V}> = {collection_a}.iter().zip({collection_b}.iter()).map(|(a, b)| {zipper}(a, b)).collect();"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection_a": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "First input list aligned positionally."
+        },
+        "collection_b": {
+          "carrier": "List[U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Second input list aligned positionally."
+        },
+        "zipper": {
+          "carrier": "Callable[[T, U], V]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Binary combining callable (a, b) -> c."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[V]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of combined elements truncated to the shorter input."
+        }
+      },
+      "primary_domain_slot": "collection_a",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FOR_EACH_STATE",
+      "module_name": "control_flow",
+      "docstring": "Iterative State-Threading Loop: Sequentially iterates through a collection, feeding each element and threading the accumulated State forward.",
+      "code_template": "_state = {init_state}\nfor _item in {collection}:\n    _state = ({body_fn})(_state, _item)\n{final_state} = _state",
+      "code_templates": {
+        "python": "_state = {init_state}\nfor _item in {collection}:\n    _state = ({body_fn})(_state, _item)\n{final_state} = _state",
+        "cpp": "{State} {final_state} = {init_state};\nfor (const auto& _item : {collection}) {\n    {body}\n}",
+        "rust": "let mut {final_state} = {init_state};\nfor _item in &{collection} {\n    {body}\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Collection iterated element-by-element."
+        },
+        "body_fn": {
+          "carrier": "Callable[[T, S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda item, s: s",
+          "slot_role": "functional_operator",
+          "description": "Loop body callable threading state and current element."
+        },
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial loop state prior to first iteration."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Terminal state produced after processing all elements."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FOR_RANGE_STATE",
+      "module_name": "control_flow",
+      "docstring": "Bounded Index Range Loop: Executes a counted loop over [start, stop) with step, threading state through each iteration.",
+      "code_template": "{final_state} = {init_state}\nfor _idx in range({start}, {stop}, {step}):\n    {final_state} = {body_fn}(_idx, {final_state})",
+      "code_templates": {
+        "python": "{final_state} = {init_state}\nfor _idx in range({start}, {stop}, {step}):\n    {final_state} = {body_fn}(_idx, {final_state})",
+        "cpp": "{State} {final_state} = {init_state};\nfor (int _idx = {start}; _idx < {stop}; _idx += {step}) {\n    {final_state} = {body_fn}(_idx, {final_state});\n}",
+        "rust": "let mut {final_state} = {init_state};\nfor _idx in ({start}..{stop}).step_by({step} as usize) {\n    {final_state} = {body_fn}(_idx, {final_state});\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "start": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Inclusive integer range start index."
+        },
+        "stop": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Exclusive integer range stop bound."
+        },
+        "step": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "slot_role": "literal_parameter",
+          "description": "Non-zero integer loop stride."
+        },
+        "body_fn": {
+          "carrier": "Callable[[int, S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Loop body callable receiving (index, state) -> next_state."
+        },
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial state passed into the first range step."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Accumulated state after completing the range loop."
+        }
+      },
+      "primary_domain_slot": "init_state",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FOR_ENUMERATE_MAP",
+      "module_name": "control_flow",
+      "docstring": "Indexed Enumeration Map: Transforms each element alongside its integer index (idx, item) into an updated collection.",
+      "code_template": "{output_collection} = [{transform}(idx, item) for idx, item in enumerate({collection}, start={start_index})]",
+      "code_templates": {
+        "python": "{output_collection} = [{transform}(idx, item) for idx, item in enumerate({collection}, start={start_index})]",
+        "cpp": "std::vector<{U}> {output_collection};\n{output_collection}.reserve({collection}.size());\nfor (size_t _i = 0; _i < {collection}.size(); ++_i) {\n    {output_collection}.push_back({transform}(static_cast<int>(_i + {start_index}), {collection}[_i]));\n}",
+        "rust": "let {output_collection}: Vec<{U}> = {collection}.iter().enumerate().map(|(idx, item)| {transform}((idx as i64 + {start_index}) as i32, item)).collect();"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Source list enumerated alongside sequential integer indices."
+        },
+        "transform": {
+          "carrier": "Callable[[int, T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Binary callable mapping (index, element) -> output."
+        },
+        "start_index": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "slot_role": "literal_parameter",
+          "description": "Initial integer index offset for enumeration."
+        }
+      },
+      "codomain": {
+        "output_collection": {
+          "carrier": "List[U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Transformed list produced with index context."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "output_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_WHILE_LOOP",
+      "module_name": "control_flow",
+      "docstring": "Inductive Fixpoint Monad: Continuously computes State -> State as long as cond_fn(State) remains true.",
+      "code_template": "_state = {init_state}\nwhile ({cond_fn})(_state):\n    _state = ({body_fn})(_state)\n{final_state} = _state",
+      "code_templates": {
+        "python": "_state = {init_state}\nwhile ({cond_fn})(_state):\n    _state = ({body_fn})(_state)\n{final_state} = _state",
+        "cpp": "{State} {final_state} = {init_state};\nwhile ({cond_fn}({final_state})) {\n    {body}\n}",
+        "rust": "let mut {final_state} = {init_state};\nwhile {cond_fn}(&{final_state}) {\n    {body}\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial state threaded into the while loop."
+        },
+        "cond_fn": {
+          "carrier": "Callable[[S], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Boolean continuation predicate evaluated on current state."
+        },
+        "body_fn": {
+          "carrier": "Callable[[S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda s: s",
+          "slot_role": "functional_operator",
+          "description": "State transition body invoked on each loop iteration."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Final state when cond_fn evaluates to False."
+        }
+      },
+      "primary_domain_slot": "init_state",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_WHILE_BOUNDED",
+      "module_name": "control_flow",
+      "docstring": "Safe Bounded Fixpoint Loop: Evaluates State -> State while cond_fn(State) is true, with a strict max_iters bound to guarantee termination.",
+      "code_template": "_state = {init_state}\n_iter = 0\nwhile _iter < {max_iters} and ({cond_fn})(_state):\n    _state = ({body_fn})(_state)\n    _iter += 1\n{final_state} = _state",
+      "code_templates": {
+        "python": "_state = {init_state}\n_iter = 0\nwhile _iter < {max_iters} and ({cond_fn})(_state):\n    _state = ({body_fn})(_state)\n    _iter += 1\n{final_state} = _state",
+        "cpp": "{State} {final_state} = {init_state};\nint _iter_count = 0;\nwhile ({cond_fn}({final_state}) && _iter_count < {max_iters}) {\n    {body}\n    ++_iter_count;\n}",
+        "rust": "let mut {final_state} = {init_state};\nlet mut _iter_count = 0;\nwhile {cond_fn}(&{final_state}) && _iter_count < {max_iters} {\n    {body}\n    _iter_count += 1;\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial state before entering the bounded loop."
+        },
+        "cond_fn": {
+          "carrier": "Callable[[S], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Continuation predicate evaluated alongside iteration cap."
+        },
+        "body_fn": {
+          "carrier": "Callable[[S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda s: s",
+          "slot_role": "functional_operator",
+          "description": "State update callable run per iteration."
+        },
+        "max_iters": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Strict upper bound on loop iterations preventing divergence."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Final state upon condition falsification or iteration bound."
+        }
+      },
+      "primary_domain_slot": "init_state",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_REPEAT_UNTIL",
+      "module_name": "control_flow",
+      "docstring": "Post-Condition Inductive Loop (do-while): Executes body_fn at least once, repeating until until_cond_fn(State) is true.",
+      "code_template": "_state = {init_state}\nwhile True:\n    _state = ({body_fn})(_state)\n    if ({until_cond_fn})(_state):\n        break\n{final_state} = _state",
+      "code_templates": {
+        "python": "_state = {init_state}\nwhile True:\n    _state = ({body_fn})(_state)\n    if ({until_cond_fn})(_state):\n        break\n{final_state} = _state",
+        "cpp": "{State} {final_state} = {init_state};\ndo {\n    {body}\n} while (!{until_cond_fn}({final_state}));",
+        "rust": "let mut {final_state} = {init_state};\nloop {\n    {body}\n    if {until_cond_fn}(&{final_state}) {\n        break;\n    }\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "init_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Initial state entering the post-condition loop."
+        },
+        "body_fn": {
+          "carrier": "Callable[[S], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda item, s: s",
+          "slot_role": "functional_operator",
+          "description": "Transition callable executed at least once per invocation."
+        },
+        "until_cond_fn": {
+          "carrier": "Callable[[S], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Termination predicate tested after each body evaluation."
+        }
+      },
+      "codomain": {
+        "final_state": {
+          "carrier": "S",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "State upon first satisfaction of until_cond_fn."
+        }
+      },
+      "primary_domain_slot": "init_state",
+      "primary_codomain_slot": "final_state",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_BRANCH_IF_ELSE",
+      "module_name": "control_flow",
+      "docstring": "Coproduct / Sum Eliminator: Dispatches computation to either then_branch or else_branch based on a boolean condition flag.",
+      "code_template": "if {condition}:\n    {result} = ({on_true})({data})\nelse:\n    {result} = ({on_false})({data})",
+      "code_templates": {
+        "python": "if {condition}:\n    {result} = ({on_true})({data})\nelse:\n    {result} = ({on_false})({data})",
+        "cpp": "if ({condition}) {\n    {then_branch}\n} else {\n    {else_branch}\n}",
+        "rust": "if {condition} {\n    {then_branch}\n} else {\n    {else_branch}\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "condition": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Boolean condition selecting then-branch vs else-branch."
+        },
+        "on_true": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda d: d",
+          "slot_role": "functional_operator",
+          "description": "Callable branch executed when condition is True."
+        },
+        "on_false": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda d: d",
+          "slot_role": "functional_operator",
+          "description": "Callable branch executed when condition is False."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input value forwarded to the chosen branch."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Value returned by the executed conditional branch."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_BRANCH_COND_ELIF",
+      "module_name": "control_flow",
+      "docstring": "Chained Conditional Dispatcher (if / elif / else): Evaluates primary and secondary boolean conditions sequentially to dispatch the corresponding operator.",
+      "code_template": "if {cond_1}:\n    {result} = ({branch_1})({data})\nelif {cond_2}:\n    {result} = ({branch_2})({data})\nelse:\n    {result} = ({default_branch})({data})",
+      "code_templates": {
+        "python": "if {cond_1}:\n    {result} = ({branch_1})({data})\nelif {cond_2}:\n    {result} = ({branch_2})({data})\nelse:\n    {result} = ({default_branch})({data})",
+        "cpp": "{U} {result};\nif ({cond_1}) {\n    {result} = {branch_1}({data});\n} else if ({cond_2}) {\n    {result} = {branch_2}({data});\n} else {\n    {result} = {default_branch}({data});\n}",
+        "rust": "let {result}: {U} = if {cond_1} {\n    {branch_1}({data})\n} else if {cond_2} {\n    {branch_2}({data})\n} else {\n    {default_branch}({data})\n};"
+      },
+      "dependencies": [],
+      "domain": {
+        "cond_1": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Primary boolean branch condition."
+        },
+        "branch_1": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable branch executed if cond_1 is True."
+        },
+        "cond_2": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Secondary boolean condition tested when cond_1 is False."
+        },
+        "branch_2": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable branch executed if cond_1 is False and cond_2 is True."
+        },
+        "default_branch": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Fallback callable invoked when both conditions are False."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input datum forwarded into the active branch."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Value produced by the selected branch."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_MATCH_CASE",
+      "module_name": "control_flow",
+      "docstring": "Structural Pattern Matching / Switch: Dispatches against discrete discriminator values with a wildcard default fallback.",
+      "code_template": "match {discriminator}:\n    case _val if _val == {case_a_val}:\n        {result} = {action_a}({data})\n    case _val if _val == {case_b_val}:\n        {result} = {action_b}({data})\n    case _:\n        {result} = {default_action}({data})",
+      "code_templates": {
+        "python": "match {discriminator}:\n    case _val if _val == {case_a_val}:\n        {result} = {action_a}({data})\n    case _val if _val == {case_b_val}:\n        {result} = {action_b}({data})\n    case _:\n        {result} = {default_action}({data})",
+        "cpp": "{U} {result};\nif ({discriminator} == {case_a_val}) {\n    {result} = {action_a}({data});\n} else if ({discriminator} == {case_b_val}) {\n    {result} = {action_b}({data});\n} else {\n    {result} = {default_action}({data});\n}",
+        "rust": "let {result}: {U} = match {discriminator}.as_str() {\n    _val if _val == {case_a_val} => {action_a}({data}),\n    _val if _val == {case_b_val} => {action_b}({data}),\n    _ => {default_action}({data}),\n};"
+      },
+      "dependencies": [],
+      "domain": {
+        "discriminator": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Discrete discriminator value matched against case literals."
+        },
+        "case_a_val": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "First case literal value tested against discriminator."
+        },
+        "action_a": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Handler callable invoked when discriminator matches case_a_val."
+        },
+        "case_b_val": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "literal_parameter",
+          "description": "Second case literal value tested against discriminator."
+        },
+        "action_b": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Handler callable invoked when discriminator matches case_b_val."
+        },
+        "default_action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Wildcard fallback handler invoked when no explicit case matches."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input payload forwarded into the matched case handler."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Result yielded by the matched case handler."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_TRY_EXCEPT",
+      "module_name": "control_flow",
+      "docstring": "Error Trap / Either Monad morphism: Safely evaluates an action, catching specific runtime exceptions and executing a fallback handler.",
+      "code_template": "try:\n    {result} = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})({data}, _err)",
+      "code_templates": {
+        "python": "try:\n    {result} = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})({data}, _err)",
+        "cpp": "{U} {result};\ntry {\n    {try_body}\n} catch (const std::exception& _err /* {exception_type} */) {\n    {except_body}\n}",
+        "rust": "let {result}: {U} = match std::panic::catch_unwind(std::panic::AssertUnwindSafe /* {exception_type} */(|| {action}({data}))) {\n    Ok(res) => res,\n    Err(_err) => {fallback}(_err, {data}),\n};"
+      },
+      "dependencies": [],
+      "domain": {
+        "action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda d: d",
+          "slot_role": "functional_operator",
+          "description": "Primary callable evaluated within an exception trap."
+        },
+        "fallback": {
+          "carrier": "Callable[[Exception, T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda err, d: d",
+          "slot_role": "functional_operator",
+          "description": "Recovery callable receiving (exception, data) when action raises."
+        },
+        "exception_type": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "Exception",
+          "slot_role": "literal_parameter",
+          "description": "Exception class name caught by the except clause."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input payload passed to action and recovery fallback."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Normal result from action or recovered fallback value."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_TRY_EXCEPT_FINALLY",
+      "module_name": "control_flow",
+      "docstring": "Guaranteed Cleanup Trap: Wraps action execution with exception recovery and a guaranteed finalizer hook executed under all conditions.",
+      "code_template": "try:\n    {result} = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})({data}, _err)\nfinally:\n    ({finalizer})({data})",
+      "code_templates": {
+        "python": "try:\n    {result} = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})(_err, {data})\nfinally:\n    ({finalizer})({data})",
+        "cpp": "{U} {result};\nstruct _FinalizerGuard { std::function<void()> clean; ~_FinalizerGuard() { clean(); } } _fg{[&]() { {finalizer}({data}); }};\ntry {\n    {result} = {action}({data});\n} catch (const std::exception& _err /* {exception_type} */) {\n    {result} = {fallback}(_err, {data});\n}",
+        "rust": "struct Cleanup<F: FnOnce()>(Option<F>);\nimpl<F: FnOnce()> Drop for Cleanup<F> {\n    fn drop(&mut self) { if let Some(f) = self.0.take() { f(); } }\n}\nlet _guard = Cleanup(Some(|| {finalizer}({data})));\nlet {result}: {U} = match std::panic::catch_unwind(std::panic::AssertUnwindSafe /* {exception_type} */(|| {action}({data}))) {\n    Ok(res) => res,\n    Err(_err) => {fallback}(_err, {data}),\n};"
+      },
+      "dependencies": [],
+      "domain": {
+        "action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Primary callable protected by try/except/finally."
+        },
+        "fallback": {
+          "carrier": "Callable[[Exception, T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Exception recovery handler invoked when exception_type triggers."
+        },
+        "finalizer": {
+          "carrier": "Callable[[T], None]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Cleanup callable guaranteed to run on normal or exceptional exit."
+        },
+        "exception_type": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "Exception",
+          "slot_role": "literal_parameter",
+          "description": "Exception class name caught before executing finalizer."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input datum supplied to action, fallback, and finalizer."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Output produced prior to guaranteed finalizer execution."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_TRY_EXCEPT_ELSE",
+      "module_name": "control_flow",
+      "docstring": "Branching Error Guard: Executes success_continuation solely if action completes with no exceptions; otherwise triggers fallback.",
+      "code_template": "try:\n    _res = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})(_err, {data})\nelse:\n    {result} = ({success_continuation})(_res)",
+      "code_templates": {
+        "python": "try:\n    _res = ({action})({data})\nexcept {exception_type} as _err:\n    {result} = ({fallback})(_err, {data})\nelse:\n    {result} = ({success_continuation})(_res)",
+        "cpp": "{V} {result};\ntry {\n    auto _res = {action}({data});\n    {result} = {success_continuation}(_res);\n} catch (const std::exception& _err /* {exception_type} */) {\n    {result} = {fallback}(_err, {data});\n}",
+        "rust": "let {result}: {V} = match std::panic::catch_unwind(std::panic::AssertUnwindSafe /* {exception_type} */(|| {action}({data}))) {\n    Ok(_res) => {success_continuation}(_res),\n    Err(_err) => {fallback}(_err, {data}),\n};"
+      },
+      "dependencies": [],
+      "domain": {
+        "action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Guarded action whose normal completion feeds success_continuation."
+        },
+        "success_continuation": {
+          "carrier": "Callable[[U], V]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Continuation evaluated solely when action raises no exception."
+        },
+        "fallback": {
+          "carrier": "Callable[[Exception, T], V]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Recovery callable invoked if action raises exception_type."
+        },
+        "exception_type": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "Exception",
+          "slot_role": "literal_parameter",
+          "description": "Exception class name caught from action."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input datum supplied to action or fallback."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "V",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Value returned by success_continuation or fallback."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_RETRY_BACKOFF",
+      "module_name": "control_flow",
+      "docstring": "Resilience Retry Loop: Repeatedly attempts an action up to max_retries with exponential delay, falling back if all attempts fail.",
+      "code_template": "for _attempt in range({max_retries}):\n    try:\n        {result} = {action}({data})\n        break\n    except Exception as _err:\n        if _attempt == {max_retries} - 1:\n            {result} = {fallback}(_err, {data})\n        else:\n            time.sleep({backoff_sec} * (2 ** _attempt))",
+      "code_templates": {
+        "python": "for _attempt in range({max_retries}):\n    try:\n        {result} = {action}({data})\n        break\n    except Exception as _err:\n        if _attempt == {max_retries} - 1:\n            {result} = {fallback}(_err, {data})\n        else:\n            time.sleep({backoff_sec} * (2 ** _attempt))",
+        "cpp": "{U} {result};\nfor (int _att = 0; _att < {max_retries}; ++_att) {\n    try {\n        {result} = {action}({data});\n        break;\n    } catch (const std::exception& _err) {\n        if (_att == {max_retries} - 1) {\n            {result} = {fallback}(_err, {data});\n        } else {\n            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>({backoff_sec} * 1000 * (1 << _att))));\n        }\n    }\n}",
+        "rust": "let mut {result}: Option<{U}> = None;\nfor _att in 0..{max_retries} {\n    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {action}({data}))) {\n        Ok(res) => { {result} = Some(res); break; },\n        Err(_err) => {\n            if _att == {max_retries} - 1 { {result} = Some({fallback}(_err, {data})); }\n            else { std::thread::sleep(std::time::Duration::from_millis(({backoff_sec} * 1000.0 * (1 << _att) as f64) as u64)); }\n        }\n    }\n}\nlet {result} = {result}.unwrap();"
+      },
+      "dependencies": [
+        "import time"
+      ],
+      "domain": {
+        "action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Transient operation retried across exponential backoff intervals."
+        },
+        "fallback": {
+          "carrier": "Callable[[Exception, T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Fallback handler invoked after max_retries consecutive failures."
+        },
+        "max_retries": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 3,
+          "slot_role": "literal_parameter",
+          "description": "Positive maximum number of attempt iterations."
+        },
+        "backoff_sec": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.5,
+          "slot_role": "literal_parameter",
+          "description": "Base sleep duration in seconds doubled on each retry."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input argument forwarded into each attempt and fallback."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "First successful action return value or exhausted fallback output."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_FIND_FIRST",
+      "module_name": "control_flow",
+      "docstring": "Short-Circuit Search: Traverses a collection and returns the first element satisfying a predicate, or default_val if no match is found.",
+      "code_template": "{result} = next((item for item in {collection} if {predicate}(item)), {default_val})",
+      "code_templates": {
+        "python": "{result} = next((item for item in {collection} if {predicate}(item)), {default_val})",
+        "cpp": "auto _it = std::find_if({collection}.begin(), {collection}.end(), {predicate});\nauto {result} = (_it != {collection}.end()) ? *(_it) : {default_val};",
+        "rust": "let {result}: Option<{T}> = {collection}.iter().cloned().find(|item| {predicate}(item)).or(Some({default_val}));"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "List scanned sequentially from index 0."
+        },
+        "predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Boolean test locating the first matching item."
+        },
+        "default_val": {
+          "carrier": "Optional[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "slot_role": "literal_parameter",
+          "description": "Default fallback value returned when no element satisfies predicate."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Optional[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "First matching element or default_val."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_ALL_SATISFY",
+      "module_name": "control_flow",
+      "docstring": "Universal Quantifier: Checks whether all elements of a collection satisfy a boolean predicate.",
+      "code_template": "{all_match} = all({predicate}(item) for item in {collection})",
+      "code_templates": {
+        "python": "{all_match} = all({predicate}(item) for item in {collection})",
+        "cpp": "bool {all_match} = std::all_of({collection}.begin(), {collection}.end(), {predicate});",
+        "rust": "let {all_match}: bool = {collection}.iter().all(|item| {predicate}(item));"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "List whose elements are universally quantified."
+        },
+        "predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Boolean predicate required of every element."
+        }
+      },
+      "codomain": {
+        "all_match": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True iff predicate holds for all elements."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "all_match",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_ANY_SATISFY",
+      "module_name": "control_flow",
+      "docstring": "Existential Quantifier: Checks whether at least one element of a collection satisfies a boolean predicate.",
+      "code_template": "{any_match} = any({predicate}(item) for item in {collection})",
+      "code_templates": {
+        "python": "{any_match} = any({predicate}(item) for item in {collection})",
+        "cpp": "bool {any_match} = std::any_of({collection}.begin(), {collection}.end(), {predicate});",
+        "rust": "let {any_match}: bool = {collection}.iter().any(|item| {predicate}(item));"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "List whose elements are existentially quantified."
+        },
+        "predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Boolean predicate checked across elements."
+        }
+      },
+      "codomain": {
+        "any_match": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True iff predicate holds for at least one element."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "any_match",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_PARTITION",
+      "module_name": "control_flow",
+      "docstring": "Predicate Partition Morphism: Divides a collection into two complementary sub-collections: (satisfied, unsatisfied).",
+      "code_template": "{true_collection}, {false_collection} = ([x for x in {collection} if {predicate}(x)], [x for x in {collection} if not {predicate}(x)])",
+      "code_templates": {
+        "python": "{true_collection}, {false_collection} = ([x for x in {collection} if {predicate}(x)], [x for x in {collection} if not {predicate}(x)])",
+        "cpp": "std::vector<{T}> {true_collection}, {false_collection};\nfor (const auto& x : {collection}) {\n    if ({predicate}(x)) { {true_collection}.push_back(x); } else { {false_collection}.push_back(x); }\n}",
+        "rust": "let ({true_collection}, {false_collection}): (Vec<{T}>, Vec<{T}>) = {collection}.into_iter().partition(|x| {predicate}(x));"
+      },
+      "dependencies": [],
+      "domain": {
+        "collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Source list partitioned by boolean predicate."
+        },
+        "predicate": {
+          "carrier": "Callable[[T], bool]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Predicate classifying elements into matching vs non-matching lists."
+        }
+      },
+      "codomain": {
+        "true_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Elements for which predicate returned True."
+        },
+        "false_collection": {
+          "carrier": "List[T]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Elements for which predicate returned False."
+        }
+      },
+      "primary_domain_slot": "collection",
+      "primary_codomain_slot": "true_collection",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_GUARD",
+      "module_name": "control_flow",
+      "docstring": "Precondition Guard Clause: Asserts a boolean condition holds; if false, immediately yields fallback_val without evaluating action.",
+      "code_template": "{result} = {action}({data}) if {condition} else {fallback_val}",
+      "code_templates": {
+        "python": "{result} = {action}({data}) if {condition} else {fallback_val}",
+        "cpp": "{U} {result} = ({condition}) ? {action}({data}) : {fallback_val};",
+        "rust": "let {result}: {U} = if {condition} { {action}({data}) } else { {fallback_val} };"
+      },
+      "dependencies": [],
+      "domain": {
+        "condition": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Precondition guard flag controlling execution."
+        },
+        "action": {
+          "carrier": "Callable[[T], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "functional_operator",
+          "description": "Callable invoked only when condition evaluates to True."
+        },
+        "fallback_val": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Precomputed fallback returned immediately when condition is False."
+        },
+        "data": {
+          "carrier": "T",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Input datum forwarded to action if guard holds."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Action output when guarded or fallback_val otherwise."
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CF_WITH_CONTEXT",
+      "module_name": "control_flow",
+      "docstring": "Bracket / RAII Context Manager: Acquires a managed resource, securely runs body_fn within the active context, and guarantees deterministic release.",
+      "code_template": "with {context_manager} as _ctx:\n    {result} = ({body_fn})(_ctx)",
+      "code_templates": {
+        "python": "with {context_manager} as _ctx:\n    {result} = ({body_fn})(_ctx)",
+        "cpp": "{\n    auto _ctx = {context_manager}.acquire();\n    {body}\n}",
+        "rust": "{\n    let _ctx = {context_manager}.enter();\n    {body}\n}"
+      },
+      "dependencies": [],
+      "domain": {
+        "context_manager": {
+          "carrier": "ContextManager[C]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "slot_role": "data_input",
+          "description": "Context manager resource acquired across the with-block scope."
+        },
+        "body_fn": {
+          "carrier": "Callable[[C], U]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": false,
+          "default_value": "lambda ctx: ctx",
+          "slot_role": "functional_operator",
+          "description": "Scoped callable receiving the acquired context handle."
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "U",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Result computed inside the context manager prior to deterministic exit."
+        }
+      },
+      "primary_domain_slot": "context_manager",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "combinator",
+      "is_context_manager": false
+    }
+  ]
+}

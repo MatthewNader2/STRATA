@@ -30,50 +30,50 @@ from rich.syntax import Syntax
 from rich.table import Table
 
 try:
-    from .bridge_graph import LiveBridgeGraph, SimpleTypePoset
+    from .coercion_graph import CarrierLattice, CoercionSubcategory
     from .config import MODELS_DIR, PROFILE_SPECS, resolve_profile_spec, settings
     from .gevr_sandbox import GEVRSandbox
     from .hardware import HardwareProfiler
     from .inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from .language_backend import get_active_language_backend, get_language_backend
-    from .lattice_db import (
-        COMPILER_SCHEMA_VERSION,
-        CompiledLattice,
-        compute_trees_fingerprint,
-        ensure_lattice_compiled,
-        init_sqlite_db,
-        load_compiled_lattice,
-        record_trees_fingerprint,
-    )
     from .log_config import get_logger
     from .profile_adapters import build_strata_pipeline_for_profile
     from .reranker import LocalReranker, get_available_rerankers
-    from .schema import TreeSchema, derive_value_class, get_attr
+    from .schema import ModuleManifest, derive_value_class, get_attr
+    from .universe_db import (
+        COMPILER_SCHEMA_VERSION,
+        CompiledUniverse,
+        compute_modules_fingerprint,
+        ensure_universe_compiled,
+        init_sqlite_db,
+        load_compiled_universe,
+        record_modules_fingerprint,
+    )
 except (ImportError, ValueError):
-    from bridge_graph import LiveBridgeGraph, SimpleTypePoset
+    from coercion_graph import CarrierLattice, CoercionSubcategory
     from config import MODELS_DIR, PROFILE_SPECS, resolve_profile_spec, settings
     from gevr_sandbox import GEVRSandbox
     from hardware import HardwareProfiler
     from inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from language_backend import get_active_language_backend, get_language_backend
-    from lattice_db import (
-        COMPILER_SCHEMA_VERSION,
-        CompiledLattice,
-        compute_trees_fingerprint,
-        ensure_lattice_compiled,
-        init_sqlite_db,
-        load_compiled_lattice,
-        record_trees_fingerprint,
-    )
     from log_config import get_logger
     from profile_adapters import build_strata_pipeline_for_profile
     from reranker import LocalReranker, get_available_rerankers
-    from schema import TreeSchema, derive_value_class, get_attr
+    from schema import ModuleManifest, derive_value_class, get_attr
+    from universe_db import (
+        COMPILER_SCHEMA_VERSION,
+        CompiledUniverse,
+        compute_modules_fingerprint,
+        ensure_universe_compiled,
+        init_sqlite_db,
+        load_compiled_universe,
+        record_modules_fingerprint,
+    )
 
 logger = get_logger("cli")
 console = Console()
 
-DEFAULT_SANDBOX_TIMEOUT: float = float(os.environ.get("NSTL_SANDBOX_TIMEOUT", settings.sandbox_timeout))
+DEFAULT_SANDBOX_TIMEOUT: float = float(os.environ.get("STRATA_SANDBOX_TIMEOUT", settings.sandbox_timeout))
 
 QUICK_PROFILE_SHORTCUTS: Tuple[Tuple[str, str], ...] = tuple(
     sorted(
@@ -104,63 +104,71 @@ def _format_step_lines(steps: List[Any], indent: str = "") -> List[str]:
                 lines.append(f"{indent}  [ELSE]")
                 lines.extend(_format_step_lines(list(step.else_steps), indent + "  "))
         else:
-            tag = " [LIVE BRIDGE]" if step.is_live_bridge else ""
+            tag = " [COERCION]" if step.is_coercion else ""
             lines.append(
-                f"{indent}{idx}. {step.cell_id}{tag} -> {step.output_var} "
-                f"({step.output_sig.carrier}[{step.output_sig.typestate}])"
+                f"{indent}{idx}. {step.morphism_id}{tag} -> {step.output_var} "
+                f"({step.codomain_sig.carrier}[{step.codomain_sig.typestate}])"
             )
     return lines
 
 
 def cmd_compile(args: argparse.Namespace) -> None:
-    """Compile canonical domain tree JSONs into SQLite schema v4."""
-    trees_dir = getattr(args, "trees_dir", None) or getattr(args, "dir", "trees")
-    out_db = getattr(args, "output", "trees/lattice.db")
-    domain_filter = getattr(args, "domains", None) or None
+    """Compile canonical module manifests into SQLite schema v7."""
+    modules_dir = getattr(args, "modules_dir", None) or getattr(args, "dir", "modules")
+    out_db = getattr(args, "output", "modules/universe.db")
+    module_filter = getattr(args, "modules", None) or None
 
     try:
-        from tools.compile_trees import compile_database
+        from tools.compile_universe import compile_database
     except ImportError:
         if ROOT_DIR not in sys.path:
             sys.path.insert(0, ROOT_DIR)
-        from tools.compile_trees import compile_database
+        from tools.compile_universe import compile_database
 
     init_sqlite_db(Path(out_db), clean=bool(getattr(args, "clean", False)))
-    written = compile_database(output_db=str(out_db), domain_filter=domain_filter, trees_dir=trees_dir)
-    if not domain_filter:
-        record_trees_fingerprint(Path(out_db), compute_trees_fingerprint(Path(trees_dir)))
-    print(f"[*] Compilation Complete: {written} total verified nodes compiled into '{out_db}'.")
+    written = compile_database(output_db=str(out_db), module_filter=module_filter, modules_dir=modules_dir)
+    if not module_filter:
+        record_modules_fingerprint(Path(out_db), compute_modules_fingerprint(Path(modules_dir)))
+    print(f"[*] Compilation Complete: {written} total verified morphisms compiled into '{out_db}'.")
 
 
 def cmd_validate(args: argparse.Namespace) -> None:
-    """Validate TreeSchema and LanguageBackend syntax across a domain JSON or compiled SQLite v4 DB."""
-    target_str = getattr(args, "db", None) or getattr(args, "target", "trees/lattice.db")
+    """Validate ModuleManifest and LanguageBackend syntax across a module JSON or compiled SQLite v7 DB."""
+    target_str = getattr(args, "db", None) or getattr(args, "target", "modules/universe.db")
     target_path = Path(target_str)
     if not target_path.exists():
         print(f"[!] Target file '{target_path}' does not exist!")
         sys.exit(1)
 
     if target_str.endswith(".json"):
-        print(f"[*] Validating Domain Tree JSON '{target_path}'...")
+        print(f"[*] Validating Module Manifest JSON '{target_path}'...")
         try:
             raw_data = json.loads(target_path.read_text(encoding="utf-8"))
-            tree = TreeSchema.model_validate(raw_data)
+            manifest = ModuleManifest.model_validate(raw_data)
         except Exception as exc:
             print(f"[X] JSON / Schema Validation Error: {exc}")
             sys.exit(1)
 
-        backend = get_language_backend(tree.language_spec) if tree.language_spec is not None else get_active_language_backend()
-        cells = list(tree.cells)
-        label = f"Domain: {tree.domain}"
+        backend = (
+            get_language_backend(manifest.language_spec)
+            if manifest.language_spec is not None
+            else get_active_language_backend()
+        )
+        morphisms = list(manifest.morphisms)
+        label = f"Module: {manifest.module}"
     else:
-        print(f"[*] Validating SQLite v{COMPILER_SCHEMA_VERSION} Database '{target_path}'...")
+        print(f"[*] Validating SQLite v{COMPILER_SCHEMA_VERSION} Universe Database '{target_path}'...")
         try:
-            compiled = load_compiled_lattice(target_path)
+            compiled = load_compiled_universe(target_path, validate=True)
         except Exception as exc:
             print(f"[X] Database Validation Error: {exc}")
             sys.exit(1)
-        backend = get_language_backend(compiled.language_spec) if compiled.language_spec is not None else get_active_language_backend()
-        cells = list(compiled.cells)
+        backend = (
+            get_language_backend(compiled.language_spec)
+            if compiled.language_spec is not None
+            else get_active_language_backend()
+        )
+        morphisms = list(compiled.morphisms)
         label = f"Schema v{compiled.schema_version}"
 
     mut_counts: Counter[str] = Counter()
@@ -168,31 +176,31 @@ def cmd_validate(args: argparse.Namespace) -> None:
     failed_count = 0
     errors: List[str] = []
 
-    for cell in cells:
-        mut = str(get_attr(cell, "mutation_type", "pure") or "pure").strip().lower()
+    for morphism in morphisms:
+        mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
         mut_counts[mut] += 1
-        tmpl = backend.select_cell_template(cell)
+        tmpl = backend.select_morphism_template(morphism)
         if not tmpl or not tmpl.strip():
             failed_count += 1
-            errors.append(f"{cell.cell_id}: Empty code template")
+            errors.append(f"{morphism.morphism_id}: Empty code template")
             continue
         ok, err = backend.validate_syntax(tmpl, allow_placeholders=True)
         if ok:
             valid_count += 1
         else:
             failed_count += 1
-            errors.append(f"{cell.cell_id}: Syntax Error: {err}")
+            errors.append(f"{morphism.morphism_id}: Syntax Error: {err}")
 
-    total = len(cells)
+    total = len(morphisms)
     print("\n==================================================")
     print(f" VALIDATION RESULTS FOR: {target_path.name}")
     print("==================================================")
-    print(f" Source              : {label}")
-    print(f" Total Cells Checked : {total}")
-    print(f" Mutation Breakdown  : {dict(sorted(mut_counts.items()))}")
-    print(f" Syntactically Valid : {valid_count}")
-    print(f" Failed Nodes        : {failed_count}")
-    print(f" Success Rate        : {(valid_count / total * 100):.2f}%" if total else "0.00%")
+    print(f" Source                   : {label}")
+    print(f" Total Morphisms Checked  : {total}")
+    print(f" Mutation Breakdown       : {dict(sorted(mut_counts.items()))}")
+    print(f" Syntactically Valid      : {valid_count}")
+    print(f" Failed Morphisms         : {failed_count}")
+    print(f" Success Rate             : {(valid_count / total * 100):.2f}%" if total else "0.00%")
 
     if errors:
         print("\n[!] Top Errors:")
@@ -203,86 +211,89 @@ def cmd_validate(args: argparse.Namespace) -> None:
 
 
 def cmd_audit(args: argparse.Namespace) -> None:
-    """Audit compiled SQLite v4 lattice topology, posets, and live bridge morphisms."""
-    db_path = Path(getattr(args, "db", None) or "trees/lattice.db")
-    trees_dir = str(getattr(args, "trees_dir", "trees") or "trees")
-    ensure_lattice_compiled(trees_dir=trees_dir, db_path=str(db_path))
+    """Audit compiled SQLite universe topology, carrier lattice, and coherent coercions."""
+    db_path = Path(getattr(args, "db", None) or "modules/universe.db")
+    modules_dir = str(getattr(args, "modules_dir", "modules") or "modules")
+    ensure_universe_compiled(modules_dir=modules_dir, db_path=str(db_path))
 
     try:
-        compiled = load_compiled_lattice(db_path)
+        compiled = load_compiled_universe(db_path)
     except Exception as exc:
         print(f"[X] Audit Load Error: {exc}")
         sys.exit(1)
 
-    poset = SimpleTypePoset(
+    lattice = CarrierLattice(
         type_parents=compiled.type_parents,
         state_parents=compiled.state_parents,
         top_types=compiled.top_types,
+        type_variances=compiled.type_variances,
+        variadic_variances=compiled.variadic_variances,
+        formats=compiled.formats,
     )
-    bridge_graph = LiveBridgeGraph.build(compiled.cells, poset)
+    coercion_graph = CoercionSubcategory.build(compiled.morphisms, lattice)
 
-    total_cells = len(compiled.cells)
-    loaded_domains = sorted(
+    total_morphisms = len(compiled.morphisms)
+    loaded_modules = sorted(
         {
-            str(get_attr(c, "domain_name", "") or "").strip().lower()
-            for c in compiled.cells
-            if str(get_attr(c, "domain_name", "") or "").strip()
+            str(get_attr(m, "module_name", "") or "").strip().lower()
+            for m in compiled.morphisms
+            if str(get_attr(m, "module_name", "") or "").strip()
         }
     )
-    loaded_set = set(loaded_domains)
+    loaded_set = set(loaded_modules)
     type_edge_count = sum(len(v) for v in compiled.type_parents.values())
     state_edge_count = sum(len(v) for v in compiled.state_parents.values())
-    tier1_bridges = sum(1 for e in bridge_graph.edges if not e.lossy and not e.requires_intent)
-    tier2_bridges = len(bridge_graph.edges) - tier1_bridges
+    tier1_coercions = sum(1 for e in coercion_graph.edges if not e.lossy and not e.requires_intent)
+    tier2_coercions = len(coercion_graph.edges) - tier1_coercions
 
-    entry_cells = 0
-    terminal_cells = 0
-    for cell in compiled.cells:
-        ins = list((get_attr(cell, "inputs", {}) or {}).values())
-        outs = list((get_attr(cell, "outputs", {}) or {}).values())
+    entry_morphisms = 0
+    terminal_morphisms = 0
+    for morphism in compiled.morphisms:
+        dom_slots = list((get_attr(morphism, "domain", {}) or {}).values())
+        cod_slots = list((get_attr(morphism, "codomain", {}) or {}).values())
         has_req_data = any(
-            bool(get_attr(p, "required", True)) and derive_value_class(p) == "data"
-            for p in ins
+            bool(get_attr(s, "required", True)) and derive_value_class(s) == "data"
+            for s in dom_slots
         )
         if not has_req_data:
-            entry_cells += 1
+            entry_morphisms += 1
 
-        mut = str(get_attr(cell, "mutation_type", "pure") or "pure").strip().lower()
+        mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
         has_release = any(
-            str(get_attr(p, "resource_mode", "value") or "value").strip().lower() == "release"
-            for p in ins
+            str(get_attr(s, "resource_mode", "value") or "value").strip().lower() == "release"
+            for s in dom_slots
         )
-        has_non_void_out = any(
-            str(get_attr(p, "carrier", "void") or "void").strip().lower() not in ("", "void", "none")
-            for p in outs
+        has_non_void_cod = any(
+            str(get_attr(s, "carrier", "void") or "void").strip().lower() not in ("", "void", "none")
+            for s in cod_slots
         )
-        if mut == "sink" or has_release or not has_non_void_out:
-            terminal_cells += 1
+        if mut == "sink" or has_release or not has_non_void_cod:
+            terminal_morphisms += 1
 
     missing_imports = {
-        dom: missing
-        for dom, imps in sorted(compiled.domain_imports.items())
+        mod: missing
+        for mod, imps in sorted(compiled.module_imports.items())
         for missing in ([imp for imp in imps if imp.lower() not in loaded_set],)
         if missing
     }
 
     summary = {
         "schema_version": str(compiled.schema_version),
-        "total_cells": total_cells,
-        "domains_loaded": loaded_domains,
-        "domain_count": len(loaded_domains),
-        "type_poset_edges": type_edge_count,
+        "total_morphisms": total_morphisms,
+        "modules_loaded": loaded_modules,
+        "module_count": len(loaded_modules),
+        "carrier_lattice_edges": type_edge_count,
         "typestate_edges": state_edge_count,
-        "live_bridges_total": len(bridge_graph.edges),
-        "live_bridges_tier1": tier1_bridges,
-        "live_bridges_tier2": tier2_bridges,
-        "entry_cells": entry_cells,
-        "terminal_release_cells": terminal_cells,
-        "missing_domain_imports": missing_imports,
+        "coercions_total": len(coercion_graph.edges),
+        "coercions_tier1": tier1_coercions,
+        "coercions_tier2": tier2_coercions,
+        "entry_morphisms": entry_morphisms,
+        "terminal_release_morphisms": terminal_morphisms,
+        "missing_module_imports": missing_imports,
     }
 
     table = Table(
-        title=f"STRATA SQLite v{compiled.schema_version} Lattice Audit ({total_cells} Cells)",
+        title=f"STRATA SQLite v{compiled.schema_version} Universe Audit ({total_morphisms} Morphisms)",
         box=box.ROUNDED,
         border_style="cyan",
     )
@@ -290,19 +301,19 @@ def cmd_audit(args: argparse.Namespace) -> None:
     table.add_column("Value", style="bold white")
     table.add_column("Status", style="bold green")
 
-    table.add_row("Total Cells", str(total_cells), "[green]PASS[/green]" if total_cells > 0 else "[red]EMPTY[/red]")
-    table.add_row("Domains Loaded", f"{len(loaded_domains)} ({', '.join(loaded_domains)})", "[green]OK[/green]")
-    table.add_row("Type Poset Edges", str(type_edge_count), "[green]OK[/green]")
+    table.add_row("Total Morphisms", str(total_morphisms), "[green]PASS[/green]" if total_morphisms > 0 else "[red]EMPTY[/red]")
+    table.add_row("Modules Loaded", f"{len(loaded_modules)} ({', '.join(loaded_modules)})", "[green]OK[/green]")
+    table.add_row("Carrier Lattice Edges", str(type_edge_count), "[green]OK[/green]")
     table.add_row("Typestate Edges", str(state_edge_count), "[green]OK[/green]")
     table.add_row(
-        "Live Bridge Morphisms",
-        f"{len(bridge_graph.edges)} (Tier-1={tier1_bridges}, Tier-2={tier2_bridges})",
+        "Coercion Morphisms",
+        f"{len(coercion_graph.edges)} (Tier-1={tier1_coercions}, Tier-2={tier2_coercions})",
         "[green]OK[/green]",
     )
-    table.add_row("Entry Cells", str(entry_cells), "Zero required data inputs")
-    table.add_row("Terminal / Release Cells", str(terminal_cells), "Sink / release / void outputs")
+    table.add_row("Entry Morphisms", str(entry_morphisms), "Zero required data inputs")
+    table.add_row("Terminal / Release Morphisms", str(terminal_morphisms), "Sink / release / void codomain")
     table.add_row(
-        "Missing Domain Imports",
+        "Missing Module Imports",
         str(missing_imports) if missing_imports else "0",
         "[green]PASS (0)[/green]" if not missing_imports else "[red]MISSING[/red]",
     )
@@ -315,8 +326,8 @@ def cmd_audit(args: argparse.Namespace) -> None:
         out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print(f"[+] Audit report saved to '{out_path}'.")
 
-    if total_cells == 0 or missing_imports:
-        print("[X] Lattice audit failed due to empty lattice or missing domain imports.")
+    if total_morphisms == 0 or missing_imports:
+        print("[X] Universe audit failed due to empty universe or missing module imports.")
         sys.exit(1)
 
 
@@ -340,7 +351,7 @@ def _scan_models(subdir: str, preferred: Tuple[str, ...] = (), *, require_dir_on
 def execute_unified_pipeline(
     prompt: str,
     *,
-    compiled_lattice: Any = None,
+    compiled_universe: Any = None,
     orchestrator: Any = None,
     profile_code: str = "0",
     model_manager: Any = None,
@@ -358,11 +369,11 @@ def execute_unified_pipeline(
     spec = resolve_profile_spec(profile_code)
     t0 = time.perf_counter()
 
-    source_lattice = compiled_lattice if compiled_lattice is not None else orchestrator
+    source_universe = compiled_universe if compiled_universe is not None else orchestrator
     active_pipeline = pipeline
     if active_pipeline is None:
         active_pipeline = build_strata_pipeline_for_profile(
-            source_lattice,
+            source_universe,
             spec,
             model_manager=model_manager,
             reranker=reranker,
@@ -373,8 +384,8 @@ def execute_unified_pipeline(
     res = active_pipeline.run(prompt, execute=bool(execute_sandbox))
     latency_ms = (time.perf_counter() - t0) * 1000.0
 
-    steps = list(res.plan.steps) if res.plan is not None else []
-    path_ids = [s.cell_id for s in steps]
+    steps = list(res.derivation.steps) if res.derivation is not None else []
+    path_ids = [s.morphism_id for s in steps]
     sb_res = dict(res.sandbox_result) if isinstance(res.sandbox_result, dict) else {}
     if not execute_sandbox:
         sb_status = "SKIPPED (--no-exec)"
@@ -385,17 +396,17 @@ def execute_unified_pipeline(
 
     if render:
         if debug:
-            if res.ir is not None:
-                ir_summary = (
-                    f"source_mode={res.ir.source_mode} | nodes={len(res.ir.flatten_nodes())}"
-                    + (f" | deliverable={res.ir.deliverable}" if res.ir.deliverable else "")
+            if res.program is not None:
+                prog_summary = (
+                    f"source_mode={res.program.source_mode} | terms={len(res.program.flatten_terms())}"
+                    + (f" | deliverable={res.program.deliverable}" if res.program.deliverable else "")
                 )
                 if res.warnings:
-                    ir_summary += "\nwarnings: " + "; ".join(res.warnings)
+                    prog_summary += "\nwarnings: " + "; ".join(res.warnings)
                 out_c.print(
                     Panel(
-                        ir_summary,
-                        title=f"[cyan]Layer 0 TypedIR ({spec.display_name})[/cyan]",
+                        prog_summary,
+                        title=f"[cyan]Layer 0 ProgramTerm ({spec.display_name})[/cyan]",
                         border_style="cyan",
                         padding=(0, 1),
                     )
@@ -404,7 +415,7 @@ def execute_unified_pipeline(
                 out_c.print(
                     Panel(
                         "\n".join(_format_step_lines(steps)),
-                        title=f"[yellow]Layer 2 Plan ({res.live_bridge_count} live bridge(s))[/yellow]",
+                        title=f"[yellow]Layer 2 Derivation ({res.coercion_count} coercion(s))[/yellow]",
                         border_style="yellow",
                         padding=(0, 1),
                     )
@@ -413,7 +424,7 @@ def execute_unified_pipeline(
         if res.ok and res.code:
             arrows = " -> ".join(path_ids)
             out_c.print(
-                f"\n[bold yellow]Unified Path ({latency_ms:.2f}ms, bridges={res.live_bridge_count}):[/bold yellow] "
+                f"\n[bold yellow]Unified Path ({latency_ms:.2f}ms, coercions={res.coercion_count}):[/bold yellow] "
                 f"[bold cyan]{arrows}[/bold cyan]"
             )
             backend = active_pipeline.language_backend or get_active_language_backend()
@@ -443,7 +454,7 @@ def execute_unified_pipeline(
         "prompt": prompt,
         "profile": spec.code,
         "path": path_ids,
-        "live_bridges": int(res.live_bridge_count),
+        "coercions": int(res.coercion_count),
         "latency_ms": latency_ms,
         "code": res.code,
         "stage_failed": res.stage_failed,
@@ -456,7 +467,7 @@ def execute_unified_pipeline(
     }
 
 
-class NSTLInteractiveShell(cmd.Cmd):
+class StrataShell(cmd.Cmd):
     """Interactive studio shell for STRATA unified program synthesis."""
 
     prompt = "\033[1;36mSTRATA [Profile 0: Pure Symbolic]\033[0m > "
@@ -466,7 +477,7 @@ class NSTLInteractiveShell(cmd.Cmd):
 
     def __init__(
         self,
-        db_path: str = "trees/lattice.db",
+        db_path: str = "modules/universe.db",
         initial_profile: str = "0",
         embedder: str = "",
         llm: str = "",
@@ -510,12 +521,12 @@ class NSTLInteractiveShell(cmd.Cmd):
         self._reranker_override: Optional[bool] = reranker
         if reranker is not None:
             settings.use_reranker = bool(reranker)
-            os.environ["NSTL_USE_RERANKER"] = "1" if reranker else "0"
+            os.environ["STRATA_USE_RERANKER"] = "1" if reranker else "0"
         self.use_reranker = bool(settings.use_reranker)
 
         if reranker_model is not None:
             settings.reranker_model = reranker_model
-            os.environ["NSTL_RERANKER_MODEL"] = str(reranker_model)
+            os.environ["STRATA_RERANKER_MODEL"] = str(reranker_model)
         self.reranker_model = settings.reranker_model
 
         if isinstance(allowed_capabilities, str):
@@ -523,20 +534,20 @@ class NSTLInteractiveShell(cmd.Cmd):
         else:
             self.allowed_capabilities = set(allowed_capabilities or ())
         if self.allowed_capabilities:
-            os.environ["NSTL_ALLOWED_CAPABILITIES"] = ",".join(sorted(self.allowed_capabilities))
+            os.environ["STRATA_ALLOWED_CAPABILITIES"] = ",".join(sorted(self.allowed_capabilities))
 
-        env_trees = os.environ.get("NSTL_TREES_DIR")
+        env_mods = os.environ.get("STRATA_MODULES_DIR")
         db_parent = Path(db_path).parent
-        trees_dir = env_trees or (
-            db_parent if db_path and str(db_parent) not in ("", ".", "trees") else (settings.trees_dir or db_parent)
+        modules_dir = env_mods or (
+            db_parent if db_path and str(db_parent) not in ("", ".", "modules") else (settings.modules_dir or db_parent)
         )
-        self.trees_dir = str(trees_dir)
+        self.modules_dir = str(modules_dir)
 
         if self.interactive:
             console.print("\n[bold cyan][*] Initializing STRATA Engine...[/bold cyan]")
         t0 = time.perf_counter()
-        ensure_lattice_compiled(trees_dir=self.trees_dir, db_path=db_path)
-        self.compiled_lattice: CompiledLattice = load_compiled_lattice(db_path)
+        ensure_universe_compiled(modules_dir=self.modules_dir, db_path=db_path)
+        self.compiled_universe: CompiledUniverse = load_compiled_universe(db_path)
         fixtures_dir = Path(__file__).resolve().parent.parent / "benchmarks" / "fixtures" / "media"
         asset_dirs = [fixtures_dir] if fixtures_dir.is_dir() else []
         self.sandbox = GEVRSandbox(
@@ -545,7 +556,7 @@ class NSTLInteractiveShell(cmd.Cmd):
         )
         load_ms = (time.perf_counter() - t0) * 1000.0
         if self.interactive:
-            console.print(f"[bold green][+] Loaded {len(self.compiled_lattice.cells):,} cells ({load_ms:.1f}ms)[/bold green]\n")
+            console.print(f"[bold green][+] Loaded {len(self.compiled_universe.morphisms):,} morphisms ({load_ms:.1f}ms)[/bold green]\n")
 
         self._switch_profile(initial_profile, embedder=embedder, llm=llm, verbose=False)
         if self.interactive:
@@ -567,7 +578,7 @@ class NSTLInteractiveShell(cmd.Cmd):
                 self.llm_name = mm.llm_name
 
         self.active_profile = spec.code
-        os.environ["NSTL_PROFILE"] = spec.code
+        os.environ["STRATA_PROFILE"] = spec.code
         settings.profile = spec.code
         self._pipeline_cache = None
         self.prompt = f"\033[1;36mSTRATA [{spec.display_name}]\033[0m > "
@@ -575,7 +586,7 @@ class NSTLInteractiveShell(cmd.Cmd):
             console.print(f"[bold green][+] Active Profile -> {spec.display_name}[/bold green]")
 
     def _render_dashboard(self) -> None:
-        domains = sorted({c.domain_name for c in self.compiled_lattice.cells if c.domain_name})
+        modules = sorted({m.module_name for m in self.compiled_universe.morphisms if m.module_name})
         spec = resolve_profile_spec(self.active_profile)
         dev = HardwareProfiler.get_optimal_device()
         shortcuts = " | ".join(f"{k}=Profile {v}" for k, v in QUICK_PROFILE_SHORTCUTS)
@@ -585,10 +596,10 @@ class NSTLInteractiveShell(cmd.Cmd):
         grid.add_column("Value", style="white")
         grid.add_row("Active Profile", spec.display_name)
         grid.add_row("Hardware", dev.upper())
-        grid.add_row("Compiled Lattice", f"{len(self.compiled_lattice.cells):,} cells across {len(domains)} domains")
+        grid.add_row("Compiled Universe", f"{len(self.compiled_universe.morphisms):,} morphisms across {len(modules)} modules")
         grid.add_row("Sandbox Execution", "DISABLED (--no-exec)" if self.no_exec else "ENABLED")
         grid.add_row("Reranker", "ON" if self.use_reranker else "OFF")
-        grid.add_row("Shortcuts", f"{shortcuts} | debug | exec | status | domains | exit")
+        grid.add_row("Shortcuts", f"{shortcuts} | debug | exec | status | modules | exit")
         console.print(Panel(grid, title="[bold cyan]STRATA Unified Synthesis Studio[/bold cyan]", border_style="cyan"))
 
     def do_profile(self, arg: str) -> None:
@@ -628,10 +639,10 @@ class NSTLInteractiveShell(cmd.Cmd):
         console.print(f"LLMs      : {llms}")
         console.print(f"Rerankers : {rrs}")
 
-    def do_domains(self, _arg: str) -> None:
-        counts = Counter(c.domain_name for c in self.compiled_lattice.cells if c.domain_name)
-        for dom, cnt in sorted(counts.items()):
-            console.print(f"  {dom:16s} {cnt:4d} cells")
+    def do_modules(self, _arg: str) -> None:
+        counts = Counter(m.module_name for m in self.compiled_universe.morphisms if m.module_name)
+        for mod, cnt in sorted(counts.items()):
+            console.print(f"  {mod:16s} {cnt:4d} morphisms")
 
     def do_history(self, _arg: str) -> None:
         for i, item in enumerate(self.history, start=1):
@@ -677,8 +688,8 @@ class NSTLInteractiveShell(cmd.Cmd):
             if cmd_name == "status":
                 self.do_status(cmd_arg)
                 return None
-            if cmd_name == "domains":
-                self.do_domains(cmd_arg)
+            if cmd_name in ("modules", "domains"):
+                self.do_modules(cmd_arg)
                 return None
             if cmd_name == "models":
                 self.do_models(cmd_arg)
@@ -725,13 +736,13 @@ class NSTLInteractiveShell(cmd.Cmd):
             want_reranker,
             self.reranker_model or "",
             self.timeout,
-            len(self.compiled_lattice.cells),
+            len(self.compiled_universe.morphisms),
         )
         if self._pipeline_cache is not None and self._pipeline_cache[0] == cache_key:
             active_pipe = self._pipeline_cache[1]
         else:
             active_pipe = build_strata_pipeline_for_profile(
-                self.compiled_lattice,
+                self.compiled_universe,
                 spec,
                 model_manager=mm,
                 reranker=rr_obj,
@@ -742,7 +753,7 @@ class NSTLInteractiveShell(cmd.Cmd):
 
         record = execute_unified_pipeline(
             prompt,
-            compiled_lattice=self.compiled_lattice,
+            compiled_universe=self.compiled_universe,
             profile_code=spec.code,
             model_manager=mm,
             reranker=rr_obj,
@@ -757,8 +768,8 @@ class NSTLInteractiveShell(cmd.Cmd):
 
 
 def cmd_shell(args: argparse.Namespace) -> None:
-    shell = NSTLInteractiveShell(
-        db_path=getattr(args, "db", "trees/lattice.db"),
+    shell = StrataShell(
+        db_path=getattr(args, "db", "modules/universe.db"),
         initial_profile=getattr(args, "profile", "0"),
         embedder=getattr(args, "embedder", ""),
         llm=getattr(args, "llm", ""),
@@ -782,8 +793,8 @@ def cmd_run(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     profile = getattr(args, "profile", "0")
-    shell = NSTLInteractiveShell(
-        db_path=getattr(args, "db", "trees/lattice.db"),
+    shell = StrataShell(
+        db_path=getattr(args, "db", "modules/universe.db"),
         initial_profile=profile,
         embedder=getattr(args, "embedder", ""),
         llm=getattr(args, "llm", ""),
@@ -811,7 +822,7 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 
 def _add_runtime_flags(parser: argparse.ArgumentParser, profile_help: str) -> None:
-    parser.add_argument("--db", type=str, default="trees/lattice.db", help="Path to SQLite database")
+    parser.add_argument("--db", type=str, default="modules/universe.db", help="Path to SQLite universe database")
     parser.add_argument("--profile", type=str, default="0", help=profile_help)
     parser.add_argument("--debug", "-d", action="store_true", help="Enable verbose debug output across pipeline layers")
     parser.add_argument("--embedder", type=str, default="", help="Embedding model name (empty = auto-discover)")
@@ -834,21 +845,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--debug", "-d", action="store_true", help="Enable verbose debug mode")
     subparsers = parser.add_subparsers(dest="command", required=False)
 
-    p_compile = subparsers.add_parser("compile", help="Compile canonical domain JSONs into SQLite v4 database")
-    p_compile.add_argument("--trees-dir", type=str, default="trees", help="Directory containing domain JSON files")
-    p_compile.add_argument("--output", type=str, default="trees/lattice.db", help="Target SQLite DB path")
-    p_compile.add_argument("--domains", nargs="*", default=None, help="Optional domain filter")
+    p_compile = subparsers.add_parser("compile", help="Compile canonical module JSONs into SQLite v7 universe DB")
+    p_compile.add_argument("--modules-dir", type=str, default="modules", help="Directory containing module JSON files")
+    p_compile.add_argument("--output", type=str, default="modules/universe.db", help="Target SQLite DB path")
+    p_compile.add_argument("--modules", nargs="*", default=None, help="Optional module filter")
     p_compile.add_argument("--clean", action="store_true", help="Purge target database before compiling")
     p_compile.set_defaults(func=cmd_compile)
 
-    p_validate = subparsers.add_parser("validate", help="Validate schema and syntax across SQLite v4 DB or domain JSON")
-    p_validate.add_argument("target", nargs="?", default="trees/lattice.db", help="Path to SQLite .db or domain .json file")
+    p_validate = subparsers.add_parser("validate", help="Validate schema and syntax across SQLite v7 DB or module JSON")
+    p_validate.add_argument("target", nargs="?", default="modules/universe.db", help="Path to SQLite .db or module .json file")
     p_validate.add_argument("--db", type=str, default=None, help="Optional explicit SQLite DB path")
     p_validate.set_defaults(func=cmd_validate)
 
-    p_audit = subparsers.add_parser("audit", help="Audit compiled SQLite v4 lattice topology, posets, and live bridges")
-    p_audit.add_argument("--db", type=str, default="trees/lattice.db", help="Path to SQLite database")
-    p_audit.add_argument("--trees-dir", type=str, default="trees", help="Directory containing domain JSON files")
+    p_audit = subparsers.add_parser("audit", help="Audit compiled SQLite v7 universe topology, lattice, and coercions")
+    p_audit.add_argument("--db", type=str, default="modules/universe.db", help="Path to SQLite universe database")
+    p_audit.add_argument("--modules-dir", type=str, default="modules", help="Directory containing module JSON files")
     p_audit.add_argument("--output", type=str, default="", help="Optional JSON output report path")
     p_audit.set_defaults(func=cmd_audit)
 
@@ -866,11 +877,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     if len(sys.argv) == 1:
-        NSTLInteractiveShell().cmdloop()
+        StrataShell().cmdloop()
         return
 
     if len(sys.argv) == 2 and sys.argv[1] in ("--debug", "-d"):
-        NSTLInteractiveShell(debug=True).cmdloop()
+        StrataShell(debug=True).cmdloop()
         return
 
     known_cmds = {"compile", "validate", "audit", "run", "shell", "-h", "--help"}
@@ -884,10 +895,7 @@ def main() -> None:
     if hasattr(args, "func"):
         args.func(args)
     else:
-        cmd_shell(argparse.Namespace(db="trees/lattice.db", profile="0", debug=getattr(args, "debug", False)))
-
-
-STRATAInteractiveShell = NSTLInteractiveShell
+        cmd_shell(argparse.Namespace(db="modules/universe.db", profile="0", debug=getattr(args, "debug", False)))
 
 
 if __name__ == "__main__":

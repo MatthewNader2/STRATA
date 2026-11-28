@@ -16,7 +16,7 @@ class HardwareProfiler:
     _config: Dict[str, str] = {
         "embedder": "auto",
         "llm": "auto",
-        "trees": "ram",
+        "modules": "ram",
     }
 
     @classmethod
@@ -24,11 +24,11 @@ class HardwareProfiler:
         cls,
         embedder_device: str = "auto",
         llm_device: str = "auto",
-        trees_storage: str = "ram",
+        modules_storage: str = "ram",
     ) -> None:
         cls._config["embedder"] = (embedder_device or "auto").lower()
         cls._config["llm"] = (llm_device or "auto").lower()
-        cls._config["trees"] = (trees_storage or "ram").lower()
+        cls._config["modules"] = (modules_storage or "ram").lower()
 
     @classmethod
     def get_embedder_device(cls) -> str:

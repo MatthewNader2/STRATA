@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scripts/download_model.py - Automated Model Downloader for STRATA v2.
+scripts/download_model.py - Automated Model Downloader for STRATA.
 
 Downloads and organizes pre-trained embedding, language (GGUF), and reranking models
 into the `models/` directory hierarchy expected by the engine.
@@ -141,7 +141,7 @@ def main() -> None:
         default="default",
         help=(
             "Model tier to download:\n"
-            "  default  : Qwen3.5-0.8B + Nano Embedder (~880 MB total, STRATA v2 default)\n"
+            "  default  : Qwen3.5-0.8B + Nano Embedder (~880 MB total, STRATA default)\n"
             "  0.8b     : Same as default (Qwen3.5-0.8B-Instruct + Nano Embedder)\n"
             "  0.5b     : Qwen2.5-Coder-0.5B + Nano Embedder (~750 MB total)\n"
             "  medium   : Qwen2.5-Coder-1.5B + Nano Embedder (~1.4 GB total)\n"

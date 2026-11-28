@@ -1,0 +1,1068 @@
+"""
+src/coercion_graph.py — Formal 4-Component Object Unification & Coherent Coercion Subcategory.
+
+Discovers k-hop representation conversions dynamically across whatever module manifests
+are loaded, restricted strictly to declared coercion morphisms (`coercion_spec.is_coercion`)
+with two-tier coercion coherence (Tier-1 lossless isomorphisms vs Tier-2 intent/lossy coercions).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import heapq
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, Union
+
+try:
+    from .schema import (
+        DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
+        TOP_CARRIERS,
+        TOP_STATES,
+        derive_value_class,
+        get_attr,
+        get_effect_kind,
+        morphism_has_effect_kind,
+        normalize_typestate,
+    )
+    from .type_system import (
+        CarrierLattice,
+        RefinementAlgebra,
+        UnificationEnv,
+        format_carrier,
+        join_shapes,
+        parse_carrier,
+        unify_shapes,
+    )
+except (ImportError, ValueError):
+    from schema import (
+        DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
+        TOP_CARRIERS,
+        TOP_STATES,
+        derive_value_class,
+        get_attr,
+        get_effect_kind,
+        morphism_has_effect_kind,
+        normalize_typestate,
+    )
+    from type_system import (
+        CarrierLattice,
+        RefinementAlgebra,
+        UnificationEnv,
+        format_carrier,
+        join_shapes,
+        parse_carrier,
+        unify_shapes,
+    )
+
+_get = get_attr
+_derive_value_class = derive_value_class
+
+
+@dataclass(frozen=True)
+class ObjectSignature:
+    """4-Component Graded Object Type T = <carrier, layout, (typestate, resource_mode), invariants>."""
+
+    carrier: str
+    typestate: str = "any"
+    accepted_states: Tuple[str, ...] = ()
+    module: str = ""
+    rank: Optional[Union[int, str]] = None
+    shape: Optional[Tuple[Union[int, str, None], ...]] = None
+    dtype: Optional[str] = None
+    channel_count: Optional[int] = None
+    channel_axis: Optional[int] = None
+    length: Optional[Union[int, str]] = None
+    rank_polymorphic: bool = False
+    invariants: Tuple[str, ...] = ()
+    resource_mode: str = "value"
+    qualifier_tags: Tuple[str, ...] = ()
+    unit: Optional[str] = None
+
+    @classmethod
+    def from_slot(cls, slot: Any, morphism_module: str = "") -> "ObjectSignature":
+        mod = str(get_attr(slot, "module", None) or morphism_module or "").strip().lower()
+        carrier = str(get_attr(slot, "carrier", None) or "any").strip()
+
+        raw_ts = get_attr(slot, "typestate", None)
+        ts = normalize_typestate(str(raw_ts or "any"), mod)
+
+        raw_acc = get_attr(slot, "accepted_states", ()) or ()
+        acc_list = [normalize_typestate(str(s), mod) for s in raw_acc if str(s or "").strip()]
+        accepted_states = tuple(dict.fromkeys(acc_list))
+
+        layout = get_attr(slot, "layout", None)
+        rank = get_attr(layout, "rank", None)
+        if isinstance(rank, str) and rank.isdigit():
+            rank = int(rank)
+
+        raw_shape = get_attr(layout, "shape", None)
+        shape: Optional[Tuple[Union[int, str, None], ...]] = (
+            tuple(raw_shape) if isinstance(raw_shape, (list, tuple)) else None
+        )
+
+        dtype = get_attr(layout, "dtype", None)
+        if dtype is not None:
+            dtype = str(dtype).strip() or None
+
+        channel_count = get_attr(layout, "channel_count", None)
+        channel_axis = get_attr(layout, "channel_axis", None)
+        length = get_attr(layout, "length", None)
+        if isinstance(length, str) and length.isdigit():
+            length = int(length)
+        rank_polymorphic = bool(get_attr(layout, "rank_polymorphic", False))
+
+        raw_inv = get_attr(slot, "invariants", ()) or ()
+        invs = tuple(sorted({str(x).strip().lower() for x in raw_inv if str(x).strip()}))
+
+        res_mode = str(get_attr(slot, "resource_mode", "value") or "value").strip().lower()
+        if res_mode not in ("value", "acquire", "borrow", "release"):
+            res_mode = "value"
+
+        raw_quals = get_attr(slot, "qualifier_tags", ()) or ()
+        quals = tuple(sorted({str(q).strip().lower() for q in raw_quals if str(q).strip()}))
+
+        raw_unit = get_attr(slot, "unit", None)
+        unit = str(raw_unit).strip() if raw_unit is not None and str(raw_unit).strip() else None
+
+        return cls(
+            carrier=carrier,
+            typestate=ts,
+            accepted_states=accepted_states,
+            module=mod,
+            rank=rank,
+            shape=shape,
+            dtype=dtype,
+            channel_count=channel_count,
+            channel_axis=channel_axis,
+            length=length,
+            rank_polymorphic=rank_polymorphic,
+            invariants=invs,
+            resource_mode=res_mode,
+            qualifier_tags=quals,
+            unit=unit,
+        )
+
+    def state_key(self) -> Tuple[Any, ...]:
+        return (
+            self.carrier.lower(),
+            self.typestate.lower(),
+            self.rank,
+            self.shape,
+            (self.dtype or "").lower(),
+            self.channel_count,
+            self.channel_axis,
+            self.length,
+            self.invariants,
+            self.qualifier_tags,
+            self.unit or "",
+        )
+
+    def endpoint_key(self) -> str:
+        """Exact canonical key covering all fields read by `signatures_unify`."""
+        return repr((self.state_key(), self.accepted_states, self.module, self.rank_polymorphic))
+
+
+def _is_symbolic_dtype(raw_dtype: Optional[str]) -> bool:
+    """Return True if dtype is absent, wildcard ('any'/'*'), or an uppercase type variable (e.g. 'D')."""
+    s = str(raw_dtype or "").strip()
+    if not s or s.lower() in ("any", "*"):
+        return True
+    return len(s) == 1 and s.isupper()
+
+
+def _is_single_upper_var(raw: Any) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    return s if (len(s) == 1 and s.isalpha() and s.isupper()) else None
+
+
+def _is_symbolic_rank(raw_rank: Optional[Union[int, str]]) -> bool:
+    """Return True if rank is absent or a symbolic rank variable (non-int, e.g. 'R')."""
+    return raw_rank is None or isinstance(raw_rank, bool) or not isinstance(raw_rank, int)
+
+
+def _carrier_free_vars(ct: Any) -> Set[str]:
+    if getattr(ct, "is_ellipsis", False):
+        return set()
+    if getattr(ct, "is_var", False):
+        h = str(ct.head)
+        return {h.upper() if len(h) == 1 else h}
+    free: Set[str] = set()
+    for a in (getattr(ct, "args", ()) or ()):
+        free.update(_carrier_free_vars(a))
+    return free
+
+
+def instantiate_signature(
+    sig: ObjectSignature,
+    uenv: UnificationEnv,
+) -> Tuple[ObjectSignature, Set[str]]:
+    """Substitute carrier, rank, dtype, and shape bindings from `uenv` into `sig`."""
+    sub_ct, free_vars = uenv.substitute_carrier(parse_carrier(sig.carrier))
+    new_carrier = format_carrier(sub_ct)
+
+    new_rank = sig.rank
+    if isinstance(sig.rank, str) and sig.rank.strip() in uenv.rank_vars:
+        new_rank = uenv.rank_vars[sig.rank.strip()]
+
+    new_dtype = sig.dtype
+    if isinstance(sig.dtype, str) and sig.dtype.strip() in uenv.dtype_vars:
+        new_dtype = uenv.dtype_vars[sig.dtype.strip()]
+
+    new_shape = sig.shape
+    if sig.shape is not None and uenv.shape_vars:
+        sh_out: List[Union[int, str, None]] = []
+        for d in sig.shape:
+            if isinstance(d, str) and d.strip() in uenv.shape_vars:
+                bound_d = uenv.shape_vars[d.strip()]
+                if isinstance(bound_d, str) and bound_d.startswith("sym:"):
+                    sh_out.append(bound_d[4:])
+                elif isinstance(bound_d, str) and bound_d.startswith("opaque_dim:"):
+                    sh_out.append(d)
+                else:
+                    sh_out.append(bound_d)
+            else:
+                sh_out.append(d)
+        new_shape = tuple(sh_out)
+
+    inst = ObjectSignature(
+        carrier=new_carrier,
+        typestate=sig.typestate,
+        accepted_states=sig.accepted_states,
+        module=sig.module,
+        rank=new_rank,
+        shape=new_shape,
+        dtype=new_dtype,
+        channel_count=sig.channel_count,
+        channel_axis=sig.channel_axis,
+        length=sig.length,
+        rank_polymorphic=sig.rank_polymorphic,
+        invariants=sig.invariants,
+        resource_mode=sig.resource_mode,
+        qualifier_tags=sig.qualifier_tags,
+        unit=sig.unit,
+    )
+    return inst, free_vars
+
+
+def signatures_unify(
+    prod: ObjectSignature,
+    cons: ObjectSignature,
+    lattice: Any,
+    *,
+    uenv: Optional[UnificationEnv] = None,
+    strict_layout: bool = True,
+) -> bool:
+    """
+    Formal 4-component unification check with strict layout semantics and transactional UnificationEnv:
+      1. Parametric/multi-parent carrier subtyping under declarative variance
+      2. Rank, dtype, channels, symbolic shape & length compatibility (strict unless `rank_polymorphic=True`)
+      3. Multi-parent typestate DAG + disjunctive acceptance set + qualifier tags
+      4. Tri-valued decidable refinement entailment & unit compatibility
+    """
+    work = uenv.copy() if uenv is not None else UnificationEnv()
+
+    if cons.carrier.lower() not in TOP_CARRIERS:
+        if not lattice.is_subtype_with_env(prod.carrier, cons.carrier, work):
+            return False
+
+    if not cons.rank_polymorphic:
+        if isinstance(cons.rank, int) and not isinstance(cons.rank, bool):
+            if isinstance(prod.rank, int) and not isinstance(prod.rank, bool):
+                if prod.rank != cons.rank:
+                    return False
+            elif strict_layout:
+                return False
+        else:
+            rk_var = _is_single_upper_var(cons.rank)
+            if rk_var is not None:
+                if isinstance(prod.rank, int) and not isinstance(prod.rank, bool):
+                    if rk_var in work.rank_vars and work.rank_vars[rk_var] != prod.rank:
+                        return False
+                    work.rank_vars[rk_var] = prod.rank
+                elif prod.rank is None and strict_layout:
+                    return False
+
+        dt_var = _is_single_upper_var(cons.dtype)
+        if not _is_symbolic_dtype(cons.dtype):
+            if _is_symbolic_dtype(prod.dtype):
+                if strict_layout:
+                    return False
+            elif (prod.dtype or "").strip().lower() != (cons.dtype or "").strip().lower():
+                return False
+        elif dt_var is not None and not _is_symbolic_dtype(prod.dtype):
+            prod_dt_l = (prod.dtype or "").strip().lower()
+            if dt_var in work.dtype_vars and work.dtype_vars[dt_var] != prod_dt_l:
+                return False
+            work.dtype_vars[dt_var] = prod_dt_l
+
+        if cons.channel_count is not None:
+            if prod.channel_count is None:
+                if strict_layout:
+                    return False
+            elif prod.channel_count != cons.channel_count:
+                return False
+
+        if cons.channel_axis is not None:
+            if prod.channel_axis is None:
+                if strict_layout:
+                    return False
+            elif prod.channel_axis != cons.channel_axis:
+                return False
+
+    if not unify_shapes(
+        prod.shape,
+        cons.shape,
+        prod_length=prod.length,
+        cons_length=cons.length,
+        cons_rank_poly=cons.rank_polymorphic,
+        prod_rank=prod.rank,
+        strict_layout=strict_layout,
+        shared_cons_bindings=work.shape_vars,
+    ):
+        return False
+
+    if not lattice.is_state_compatible(
+        prod.typestate,
+        cons.typestate,
+        cons_accepted=cons.accepted_states,
+        prod_module=prod.module,
+        cons_module=cons.module,
+    ):
+        return False
+
+    if cons.qualifier_tags and not set(cons.qualifier_tags).issubset(set(prod.qualifier_tags)):
+        return False
+
+    if cons.unit:
+        if prod.unit is None:
+            if strict_layout:
+                return False
+        elif prod.unit != cons.unit:
+            return False
+
+    if cons.invariants:
+        prod_ref = RefinementAlgebra.from_invariants(prod.invariants)
+        cons_ref = RefinementAlgebra.from_invariants(cons.invariants)
+        if not prod_ref.entails(cons_ref, prod_dtype=prod.dtype):
+            return False
+
+    if uenv is not None:
+        uenv.update_from(work)
+    return True
+
+
+def propagate_polymorphic_signature(
+    src_sig: Optional[ObjectSignature],
+    dst_sig: ObjectSignature,
+    morphism: Any,
+) -> ObjectSignature:
+    """Preserve layout, dtype, typestate, qualifier_tags, unit, or nominal carrier axes per `polymorphic_propagation`."""
+    if src_sig is None:
+        return dst_sig
+    pp = get_attr(morphism, "polymorphic_propagation", None)
+    if pp is None:
+        return dst_sig
+
+    pres_layout = bool(get_attr(pp, "preserves_layout", False))
+    pres_dtype = bool(get_attr(pp, "preserves_dtype", False))
+    pres_ts = bool(get_attr(pp, "preserves_typestate", False))
+    pres_sem = bool(get_attr(pp, "preserves_semantics", False))
+    pres_nom = bool(get_attr(pp, "preserves_nominal", False))
+
+    out_carrier = (
+        src_sig.carrier
+        if (pres_nom and dst_sig.carrier.lower() in TOP_CARRIERS)
+        else dst_sig.carrier
+    )
+    out_ts = (
+        src_sig.typestate
+        if ((pres_ts or pres_sem) and dst_sig.typestate == "any")
+        else dst_sig.typestate
+    )
+    out_mod = src_sig.module if (out_ts == src_sig.typestate and not dst_sig.module) else dst_sig.module
+
+    out_rank = src_sig.rank if (pres_layout and _is_symbolic_rank(dst_sig.rank)) else dst_sig.rank
+    out_shape = src_sig.shape if (pres_layout and dst_sig.shape is None) else dst_sig.shape
+    out_dtype = src_sig.dtype if ((pres_layout or pres_dtype) and _is_symbolic_dtype(dst_sig.dtype)) else dst_sig.dtype
+    out_ch = src_sig.channel_count if (pres_layout and dst_sig.channel_count is None) else dst_sig.channel_count
+    out_ax = src_sig.channel_axis if (pres_layout and dst_sig.channel_axis is None) else dst_sig.channel_axis
+    out_len = src_sig.length if (pres_layout and dst_sig.length is None) else dst_sig.length
+    out_quals = (
+        tuple(sorted(set(dst_sig.qualifier_tags) | set(src_sig.qualifier_tags)))
+        if (pres_ts or pres_sem)
+        else dst_sig.qualifier_tags
+    )
+    out_unit = src_sig.unit if (pres_layout and not dst_sig.unit) else dst_sig.unit
+
+    return ObjectSignature(
+        carrier=out_carrier,
+        typestate=out_ts,
+        accepted_states=dst_sig.accepted_states,
+        module=out_mod,
+        rank=out_rank,
+        shape=out_shape,
+        dtype=out_dtype,
+        channel_count=out_ch,
+        channel_axis=out_ax,
+        length=out_len,
+        rank_polymorphic=dst_sig.rank_polymorphic,
+        invariants=dst_sig.invariants,
+        resource_mode=dst_sig.resource_mode,
+        qualifier_tags=out_quals,
+        unit=out_unit,
+    )
+
+
+def join_object_signatures(
+    a: ObjectSignature,
+    b: ObjectSignature,
+    lattice: Any,
+) -> ObjectSignature:
+    """Compute lattice join `a \\sqcup b` across carrier, layout, typestate, qualifier_tags, unit, and refinements."""
+    j_carrier = lattice.join_carriers(a.carrier, b.carrier)
+    j_ts = lattice.join_states(a.typestate, b.typestate, a.module, b.module)
+    j_rank = a.rank if a.rank == b.rank else None
+    a_dt = (a.dtype or "").strip().lower()
+    b_dt = (b.dtype or "").strip().lower()
+    j_dtype = a.dtype if (a_dt and a_dt == b_dt) else None
+    j_shape = join_shapes(a.shape, b.shape)
+    j_len = a.length if a.length == b.length else None
+    j_cc = a.channel_count if a.channel_count == b.channel_count else None
+    j_ca = a.channel_axis if a.channel_axis == b.channel_axis else None
+    j_poly = a.rank_polymorphic or b.rank_polymorphic
+    j_invs = RefinementAlgebra.from_invariants(a.invariants).join(
+        RefinementAlgebra.from_invariants(b.invariants)
+    ).to_invariants()
+    j_acc = tuple(s for s in a.accepted_states if s in b.accepted_states)
+    j_mod = a.module if a.module == b.module else ""
+    j_rm = a.resource_mode if a.resource_mode == b.resource_mode else "value"
+    j_quals = tuple(sorted(set(a.qualifier_tags) & set(b.qualifier_tags)))
+    j_unit = a.unit if a.unit == b.unit else None
+
+    return ObjectSignature(
+        carrier=j_carrier,
+        typestate=j_ts,
+        accepted_states=j_acc,
+        module=j_mod,
+        rank=j_rank,
+        shape=j_shape,
+        dtype=j_dtype,
+        channel_count=j_cc,
+        channel_axis=j_ca,
+        length=j_len,
+        rank_polymorphic=j_poly,
+        invariants=j_invs,
+        resource_mode=j_rm,
+        qualifier_tags=j_quals,
+        unit=j_unit,
+    )
+
+
+@dataclass(frozen=True)
+class CoercionEdge:
+    morphism: Any
+    morphism_id: str
+    module: str
+    domain_slot: str
+    codomain_slot: str
+    src: ObjectSignature
+    dst: ObjectSignature
+    cost: float
+    lossy: bool
+    deltas: Tuple[str, ...]
+    requires_intent: bool = False
+
+
+@dataclass(frozen=True)
+class CoercionPath:
+    edges: Tuple[CoercionEdge, ...]
+    total_cost: float
+    lossy: bool
+    deltas: Tuple[str, ...]
+
+    @property
+    def hop_count(self) -> int:
+        return len(self.edges)
+
+    @property
+    def morphism_ids(self) -> Tuple[str, ...]:
+        return tuple(e.morphism_id for e in self.edges)
+
+    @property
+    def tier2_count(self) -> int:
+        return sum(1 for e in self.edges if e.lossy or e.requires_intent)
+
+    @property
+    def is_tier2(self) -> bool:
+        return bool(self.lossy or self.tier2_count > 0)
+
+
+def _compute_deltas(src: ObjectSignature, dst: ObjectSignature) -> Tuple[str, ...]:
+    deltas: List[str] = []
+    if src.carrier.lower() != dst.carrier.lower():
+        deltas.append("carrier")
+    src_layout = (src.rank, src.shape, (src.dtype or "").lower(), src.channel_count, src.channel_axis, src.length)
+    dst_layout = (dst.rank, dst.shape, (dst.dtype or "").lower(), dst.channel_count, dst.channel_axis, dst.length)
+    if src_layout != dst_layout:
+        deltas.append("layout")
+    if src.typestate.lower() != dst.typestate.lower():
+        deltas.append("typestate")
+    if src.invariants != dst.invariants:
+        deltas.append("invariants")
+    return tuple(deltas)
+
+
+def _apply_edge(cur_sig: ObjectSignature, edge: CoercionEdge) -> ObjectSignature:
+    return propagate_polymorphic_signature(cur_sig, edge.dst, edge.morphism)
+
+
+def _allows_tier2_step(edge: CoercionEdge, dst: ObjectSignature, lattice: Any, *, allow_lossy: bool) -> bool:
+    """Coercion coherence guard for Tier-2 (lossy or intent-bearing) conversions."""
+    if not (edge.lossy or edge.requires_intent):
+        return True
+    if not allow_lossy:
+        return False
+    if "carrier" in edge.deltas and dst.carrier.lower() not in TOP_CARRIERS and not lattice.is_subtype(edge.src.carrier, dst.carrier):
+        return True
+    if "typestate" in edge.deltas and dst.typestate != "any":
+        return True
+    if "layout" in edge.deltas and (
+        not _is_symbolic_rank(dst.rank)
+        or not _is_symbolic_dtype(dst.dtype)
+        or dst.shape is not None
+        or dst.length is not None
+    ):
+        return True
+    if "invariants" in edge.deltas and bool(dst.invariants):
+        return True
+    return False
+
+
+class CoercionSubcategory:
+    """
+    Coherent runtime subcategory C_coerce of representation-coercion morphisms.
+
+    Only admits pure/immutable unary coercions explicitly marked with
+    `coercion_spec.is_coercion = True`, enforcing Tier-1 vs Tier-2 coercion coherence.
+    """
+
+    def __init__(
+        self,
+        edges: Tuple[CoercionEdge, ...],
+        lattice: Any,
+        *,
+        precomputed_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
+    ) -> None:
+        self.edges: Tuple[CoercionEdge, ...] = edges
+        self.lattice = lattice
+        self._edge_by_id: Dict[str, CoercionEdge] = {e.morphism_id: e for e in edges}
+        self._precomputed_paths: Dict[Tuple[str, str, bool], List[Tuple[str, ...]]] = dict(precomputed_paths or {})
+        self._find_cache: Dict[Tuple[Any, ...], List[CoercionPath]] = {}
+
+    def set_precomputed_paths(
+        self,
+        paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]],
+    ) -> None:
+        self._precomputed_paths = dict(paths or {})
+        self._find_cache.clear()
+
+    @classmethod
+    def build(
+        cls,
+        morphisms: Iterable[Any],
+        lattice: Any,
+        *,
+        include_lossy: bool = True,
+        precomputed_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
+    ) -> "CoercionSubcategory":
+        edges: List[CoercionEdge] = []
+        for morphism in morphisms:
+            cs = get_attr(morphism, "coercion_spec", None)
+            if cs is None or not bool(get_attr(cs, "is_coercion", False)):
+                continue
+
+            mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
+            if mut not in ("pure", "immutable"):
+                continue
+            if morphism_has_effect_kind(morphism, DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS):
+                continue
+
+            raw_domain = get_attr(morphism, "domain", {}) or {}
+            if not isinstance(raw_domain, dict) or not raw_domain:
+                continue
+
+            has_required_asset = False
+            req_data: List[Tuple[str, Any]] = []
+            req_non_data_no_default: List[str] = []
+
+            for sname, sval in raw_domain.items():
+                is_req = bool(get_attr(sval, "required", True))
+                if not is_req:
+                    continue
+                vc = derive_value_class(sval)
+                if vc == "external_asset":
+                    has_required_asset = True
+                    break
+                has_def = get_attr(sval, "default_value", None) is not None
+                if vc == "data":
+                    if not has_def:
+                        req_data.append((str(sname), sval))
+                elif not has_def:
+                    req_non_data_no_default.append(str(sname))
+
+            if has_required_asset or req_non_data_no_default or len(req_data) != 1:
+                continue
+
+            raw_codomain = get_attr(morphism, "codomain", {}) or {}
+            if not isinstance(raw_codomain, dict) or not raw_codomain:
+                continue
+
+            prim_cod_name = get_attr(morphism, "primary_codomain_slot", None)
+            if prim_cod_name and prim_cod_name in raw_codomain:
+                cod_sname, cod_slot = str(prim_cod_name), raw_codomain[prim_cod_name]
+            else:
+                first_k = next(iter(raw_codomain))
+                cod_sname, cod_slot = str(first_k), raw_codomain[first_k]
+
+            dom_sname, dom_slot = req_data[0]
+            mod = str(get_attr(morphism, "module_name", None) or "").strip().lower()
+            mid = str(get_attr(morphism, "morphism_id", "") or "").strip()
+            if not mid:
+                continue
+
+            src = ObjectSignature.from_slot(dom_slot, mod)
+            dst = ObjectSignature.from_slot(cod_slot, mod)
+            if src.resource_mode not in ("value", "borrow") or dst.resource_mode not in ("value", "borrow"):
+                continue
+
+            deltas = _compute_deltas(src, dst)
+            if not deltas:
+                continue
+
+            cs_lossy = bool(get_attr(cs, "lossy", False))
+            req_intent = bool(get_attr(cs, "requires_intent", False))
+            rank_drop = isinstance(src.rank, int) and isinstance(dst.rank, int) and dst.rank < src.rank
+            lossy = bool(cs_lossy or rank_drop)
+            is_tier2 = bool(lossy or req_intent)
+
+            if not include_lossy and is_tier2:
+                continue
+
+            cs_cost = get_attr(cs, "cost_tier", None)
+            if isinstance(cs_cost, (int, float)) and float(cs_cost) > 0.0:
+                cost = float(cs_cost)
+            else:
+                cost = 0.5 if "carrier" not in deltas else 1.0
+
+            edges.append(
+                CoercionEdge(
+                    morphism=morphism,
+                    morphism_id=mid,
+                    module=mod,
+                    domain_slot=dom_sname,
+                    codomain_slot=cod_sname,
+                    src=src,
+                    dst=dst,
+                    cost=cost,
+                    lossy=lossy,
+                    deltas=deltas,
+                    requires_intent=req_intent,
+                )
+            )
+
+        edges.sort(key=lambda e: (e.lossy or e.requires_intent, e.cost, e.morphism_id))
+        return cls(tuple(edges), lattice, precomputed_paths=precomputed_paths)
+
+    def _verify_precomputed_chain(
+        self,
+        mid_chain: Tuple[str, ...],
+        src: ObjectSignature,
+        dst: ObjectSignature,
+        max_hops: int,
+        allow_lossy: bool,
+        allowed_modules: Optional[Set[str]],
+    ) -> Optional[CoercionPath]:
+        if not mid_chain or len(mid_chain) > max_hops:
+            return None
+        cur_sig = src
+        used_edges: List[CoercionEdge] = []
+        total_cost = 0.0
+        lossy_flag = False
+        deltas_list: List[str] = []
+        seen_mids: Set[str] = set()
+        for mid in mid_chain:
+            if mid in seen_mids:
+                return None
+            edge = self._edge_by_id.get(mid)
+            if edge is None:
+                return None
+            if allowed_modules is not None and edge.module and edge.module.lower() not in allowed_modules:
+                return None
+            if not _allows_tier2_step(edge, dst, self.lattice, allow_lossy=allow_lossy):
+                return None
+            if not signatures_unify(cur_sig, edge.src, self.lattice):
+                return None
+            seen_mids.add(mid)
+            cur_sig = _apply_edge(cur_sig, edge)
+            used_edges.append(edge)
+            total_cost += edge.cost
+            lossy_flag = lossy_flag or edge.lossy
+            for d_tok in edge.deltas:
+                if d_tok not in deltas_list:
+                    deltas_list.append(d_tok)
+        if not signatures_unify(cur_sig, dst, self.lattice):
+            return None
+        return CoercionPath(
+            edges=tuple(used_edges),
+            total_cost=round(total_cost, 6),
+            lossy=lossy_flag,
+            deltas=tuple(deltas_list),
+        )
+
+    def find_coercions(
+        self,
+        src: ObjectSignature,
+        dst: ObjectSignature,
+        max_hops: int = 3,
+        max_results: int = 3,
+        *,
+        allow_lossy: bool = True,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> List[CoercionPath]:
+        if signatures_unify(src, dst, self.lattice):
+            return [CoercionPath(edges=(), total_cost=0.0, lossy=False, deltas=())]
+
+        if max_hops <= 0 or max_results <= 0 or not self.edges:
+            return []
+
+        mod_key = tuple(sorted(allowed_modules)) if allowed_modules is not None else None
+        cache_key = (src.state_key(), dst.state_key(), max_hops, max_results, bool(allow_lossy), mod_key)
+        cached = self._find_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        if self._precomputed_paths and max_hops >= 3 and allowed_modules is None:
+            ep_key = (
+                src.endpoint_key(),
+                dst.endpoint_key(),
+                bool(allow_lossy),
+            )
+            raw_chains = self._precomputed_paths.get(ep_key)
+            if raw_chains:
+                verified: List[CoercionPath] = []
+                for ch in raw_chains:
+                    cp = self._verify_precomputed_chain(
+                        tuple(ch), src, dst, max_hops, bool(allow_lossy), None
+                    )
+                    if cp is not None:
+                        verified.append(cp)
+                if verified and len(verified) == len(raw_chains):
+                    verified.sort(key=lambda r: (r.tier2_count, r.total_cost, r.hop_count, r.morphism_ids))
+                    pre_out = verified[:max_results]
+                    self._find_cache[cache_key] = pre_out
+                    return pre_out
+
+        results: List[CoercionPath] = []
+        seen_chains: Set[Tuple[str, ...]] = set()
+        best_seen: Dict[Tuple[Tuple[Any, ...], int], Tuple[float, int]] = {
+            (src.state_key(), 0): (0.0, 0)
+        }
+
+        seq = 0
+        pq: List[Tuple[int, float, int, Tuple[str, ...], int, ObjectSignature, Tuple[CoercionEdge, ...], bool, Tuple[str, ...]]] = [
+            (0, 0.0, 0, (), seq, src, (), False, ())
+        ]
+
+        while pq and len(results) < max_results:
+            cur_t2_cnt, cur_cost, cur_hops, cur_mids, _, cur_sig, cur_edges, cur_lossy, cur_deltas = heapq.heappop(pq)
+            if cur_hops >= max_hops:
+                continue
+
+            for edge in self.edges:
+                if allowed_modules is not None and edge.module and edge.module.lower() not in allowed_modules:
+                    continue
+                if edge.morphism_id in cur_mids:
+                    continue
+                if not _allows_tier2_step(edge, dst, self.lattice, allow_lossy=allow_lossy):
+                    continue
+                if not signatures_unify(cur_sig, edge.src, self.lattice):
+                    continue
+
+                nxt_sig = _apply_edge(cur_sig, edge)
+                nxt_cost = cur_cost + edge.cost
+                nxt_hops = cur_hops + 1
+                nxt_mids = cur_mids + (edge.morphism_id,)
+                nxt_edges = cur_edges + (edge,)
+                nxt_lossy = cur_lossy or edge.lossy
+                nxt_t2_cnt = cur_t2_cnt + (1 if (edge.lossy or edge.requires_intent) else 0)
+                nxt_deltas = tuple(dict.fromkeys(cur_deltas + edge.deltas))
+
+                if signatures_unify(nxt_sig, dst, self.lattice):
+                    if nxt_mids not in seen_chains:
+                        seen_chains.add(nxt_mids)
+                        results.append(
+                            CoercionPath(
+                                edges=nxt_edges,
+                                total_cost=round(nxt_cost, 6),
+                                lossy=nxt_lossy,
+                                deltas=nxt_deltas,
+                            )
+                        )
+                        if len(results) >= max_results:
+                            break
+                    continue
+
+                if nxt_hops < max_hops:
+                    prune_key = (nxt_sig.state_key(), nxt_t2_cnt)
+                    prev = best_seen.get(prune_key)
+                    if prev is not None and (prev[0] < nxt_cost - 1e-9 or (abs(prev[0] - nxt_cost) <= 1e-9 and prev[1] <= nxt_hops)):
+                        continue
+                    best_seen[prune_key] = (nxt_cost, nxt_hops)
+                    seq += 1
+                    heapq.heappush(
+                        pq,
+                        (nxt_t2_cnt, nxt_cost, nxt_hops, nxt_mids, seq, nxt_sig, nxt_edges, nxt_lossy, nxt_deltas),
+                    )
+
+        results.sort(key=lambda r: (r.tier2_count, r.total_cost, r.hop_count, r.morphism_ids))
+        out = results[:max_results]
+        self._find_cache[cache_key] = out
+        return out
+
+
+_PREREQ_FORBIDDEN_EFFECTS: Tuple[str, ...] = DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS + ("io_write", "io_network")
+
+
+def _has_forbidden_prereq_effect(morphism: Any) -> bool:
+    for eff in (get_attr(morphism, "effects", ()) or ()):
+        ek = get_effect_kind(eff)
+        if ek in _PREREQ_FORBIDDEN_EFFECTS:
+            return True
+        if isinstance(eff, str) and eff.strip().lower() in _PREREQ_FORBIDDEN_EFFECTS:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class PrerequisiteEdge:
+    morphism: Any
+    morphism_id: str
+    module: str
+    domain_slot: str
+    codomain_slot: str
+    src: ObjectSignature
+    dst: ObjectSignature
+    cost: float
+    deltas: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PrerequisitePath:
+    edges: Tuple[PrerequisiteEdge, ...]
+    total_cost: float
+    deltas: Tuple[str, ...]
+
+    @property
+    def hop_count(self) -> int:
+        return len(self.edges)
+
+    @property
+    def morphism_ids(self) -> Tuple[str, ...]:
+        return tuple(e.morphism_id for e in self.edges)
+
+
+class PrerequisiteGraph:
+    """
+    Opt-in bounded same-module stateful prerequisite graph over pure/immutable
+    single-data-input morphisms (with optional defaults only on auxiliary slots).
+    Cross-module bridges remain strictly confined to `CoercionSubcategory`.
+    """
+
+    def __init__(self, edges: Tuple[PrerequisiteEdge, ...], lattice: Any) -> None:
+        self.edges: Tuple[PrerequisiteEdge, ...] = edges
+        self.lattice = lattice
+
+    @classmethod
+    def build(cls, morphisms: Iterable[Any], lattice: Any) -> "PrerequisiteGraph":
+        edges: List[PrerequisiteEdge] = []
+        for morphism in morphisms:
+            cs = get_attr(morphism, "coercion_spec", None)
+            if cs is not None and bool(get_attr(cs, "is_coercion", False)):
+                continue
+
+            mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
+            if mut not in ("pure", "immutable"):
+                continue
+            if _has_forbidden_prereq_effect(morphism):
+                continue
+            if get_attr(morphism, "ambient_effects", None):
+                continue
+
+            raw_domain = get_attr(morphism, "domain", {}) or {}
+            if not isinstance(raw_domain, dict) or not raw_domain:
+                continue
+
+            has_required_asset = False
+            req_data: List[Tuple[str, Any]] = []
+            req_non_data_no_default: List[str] = []
+
+            for sname, sval in raw_domain.items():
+                is_req = bool(get_attr(sval, "required", True))
+                if not is_req:
+                    continue
+                vc = derive_value_class(sval)
+                if vc == "external_asset":
+                    has_required_asset = True
+                    break
+                has_def = get_attr(sval, "default_value", None) is not None
+                if vc == "data":
+                    if not has_def:
+                        req_data.append((str(sname), sval))
+                elif not has_def:
+                    req_non_data_no_default.append(str(sname))
+
+            if has_required_asset or req_non_data_no_default or len(req_data) != 1:
+                continue
+
+            raw_codomain = get_attr(morphism, "codomain", {}) or {}
+            if not isinstance(raw_codomain, dict) or not raw_codomain:
+                continue
+
+            prim_cod_name = get_attr(morphism, "primary_codomain_slot", None)
+            if prim_cod_name and prim_cod_name in raw_codomain:
+                cod_sname, cod_slot = str(prim_cod_name), raw_codomain[prim_cod_name]
+            else:
+                first_k = next(iter(raw_codomain))
+                cod_sname, cod_slot = str(first_k), raw_codomain[first_k]
+
+            dom_sname, dom_slot = req_data[0]
+            mod = str(get_attr(morphism, "module_name", None) or "").strip().lower()
+            mid = str(get_attr(morphism, "morphism_id", "") or "").strip()
+            if not mid:
+                continue
+
+            src = ObjectSignature.from_slot(dom_slot, mod)
+            dst = ObjectSignature.from_slot(cod_slot, mod)
+            if src.resource_mode not in ("value", "borrow") or dst.resource_mode not in ("value", "borrow"):
+                continue
+
+            deltas = _compute_deltas(src, dst)
+            if not deltas:
+                continue
+
+            cost = 0.5 if "carrier" not in deltas else 1.0
+            edges.append(
+                PrerequisiteEdge(
+                    morphism=morphism,
+                    morphism_id=mid,
+                    module=mod,
+                    domain_slot=dom_sname,
+                    codomain_slot=cod_sname,
+                    src=src,
+                    dst=dst,
+                    cost=cost,
+                    deltas=deltas,
+                )
+            )
+
+        edges.sort(key=lambda e: (e.cost, e.morphism_id))
+        return cls(tuple(edges), lattice)
+
+    def find_prerequisites(
+        self,
+        src: ObjectSignature,
+        dst: ObjectSignature,
+        max_hops: int = 2,
+        max_results: int = 1,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> List[PrerequisitePath]:
+        if max_hops <= 0 or max_results <= 0 or not self.edges:
+            return []
+        if signatures_unify(src, dst, self.lattice):
+            return []
+
+        src_mod = (src.module or "").strip().lower()
+        dst_mod = (dst.module or "").strip().lower()
+        if src_mod and dst_mod and src_mod != dst_mod:
+            return []
+        target_mod = dst_mod or src_mod
+
+        results: List[PrerequisitePath] = []
+        seen_chains: Set[Tuple[str, ...]] = set()
+        best_seen: Dict[Tuple[Any, ...], Tuple[float, int]] = {src.state_key(): (0.0, 0)}
+
+        seq = 0
+        pq: List[Tuple[float, int, Tuple[str, ...], int, ObjectSignature, Tuple[PrerequisiteEdge, ...], Tuple[str, ...]]] = [
+            (0.0, 0, (), seq, src, (), ())
+        ]
+
+        while pq and len(results) < max_results:
+            cur_cost, cur_hops, cur_mids, _, cur_sig, cur_edges, cur_deltas = heapq.heappop(pq)
+            if cur_hops >= max_hops:
+                continue
+
+            for edge in self.edges:
+                edge_mod = edge.module.lower()
+                if allowed_modules is not None and edge_mod and edge_mod not in allowed_modules:
+                    continue
+                if target_mod and edge_mod != target_mod:
+                    continue
+                if edge.morphism_id in cur_mids:
+                    continue
+                if not signatures_unify(cur_sig, edge.src, self.lattice):
+                    continue
+
+                nxt_sig = propagate_polymorphic_signature(cur_sig, edge.dst, edge.morphism)
+                nxt_cost = cur_cost + edge.cost
+                nxt_hops = cur_hops + 1
+                nxt_mids = cur_mids + (edge.morphism_id,)
+                nxt_edges = cur_edges + (edge,)
+                nxt_deltas = tuple(dict.fromkeys(cur_deltas + edge.deltas))
+
+                if signatures_unify(nxt_sig, dst, self.lattice):
+                    if nxt_mids not in seen_chains:
+                        seen_chains.add(nxt_mids)
+                        results.append(
+                            PrerequisitePath(
+                                edges=nxt_edges,
+                                total_cost=round(nxt_cost, 6),
+                                deltas=nxt_deltas,
+                            )
+                        )
+                        if len(results) >= max_results:
+                            break
+                    continue
+
+                if nxt_hops < max_hops:
+                    prune_key = nxt_sig.state_key()
+                    prev = best_seen.get(prune_key)
+                    if prev is not None and (prev[0] < nxt_cost - 1e-9 or (abs(prev[0] - nxt_cost) <= 1e-9 and prev[1] <= nxt_hops)):
+                        continue
+                    best_seen[prune_key] = (nxt_cost, nxt_hops)
+                    seq += 1
+                    heapq.heappush(
+                        pq,
+                        (nxt_cost, nxt_hops, nxt_mids, seq, nxt_sig, nxt_edges, nxt_deltas),
+                    )
+
+        results.sort(key=lambda r: (r.total_cost, r.hop_count, r.morphism_ids))
+        return results[:max_results]
+
+
+__all__ = [
+    "TOP_CARRIERS",
+    "TOP_STATES",
+    "CarrierLattice",
+    "ObjectSignature",
+    "instantiate_signature",
+    "signatures_unify",
+    "propagate_polymorphic_signature",
+    "join_object_signatures",
+    "CoercionEdge",
+    "CoercionPath",
+    "CoercionSubcategory",
+    "PrerequisiteEdge",
+    "PrerequisitePath",
+    "PrerequisiteGraph",
+]

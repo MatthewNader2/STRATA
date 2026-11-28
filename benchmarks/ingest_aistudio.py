@@ -98,7 +98,7 @@ def export_prompt_packs(
             f"# Task {idx:02d}: `{task['id']}` — {task.get('name', task['id'])}",
             "",
             f"- **Group:** `{task['group']}` | **Kind:** `{task['kind']}` | **Expected:** `{task.get('expected', 'synthesize')}`",
-            f"- **DomainSet:** `{meta['domain_set']}` | **Context Mode:** `{context_mode}` | **Ops Documented:** `{meta['ops_documented']}` / `{meta['total_lattice_cells']}`",
+            f"- **DomainSet:** `{meta['domain_set']}` | **Context Mode:** `{context_mode}` | **Ops Documented:** `{meta['ops_documented']}` / `{meta['total_universe_morphisms']}`",
             "",
             "## System Instructions (Copy verbatim into Google AI Studio -> System Instructions)",
             "",
