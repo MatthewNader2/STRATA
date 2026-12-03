@@ -150,6 +150,29 @@ CRYOPULSE_SPEC: Dict[str, Any] = {
         ("open_cryo_vessel", "measure_mixing_plate"),
         ("sample_squid_flux", "audit_squid_snr"),
     ],
+    "teardown_calls": ["vent_cryo_vessel"],
+    "single_use_calls": [
+        "open_cryo_vessel",
+        "energize_flux_coil",
+        "sample_squid_flux",
+        "demodulate_quadrature",
+        "quench_tls_defects",
+        "compile_pi_schedule",
+        "emit_cryo_manifest",
+        "vent_cryo_vessel",
+    ],
+    "repeatable_calls": ["measure_mixing_plate", "audit_squid_snr", "normalize_iq_gain"],
+    "handle_edges": [
+        ("open_cryo_vessel", "energize_flux_coil", 0, "vessel"),
+        ("open_cryo_vessel", "measure_mixing_plate", 0, "vessel"),
+        ("open_cryo_vessel", "vent_cryo_vessel", 0, "vessel"),
+        ("energize_flux_coil", "sample_squid_flux", 0, "channel"),
+        ("sample_squid_flux", "demodulate_quadrature", 0, "trace"),
+        ("sample_squid_flux", "audit_squid_snr", 0, "trace"),
+        (("demodulate_quadrature", "normalize_iq_gain"), "quench_tls_defects", 0, "iq_data"),
+        ("quench_tls_defects", "compile_pi_schedule", 0, "iq_data"),
+        ("compile_pi_schedule", "emit_cryo_manifest", 0, "schedule"),
+    ],
 }
 
 CRYOPULSE_TASKS: List[Dict[str, Any]] = [
@@ -264,6 +287,29 @@ AETHERIS_SPEC: Dict[str, Any] = {
         ("solve_zernike_wavefront", "export_phase_lut"),
         ("mount_optical_table", "measure_bench_drift"),
         ("sweep_fringe_interferogram", "audit_fringe_contrast"),
+    ],
+    "teardown_calls": ["park_optical_table"],
+    "single_use_calls": [
+        "mount_optical_table",
+        "lock_reference_laser",
+        "arm_phase_modulator",
+        "sweep_fringe_interferogram",
+        "unwrap_phase_residues",
+        "solve_zernike_wavefront",
+        "export_phase_lut",
+        "park_optical_table",
+    ],
+    "repeatable_calls": ["measure_bench_drift", "audit_fringe_contrast", "calibrate_thermal_shroud"],
+    "handle_edges": [
+        ("mount_optical_table", "lock_reference_laser", 0, "bench"),
+        ("mount_optical_table", "measure_bench_drift", 0, "bench"),
+        ("mount_optical_table", "park_optical_table", 0, "bench"),
+        (("lock_reference_laser", "calibrate_thermal_shroud"), "arm_phase_modulator", 0, "cavity"),
+        ("arm_phase_modulator", "sweep_fringe_interferogram", 0, "modulator"),
+        ("sweep_fringe_interferogram", "unwrap_phase_residues", 0, "fringes"),
+        ("sweep_fringe_interferogram", "audit_fringe_contrast", 0, "fringes"),
+        ("unwrap_phase_residues", "solve_zernike_wavefront", 0, "phase"),
+        ("solve_zernike_wavefront", "export_phase_lut", 0, "model"),
     ],
 }
 
@@ -480,7 +526,7 @@ V2_NL_CORE_TASKS: List[Dict[str, Any]] = [
         "group": "v2_nl_core",
         "kind": "sandbox",
         "domain_set": "default",
-        "expected": "synthesize",
+        "expected": "clarify",
         "name": "v2 NL: Implicit Slot Estimation for Canny Thresholds",
         "prompt": 'read image "input.png", convert to grayscale, and detect Canny edges',
         "input_assets": ["input.png"],
@@ -736,6 +782,133 @@ V2_DOMAIN_SPEC_TASKS: List[Dict[str, Any]] = [
     },
 ]
 
+HELIOFLUX_SPEC: Dict[str, Any] = {
+    "module": "helioflux",
+    "docs_path": str(FIXTURES_DIR / "helioflux" / "helioflux_docs.md"),
+    "tree_path": str(FIXTURES_DIR / "helioflux" / "helioflux.json"),
+    "api_specs": {
+        "open_sail_bus": {"pos": ["bus_id", "thermal_limit_k"], "kw": {"bus_id", "thermal_limit_k"}},
+        "deploy_vane_array": {"pos": ["bus", "span_m", "cant_deg"], "kw": {"bus", "span_m", "cant_deg"}},
+        "sample_flux_sensor": {"pos": ["vanes", "cadence_hz", "samples"], "kw": {"vanes", "cadence_hz", "samples"}},
+        "radiate_thermal_load": {"pos": ["frame", "target_k", "mode"], "kw": {"frame", "target_k", "mode"}},
+        "export_sail_log": {"pos": ["report", "out_path"], "kw": {"report", "out_path"}},
+        "seal_sail_bus": {"pos": ["bus"], "kw": {"bus"}},
+        "measure_bus_attitude": {"pos": ["bus"], "kw": {"bus"}},
+        "audit_flux_variance": {"pos": ["frame"], "kw": {"frame"}},
+    },
+    "forbidden_calls": {"legacy_dump_panel"},
+    "prereqs": [
+        ("open_sail_bus", "deploy_vane_array"),
+        ("deploy_vane_array", "sample_flux_sensor"),
+        ("sample_flux_sensor", "radiate_thermal_load"),
+        ("radiate_thermal_load", "export_sail_log"),
+        ("open_sail_bus", "measure_bus_attitude"),
+        ("sample_flux_sensor", "audit_flux_variance"),
+    ],
+    "teardown_calls": ["seal_sail_bus"],
+    "single_use_calls": [
+        "open_sail_bus",
+        "deploy_vane_array",
+        "sample_flux_sensor",
+        "radiate_thermal_load",
+        "export_sail_log",
+        "seal_sail_bus",
+    ],
+    "repeatable_calls": ["measure_bus_attitude", "audit_flux_variance"],
+    "handle_edges": [
+        ("open_sail_bus", "deploy_vane_array", 0, "bus"),
+        ("open_sail_bus", "measure_bus_attitude", 0, "bus"),
+        ("open_sail_bus", "seal_sail_bus", 0, "bus"),
+        ("deploy_vane_array", "sample_flux_sensor", 0, "vanes"),
+        ("sample_flux_sensor", "radiate_thermal_load", 0, "frame"),
+        ("sample_flux_sensor", "audit_flux_variance", 0, "frame"),
+        ("radiate_thermal_load", "export_sail_log", 0, "report"),
+    ],
+}
+
+HELIOFLUX_TASKS: List[Dict[str, Any]] = [
+    {
+        "id": "helioflux_explicit",
+        "group": "helioflux",
+        "kind": "sdk",
+        "sdk": "helioflux",
+        "domain_set": "helioflux_only",
+        "strict_sdk_only": True,
+        "expected": "synthesize",
+        "name": "Blind HelioFlux Solar-Sail Lifecycle + Seal",
+        "prompt": (
+            "open sail bus 'SAIL-L2-08' with thermal limit 340.0 K, "
+            "deploy vane array with span 22.5 m and cant 14.0 deg, "
+            "sample flux sensor at cadence 60.0 hz for 768 samples, "
+            "radiate thermal load at target temperature 280.0 K in mode 'eclipse', "
+            "export sail log to 'sail_l2_08.hfx', "
+            "and seal sail bus"
+        ),
+        "required_calls": [
+            "open_sail_bus",
+            "deploy_vane_array",
+            "sample_flux_sensor",
+            "radiate_thermal_load",
+            "export_sail_log",
+            "seal_sail_bus",
+        ],
+        "expected_literals": ["SAIL-L2-08", 340.0, 22.5, 14.0, 60.0, 768, 280.0, "eclipse", "sail_l2_08.hfx"],
+    },
+    {
+        "id": "helioflux_haystack",
+        "group": "helioflux",
+        "kind": "sdk",
+        "sdk": "helioflux",
+        "domain_set": "haystack_helioflux",
+        "strict_sdk_only": True,
+        "expected": "synthesize",
+        "name": "Haystack Blind HelioFlux Inside Full Standard Catalog",
+        "prompt": (
+            "open sail bus 'SAIL-L5-09' with thermal limit 355.0 K, "
+            "deploy vane array with span 19.0 m and cant 9.5 deg, "
+            "sample flux sensor at cadence 45.0 hz for 640 samples, "
+            "radiate thermal load at target temperature 292.0 K in mode 'flare', "
+            "export sail log to 'sail_l5_09.hfx', "
+            "and seal sail bus"
+        ),
+        "required_calls": [
+            "open_sail_bus",
+            "deploy_vane_array",
+            "sample_flux_sensor",
+            "radiate_thermal_load",
+            "export_sail_log",
+            "seal_sail_bus",
+        ],
+        "expected_literals": ["SAIL-L5-09", 355.0, 19.0, 9.5, 45.0, 640, 292.0, "flare", "sail_l5_09.hfx"],
+    },
+    {
+        "id": "helioflux_implicit",
+        "group": "helioflux",
+        "kind": "sdk",
+        "sdk": "helioflux",
+        "domain_set": "helioflux_only",
+        "strict_sdk_only": True,
+        "expected": "synthesize",
+        "name": "Blind HelioFlux Implicit Prerequisite Bridging (Omits Vane Deploy)",
+        "prompt": (
+            "open sail bus 'SAIL-GEO-03', "
+            "sample flux sensor, "
+            "radiate thermal load at target 275.0 K, "
+            "export sail log to 'geo03.hfx', "
+            "and seal sail bus"
+        ),
+        "required_calls": [
+            "open_sail_bus",
+            "deploy_vane_array",
+            "sample_flux_sensor",
+            "radiate_thermal_load",
+            "export_sail_log",
+            "seal_sail_bus",
+        ],
+        "expected_literals": ["SAIL-GEO-03", 275.0, "geo03.hfx"],
+    },
+]
+
 V2_EXPANDED_TASKS: List[Dict[str, Any]] = (
     V2_NL_CORE_TASKS
     + V2_UNSEEN_TASKS
@@ -752,9 +925,22 @@ V2_FULL_TASKS: List[Dict[str, Any]] = (
     + [t for t in HONEST_BOUNDARY_TASKS if t["id"] == "bound_custom_algo"]
 )
 
+_RESTORED_CLASSIC_IDS = {"canonical", "unvague_game", "control_flow", "crypto"}
+
+INTERNAL_FULL_TASKS: List[Dict[str, Any]] = (
+    V2_EXPANDED_TASKS
+    + [t for t in CORE_8_TASKS if t["id"] in _RESTORED_CLASSIC_IDS]
+    + [t for t in CRYOPULSE_TASKS if t["id"] == "cryo_implicit"]
+    + [t for t in AETHERIS_TASKS if t["id"] == "aetheris_implicit"]
+    + [t for t in USER_REALISTIC_TASKS if t["id"] == "user_etl_sqlite"]
+    + [t for t in HONEST_BOUNDARY_TASKS if t["id"] == "bound_custom_algo"]
+    + HELIOFLUX_TASKS
+)
+
 SDK_SPECS: Dict[str, Dict[str, Any]] = {
     "cryopulse": CRYOPULSE_SPEC,
     "aetheris": AETHERIS_SPEC,
+    "helioflux": HELIOFLUX_SPEC,
 }
 
 SUITE_GROUPS: Dict[str, List[Dict[str, Any]]] = {
@@ -762,6 +948,7 @@ SUITE_GROUPS: Dict[str, List[Dict[str, Any]]] = {
     "cryopulse": CRYOPULSE_TASKS,
     "core9": CORE_8_TASKS + CRYOPULSE_TASKS,
     "aetheris": AETHERIS_TASKS,
+    "helioflux": HELIOFLUX_TASKS,
     "user_real": USER_REALISTIC_TASKS,
     "boundary": HONEST_BOUNDARY_TASKS,
     "stress": AETHERIS_TASKS + USER_REALISTIC_TASKS + HONEST_BOUNDARY_TASKS,
@@ -773,6 +960,8 @@ SUITE_GROUPS: Dict[str, List[Dict[str, Any]]] = {
     "v2_domain_spec": V2_DOMAIN_SPEC_TASKS,
     "v2_expanded": V2_EXPANDED_TASKS,
     "v2_full": V2_FULL_TASKS,
+    "internal_full": INTERNAL_FULL_TASKS,
+    "icml_internal": INTERNAL_FULL_TASKS,
 }
 
 

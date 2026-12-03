@@ -4,7 +4,7 @@ plus single-source structural type/state helpers shared across the unified engin
 """
 from __future__ import annotations
 
-from typing import Any, Collection, Dict, List, Literal, Optional, Set, Tuple, Union
+from typing import Any, Collection, Dict, List, Literal, Optional, Sequence, Set, Tuple, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -114,16 +114,23 @@ def _value_compatible_with_slot(val: Any, s_obj: Any) -> bool:
     if isinstance(val, (int, float)):
         if base in ("int", "integer"):
             return isinstance(val, int) or float(val).is_integer()
+        if base == "axis":
+            return isinstance(val, int) or float(val).is_integer()
         return base in ("float", "number", "scalar")
     if isinstance(val, str):
         if base in _NUMERIC_CARRIER_BASES and get_attr(s_obj, "unit", None):
             return _looks_like_quantity_text(val)
-        return base in ("str", "string")
+        return base in ("str", "string", "axis")
     if isinstance(val, (list, tuple)):
         return base in ("list", "tuple", "sequence", "array", "ndarray")
     if isinstance(val, dict):
         return base in ("dict", "mapping", "object")
     return True
+
+
+def is_value_compatible_with_slot(val: Any, s_obj: Any) -> bool:
+    """Return True iff Python runtime value `val` is carrier-compatible with slot `s_obj`."""
+    return _value_compatible_with_slot(val, s_obj)
 
 
 def is_value_compatible_with_primitive_carrier(val: Any, s_obj: Any) -> bool:
@@ -183,13 +190,139 @@ def align_term_params_to_domain(
     return mapping
 
 
+def _collapse_enum_token(s: str) -> str:
+    return "".join(ch for ch in s.strip().lower() if ch not in ("_", "-", " "))
+
+
+def _unwrap_quoted_enum(ev: Any) -> Any:
+    if isinstance(ev, str):
+        s = ev.strip()
+        if len(s) >= 2 and ((s[0] == "'" and s[-1] == "'") or (s[0] == '"' and s[-1] == '"')):
+            return s[1:-1]
+    return ev
+
+
+def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, Any]:
+    """
+    Canonicalize a single candidate scalar against allowed `enum_vals` using:
+    1. Exact / unwrapped-quote membership
+    2. Casefolded & singular/plural normalization
+    3. Underscore/hyphen/whitespace-collapsed equality (`pet friendly` -> `pet_friendly`)
+    4. Unambiguous alphanumeric stem match
+    """
+    if not enum_vals:
+        return True, val
+    for ev in enum_vals:
+        unw = _unwrap_quoted_enum(ev)
+        if (val == ev and type(val) is type(ev)) or (val == unw and type(val) is type(unw)):
+            return True, unw
+    v_str = str(val).strip() if val is not None else ""
+    v_low = v_str.lower()
+    v_norm = " ".join(v_low.replace("_", " ").replace("-", " ").split())
+    v_variants = {v_low, v_norm}
+    if v_low.endswith("s") and len(v_low) > 2:
+        v_variants.add(v_low[:-1])
+    elif v_low:
+        v_variants.add(v_low + "s")
+    if v_norm.endswith("s") and len(v_norm) > 2:
+        v_variants.add(v_norm[:-1])
+    elif v_norm:
+        v_variants.add(v_norm + "s")
+
+    for ev in enum_vals:
+        unw = _unwrap_quoted_enum(ev)
+        if str(unw) == v_str or str(ev).strip() == v_str:
+            return True, unw
+    for ev in enum_vals:
+        unw = _unwrap_quoted_enum(ev)
+        ev_low = str(unw).strip().lower()
+        ev_norm = " ".join(ev_low.replace("_", " ").replace("-", " ").split())
+        if ev_low in v_variants or ev_norm in v_variants:
+            return True, unw
+    v_col = _collapse_enum_token(v_str)
+    if v_col:
+        for ev in enum_vals:
+            unw = _unwrap_quoted_enum(ev)
+            if _collapse_enum_token(str(unw)) == v_col:
+                return True, unw
+    if len(v_norm) >= 4:
+        stem_matches = []
+        for ev in enum_vals:
+            unw = _unwrap_quoted_enum(ev)
+            ev_norm = " ".join(str(unw).strip().lower().replace("_", " ").replace("-", " ").split())
+            if len(ev_norm) >= 4 and (v_norm.startswith(ev_norm) or ev_norm.startswith(v_norm)):
+                stem_matches.append(unw)
+        if len(stem_matches) == 1:
+            return True, stem_matches[0]
+    return False, val
+
+
+def validate_enum_slot_value(
+    val: Any,
+    slot_or_enum_vals: Any,
+    *,
+    carrier: Optional[str] = None,
+) -> Tuple[bool, Any]:
+    """
+    Single source of truth for scalar and sequence-of-enum validation & canonicalization.
+    Returns `(is_valid, canonicalized_value)`.
+    """
+    if isinstance(slot_or_enum_vals, (list, tuple, set)):
+        enum_vals = list(slot_or_enum_vals)
+        car_raw = str(carrier or "")
+    else:
+        enum_vals = list(get_attr(slot_or_enum_vals, "enum_values", None) or ())
+        car_raw = str(carrier if carrier is not None else (get_attr(slot_or_enum_vals, "carrier", None) or ""))
+    if not enum_vals:
+        return True, val
+    car_low = car_raw.strip().lower()
+    is_seq_car = car_low.startswith(("list", "tuple", "sequence", "array", "set"))
+    if isinstance(val, (list, tuple)) and (is_seq_car or isinstance(val, list)):
+        if len(val) == 0:
+            return False, val
+        out_items: List[Any] = []
+        for el in val:
+            ok_el, canon_el = canonicalize_enum_member(el, enum_vals)
+            if not ok_el:
+                return False, val
+            out_items.append(canon_el)
+        return True, (tuple(out_items) if isinstance(val, tuple) else out_items)
+    if is_seq_car and isinstance(val, str):
+        ok_s, canon_s = canonicalize_enum_member(val, enum_vals)
+        if ok_s:
+            return True, [canon_s]
+        return False, val
+    return canonicalize_enum_member(val, enum_vals)
+
+
+def _homogeneous_fixed_tuple_info(car: str) -> Optional[Tuple[int, str]]:
+    """Return `(arity, element_base)` when `car` is `tuple[T, T, ...]` with fixed arity >= 2."""
+    raw = str(car or "").strip()
+    if "[" not in raw or not raw.endswith("]"):
+        return None
+    head = raw.split("[", 1)[0].strip().lower()
+    if head != "tuple":
+        return None
+    inner = raw[raw.find("[") + 1 : -1].strip()
+    if not inner or "..." in inner:
+        return None
+    parts = [p.strip().lower() for p in inner.split(",") if p.strip()]
+    if len(parts) < 2:
+        return None
+    norm_map = {"integer": "int", "number": "float", "boolean": "bool", "string": "str"}
+    norm_parts = [norm_map.get(p, p) for p in parts]
+    if len(set(norm_parts)) != 1:
+        return None
+    return len(norm_parts), norm_parts[0]
+
+
 def coerce_literal_for_slot(
     val: Any,
     s_obj: Any,
     *,
     unit_algebra: Any = None,
 ) -> Any:
-    """Perform exact schema-guided literal conversions (unit algebra, JSON list->tuple, int<->float)."""
+    """Perform exact schema-guided literal conversions (unit algebra, JSON list->tuple, isotropic tuple, enum, int<->float)."""
     if val is None or s_obj is None:
         return val
     slot_unit = get_attr(s_obj, "unit", None)
@@ -200,12 +333,54 @@ def coerce_literal_for_slot(
         val = conv_val
     car = str(get_attr(s_obj, "carrier", None) or "").strip()
     base = car.split("[", 1)[0].strip().lower()
-    if base == "tuple" and isinstance(val, list):
-        return tuple(val)
-    if base == "float" and isinstance(val, int) and not isinstance(val, bool):
+    if base == "tuple":
+        fixed_info = _homogeneous_fixed_tuple_info(car)
+        if fixed_info is not None:
+            arity, elem_base = fixed_info
+            scalar_cand = val
+            has_single = False
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                has_single = True
+            elif isinstance(val, (list, tuple)) and len(val) == 1:
+                scalar_cand = val[0]
+                has_single = True
+            if has_single:
+                if elem_base == "int" and isinstance(scalar_cand, float) and scalar_cand.is_integer():
+                    scalar_cand = int(scalar_cand)
+                elif elem_base == "float" and isinstance(scalar_cand, int) and not isinstance(scalar_cand, bool):
+                    scalar_cand = float(scalar_cand)
+                return tuple([scalar_cand] * arity)
+        if isinstance(val, list):
+            return tuple(val)
+    enum_vals = get_attr(s_obj, "enum_values", None) or ()
+    if enum_vals and derive_value_class(s_obj) == "enum":
+        ok_e, canon_val = validate_enum_slot_value(val, enum_vals, carrier=car)
+        if ok_e:
+            val = canon_val
+    if base in ("float", "number", "scalar") and isinstance(val, int) and not isinstance(val, bool):
         return float(val)
-    if base == "int" and isinstance(val, float) and val.is_integer():
-        return int(val)
+    if base in ("int", "integer"):
+        if isinstance(val, float) and val.is_integer():
+            return int(val)
+        if isinstance(val, str):
+            s_v = val.strip()
+            if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
+                return int(s_v)
+    if base == "axis":
+        if isinstance(val, float) and not isinstance(val, bool) and val.is_integer():
+            return int(val)
+        if isinstance(val, str):
+            s_v = val.strip()
+            if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
+                return int(s_v)
+    elif (
+        isinstance(get_attr(s_obj, "default_value", None), int)
+        and not isinstance(get_attr(s_obj, "default_value", None), bool)
+        and isinstance(val, str)
+    ):
+        s_v = val.strip()
+        if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
+            return int(s_v)
     return val
 
 
@@ -326,6 +501,7 @@ class LanguageSpec(BaseModel):
     alias_keyword: str = "as"
     literal_formatters: Dict[str, str] = Field(default_factory=dict)
     generic_variance_defaults: Dict[str, List[str]] = Field(default_factory=dict)
+    functor_map_templates: Dict[str, str] = Field(default_factory=dict)
 
 
 class ConditionPredicate(BaseModel):
@@ -379,7 +555,15 @@ class CoercionSpec(BaseModel):
     cost_tier: Optional[float] = None
     lossy: Optional[bool] = None
     requires_intent: bool = False
+    is_isomorphism: bool = False
+    inverse_morphism_id: Optional[str] = None
     notes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _validate_isomorphism_tier1(self) -> "CoercionSpec":
+        if self.is_isomorphism and (self.lossy is True or self.requires_intent is True):
+            raise ValueError("Groupoid isomorphism coercions must be Tier-1 lossless (lossy!=True, requires_intent=False).")
+        return self
 
 
 class PolymorphicPropagationSchema(BaseModel):
@@ -433,6 +617,7 @@ class SlotSpec(BaseModel):
     module: Optional[str] = None
     unit: Optional[str] = None
     qualifier_tags: List[str] = Field(default_factory=list)
+    schema_meta: Optional[Dict[str, Any]] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -482,6 +667,7 @@ class SlotSpec(BaseModel):
             "module": mod,
             "unit": self.unit,
             "qualifier_tags": list(self.qualifier_tags or ()),
+            "schema_meta": dict(self.schema_meta) if isinstance(self.schema_meta, dict) else None,
         }
 
 
@@ -505,6 +691,8 @@ class MorphismSpec(BaseModel):
     coercion_spec: Optional[CoercionSpec] = None
     polymorphic_propagation: Optional[PolymorphicPropagationSchema] = None
     is_context_manager: bool = False
+    inverse_of: Optional[str] = None
+    is_natural_transformation: bool = False
 
     @field_validator("code_template", mode="before")
     @classmethod

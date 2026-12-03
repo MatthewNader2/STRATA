@@ -235,8 +235,28 @@ class StrataSettings(BaseSettings):
         description="MDL prior weight per unit lossless coercion cost.",
     )
     enable_prerequisite_planning: bool = Field(
-        default=False,
+        default=True,
         description="Opt-in bounded same-module stateful prerequisite planning fallback.",
+    )
+    enable_stage1_preretrieval: bool = Field(
+        default=False,
+        description="Opt-in global Stage-1 pre-retrieval (micro-universes and open-context coding enable it automatically).",
+    )
+    max_repair_turns: int = Field(
+        default=1,
+        ge=0,
+        le=5,
+        description="Maximum zero-oracle static type/schema verification repair turns for neural decomposition.",
+    )
+    enable_bidirectional_elaboration: bool = Field(
+        default=True,
+        description="Enable two-level lambda_STRATA bidirectional typed elaboration for open-context/function algorithmic synthesis.",
+    )
+    max_elaboration_repairs: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum formal counterexample-guided repair turns in bidirectional elaboration mode.",
     )
     max_prerequisite_hops: int = Field(
         default=2,
@@ -248,6 +268,14 @@ class StrataSettings(BaseSettings):
     ambiguity_temperature: float = Field(default=0.10, gt=0.0)
     ambiguity_entropy_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
     ambiguity_margin_threshold: float = Field(default=0.15, ge=0.0, le=1.0)
+    allow_model_estimated_scalars: bool = Field(
+        default=False,
+        description=(
+            "Opt-in flag allowing the SLM to propose carrier- and refinement-valid scalar/enum/"
+            "identifier values when omitted from the prompt (provenance='estimated'). Never permits "
+            "fabricating external_asset paths."
+        ),
+    )
 
     def model_post_init(self, __context: Any) -> None:
         if self.modules_dir is None:

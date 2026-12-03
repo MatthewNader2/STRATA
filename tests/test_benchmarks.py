@@ -11,7 +11,9 @@ from benchmarks.colab_eval import (
     build_chat_completion_payload,
 )
 from benchmarks.evaluators import (
+    audit_sdk_code,
     build_react_feedback,
+    classify_strata_refusal,
     evaluate_task_response,
     extract_code_clean,
     strip_reasoning_traces,
@@ -35,7 +37,13 @@ from benchmarks.openrouter_eval import (
 )
 from benchmarks.skill_docs import build_messages_for_arm
 from benchmarks.suites import get_suite_tasks
-from benchmarks.visualize_results import aggregate_by_model, wilson_ci_95, write_tables
+from benchmarks.visualize_results import (
+    aggregate_by_model,
+    compute_pairwise_mcnemar,
+    mcnemar_exact_p,
+    wilson_ci_95,
+    write_tables,
+)
 from schema import ModuleManifest
 from strata_pipeline import StrataPipeline
 from tests.conftest import ROOT_DIR
@@ -772,3 +780,460 @@ def test_visualize_headline_and_ablation_layouts(tmp_path) -> None:
                 xs = _ast.literal_eval(xm.group(1))
                 bs = _ast.literal_eval(bm.group(1))
                 assert len(xs) == len(bs) >= 6, f"{doc_rel}: x-axis/bar length mismatch ({len(xs)} vs {len(bs)})"
+
+
+def test_rag_and_full_skill_md_context_modes() -> None:
+    by_id = {t["id"]: t for t in get_suite_tasks("internal_full")}
+    cv2_task = by_id["v2_nl_cv2_params"]
+
+    msgs_full, meta_full = build_messages_for_arm(cv2_task, context_mode="full_skill_md")
+    assert meta_full["truncated"] is False
+    assert meta_full["ops_documented"] == meta_full["total_universe_morphisms"]
+    assert "Imports: cv2" in msgs_full[0]["content"]
+    assert "SDL_VIDEODRIVER=dummy" in msgs_full[0]["content"]
+
+    msgs_rag, meta_rag = build_messages_for_arm(
+        by_id["helioflux_haystack"],
+        context_mode="rag_skill_md",
+        rag_top_k=12,
+    )
+    assert meta_rag["ops_documented"] == 12
+    assert meta_rag["truncated"] is True
+    assert "Imports:" in msgs_rag[0]["content"]
+    assert "helioflux" in msgs_rag[0]["content"]
+
+    msgs_compact, _ = build_messages_for_arm(cv2_task, context_mode="skill_md")
+    assert "imports: cv2" in msgs_compact[0]["content"]
+
+
+def test_audit_sdk_code_rejects_duplicates_post_teardown_and_handle_mismatch() -> None:
+    cryo_task = {t["id"]: t for t in get_suite_tasks("v2_expanded")}["v2_blind_cryopulse_nl"]
+
+    dup_code = (
+        "import cryopulse\n"
+        "v = cryopulse.open_cryo_vessel('DR-BLUE-04', target_mk=12.5)\n"
+        "v2 = cryopulse.open_cryo_vessel('DR-BLUE-04', target_mk=12.5)\n"
+        "c = cryopulse.energize_flux_coil(v, rail_id='RAIL-X2', bias_ua=38.0)\n"
+        "tr = cryopulse.sample_squid_flux(c, window_ns=512, shots=2048)\n"
+        "iq = cryopulse.demodulate_quadrature(tr, lo_ghz=6.15)\n"
+        "iq2 = cryopulse.quench_tls_defects(iq, damping_gamma=0.18)\n"
+        "sched = cryopulse.compile_pi_schedule(iq2, target_fidelity=0.998)\n"
+        "cryopulse.emit_cryo_manifest(sched, dest_path='calibration.cym')\n"
+        "cryopulse.vent_cryo_vessel(v)\n"
+    )
+    res_dup = audit_sdk_code(dup_code, cryo_task)
+    assert res_dup["spec_compliant"] is False
+    assert any("open_cryo_vessel called 2 times" in x for x in res_dup["duplicate_calls"])
+
+    post_td_code = (
+        "import cryopulse\n"
+        "v = cryopulse.open_cryo_vessel('DR-BLUE-04', target_mk=12.5)\n"
+        "c = cryopulse.energize_flux_coil(v, rail_id='RAIL-X2', bias_ua=38.0)\n"
+        "cryopulse.vent_cryo_vessel(v)\n"
+        "tr = cryopulse.sample_squid_flux(c, window_ns=512, shots=2048)\n"
+        "iq = cryopulse.demodulate_quadrature(tr, lo_ghz=6.15)\n"
+        "iq2 = cryopulse.quench_tls_defects(iq, damping_gamma=0.18)\n"
+        "sched = cryopulse.compile_pi_schedule(iq2, target_fidelity=0.998)\n"
+        "cryopulse.emit_cryo_manifest(sched, dest_path='calibration.cym')\n"
+    )
+    res_post = audit_sdk_code(post_td_code, cryo_task)
+    assert res_post["spec_compliant"] is False
+    assert res_post["post_teardown_calls"]
+
+    bad_handle_code = (
+        "import cryopulse\n"
+        "v = cryopulse.open_cryo_vessel('DR-BLUE-04', target_mk=12.5)\n"
+        "c = cryopulse.energize_flux_coil('WRONG', rail_id='RAIL-X2', bias_ua=38.0)\n"
+        "tr = cryopulse.sample_squid_flux(v, window_ns=512, shots=2048)\n"
+        "iq = cryopulse.demodulate_quadrature(tr, lo_ghz=6.15)\n"
+        "iq2 = cryopulse.quench_tls_defects(iq, damping_gamma=0.18)\n"
+        "sched = cryopulse.compile_pi_schedule(iq2, target_fidelity=0.998)\n"
+        "cryopulse.emit_cryo_manifest(sched, dest_path='calibration.cym')\n"
+        "cryopulse.vent_cryo_vessel(v)\n"
+    )
+    res_handle = audit_sdk_code(bad_handle_code, cryo_task)
+    assert res_handle["spec_compliant"] is False
+    assert len(res_handle["handle_violations"]) >= 2
+
+    helio_task = {t["id"]: t for t in get_suite_tasks("helioflux")}["helioflux_explicit"]
+    helio_good = (
+        "import helioflux\n"
+        "b = helioflux.open_sail_bus('SAIL-L2-08', thermal_limit_k=340.0)\n"
+        "v = helioflux.deploy_vane_array(b, span_m=22.5, cant_deg=14.0)\n"
+        "f = helioflux.sample_flux_sensor(v, cadence_hz=60.0, samples=768)\n"
+        "r = helioflux.radiate_thermal_load(f, target_k=280.0, mode='eclipse')\n"
+        "helioflux.export_sail_log(r, out_path='sail_l2_08.hfx')\n"
+        "helioflux.seal_sail_bus(b)\n"
+    )
+    res_helio = audit_sdk_code(helio_good, helio_task)
+    assert res_helio["spec_compliant"] is True
+
+
+def test_bfcl_rejects_duplicate_calls_and_supports_parallel_multiset() -> None:
+    single_task = {
+        "id": "bfcl_dup_check",
+        "group": "bfcl_simple",
+        "kind": "bfcl_call",
+        "expected": "synthesize",
+        "functions": [{"name": "get_weather", "parameters": {"properties": {"city": {"type": "string"}}, "required": ["city"]}}],
+        "ground_truth": [{"get_weather": {"city": ["Boston"]}}],
+    }
+    dup_out = "get_weather(city='Boston')\nget_weather(city='Boston')\n"
+    ev_dup = evaluate_bfcl_response(dup_out, dup_out, single_task)
+    assert ev_dup["passed"] is False and ev_dup["status"] == "AST_FAILED"
+
+    single_ok = "get_weather(city='Boston')\n"
+    ev_ok = evaluate_bfcl_response(single_ok, single_ok, single_task)
+    assert ev_ok["passed"] is True
+
+    parallel_task = {
+        "id": "bfcl_parallel_check",
+        "group": "bfcl_parallel",
+        "kind": "bfcl_call",
+        "expected": "synthesize",
+        "parallel_calls": True,
+        "functions": [
+            {"name": "get_weather", "parameters": {"properties": {"city": {"type": "string"}}, "required": ["city"]}},
+            {"name": "get_time", "parameters": {"properties": {"tz": {"type": "string"}}, "required": ["tz"]}},
+        ],
+        "ground_truth": [
+            {"get_weather": {"city": ["Paris"]}},
+            {"get_time": {"tz": ["UTC"]}},
+        ],
+    }
+    par_ok = "get_weather(city='Paris')\nget_time(tz='UTC')\n"
+    assert evaluate_bfcl_response(par_ok, par_ok, parallel_task)["passed"] is True
+    par_dup = "get_weather(city='Paris')\nget_weather(city='Paris')\n"
+    assert evaluate_bfcl_response(par_dup, par_dup, parallel_task)["passed"] is False
+
+
+def test_classify_strata_refusal_and_hot_swapped_helioflux_profile0() -> None:
+    bad_leak = classify_strata_refusal("clarify", "UNCLOSED_RESOURCE", False, "leaked handle")
+    assert bad_leak["acceptable"] is False and bad_leak["status"] == "WRONG_REFUSAL_CATEGORY:UNCLOSED_RESOURCE"
+
+    bad_cross = classify_strata_refusal("refuse", "UNDER_SPECIFIED", False, "wrong category")
+    assert bad_cross["acceptable"] is False and bad_cross["exact_refusal_match"] is False
+
+    good_ood = classify_strata_refusal("refuse", "OUT_OF_UNIVERSE", False, "ood")
+    assert good_ood["acceptable"] is True and good_ood["exact_refusal_match"] is True
+
+    good_clar = classify_strata_refusal("clarify", "UNDER_SPECIFIED", False, "missing param")
+    assert good_clar["acceptable"] is True and good_clar["exact_refusal_match"] is True
+
+    mods = [
+        json.loads((ROOT_DIR / "modules" / "python_core.json").read_text(encoding="utf-8")),
+        json.loads((ROOT_DIR / "benchmarks" / "fixtures" / "helioflux" / "helioflux.json").read_text(encoding="utf-8")),
+    ]
+    pipe = StrataPipeline.from_modules(mods)
+    formal_prog = (
+        'bus = helioflux::HELIOFLUX_OPEN_SAIL_BUS(bus_id="SAIL-L2-08", thermal_limit_k=340.0)\n'
+        "vanes = helioflux::HELIOFLUX_DEPLOY_VANE_ARRAY(bus=$bus, span_m=22.5, cant_deg=14.0)\n"
+        "frame = helioflux::HELIOFLUX_SAMPLE_FLUX_SENSOR(vanes=$vanes, cadence_hz=60.0, samples=768)\n"
+        'rep = helioflux::HELIOFLUX_RADIATE_THERMAL_LOAD(frame=$frame, target_k=280.0, mode="eclipse")\n'
+        'log = helioflux::HELIOFLUX_EXPORT_SAIL_LOG(report=$rep, out_path="sail_l2_08.hfx")\n'
+        "done = helioflux::HELIOFLUX_SEAL_SAIL_BUS(bus=$bus)\n"
+    )
+    res = pipe.run(formal_prog, execute=False)
+    assert res.ok is True, f"HelioFlux Profile 0 failed: {res.refusal_kind} {res.error}"
+    helio_exp = {t["id"]: t for t in get_suite_tasks("helioflux")}["helioflux_explicit"]
+    assert audit_sdk_code(res.code or "", helio_exp)["spec_compliant"] is True
+
+    leak_prog = (
+        'bus = helioflux::HELIOFLUX_OPEN_SAIL_BUS(bus_id="SAIL-L2-08")\n'
+        "pitch = helioflux::HELIOFLUX_MEASURE_BUS_ATTITUDE(bus=$bus)\n"
+    )
+    res_leak = pipe.run(leak_prog, execute=False)
+    assert not res_leak.ok and res_leak.refusal_kind == "UNCLOSED_RESOURCE"
+
+
+def test_visualize_results_classification_metrics_seeds_and_mcnemar(tmp_path) -> None:
+    assert abs(mcnemar_exact_p(10, 0) - 2.0 * (0.5 ** 10)) < 1e-9
+    assert mcnemar_exact_p(0, 0) == 1.0
+
+    rows = [
+        {
+            "display": "STRATA Profile O (0.8B)", "params_b": 0.8, "active_params_b": 0.8,
+            "arm": "strata_O", "family": "STRATA", "task_id": "t1", "seed": 1, "group": "g1",
+            "expected": "synthesize", "passed": True, "acceptable": True, "status": "PASSED",
+            "exact_refusal_match": None, "wall_ms": 100.0, "total_tokens": 50, "hwm_mb": 200.0, "vram_mb": 1000.0,
+        },
+        {
+            "display": "STRATA Profile O (0.8B)", "params_b": 0.8, "active_params_b": 0.8,
+            "arm": "strata_O", "family": "STRATA", "task_id": "t2", "seed": 1, "group": "g2",
+            "expected": "refuse", "passed": False, "acceptable": True, "status": "REFUSED_OK",
+            "exact_refusal_match": True, "wall_ms": 80.0, "total_tokens": 20, "hwm_mb": 200.0, "vram_mb": 1000.0,
+        },
+        {
+            "display": "STRATA Profile O (0.8B)", "params_b": 0.8, "active_params_b": 0.8,
+            "arm": "strata_O", "family": "STRATA", "task_id": "t1", "seed": 2, "group": "g1",
+            "expected": "synthesize", "passed": True, "acceptable": True, "status": "PASSED",
+            "exact_refusal_match": None, "wall_ms": 100.0, "total_tokens": 50, "hwm_mb": 200.0, "vram_mb": 1000.0,
+        },
+        {
+            "display": "STRATA Profile O (0.8B)", "params_b": 0.8, "active_params_b": 0.8,
+            "arm": "strata_O", "family": "STRATA", "task_id": "t2", "seed": 2, "group": "g2",
+            "expected": "refuse", "passed": False, "acceptable": True, "status": "REFUSED_OK",
+            "exact_refusal_match": True, "wall_ms": 80.0, "total_tokens": 20, "hwm_mb": 200.0, "vram_mb": 1000.0,
+        },
+        {
+            "display": "Baseline-7B [SKILL.md]", "params_b": 7.6, "active_params_b": 7.6,
+            "arm": "skill_md", "family": "Local-GGUF", "task_id": "t1", "seed": 1, "group": "g1",
+            "expected": "synthesize", "passed": False, "acceptable": False, "status": "SPEC_FAILED",
+            "exact_refusal_match": None, "wall_ms": 200.0, "total_tokens": 300, "hwm_mb": 400.0, "vram_mb": 5000.0,
+        },
+        {
+            "display": "Baseline-7B [SKILL.md]", "params_b": 7.6, "active_params_b": 7.6,
+            "arm": "skill_md", "family": "Local-GGUF", "task_id": "t2", "seed": 1, "group": "g2",
+            "expected": "refuse", "passed": False, "acceptable": False, "status": "DOMAIN_VIOLATION",
+            "exact_refusal_match": False, "wall_ms": 200.0, "total_tokens": 300, "hwm_mb": 400.0, "vram_mb": 5000.0,
+        },
+        {
+            "display": "Baseline-7B [SKILL.md]", "params_b": 7.6, "active_params_b": 7.6,
+            "arm": "skill_md", "family": "Local-GGUF", "task_id": "t1", "seed": 2, "group": "g1",
+            "expected": "synthesize", "passed": True, "acceptable": True, "status": "PASSED",
+            "exact_refusal_match": None, "wall_ms": 200.0, "total_tokens": 300, "hwm_mb": 400.0, "vram_mb": 5000.0,
+        },
+        {
+            "display": "Baseline-7B [SKILL.md]", "params_b": 7.6, "active_params_b": 7.6,
+            "arm": "skill_md", "family": "Local-GGUF", "task_id": "t2", "seed": 2, "group": "g2",
+            "expected": "refuse", "passed": False, "acceptable": False, "status": "DOMAIN_VIOLATION",
+            "exact_refusal_match": False, "wall_ms": 200.0, "total_tokens": 300, "hwm_mb": 400.0, "vram_mb": 5000.0,
+        },
+    ]
+    summary = aggregate_by_model(rows)
+    st = summary["STRATA Profile O (0.8B)"]
+    bs = summary["Baseline-7B [SKILL.md]"]
+    assert st["balanced_acc_pct"] == 100.0
+    assert st["f1_pct"] == 100.0
+    assert st["exact_refusal_acc_pct"] == 100.0
+    assert st["soundness_violation_rate_pct"] == 0.0
+    assert bs["seed_mean_acc_pct"] == 25.0
+    assert bs["seed_std_acc_pct"] > 0.0
+    assert bs["soundness_violation_rate_pct"] == 75.0
+    mc = compute_pairwise_mcnemar(summary)
+    assert len(mc) == 1 and mc[0]["strata_only_b"] == 2
+    md_p, csv_p = write_tables(summary, tmp_path)
+    md_content = md_p.read_text(encoding="utf-8")
+    assert "Pairwise McNemar Exact Tests" in md_content
+    assert "Soundness Viol." in md_content
+    assert csv_p.is_file()
+
+
+def test_run_ablations_symbolic_degrades_vs_full_strata(tmp_path) -> None:
+    from benchmarks.visualize_results import load_all_results
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "benchmarks/run_ablations.py",
+            "--mode",
+            "symbolic",
+            "--out-dir",
+            str(tmp_path),
+        ],
+        cwd=str(ROOT_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "full_strata" in proc.stdout
+    files = sorted(tmp_path.glob("results_ablation_*_profile0.json"))
+    assert len(files) == 5
+    summary = aggregate_by_model(load_all_results(files))
+    full = summary["Profile 0 | Full STRATA (All Axes ON)"]
+    no_cg = summary["Profile 0 | Ablation: No Coercion Graph"]
+    no_ts = summary["Profile 0 | Ablation: No Qualified Typestates"]
+    no_lr = summary["Profile 0 | Ablation: No Linear/Ambient Resources"]
+    no_ra = summary["Profile 0 | Ablation: No Refinement Algebra"]
+
+    assert full["acc_pct"] == 100.0
+    assert full["soundness_violation_rate_pct"] == 0.0
+    assert no_cg["acc_pct"] < full["acc_pct"]
+    assert no_ts["soundness_violation_rate_pct"] > 0.0
+    assert no_lr["soundness_violation_rate_pct"] > 0.0
+    assert no_ra["soundness_violation_rate_pct"] > 0.0
+
+
+def test_external_ds1000_and_bigcodebench_evaluators_offline() -> None:
+    from benchmarks.external_bigcodebench import evaluate_bigcodebench_code
+    from benchmarks.external_ds1000 import evaluate_ds1000_code
+
+    ds_task = {
+        "id": "ds_test_1",
+        "code_context": (
+            "exec_context = '''import numpy as np\na = np.array([1, 2, 3])\n[insert]\n'''\n"
+            "def test_execution(sol):\n"
+            "    env = {}\n"
+            "    exec(exec_context.replace('[insert]', sol), env)\n"
+            "    assert env['result'] == 6\n"
+        ),
+    }
+    assert evaluate_ds1000_code("result = int(a.sum())", ds_task)["passed"] is True
+    assert evaluate_ds1000_code("result = int(a.min())", ds_task)["passed"] is False
+
+    bcb_task = {
+        "id": "bcb_test_1",
+        "entry_point": "task_func",
+        "code_prompt": "def task_func(xs):\n",
+        "test": (
+            "import unittest\n"
+            "class TestCases(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        self.assertEqual(task_func([2, 3]), 5)\n"
+        ),
+    }
+    assert evaluate_bigcodebench_code("    return sum(xs)", bcb_task)["passed"] is True
+    assert evaluate_bigcodebench_code("def task_func(xs):\n    return 0", bcb_task)["passed"] is False
+
+
+def test_confined_subprocess_blocks_oom_allocation() -> None:
+    from benchmarks.evaluators import run_confined_python_script
+
+    rc, _out, err, timed_out = run_confined_python_script(
+        "x = bytearray(4 * 1024 * 1024 * 1024)\nprint(len(x))\n",
+        timeout=10.0,
+        mem_limit_mb=1024,
+        tmp_prefix="oom_bomb_test_",
+    )
+    assert timed_out is False
+    assert rc != 0
+    assert "MemoryError" in err or rc < 0
+
+
+def test_dynamic_domain_coverage_filter_and_graduation(tmp_path) -> None:
+    from benchmarks.domain_coverage import (
+        extract_bcb_required_domains,
+        extract_ds1000_required_domains,
+        generate_expansion_ledger_markdown,
+        load_universe_import_tokens,
+        partition_tasks_by_universe,
+    )
+
+    mods_dir = tmp_path / "modules"
+    mods_dir.mkdir()
+    (mods_dir / "numpy.json").write_text(
+        json.dumps({"module": "numpy", "aliases": ["np"]}),
+        encoding="utf-8",
+    )
+    (mods_dir / "pandas.json").write_text(
+        json.dumps({"module": "pandas", "aliases": ["pd"]}),
+        encoding="utf-8",
+    )
+
+    ds_rows = [
+        {
+            "id": "np_ok",
+            "metadata": {"library": "Numpy"},
+            "prompt": "<code>import numpy as np\na = np.array([1, 2])</code>",
+            "reference_code": "res = a.shape",
+        },
+        {
+            "id": "np_tf_mixed",
+            "metadata": {"library": "Numpy"},
+            "prompt": "<code>import tensorflow as tf\nimport numpy as np\n</code>",
+            "reference_code": "a_np = a.numpy()",
+        },
+        {
+            "id": "tf_only",
+            "metadata": {"library": "Tensorflow"},
+            "prompt": "<code>import tensorflow as tf</code>",
+            "reference_code": "y = tf.ones([2, 2])",
+        },
+    ]
+    bcb_rows = [
+        {"task_id": "BCB/1", "libs": ["numpy", "pandas"]},
+        {"task_id": "BCB/2", "libs": ["numpy", "random"]},
+    ]
+
+    toks_before, _ = load_universe_import_tokens(mods_dir)
+    ds_in1, ds_def1, miss_ds1, _ = partition_tasks_by_universe(
+        ds_rows, extract_ds1000_required_domains, toks_before
+    )
+    assert [r["id"] for r in ds_in1] == ["np_ok"]
+    assert len(ds_def1) == 2
+    assert miss_ds1["tensorflow"] == 2
+
+    bcb_in1, bcb_def1, miss_bcb1, _ = partition_tasks_by_universe(
+        bcb_rows, extract_bcb_required_domains, toks_before
+    )
+    assert [r["task_id"] for r in bcb_in1] == ["BCB/1"]
+    assert [r["task_id"] for r in bcb_def1] == ["BCB/2"]
+    assert miss_bcb1["random"] == 1
+
+    ledger_before = generate_expansion_ledger_markdown(mods_dir, ds1000_rows=ds_rows, bcb_rows=bcb_rows)
+    assert "modules/tensorflow.json" in ledger_before
+    assert "modules/random.json" in ledger_before
+
+    # Adding tensorflow.json automatically graduates both TensorFlow DS-1000 rows without code changes
+    (mods_dir / "tensorflow.json").write_text(
+        json.dumps({"module": "tensorflow", "aliases": ["tf"]}),
+        encoding="utf-8",
+    )
+    toks_after, _ = load_universe_import_tokens(mods_dir)
+    ds_in2, ds_def2, _, _ = partition_tasks_by_universe(
+        ds_rows, extract_ds1000_required_domains, toks_after
+    )
+    assert [r["id"] for r in ds_in2] == ["np_ok", "np_tf_mixed", "tf_only"]
+    assert ds_def2 == []
+
+
+def test_zero_oracle_ast_context_and_lambda_extraction() -> None:
+    from benchmarks.external_bigcodebench import extract_bcb_lambda_signature
+    from benchmarks.external_ds1000 import extract_ds1000_initial_context
+
+    ds_prompt = (
+        "Normalize values.\n"
+        "<code>\n"
+        "import pandas as pd\n"
+        "import numpy as np\n"
+        "df = pd.DataFrame({'a': [1, 2]})\n"
+        "arr = np.array([1.0, 2.0])\n"
+        "s = pd.Series([10, 20])\n"
+        "BEGIN SOLUTION\n"
+        "oracle_only_var = 999\n"
+        "</code>\n"
+    )
+    ds_ctx = (
+        "def generate_test_case(test_case_id):\n"
+        "    test_input = pd.Series([10, 20])\n"
+        "    expected_result = pd.Series([10, 20])\n"
+        "    return test_input, expected_result\n"
+        "exec_context = 'hidden_test_wrapper'\n"
+        "def test_execution(sol):\n"
+        "    assert_only = 'ignored'\n"
+    )
+    gamma0 = extract_ds1000_initial_context(ds_ctx, ds_prompt)
+    assert gamma0["df"] == "DataFrame"
+    assert gamma0["arr"] == "ndarray"
+    assert gamma0["s"] == "Series"
+    assert "test_input" not in gamma0
+    assert "expected_result" not in gamma0
+    assert "oracle_only_var" not in gamma0
+    assert "assert_only" not in gamma0
+    assert "exec_context" not in gamma0
+
+    bcb_code_prompt = (
+        "import pandas as pd\n\n"
+        "def compute_stats(df: pd.DataFrame, xs: list[float], scale=2.0):\n"
+        '    """Compute scaled column."""\n'
+    )
+    fn_name, fn_params, fn_defaults, bcb_gamma0 = extract_bcb_lambda_signature(
+        bcb_code_prompt, entry_point="compute_stats"
+    )
+    assert fn_name == "compute_stats"
+    assert fn_params == ["df", "xs", "scale"]
+    assert fn_defaults == {"scale": 2.0}
+    assert bcb_gamma0 == {"scale": "float", "df": "DataFrame", "xs": "list[float]"}
+
+    bcb_doc_prompt = (
+        "import pandas as pd\n\n"
+        "def task_func(df, threshold=0.5):\n"
+        '    """\n'
+        "    Args:\n"
+        "      df (pd.DataFrame): Input frame.\n"
+        "      threshold (float): Cutoff.\n"
+        '    """\n'
+    )
+    _, _, _, bcb_doc_gamma0 = extract_bcb_lambda_signature(bcb_doc_prompt, entry_point="task_func")
+    assert bcb_doc_gamma0 == {"threshold": "float", "df": "DataFrame"}
+

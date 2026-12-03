@@ -62,9 +62,21 @@ _SLOT_EXACT_DEFAULTS: Dict[str, Any] = {
     "module": None,
     "unit": None,
     "qualifier_tags": [],
+    "schema_meta": None,
 }
 
 _SLOT_VIEW_DEFAULTS: Dict[str, Any] = {**_SLOT_EXACT_DEFAULTS, **_LAYOUT_DEFAULTS}
+
+_COERCION_SPEC_DEFAULTS: Dict[str, Any] = {
+    "is_coercion": False,
+    "delta_axes": [],
+    "cost_tier": None,
+    "lossy": None,
+    "requires_intent": False,
+    "is_isomorphism": False,
+    "inverse_morphism_id": None,
+    "notes": None,
+}
 
 _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "module_name": "",
@@ -82,6 +94,8 @@ _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "coercion_spec": None,
     "polymorphic_propagation": None,
     "is_context_manager": False,
+    "inverse_of": None,
+    "is_natural_transformation": False,
 }
 
 
@@ -253,6 +267,12 @@ class CompiledMorphismView(dict):
                     sk: _dump_slot_with_defaults(sv) if isinstance(sv, dict) else sv
                     for sk, sv in plain[io_key].items()
                 }
+        if isinstance(plain.get("coercion_spec"), dict):
+            cs_d = dict(plain["coercion_spec"])
+            for ck, cdv in _COERCION_SPEC_DEFAULTS.items():
+                if ck not in cs_d:
+                    cs_d[ck] = list(cdv) if isinstance(cdv, list) else cdv
+            plain["coercion_spec"] = cs_d
         return plain
 
     def model_copy(self, *, deep: bool = False, update: Optional[Dict[str, Any]] = None) -> "CompiledMorphismView":

@@ -214,6 +214,16 @@ class _SecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        # Allow strictly the read-only type-name idiom `<expr>.__class__.__name__`.
+        if (
+            node.attr == "__name__"
+            and isinstance(node.ctx, ast.Load)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "__class__"
+            and isinstance(node.value.ctx, ast.Load)
+        ):
+            self.visit(node.value.value)
+            return
         if node.attr in NON_OVERRIDABLE_BLOCKED_ATTRS:
             raise SecurityViolationError(
                 f"Line {node.lineno}: Access to restricted meta-attribute '{node.attr}' is forbidden."

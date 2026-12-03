@@ -1,0 +1,6 @@
+model,symbolic_soundness
+Profile 0 | Full STRATA (All Axes ON),100.0
+Profile 0 | Ablation: No Qualified Typestates,92.9
+Profile 0 | Ablation: No Refinement Algebra,85.7
+Profile 0 | Ablation: No Coercion Graph,78.6
+Profile 0 | Ablation: No Linear/Ambient Resources,78.6

@@ -1,0 +1,243 @@
+{
+  "module": "rust_core",
+  "version": "0.1.0-alpha",
+  "description": "Multi-language proof-of-theory Rust core language manifest (LexicalLanguageBackend, linear Vec buffers, Tier-1 slice coercion).",
+  "is_core": true,
+  "aliases": ["rust"],
+  "imports": [],
+  "language_spec": {
+    "name": "rust",
+    "file_extension": ".rs",
+    "ast_backend": "lexical",
+    "runtime": "rustc",
+    "assignment_operator": "=",
+    "statement_terminator": ";",
+    "line_comment": "//",
+    "dependency_prefixes": ["use "],
+    "declaration_prefixes": ["let ", "let mut ", "const ", "static "],
+    "function_keyword": "fn",
+    "attr_separator": "::",
+    "null_literal": "None",
+    "bool_literals": ["true", "false"],
+    "empty_collection_literals": ["vec![]"],
+    "noop_statement": "()",
+    "return_keyword": "return",
+    "loop_keyword": "for",
+    "loop_in_keyword": "in",
+    "block_suffix": "{",
+    "reserved_keywords": [
+      "as", "break", "const", "continue", "crate", "else", "enum", "extern",
+      "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
+      "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct",
+      "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async",
+      "await", "dyn", "Vec", "Option", "Result", "drop"
+    ],
+    "import_keywords": ["use"],
+    "from_import_keywords": [],
+    "alias_keyword": "as",
+    "literal_formatters": {
+      "list_open": "vec![",
+      "list_close": "]"
+    },
+    "generic_variance_defaults": {
+      "Vec": ["invariant"],
+      "Option": ["covariant"],
+      "Tuple": ["covariant"]
+    }
+  },
+  "types": {
+    "RustVec": {
+      "parent": "any",
+      "description": "Owned Rust Vec<i64> vector."
+    },
+    "RustSlice": {
+      "parent": "any",
+      "description": "Borrowed Rust &[i64] slice view."
+    },
+    "RustBuf": {
+      "parent": "any",
+      "description": "Linearly tracked mutable Rust Vec<i64> accumulation buffer."
+    }
+  },
+  "top_types": ["any", "object"],
+  "typestates": {
+    "module": "rust_core",
+    "states": [
+      {
+        "name": "vec_raw",
+        "carrier_type": "RustVec",
+        "description": "Constructed immutable Rust Vec<i64>."
+      },
+      {
+        "name": "slice_view",
+        "carrier_type": "RustSlice",
+        "description": "Immutable borrowed slice &[i64]."
+      },
+      {
+        "name": "buf_open",
+        "carrier_type": "RustBuf",
+        "description": "Acquired open linear accumulation buffer."
+      },
+      {
+        "name": "buf_sealed",
+        "parent_state": "buf_open",
+        "carrier_type": "RustBuf",
+        "description": "Populated linear buffer ready for inspection or drop."
+      }
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "RUST_VEC_CREATE",
+      "module_name": "rust_core",
+      "docstring": "Construct a heap-allocated Rust Vec<i64> from an integer list literal.",
+      "code_template": "let {vec}: Vec<i64> = {values};",
+      "dependencies": [],
+      "domain": {
+        "values": {
+          "carrier": "List[int]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["non_empty"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Integer elements for Vec<i64> initialization."
+        }
+      },
+      "codomain": {
+        "vec": {
+          "carrier": "RustVec",
+          "typestate": "rust_core::vec_raw",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": ["non_empty"],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed Rust Vec<i64> binding."
+        }
+      },
+      "mutation_type": "pure"
+    },
+    {
+      "morphism_id": "RUST_VEC_TO_SLICE",
+      "module_name": "rust_core",
+      "docstring": "Coerce a RustVec to an immutable RustSlice &[i64] without copying elements.",
+      "code_template": "let {slice}: &[i64] = &{vec};",
+      "dependencies": [],
+      "domain": {
+        "vec": {
+          "carrier": "RustVec",
+          "typestate": "rust_core::vec_raw",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Source RustVec value to borrow as a slice."
+        }
+      },
+      "codomain": {
+        "slice": {
+          "carrier": "RustSlice",
+          "typestate": "rust_core::slice_view",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Borrowed Rust &[i64] slice view."
+        }
+      },
+      "mutation_type": "pure",
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": ["carrier", "typestate"],
+        "cost_tier": 0.1,
+        "lossy": false,
+        "requires_intent": false,
+        "notes": "Zero-copy deref coercion from Vec<i64> to &[i64]."
+      }
+    },
+    {
+      "morphism_id": "RUST_BUF_OPEN",
+      "module_name": "rust_core",
+      "docstring": "Acquire a linear mutable Rust accumulation buffer with declared capacity.",
+      "code_template": "let mut {buf}: Vec<i64> = Vec::with_capacity({capacity} as usize);",
+      "dependencies": [],
+      "domain": {
+        "capacity": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["min=1", "max=1024"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initial element capacity for the linear accumulation buffer."
+        }
+      },
+      "codomain": {
+        "buf": {
+          "carrier": "RustBuf",
+          "typestate": "rust_core::buf_open",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Linearly owned mutable RustBuf handle."
+        }
+      },
+      "mutation_type": "stateful_allocation"
+    },
+    {
+      "morphism_id": "RUST_BUF_DROP",
+      "module_name": "rust_core",
+      "docstring": "Explicitly release and drop an acquired linear RustBuf handle.",
+      "code_template": "drop({buf});",
+      "dependencies": [],
+      "domain": {
+        "buf": {
+          "carrier": "RustBuf",
+          "typestate": "rust_core::buf_open",
+          "accepted_states": ["rust_core::buf_sealed"],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Linear RustBuf handle to move and drop."
+        }
+      },
+      "codomain": {},
+      "mutation_type": "stateful"
+    }
+  ]
+}

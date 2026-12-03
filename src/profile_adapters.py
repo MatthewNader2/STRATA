@@ -79,7 +79,7 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
 
     def _generate(
         user_prompt: str,
-        json_schema: Dict[str, Any],
+        json_schema: Optional[Dict[str, Any]] = None,
         system_prompt: str = "",
         few_shot: Optional[List[Dict[str, str]]] = None,
     ) -> str:
@@ -115,12 +115,16 @@ def make_choice_scorer_fn(model_manager: Any) -> Optional[Callable[[str, List[st
     return _score_choices
 
 
-def make_schema_binder_fn(model_manager: Any) -> Optional[Callable[..., Any]]:
+def make_schema_binder_fn(
+    model_manager: Any,
+    *,
+    allow_estimated_scalars: Optional[bool] = None,
+) -> Optional[Callable[..., Any]]:
     """Build a closed-loop batched Stage-2 schema-grounded GBNF parameter binder callback."""
     gen_fn = make_generate_fn(model_manager)
     if gen_fn is None:
         return None
-    binder = SchemaGroundedBinder(gen_fn)
+    binder = SchemaGroundedBinder(gen_fn, allow_estimated_scalars=allow_estimated_scalars)
     return binder.bind
 
 
@@ -155,6 +159,7 @@ def _resolve_profile_callbacks(
     sandbox: Any = None,
     timeout: float = 30.0,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
+    allow_model_estimated_scalars: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Resolve capability-gated callbacks from a ProfileSpec."""
     has_llm = bool(getattr(profile_spec, "uses_llm", False))
@@ -169,7 +174,11 @@ def _resolve_profile_callbacks(
         "rerank_fn": make_rerank_fn(reranker) if getattr(profile_spec, "uses_reranker", False) else None,
         "rerank_batch_fn": make_rerank_batch_fn(reranker) if getattr(profile_spec, "uses_reranker", False) else None,
         "generate_fn": make_generate_fn(model_manager) if has_llm else None,
-        "schema_bind_fn": make_schema_binder_fn(model_manager) if getattr(profile_spec, "uses_slot_fill", False) else None,
+        "schema_bind_fn": (
+            make_schema_binder_fn(model_manager, allow_estimated_scalars=allow_model_estimated_scalars)
+            if getattr(profile_spec, "uses_slot_fill", False)
+            else None
+        ),
         "choice_scorer_fn": (
             make_choice_scorer_fn(model_manager)
             if getattr(profile_spec, "uses_choice_scorer", False)
@@ -191,6 +200,7 @@ def build_strata_pipeline_for_profile(
     enable_prerequisite_planning: Optional[bool] = None,
     max_prerequisite_hops: Optional[int] = None,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
+    allow_model_estimated_scalars: Optional[bool] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline wired strictly according to ProfileSpec capability flags."""
     callbacks = _resolve_profile_callbacks(
@@ -200,12 +210,14 @@ def build_strata_pipeline_for_profile(
         sandbox=sandbox,
         timeout=timeout,
         embed_fn_override=embed_fn_override,
+        allow_model_estimated_scalars=allow_model_estimated_scalars,
     )
     return StrataPipeline.from_compiled_universe(
         compiled,
         max_coercion_hops=max_coercion_hops,
         enable_prerequisite_planning=enable_prerequisite_planning,
         max_prerequisite_hops=max_prerequisite_hops,
+        allow_model_estimated_scalars=allow_model_estimated_scalars,
         **callbacks,
     )
 
@@ -222,6 +234,7 @@ def build_strata_pipeline_from_modules(
     enable_prerequisite_planning: Optional[bool] = None,
     max_prerequisite_hops: Optional[int] = None,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
+    allow_model_estimated_scalars: Optional[bool] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline from explicit module manifests strictly according to ProfileSpec flags."""
     callbacks = _resolve_profile_callbacks(
@@ -231,12 +244,14 @@ def build_strata_pipeline_from_modules(
         sandbox=sandbox,
         timeout=timeout,
         embed_fn_override=embed_fn_override,
+        allow_model_estimated_scalars=allow_model_estimated_scalars,
     )
     return StrataPipeline.from_modules(
         modules,
         max_coercion_hops=max_coercion_hops,
         enable_prerequisite_planning=enable_prerequisite_planning,
         max_prerequisite_hops=max_prerequisite_hops,
+        allow_model_estimated_scalars=allow_model_estimated_scalars,
         **callbacks,
     )
 

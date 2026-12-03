@@ -43,8 +43,12 @@
     "Pickle": {
       "parent": "ModelFormat"
     },
-    "Estimator": {
+    "BaseEstimator": {
       "parent": "model",
+      "kind": "model"
+    },
+    "Estimator": {
+      "parent": "BaseEstimator",
       "kind": "model",
       "properties": {
         "is_stateful_instance": true,
@@ -13538,7 +13542,7 @@
       "code_template": "{scaler} = StandardScaler().fit({X})",
       "code_templates": {},
       "dependencies": [
-        "sklearn.preprocessing"
+        "from sklearn.preprocessing import StandardScaler"
       ],
       "domain": {
         "X": {
@@ -13597,7 +13601,7 @@
       "code_template": "{scaler} = MinMaxScaler().fit({X})",
       "code_templates": {},
       "dependencies": [
-        "sklearn.preprocessing"
+        "from sklearn.preprocessing import MinMaxScaler"
       ],
       "domain": {
         "X": {
@@ -13656,7 +13660,7 @@
       "code_template": "{pca} = PCA().fit({X})",
       "code_templates": {},
       "dependencies": [
-        "sklearn.decomposition"
+        "from sklearn.decomposition import PCA"
       ],
       "domain": {
         "X": {
@@ -13715,7 +13719,7 @@
       "code_template": "{estimator} = RandomForestClassifier()",
       "code_templates": {},
       "dependencies": [
-        "sklearn.ensemble"
+        "from sklearn.ensemble import RandomForestClassifier"
       ],
       "domain": {},
       "codomain": {
@@ -13746,7 +13750,7 @@
       "code_template": "{estimator} = LogisticRegression()",
       "code_templates": {},
       "dependencies": [
-        "sklearn.linear_model"
+        "from sklearn.linear_model import LogisticRegression"
       ],
       "domain": {},
       "codomain": {
@@ -13777,7 +13781,7 @@
       "code_template": "{estimator} = SVC()",
       "code_templates": {},
       "dependencies": [
-        "sklearn.svm"
+        "from sklearn.svm import SVC"
       ],
       "domain": {},
       "codomain": {
@@ -13808,7 +13812,7 @@
       "code_template": "{estimator} = Ridge()",
       "code_templates": {},
       "dependencies": [
-        "sklearn.linear_model"
+        "from sklearn.linear_model import Ridge"
       ],
       "domain": {},
       "codomain": {
@@ -13831,11 +13835,1337 @@
       "effects": [],
       "mutation_type": "stateful_allocation",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_ACCURACY_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Accuracy classification score.",
+      "code_template": "{result} = sk_metrics.accuracy_score({y_true}, {y_pred}, normalize={normalize}, sample_weight={sample_weight})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "normalize": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter normalize.",
+          "slot_role": "literal_parameter"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by accuracy_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_PRECISION_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Compute the precision.",
+      "code_template": "{result} = sk_metrics.precision_score({y_true}, {y_pred}, labels={labels}, pos_label={pos_label})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "pos_label": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "description": "Parameter pos_label.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by precision_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_RECALL_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Compute the recall.",
+      "code_template": "{result} = sk_metrics.recall_score({y_true}, {y_pred}, labels={labels}, pos_label={pos_label})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "pos_label": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "description": "Parameter pos_label.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by recall_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_F1_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Compute the F1 score, also known as balanced F-score or F-measure.",
+      "code_template": "{result} = sk_metrics.f1_score({y_true}, {y_pred}, labels={labels}, pos_label={pos_label})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "pos_label": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "description": "Parameter pos_label.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by f1_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_ROC_AUC_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)     from prediction scores.",
+      "code_template": "{result} = sk_metrics.roc_auc_score({y_true}, {y_score}, average={average}, sample_weight={sample_weight})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_score": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_score.",
+          "slot_role": "data_input"
+        },
+        "average": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "macro",
+          "description": "Parameter average.",
+          "slot_role": "literal_parameter"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by roc_auc_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_MEAN_SQUARED_ERROR",
+      "module_name": "sklearn",
+      "docstring": "Mean squared error regression loss.",
+      "code_template": "{result} = sk_metrics.mean_squared_error({y_true}, {y_pred}, sample_weight={sample_weight}, multioutput={multioutput})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        },
+        "multioutput": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "uniform_average",
+          "description": "Parameter multioutput.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by mean_squared_error.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_MEAN_ABSOLUTE_ERROR",
+      "module_name": "sklearn",
+      "docstring": "Mean absolute error regression loss.",
+      "code_template": "{result} = sk_metrics.mean_absolute_error({y_true}, {y_pred}, sample_weight={sample_weight}, multioutput={multioutput})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        },
+        "multioutput": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "uniform_average",
+          "description": "Parameter multioutput.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by mean_absolute_error.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_R2_SCORE",
+      "module_name": "sklearn",
+      "docstring": ":math:`R^2` (coefficient of determination) regression score function.",
+      "code_template": "{result} = sk_metrics.r2_score({y_true}, {y_pred}, sample_weight={sample_weight}, multioutput={multioutput})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        },
+        "multioutput": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "uniform_average",
+          "description": "Parameter multioutput.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by r2_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_CONFUSION_MATRIX",
+      "module_name": "sklearn",
+      "docstring": "Compute confusion matrix to evaluate the accuracy of a classification.",
+      "code_template": "{result} = sk_metrics.confusion_matrix({y_true}, {y_pred}, labels={labels}, sample_weight={sample_weight})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "sample_weight": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sample_weight.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by confusion_matrix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_METRICS_CLASSIFICATION_REPORT",
+      "module_name": "sklearn",
+      "docstring": "Build a text report showing the main classification metrics.",
+      "code_template": "{result} = sk_metrics.classification_report({y_true}, {y_pred}, labels={labels}, target_names={target_names})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.metrics as sk_metrics"
+      ],
+      "domain": {
+        "y_true": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_true.",
+          "slot_role": "data_input"
+        },
+        "y_pred": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y_pred.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "target_names": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter target_names.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by classification_report.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y_true",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_MS_TRAIN_TEST_SPLIT",
+      "module_name": "sklearn",
+      "docstring": "Split arrays or matrices into random train and test subsets.",
+      "code_template": "{result} = sk_ms.train_test_split({arrays}, test_size={test_size}, train_size={train_size})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.model_selection as sk_ms"
+      ],
+      "domain": {
+        "arrays": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter arrays.",
+          "slot_role": "data_input"
+        },
+        "test_size": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter test_size.",
+          "slot_role": "literal_parameter"
+        },
+        "train_size": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter train_size.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by train_test_split.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "arrays",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_MS_CROSS_VAL_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Evaluate a score by cross-validation.",
+      "code_template": "{result} = sk_ms.cross_val_score({estimator}, {X}, y={y}, groups={groups})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.model_selection as sk_ms"
+      ],
+      "domain": {
+        "estimator": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter estimator.",
+          "slot_role": "data_input"
+        },
+        "X": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter X.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter y.",
+          "slot_role": "literal_parameter"
+        },
+        "groups": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter groups.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by cross_val_score.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "estimator",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_PREP_LABELENCODER",
+      "module_name": "sklearn",
+      "docstring": "Encode target labels with value between 0 and n_classes-1.",
+      "code_template": "{result} = sk_prep.LabelEncoder()",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.preprocessing as sk_prep"
+      ],
+      "domain": {},
+      "codomain": {
+        "result": {
+          "carrier": "Transformer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by LabelEncoder.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_PREP_ONEHOTENCODER",
+      "module_name": "sklearn",
+      "docstring": "Encode categorical features as a one-hot numeric array.",
+      "code_template": "{result} = sk_prep.OneHotEncoder(categories={categories}, drop={drop})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.preprocessing as sk_prep"
+      ],
+      "domain": {
+        "categories": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "auto",
+          "description": "Parameter categories.",
+          "slot_role": "literal_parameter"
+        },
+        "drop": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter drop.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Transformer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by OneHotEncoder.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "categories",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_PREP_ROBUSTSCALER",
+      "module_name": "sklearn",
+      "docstring": "Scale features using statistics that are robust to outliers.",
+      "code_template": "{result} = sk_prep.RobustScaler(with_centering={with_centering}, with_scaling={with_scaling})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.preprocessing as sk_prep"
+      ],
+      "domain": {
+        "with_centering": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter with_centering.",
+          "slot_role": "literal_parameter"
+        },
+        "with_scaling": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter with_scaling.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Transformer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by RobustScaler.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "with_centering",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_PREP_POLYNOMIALFEATURES",
+      "module_name": "sklearn",
+      "docstring": "Generate polynomial and interaction features.",
+      "code_template": "{result} = sk_prep.PolynomialFeatures(degree={degree}, interaction_only={interaction_only})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.preprocessing as sk_prep"
+      ],
+      "domain": {
+        "degree": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 2,
+          "description": "Parameter degree.",
+          "slot_role": "literal_parameter"
+        },
+        "interaction_only": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Parameter interaction_only.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Transformer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by PolynomialFeatures.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "degree",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_PREP_BINARIZER",
+      "module_name": "sklearn",
+      "docstring": "Binarize data (set feature values to 0 or 1) according to a threshold.",
+      "code_template": "{result} = sk_prep.Binarizer(threshold={threshold})",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn.preprocessing as sk_prep"
+      ],
+      "domain": {
+        "threshold": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.0,
+          "description": "Parameter threshold.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Transformer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by Binarizer.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "threshold",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     }
-  ],
-  "aliases": [
-    "scikit-learn",
-    "scikit_learn"
   ],
   "formats": {
     "joblib": {
@@ -13851,5 +15181,9 @@
       ],
       "description": "Serialized scikit-learn estimator artifact (.joblib/.pkl)."
     }
-  }
+  },
+  "aliases": [
+    "scikit-learn",
+    "scikit_learn"
+  ]
 }

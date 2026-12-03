@@ -8,12 +8,14 @@ code and validating syntax purely through the active LanguageBackend.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import string
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
     from .categorical_planner import CandidateDerivation, DerivationStep
+    from .config import settings
+    from .core_calculus import resolve_slot_core_expression
     from .intent_ir import IntentTerm, ProgramTerm
     from .language_backend import LexicalLanguageBackend, get_active_language_backend
     from .schema import (
@@ -23,10 +25,14 @@ try:
         get_attr,
         is_egress_asset_slot,
         is_value_compatible_with_primitive_carrier,
+        is_value_compatible_with_slot,
+        validate_enum_slot_value,
     )
     from .type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra
 except (ImportError, ValueError):
     from categorical_planner import CandidateDerivation, DerivationStep
+    from config import settings
+    from core_calculus import resolve_slot_core_expression
     from intent_ir import IntentTerm, ProgramTerm
     from language_backend import LexicalLanguageBackend, get_active_language_backend
     from schema import (
@@ -36,6 +42,8 @@ except (ImportError, ValueError):
         get_attr,
         is_egress_asset_slot,
         is_value_compatible_with_primitive_carrier,
+        is_value_compatible_with_slot,
+        validate_enum_slot_value,
     )
     from type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra
 
@@ -179,6 +187,119 @@ def _align_template_slots(
     return in_map, out_map
 
 
+def _strip_omitted_kwarg_placeholders(tmpl: str, omitted_phs: Set[str]) -> str:
+    """
+    Lexically omit optional keyword arguments (`kw={ph}`) whose bound value was defaulted to None
+    and not supplied by the user, preserving valid delimiter commas without Python AST or regex.
+    """
+    if not omitted_phs or "(" not in tmpl:
+        return tmpl
+
+    def _split_top_args(inner: str) -> List[str]:
+        parts: List[str] = []
+        buf: List[str] = []
+        depth = 0
+        in_q: Optional[str] = None
+        esc = False
+        for ch in inner:
+            if in_q is not None:
+                buf.append(ch)
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                buf.append(ch)
+            elif ch in "([{":
+                depth += 1
+                buf.append(ch)
+            elif ch in ")]}" and depth > 0:
+                depth -= 1
+                buf.append(ch)
+            elif ch == "," and depth == 0:
+                parts.append("".join(buf))
+                buf = []
+            else:
+                buf.append(ch)
+        parts.append("".join(buf))
+        return parts
+
+    def _is_omitted_kw(arg_txt: str) -> bool:
+        s = arg_txt.strip()
+        if "=" not in s:
+            return False
+        lhs, rhs = s.split("=", 1)
+        lhs_s = lhs.strip()
+        rhs_s = rhs.strip()
+        if not lhs_s.isidentifier():
+            return False
+        if len(rhs_s) < 3 or rhs_s[0] != "{" or rhs_s[-1] != "}":
+            return False
+        ph = rhs_s[1:-1].strip()
+        return ph.isidentifier() and ph in omitted_phs
+
+    def _transform(text: str) -> str:
+        out: List[str] = []
+        i = 0
+        n = len(text)
+        in_q: Optional[str] = None
+        esc = False
+        while i < n:
+            ch = text[i]
+            if in_q is not None:
+                out.append(ch)
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                out.append(ch)
+                i += 1
+                continue
+            if ch == "(":
+                depth = 1
+                j = i + 1
+                iq: Optional[str] = None
+                ie = False
+                while j < n and depth > 0:
+                    c2 = text[j]
+                    if iq is not None:
+                        if ie:
+                            ie = False
+                        elif c2 == "\\":
+                            ie = True
+                        elif c2 == iq:
+                            iq = None
+                    elif c2 in ('"', "'"):
+                        iq = c2
+                    elif c2 == "(":
+                        depth += 1
+                    elif c2 == ")":
+                        depth -= 1
+                    j += 1
+                if depth == 0:
+                    inner = text[i + 1 : j - 1]
+                    args = _split_top_args(inner)
+                    kept = [_transform(a).strip() for a in args if a.strip() and not _is_omitted_kw(a)]
+                    out.append("(" + ", ".join(kept) + ")")
+                    i = j
+                    continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
+
+    return _transform(tmpl)
+
+
 def _format_scalar_binding(
     val: Any,
     s_obj: Any,
@@ -186,7 +307,10 @@ def _format_scalar_binding(
     backend: LexicalLanguageBackend,
 ) -> str:
     role_low = str(get_attr(s_obj, "slot_role", None) or "").strip().lower()
-    if v_class == "identifier" and role_low == "source_identifier" and isinstance(val, str):
+    if (
+        (v_class == "identifier" and role_low == "source_identifier")
+        or (v_class == "data" and role_low == "functional_operator")
+    ) and isinstance(val, str):
         return val.strip()
     return backend.format_literal(val)
 
@@ -226,19 +350,341 @@ def _collect_derivation_symbols(
     return imported, defined_outs, all_vars
 
 
+def _find_unreferenced_grounded_asset_keys(
+    terms: Sequence[IntentTerm],
+    grounded_assets: Dict[str, Any],
+) -> List[str]:
+    """Return prompt-grounded asset keys in `grounded_assets` not referenced by any call term."""
+    ref_keys: Set[str] = set()
+    ref_vals: Set[str] = set()
+    for term in terms:
+        for inp in term.inputs:
+            if inp in grounded_assets:
+                ref_keys.add(str(inp))
+        for pv in term.params.values():
+            if pv.value_class == "external_asset" and pv.provenance == "prompt" and pv.value is not None:
+                v_s = str(pv.value).strip()
+                if v_s:
+                    ref_vals.add(v_s)
+    return [
+        str(ak)
+        for ak, aval in grounded_assets.items()
+        if aval is not None
+        and str(aval).strip()
+        and str(ak) not in ref_keys
+        and str(aval).strip() not in ref_vals
+    ]
+
+
+def _is_pure_cse_eligible(step: DerivationStep) -> bool:
+    """Return True iff a DerivationStep is pure, zero-effect, single-value-output, and zero-external-asset."""
+    if step.kind != "call" or step.morphism is None or step.is_coercion or step.is_prerequisite:
+        return False
+    if not step.output_var or len(step.output_vars) > 1:
+        return False
+    mut = str(get_attr(step.morphism, "mutation_type", None) or "").strip().lower()
+    if mut != "pure":
+        return False
+    if get_attr(step.morphism, "ambient_effects", ()) or ():
+        return False
+    for slot_map_name in ("domain", "codomain"):
+        raw_map = get_attr(step.morphism, slot_map_name, None) or {}
+        if isinstance(raw_map, dict):
+            for s_obj in raw_map.values():
+                rm = str(get_attr(s_obj, "resource_mode", None) or "value").strip().lower()
+                if rm != "value":
+                    return False
+                if derive_value_class(s_obj) == "external_asset":
+                    return False
+    return True
+
+
+def _deduplicate_pure_value_steps(
+    steps: Sequence[DerivationStep],
+    terms_by_id: Dict[str, IntentTerm],
+    deliverable: Optional[str],
+    *,
+    allow_estimated: bool = False,
+) -> Tuple[Tuple[DerivationStep, ...], Optional[str]]:
+    """
+    Pure Value Common Subexpression Elimination (Linear/Non-Linear diagonal contraction):
+    Deduplicate identical pure value calls within a block while preserving stateful/IO/control calls.
+    """
+    allowed_prov = ("prompt", "default", "estimated") if allow_estimated else ("prompt", "default")
+    alias_map: Dict[str, str] = {}
+
+    def _resolve_var(name: str) -> str:
+        cur = name
+        seen: Set[str] = set()
+        while cur in alias_map and cur not in seen:
+            seen.add(cur)
+            cur = alias_map[cur]
+        return cur
+
+    def _dedup_block(block: Sequence[DerivationStep]) -> Tuple[DerivationStep, ...]:
+        out: List[DerivationStep] = []
+        seen_pure: Dict[Tuple[Any, ...], str] = {}
+        for st in block:
+            remapped_wiring = {
+                str(k): _resolve_var(str(v))
+                for k, v in (st.domain_wiring or {}).items()
+            }
+            if st.kind == "expr" and getattr(st, "core_expr", None) and alias_map:
+                out.append(
+                    replace(
+                        st,
+                        domain_wiring=remapped_wiring,
+                        core_expr=_clean_ir_condition(str(st.core_expr), alias_map, set()),
+                    )
+                )
+                continue
+            if st.kind in ("loop", "branch"):
+                body_d = _dedup_block(st.body_steps) if st.body_steps else ()
+                else_d = _dedup_block(st.else_steps) if st.else_steps else ()
+                out.append(
+                    replace(
+                        st,
+                        domain_wiring=remapped_wiring,
+                        body_steps=body_d,
+                        else_steps=else_d,
+                    )
+                )
+                continue
+
+            if _is_pure_cse_eligible(st):
+                iterm = terms_by_id.get(st.intent_term_id or "")
+                canon_params: Tuple[Tuple[str, str], ...] = ()
+                raw_dom_cse = get_attr(st.morphism, "domain", None) or {}
+                if isinstance(raw_dom_cse, dict) and raw_dom_cse:
+                    tmpl_cse = str(get_attr(st.morphism, "code_template", None) or "")
+                    dom_to_ph_cse, _ = _align_template_slots(
+                        tmpl_cse, [str(k) for k in raw_dom_cse.keys()], [], LexicalLanguageBackend()
+                    ) if tmpl_cse else ({}, {})
+                    term_params_cse = iterm.params if iterm is not None else {}
+                    aligned_cse = align_term_params_to_domain(term_params_cse, raw_dom_cse, dom_to_ph_cse)
+                    bound_pairs: List[Tuple[str, str]] = []
+                    for s_k, s_obj_c in raw_dom_cse.items():
+                        sk_str = str(s_k)
+                        if sk_str in remapped_wiring or derive_value_class(s_obj_c) == "data":
+                            continue
+                        ak = aligned_cse.get(sk_str)
+                        pe = term_params_cse.get(ak) if ak is not None else term_params_cse.get(sk_str)
+                        if pe is None and dom_to_ph_cse.get(sk_str):
+                            pe = term_params_cse.get(dom_to_ph_cse[sk_str])
+                        if pe is not None and pe.value is not None and pe.provenance in allowed_prov:
+                            bound_pairs.append((sk_str, repr(pe.value)))
+                        else:
+                            dval = get_attr(s_obj_c, "default_value", None)
+                            if dval is not None:
+                                bound_pairs.append((sk_str, repr(dval)))
+                    canon_params = tuple(sorted(bound_pairs))
+                cse_key = (
+                    st.morphism_id,
+                    tuple(sorted(remapped_wiring.items())),
+                    canon_params,
+                    st.fmap_container,
+                    st.fmap_slot,
+                )
+                prev_out = seen_pure.get(cse_key)
+                if prev_out is not None and st.output_var:
+                    alias_map[st.output_var] = prev_out
+                    for ov_alias in (st.output_vars or {}).values():
+                        if ov_alias:
+                            alias_map[str(ov_alias)] = prev_out
+                    continue
+                if st.output_var:
+                    seen_pure[cse_key] = st.output_var
+
+            st_out = replace(st, domain_wiring=remapped_wiring)
+            if st.kind == "expr" and getattr(st, "core_expr", None) and alias_map:
+                st_out = replace(st_out, core_expr=_clean_ir_condition(str(st.core_expr), alias_map, set()))
+            out.append(st_out)
+        return tuple(out)
+
+    deduped = _dedup_block(steps)
+    new_deliv = _resolve_var(deliverable) if deliverable else deliverable
+    return deduped, new_deliv
+
+
+def _resolve_morphism_inverse_id(morphism: Any) -> Optional[str]:
+    inv = get_attr(morphism, "inverse_of", None)
+    if isinstance(inv, str) and inv.strip():
+        return inv.strip()
+    cs = get_attr(morphism, "coercion_spec", None)
+    if cs is not None:
+        cs_inv = get_attr(cs, "inverse_morphism_id", None)
+        if isinstance(cs_inv, str) and cs_inv.strip():
+            return cs_inv.strip()
+    return None
+
+
+def _is_iso_contractible_step(step: DerivationStep) -> bool:
+    if step.kind != "call" or step.morphism is None or step.is_prerequisite:
+        return False
+    if not step.output_var or len(step.output_vars) > 1 or len(step.domain_wiring) != 1:
+        return False
+    if getattr(step, "fmap_container", None):
+        return False
+    mut = str(get_attr(step.morphism, "mutation_type", "") or "").strip().lower()
+    if mut not in ("pure", "immutable"):
+        return False
+    if get_attr(step.morphism, "ambient_effects", ()) or ():
+        return False
+    raw_dom = get_attr(step.morphism, "domain", None) or {}
+    if isinstance(raw_dom, dict):
+        for s_obj in raw_dom.values():
+            rm = str(get_attr(s_obj, "resource_mode", None) or "value").strip().lower()
+            if rm != "value" or derive_value_class(s_obj) == "external_asset":
+                return False
+    return True
+
+
+def _contract_isomorphism_roundtrips(
+    steps: Sequence[DerivationStep],
+    deliverable: Optional[str],
+) -> Tuple[Tuple[DerivationStep, ...], Optional[str]]:
+    """
+    Groupoid inverse round-trip elimination (g o f = id):
+    If pure s1 produces v1 = f(v0) and pure s2 produces v2 = g(v1) with declared
+    inverse symmetry (g.inverse_of == f or f.inverse_of == g) and no intervening
+    mutation of v0/v1, alias v2 -> v0, drop s2, and drop s1 if v1 has no remaining uses.
+    """
+    alias_map: Dict[str, str] = {}
+
+    def _resolve_var(name: str) -> str:
+        cur = name
+        seen: Set[str] = set()
+        while cur in alias_map and cur not in seen:
+            seen.add(cur)
+            cur = alias_map[cur]
+        return cur
+
+    def _contract_block(
+        block: Sequence[DerivationStep],
+        outer_deliv: Optional[str],
+    ) -> Tuple[DerivationStep, ...]:
+        iso_prod: Dict[str, Tuple[int, str, str, Optional[str]]] = {}
+        invalidated: Set[str] = set()
+        kept: List[Optional[DerivationStep]] = []
+        s1_candidates: List[Tuple[int, str]] = []
+
+        for st in block:
+            remapped_wiring = {
+                str(k): _resolve_var(str(v))
+                for k, v in (st.domain_wiring or {}).items()
+            }
+            if st.kind == "expr" and getattr(st, "core_expr", None) and alias_map:
+                kept.append(
+                    replace(
+                        st,
+                        domain_wiring=remapped_wiring,
+                        core_expr=_clean_ir_condition(str(st.core_expr), alias_map, set()),
+                    )
+                )
+                continue
+            if st.kind in ("loop", "branch"):
+                body_c = _contract_block(st.body_steps, None) if st.body_steps else ()
+                else_c = _contract_block(st.else_steps, None) if st.else_steps else ()
+                kept.append(
+                    replace(
+                        st,
+                        domain_wiring=remapped_wiring,
+                        body_steps=body_c,
+                        else_steps=else_c,
+                    )
+                )
+                continue
+
+            mut_st = str(get_attr(st.morphism, "mutation_type", "") or "").strip().lower() if st.morphism else ""
+            if mut_st == "in_place":
+                for wv in remapped_wiring.values():
+                    invalidated.add(wv)
+
+            st_rewired = replace(st, domain_wiring=remapped_wiring)
+            if _is_iso_contractible_step(st_rewired):
+                v_in = next(iter(remapped_wiring.values()))
+                v_out = st_rewired.output_var
+                g_mid = st_rewired.morphism_id
+                g_inv = _resolve_morphism_inverse_id(st_rewired.morphism)
+                prod_rec = iso_prod.get(v_in)
+                if prod_rec is not None and v_in not in invalidated:
+                    _, v0, f_mid, f_inv = prod_rec
+                    if v0 not in invalidated and (
+                        (f_inv is not None and f_inv == g_mid)
+                        or (g_inv is not None and g_inv == f_mid)
+                    ):
+                        alias_map[v_out] = v0
+                        for ov_alias in (st_rewired.output_vars or {}).values():
+                            if ov_alias:
+                                alias_map[str(ov_alias)] = v0
+                        continue
+                if g_inv is not None:
+                    iso_prod[v_out] = (len(kept), v_in, g_mid, g_inv)
+                    s1_candidates.append((len(kept), v_out))
+            kept.append(st_rewired)
+
+        used_vars: Set[str] = set()
+        if outer_deliv:
+            used_vars.add(_resolve_var(outer_deliv))
+
+        def _collect_refs(seq: Sequence[Optional[DerivationStep]]) -> None:
+            for item in seq:
+                if item is None:
+                    continue
+                for wv in (item.domain_wiring or {}).values():
+                    used_vars.add(str(wv))
+                if item.condition:
+                    for tok in item.condition.replace("(", " ").replace(")", " ").split():
+                        used_vars.add(tok)
+                if item.body_steps:
+                    _collect_refs(item.body_steps)
+                if item.else_steps:
+                    _collect_refs(item.else_steps)
+
+        _collect_refs(kept)
+        for s1_idx, v1_out in s1_candidates:
+            if v1_out not in used_vars and _resolve_var(v1_out) not in used_vars:
+                kept[s1_idx] = None
+
+        return tuple(item for item in kept if item is not None)
+
+    contracted = _contract_block(steps, deliverable)
+    new_deliv = _resolve_var(deliverable) if deliverable else deliverable
+    return contracted, new_deliv
+
+
 def lower_and_emit(
     derivation: CandidateDerivation,
     program: ProgramTerm,
     language_backend: Optional[LexicalLanguageBackend] = None,
     unit_algebra: Optional[UnitAlgebra] = None,
     lattice: Optional[Any] = None,
+    *,
+    allow_model_estimated_scalars: Optional[bool] = None,
 ) -> LowerEmitResult:
     """Lower derivation steps with verified ProgramTerm params, emit code via LanguageBackend, and validate syntax."""
     backend = language_backend or get_active_language_backend()
-    terms_by_id: Dict[str, IntentTerm] = {t.id: t for t in program.flatten_terms()}
+    eff_est = (
+        bool(settings.allow_model_estimated_scalars)
+        if allow_model_estimated_scalars is None
+        else bool(allow_model_estimated_scalars)
+    )
+    flat_terms = list(program.flatten_terms())
+    terms_by_id: Dict[str, IntentTerm] = {t.id: t for t in flat_terms}
+    eff_steps, eff_deliverable = _deduplicate_pure_value_steps(
+        derivation.steps,
+        terms_by_id,
+        program.deliverable,
+        allow_estimated=eff_est,
+    )
+    eff_steps, eff_deliverable = _contract_isomorphism_roundtrips(eff_steps, eff_deliverable)
     grounded_assets = program.grounded_assets()
+    orphan_asset_keys = _find_unreferenced_grounded_asset_keys(flat_terms, grounded_assets)
+    used_program_orphans: Set[str] = set()
 
-    imported_bindings, defined_outs, all_vars = _collect_derivation_symbols(derivation.steps, backend)
+    imported_bindings, defined_outs, all_vars = _collect_derivation_symbols(eff_steps, backend)
+    all_vars.update(str(k).strip() for k in (program.initial_context or {}).keys() if str(k).strip())
+    all_vars.update(str(p).strip() for p in (program.function_params or ()) if str(p).strip())
     backend_keywords = backend.reserved_keywords
     reserved_syms = imported_bindings | backend_keywords
     var_remap: Dict[str, str] = {}
@@ -261,9 +707,37 @@ def lower_and_emit(
     seen_deps: Set[str] = set()
     input_assets_acc: List[str] = []
     egress_paths_acc: List[str] = []
+    live_emit_vars: Set[str] = {
+        _safe_v(str(k).strip()) for k in (program.initial_context or {}).keys() if str(k).strip()
+    } | {
+        _safe_v(str(p).strip()) for p in (program.function_params or ()) if str(p).strip()
+    } | set(all_vars)
 
     def _emit_step(step: DerivationStep, indent_level: int) -> Optional[LowerEmitResult]:
         indent = "    " * indent_level
+        if step.kind == "expr" and getattr(step, "core_expr", None):
+            rewritten = _clean_ir_condition(str(step.core_expr), var_remap, backend_keywords)
+            safe_out = _safe_v(step.output_var) if step.output_var else "_expr_res"
+            rendered_e = f"{safe_out} {backend.assignment_operator} {rewritten}{backend.statement_terminator}"
+            lowered_steps.append(
+                LoweredStep(
+                    morphism_id="CORE_EXPR",
+                    intent_term_id=step.intent_term_id,
+                    is_coercion=False,
+                    bindings={},
+                    code=rendered_e,
+                    dependencies=(),
+                    param_provenance={"expr": "PROMPT_GROUNDED"},
+                )
+            )
+            live_emit_vars.add(safe_out)
+            if step.output_var:
+                live_emit_vars.add(step.output_var)
+            indented_e = "\n".join(
+                f"{indent}{ln}" if ln.strip() else ln for ln in rendered_e.splitlines()
+            )
+            return LowerEmitResult(ok=True, code=indented_e)
+
         if step.kind == "loop":
             cond_expr = _clean_ir_condition(step.condition, var_remap, backend_keywords)
             lines: List[str] = [f"{indent}{backend.format_loop_header(cond_expr)}"]
@@ -318,6 +792,18 @@ def lower_and_emit(
         intent_term = terms_by_id.get(step.intent_term_id) if step.intent_term_id else None
         bindings: Dict[str, str] = {}
         param_provenance: Dict[str, str] = {}
+        fmap_container = getattr(step, "fmap_container", None)
+        fmap_slot = getattr(step, "fmap_slot", None)
+        fmap_src_var: Optional[str] = None
+        fmap_elem_var: Optional[str] = None
+        fmap_out_var: str = _safe_v(step.output_var)
+        if fmap_container and fmap_slot:
+            elem_cand = "_el"
+            el_idx = 2
+            while elem_cand in reserved_syms or elem_cand in all_vars:
+                elem_cand = f"_el_{el_idx}"
+                el_idx += 1
+            fmap_elem_var = elem_cand
 
         raw_cod = get_attr(morphism, "codomain", {}) or {}
         raw_dom = get_attr(morphism, "domain", {}) or {}
@@ -361,7 +847,12 @@ def lower_and_emit(
                         bindings[ph_out] = out_vname
 
         if isinstance(raw_dom, dict):
-            term_params = intent_term.params if (intent_term is not None and not step.is_coercion and not step.is_prerequisite) else {}
+            if step.is_prerequisite and getattr(step, "prereq_params", None):
+                term_params = dict(step.prereq_params)
+            elif intent_term is not None and not step.is_coercion and not step.is_prerequisite:
+                term_params = intent_term.params
+            else:
+                term_params = {}
             aligned_param_keys = align_term_params_to_domain(
                 term_params,
                 raw_dom,
@@ -371,23 +862,47 @@ def lower_and_emit(
                 pk for pk, pv in term_params.items()
                 if pv.value_class == "external_asset" and pv.provenance == "prompt" and pv.value is not None
             ]
+            has_declared_asset_slots = any(
+                derive_value_class(sv) == "external_asset" for sv in raw_dom.values()
+            )
+            eligible_str_slots = [
+                str(sn)
+                for sn, sv in raw_dom.items()
+                if bool(get_attr(sv, "required", True))
+                and get_attr(sv, "default_value", None) is None
+                and derive_value_class(sv) == "literal"
+                and str(get_attr(sv, "carrier", None) or "").strip().lower() in ("str", "string")
+            ]
+            can_coerce_filepath_to_str = (not has_declared_asset_slots) and (len(eligible_str_slots) == 1)
             used_term_assets: Set[str] = set()
             used_global_assets: Set[str] = set()
+            omitted_null_phs: Set[str] = set()
 
             for sname, s_obj in raw_dom.items():
                 s_str = str(sname)
                 ph_name = dom_to_ph.get(s_str)
                 if s_str in step.domain_wiring:
                     wired_var = _safe_v(step.domain_wiring[s_str])
-                    bindings[s_str] = wired_var
-                    if ph_name:
-                        bindings[ph_name] = wired_var
+                    if fmap_container and fmap_slot == s_str and fmap_elem_var:
+                        fmap_src_var = wired_var
+                        bindings[s_str] = fmap_elem_var
+                        if ph_name:
+                            bindings[ph_name] = fmap_elem_var
+                    else:
+                        bindings[s_str] = wired_var
+                        if ph_name:
+                            bindings[ph_name] = wired_var
                     param_provenance[s_str] = "WIRED"
                     continue
                 if ph_name and ph_name in step.domain_wiring:
                     wired_var = _safe_v(step.domain_wiring[ph_name])
-                    bindings[s_str] = wired_var
-                    bindings[ph_name] = wired_var
+                    if fmap_container and fmap_slot == s_str and fmap_elem_var:
+                        fmap_src_var = wired_var
+                        bindings[s_str] = fmap_elem_var
+                        bindings[ph_name] = fmap_elem_var
+                    else:
+                        bindings[s_str] = wired_var
+                        bindings[ph_name] = wired_var
                     param_provenance[s_str] = "WIRED"
                     continue
 
@@ -440,6 +955,27 @@ def lower_and_emit(
                                 used_global_assets.add(chosen_ref)
                                 asset_val = str(grounded_assets[chosen_ref])
                                 param_provenance[s_str] = "PROMPT_GROUNDED"
+                            else:
+                                rem_orphans = [
+                                    ok for ok in orphan_asset_keys
+                                    if ok not in used_program_orphans
+                                    and ok in grounded_assets
+                                    and grounded_assets[ok] is not None
+                                ]
+                                for ok_cand in rem_orphans:
+                                    o_val_s = str(grounded_assets[ok_cand]).strip()
+                                    if (
+                                        o_val_s
+                                        and (
+                                            lattice is None
+                                            or not carrier
+                                            or lattice.path_satisfies_file_carrier(o_val_s, carrier) is not False
+                                        )
+                                    ):
+                                        used_program_orphans.add(ok_cand)
+                                        asset_val = str(grounded_assets[ok_cand])
+                                        param_provenance[s_str] = "PROMPT_GROUNDED"
+                                        break
 
                     if asset_val is None:
                         if raw_def_val is not None and not is_req:
@@ -480,14 +1016,61 @@ def lower_and_emit(
                 p_entry = term_params.get(aligned_k) if aligned_k is not None else term_params.get(s_str)
                 if p_entry is None and ph_name:
                     p_entry = term_params.get(ph_name)
-                if p_entry is not None and p_entry.provenance in ("prompt", "default") and p_entry.value is not None:
+                allowed_scalar_prov = (
+                    ("prompt", "default", "estimated")
+                    if (eff_est and vc != "external_asset")
+                    else ("prompt", "default")
+                )
+                if p_entry is not None and p_entry.provenance in allowed_scalar_prov and p_entry.value is not None:
                     param_val = p_entry.value
                     has_param = True
-                    param_provenance[s_str] = "PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT"
+                    param_provenance[s_str] = (
+                        "MODEL_ESTIMATED"
+                        if p_entry.provenance == "estimated"
+                        else ("PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT")
+                    )
                 elif raw_def_val is not None:
                     param_val = def_val
                     has_param = True
                     param_provenance[s_str] = "DECLARED_DEFAULT"
+
+                if not has_param:
+                    if (
+                        is_req
+                        and can_coerce_filepath_to_str
+                        and vc == "literal"
+                        and carrier.lower() in ("str", "string")
+                    ):
+                        coerced_asset: Optional[str] = None
+                        rem_term_assets = [k for k in grounded_term_assets if k not in used_term_assets]
+                        if len(rem_term_assets) == 1:
+                            coerced_asset = str(term_params[rem_term_assets[0]].value)
+                            used_term_assets.add(rem_term_assets[0])
+                        elif intent_term is not None:
+                            rem_global = [
+                                inp_ref
+                                for inp_ref in intent_term.inputs
+                                if inp_ref in grounded_assets
+                                and grounded_assets[inp_ref] is not None
+                                and inp_ref not in used_global_assets
+                            ]
+                            if len(rem_global) == 1:
+                                used_global_assets.add(rem_global[0])
+                                coerced_asset = str(grounded_assets[rem_global[0]])
+                            else:
+                                rem_orphans = [
+                                    ok for ok in orphan_asset_keys
+                                    if ok not in used_program_orphans
+                                    and ok in grounded_assets
+                                    and grounded_assets[ok] is not None
+                                ]
+                                if len(rem_orphans) == 1:
+                                    used_program_orphans.add(rem_orphans[0])
+                                    coerced_asset = str(grounded_assets[rem_orphans[0]])
+                        if coerced_asset is not None:
+                            param_val = coerced_asset
+                            has_param = True
+                            param_provenance[s_str] = "PROMPT_GROUNDED"
 
                 if not has_param:
                     if is_req:
@@ -499,7 +1082,31 @@ def lower_and_emit(
                             unbound_slots=(f"{mid}.{s_str}",),
                         )
                     _bind_slot_and_ph(backend.null_literal)
+                    omitted_null_phs.add(s_str)
+                    if ph_name:
+                        omitted_null_phs.add(ph_name)
                     param_provenance[s_str] = "DECLARED_DEFAULT"
+                    continue
+
+                expr_res = (
+                    resolve_slot_core_expression(
+                        param_val,
+                        p_value_class=(p_entry.value_class if p_entry is not None else None),
+                        slot_obj=s_obj,
+                        live_vars=live_emit_vars,
+                        backend=backend,
+                    )
+                    if param_provenance.get(s_str) != "DECLARED_DEFAULT"
+                    else None
+                )
+                if expr_res is not None:
+                    if not expr_res.ok:
+                        return LowerEmitResult(
+                            ok=False,
+                            refusal_kind="TYPE_MISMATCH",
+                            error=f"Invalid core expression {param_val!r} for '{mid}.{s_str}': {expr_res.error}",
+                        )
+                    _bind_slot_and_ph(_clean_ir_condition(expr_res.expr, var_remap, backend_keywords))
                     continue
 
                 try:
@@ -509,6 +1116,21 @@ def lower_and_emit(
                         ok=False,
                         refusal_kind="UNIT_MISMATCH",
                         error=f"Value {param_val!r} for '{mid}.{s_str}' failed unit conversion: {unit_exc}",
+                    )
+                if (
+                    vc == "data"
+                    and param_provenance.get(s_str) != "DECLARED_DEFAULT"
+                    and param_val is not None
+                    and not is_value_compatible_with_slot(param_val, s_obj)
+                ):
+                    return LowerEmitResult(
+                        ok=False,
+                        refusal_kind="UNBOUND_PORT",
+                        error=(
+                            f"Data slot '{mid}.{s_str}' cannot bind literal value {param_val!r} "
+                            f"incompatible with carrier '{carrier or 'any'}'"
+                        ),
+                        unbound_slots=(f"{mid}.{s_str}",),
                     )
                 if param_val is not None and not is_value_compatible_with_primitive_carrier(param_val, s_obj):
                     return LowerEmitResult(
@@ -522,13 +1144,14 @@ def lower_and_emit(
 
                 enum_vals = get_attr(s_obj, "enum_values", None) or ()
                 if vc == "enum" and enum_vals:
-                    unwrapped_strs = {str(backend.parse_schema_default(ev)) for ev in enum_vals}
-                    if param_val not in enum_vals and str(param_val) not in unwrapped_strs:
+                    ok_enum, canon_enum = validate_enum_slot_value(param_val, s_obj)
+                    if not ok_enum:
                         return LowerEmitResult(
                             ok=False,
                             refusal_kind="INVALID_ENUM_VALUE",
                             error=f"Value {param_val!r} for '{mid}.{s_str}' not in allowed enum {list(enum_vals)}",
                         )
+                    param_val = canon_enum
 
                 if param_val is not None:
                     ref_invs = get_attr(s_obj, "invariants", ()) or ()
@@ -546,8 +1169,35 @@ def lower_and_emit(
 
                 _bind_slot_and_ph(_format_scalar_binding(param_val, s_obj, vc, backend))
 
+        else:
+            omitted_null_phs = set()
+
+        if omitted_null_phs:
+            tmpl = _strip_omitted_kwarg_placeholders(tmpl, omitted_null_phs)
+
         try:
-            rendered = tmpl.format(**bindings)
+            if fmap_container and fmap_slot and fmap_src_var and fmap_elem_var:
+                assign_op = backend.assignment_operator
+                if assign_op in tmpl:
+                    rhs_tmpl = tmpl.split(assign_op, 1)[1].strip()
+                else:
+                    rhs_tmpl = tmpl
+                stmt_term = backend.statement_terminator
+                if stmt_term and rhs_tmpl.endswith(stmt_term):
+                    rhs_tmpl = rhs_tmpl[: -len(stmt_term)].strip()
+                inner_rhs = rhs_tmpl.format(**bindings)
+                fmap_rendered = backend.render_fmap_assignment(
+                    fmap_container, fmap_out_var, fmap_src_var, fmap_elem_var, inner_rhs
+                )
+                if not fmap_rendered:
+                    return LowerEmitResult(
+                        ok=False,
+                        refusal_kind="TEMPLATE_FORMAT_ERROR",
+                        error=f"No functor map template declared for container '{fmap_container}'",
+                    )
+                rendered = fmap_rendered
+            else:
+                rendered = tmpl.format(**bindings)
         except Exception as exc:
             return LowerEmitResult(
                 ok=False,
@@ -583,7 +1233,7 @@ def lower_and_emit(
         return LowerEmitResult(ok=True, code=indented)
 
     code_lines: List[str] = []
-    for step in derivation.steps:
+    for step in eff_steps:
         res = _emit_step(step, 0)
         if res is not None:
             if not res.ok:
@@ -591,7 +1241,70 @@ def lower_and_emit(
             if res.code:
                 code_lines.append(res.code)
 
+    def _is_value_step(st: DerivationStep) -> bool:
+        if not st.output_var:
+            return False
+        if st.output_var.startswith(("_p_rel_", "_amb_rel_")):
+            return False
+        if st.codomain_sig is not None and (st.codomain_sig.carrier or "").strip().lower() in ("none", "void"):
+            return False
+        return True
+
+    tgt_var_raw = str(getattr(program, "target_var", None) or "").strip()
+    if not program.function_name and tgt_var_raw and tgt_var_raw.isidentifier():
+        last_val_var: Optional[str] = None
+        if eff_deliverable and eff_deliverable in (all_vars | defined_outs):
+            last_val_var = _safe_v(eff_deliverable)
+        else:
+            for st in reversed(eff_steps):
+                if _is_value_step(st):
+                    last_val_var = _safe_v(st.output_var)
+                    break
+        safe_tgt = _safe_v(tgt_var_raw)
+        if last_val_var and last_val_var != safe_tgt:
+            stmt_term = backend.statement_terminator
+            code_lines.append(f"{safe_tgt} {backend.assignment_operator} {last_val_var}{stmt_term}")
+
     body_code = "\n".join(code_lines)
+    if program.function_name:
+        valid_pool = all_vars | defined_outs
+        ret_vars_cfg = [
+            _safe_v(str(rv).strip())
+            for rv in (getattr(program, "return_vars", None) or ())
+            if str(rv).strip() and str(rv).strip() in valid_pool
+        ]
+        ret_var: Optional[str] = None
+        if len(ret_vars_cfg) >= 2:
+            ret_stmt = backend.format_product_return(ret_vars_cfg)
+        elif len(ret_vars_cfg) == 1:
+            ret_stmt = backend.format_return_statement(ret_vars_cfg[0])
+        else:
+            if tgt_var_raw and tgt_var_raw in valid_pool:
+                ret_var = _safe_v(tgt_var_raw)
+            elif eff_deliverable and eff_deliverable in valid_pool:
+                ret_var = _safe_v(eff_deliverable)
+            else:
+                for st in reversed(eff_steps):
+                    if _is_value_step(st):
+                        ret_var = _safe_v(st.output_var)
+                        break
+            ret_stmt = backend.format_return_statement(ret_var) if ret_var else ""
+        fn_header = backend.format_function_header(
+            program.function_name,
+            program.function_params,
+            program.function_defaults,
+        )
+        fn_lines = [fn_header]
+        for ln in body_code.splitlines():
+            fn_lines.append(f"    {ln}" if ln.strip() else ln)
+        if ret_stmt:
+            fn_lines.append(f"    {ret_stmt}")
+        elif not body_code.strip() and backend.noop_statement:
+            fn_lines.append(f"    {backend.noop_statement}")
+        blk_end = backend.format_block_end()
+        if blk_end:
+            fn_lines.append(blk_end)
+        body_code = "\n".join(fn_lines)
     full_code = ("\n".join(ordered_deps) + "\n\n" + body_code) if ordered_deps else body_code
 
     ok_syn, syn_err = backend.validate_syntax(full_code, allow_placeholders=False)

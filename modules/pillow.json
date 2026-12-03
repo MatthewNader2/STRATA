@@ -2545,7 +2545,9 @@
         ],
         "cost_tier": 1.0,
         "lossy": false,
-        "requires_intent": false
+        "requires_intent": false,
+        "is_isomorphism": true,
+        "inverse_morphism_id": "PILLOW_FROM_NDARRAY_BGR"
       }
     },
     {
@@ -2718,7 +2720,9 @@
         ],
         "cost_tier": 1.0,
         "lossy": false,
-        "requires_intent": false
+        "requires_intent": false,
+        "is_isomorphism": true,
+        "inverse_morphism_id": "PILLOW_RGB_TO_NDARRAY_BGR_ORDER"
       }
     },
     {
@@ -9573,9 +9577,6 @@
       "is_context_manager": false
     }
   ],
-  "aliases": [
-    "pil"
-  ],
   "formats": {
     "png": {
       "format_id": "png",
@@ -9651,5 +9652,8 @@
       ],
       "description": "Tagged Image File Format raster image."
     }
-  }
+  },
+  "aliases": [
+    "pil"
+  ]
 }

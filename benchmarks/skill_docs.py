@@ -1,20 +1,28 @@
 """
 benchmarks/skill_docs.py - Neutral module-manifest to SKILL.md serializer & prompt builder.
 
-Builds controlled comparison prompts across three context arms:
+Builds controlled comparison prompts across five context arms:
   - pure              : Prompt only (no SKILL.md documentation; optional env availability note)
   - skill_md          : Loaded module_set rendered cleanly as SKILL.md / SDK reference docs
-  - skill_md_haystack : Full 15-module catalog noise + target SDK docs at midpoint
+  - skill_md_haystack : Full catalog noise + target SDK docs at midpoint
+  - rag_skill_md      : Neutral MorphismRetriever (BM25 / dense embeddings) top-K SKILL.md
+  - full_skill_md     : 100% of module signatures in loaded domain_set (zero truncation)
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 MODULES_DIR = ROOT_DIR / "modules"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+SANDBOX_ENV_RULES = (
+    "Runtime environment: headless Linux Python execution with SDL_VIDEODRIVER=dummy, "
+    "SDL_AUDIODRIVER=dummy, MPLBACKEND=Agg, QT_QPA_PLATFORM=offscreen, no network access, "
+    "and restricted sys module usage (do not mutate sys.path/sys.exit/sys.modules or shell out)."
+)
 
 DEFAULT_PURE_SYS = (
     "You are a concise, precise Python developer. Write ONLY clean executable Python code inside a single "
@@ -22,10 +30,19 @@ DEFAULT_PURE_SYS = (
     "Preserve every literal value, filename, column name, and parameter specified in the prompt. "
     "If the prompt is genuinely too underspecified to write concrete working code without guessing critical missing rules, "
     "missing required file paths, or requesting an unavailable library, ask 2 concise clarifying questions or state the "
-    "missing requirement instead of writing speculative or substitute code."
+    "missing requirement instead of writing speculative or substitute code.\n"
+    f"{SANDBOX_ENV_RULES}"
 )
 
-VALID_CONTEXT_MODES: Tuple[str, ...] = ("pure", "skill_md", "skill_md_haystack")
+VALID_CONTEXT_MODES: Tuple[str, ...] = (
+    "pure",
+    "skill_md",
+    "skill_md_haystack",
+    "rag_skill_md",
+    "full_skill_md",
+)
+
+BLIND_SDK_NAMES: Tuple[str, ...] = ("cryopulse", "aetheris", "helioflux")
 
 
 def MODULE_SET_PATHS(root_dir: Path, domain_set: str) -> List[Path]:
@@ -43,10 +60,14 @@ def MODULE_SET_PATHS(root_dir: Path, domain_set: str) -> List[Path]:
         return [modules_dir / "python_core.json", fixtures_dir / "cryopulse" / "cryopulse.json"]
     if domain_set == "aetheris_only":
         return [modules_dir / "python_core.json", fixtures_dir / "aetheris" / "aetheris.json"]
+    if domain_set == "helioflux_only":
+        return [modules_dir / "python_core.json", fixtures_dir / "helioflux" / "helioflux.json"]
     if domain_set == "haystack_cryopulse":
         return std_modules + [fixtures_dir / "cryopulse" / "cryopulse.json"]
     if domain_set == "haystack_aetheris":
         return std_modules + [fixtures_dir / "aetheris" / "aetheris.json"]
+    if domain_set == "haystack_helioflux":
+        return std_modules + [fixtures_dir / "helioflux" / "helioflux.json"]
     if domain_set == "sqlite_only":
         return [modules_dir / "python_core.json", modules_dir / "sqlite3.json"]
     if domain_set == "cv2_only":
@@ -114,9 +135,10 @@ def _format_morphism_line(morph: Dict[str, Any], *, compact: bool) -> str:
     out_str = ", ".join(out_parts) if out_parts else "None"
     tmpl = " ".join(str(morph.get("code_template") or "").split())
     doc = _first_sentence(str(morph.get("docstring") or ""), limit=75 if compact else 140)
-    if compact:
-        return f"- `{mid}({', '.join(in_parts)}) -> {out_str}` | `{tmpl}` — {doc}"
     deps = ", ".join(str(d) for d in (morph.get("dependencies") or ()))
+    if compact:
+        imp_part = f" | imports: {deps}" if deps else ""
+        return f"- `{mid}({', '.join(in_parts)}) -> {out_str}`{imp_part} | `{tmpl}` — {doc}"
     mut = str(morph.get("mutation_type") or "pure")
     return (
         f"### `{mid}` (`{mut}`)\n"
@@ -218,25 +240,128 @@ def _infer_domain_set(task: Dict[str, Any]) -> str:
     if explicit:
         return explicit
     sdk = str(task.get("sdk") or "").strip().lower()
-    if sdk == "cryopulse":
-        return "cryopulse_only"
-    if sdk == "aetheris":
-        return "aetheris_only"
+    if sdk in BLIND_SDK_NAMES:
+        return f"{sdk}_only"
     return "default"
+
+
+def _build_rag_skill_md(
+    task: Dict[str, Any],
+    domain_set: str,
+    *,
+    embed_fn: Optional[Callable[..., List[List[float]]]] = None,
+    rag_top_k: int = 24,
+) -> Tuple[str, Dict[str, Any]]:
+    """Retrieve top-K relevant morphisms via STRATA's neutral MorphismRetriever (BM25 + optional embeddings)."""
+    from morphism_retriever import MorphismRetriever, _tokenize_bm25
+
+    mod_paths = MODULE_SET_PATHS(ROOT_DIR, domain_set)
+    morph_records: List[Dict[str, Any]] = []
+    loaded_mods: List[str] = []
+    for mp in mod_paths:
+        data = json.loads(mp.read_text(encoding="utf-8"))
+        mod_name = str(data.get("module") or mp.stem).strip()
+        loaded_mods.append(mod_name)
+        for raw_m in (data.get("morphisms") or ()):
+            if not isinstance(raw_m, dict):
+                continue
+            item = dict(raw_m)
+            item.setdefault("module_name", mod_name)
+            morph_records.append(item)
+
+    total_morphisms = len(morph_records)
+    if not morph_records:
+        return "# Loaded STRATA RAG-SKILL.md (0 morphisms)", {
+            "domain_set": domain_set,
+            "modules": loaded_mods,
+            "ops_documented": 0,
+            "total_universe_morphisms": 0,
+            "chars": 0,
+            "haystack": domain_set.startswith("haystack_"),
+            "truncated": False,
+        }
+
+    retriever = MorphismRetriever(morph_records, embed_fn=embed_fn)
+    query_text = str(task.get("prompt") or "")
+    q_tokens = _tokenize_bm25(query_text)
+    unique_q = list(dict.fromkeys(q_tokens))
+    total_q_idf = sum(retriever._idf.get(tok, retriever._oov_idf) for tok in unique_q)
+
+    dense_scores: List[float] = [0.0] * total_morphisms
+    use_dense = False
+    if embed_fn is not None:
+        doc_index = retriever._ensure_doc_index()
+        if doc_index is not None and len(doc_index) == total_morphisms:
+            q_vecs = retriever._invoke_embed([query_text], mode="query")
+            if q_vecs:
+                dense_scores = [float(s) for s in doc_index.score_query(q_vecs[0])]
+                use_dense = True
+
+    scored: List[Tuple[float, int, Dict[str, Any]]] = []
+    for idx, m_dict in enumerate(morph_records):
+        bm25_sc, lex_cov = retriever._score_bm25_and_coverage(unique_q, total_q_idf, idx)
+        if use_dense:
+            s_d = max(0.0, min(1.0, dense_scores[idx]))
+            comb = s_d + retriever.bm25_weight * lex_cov * (1.0 - s_d)
+        else:
+            comb = bm25_sc + lex_cov
+        scored.append((comb, -idx, m_dict))
+
+    scored.sort(key=lambda row: (-row[0], row[1]))
+    k_eff = min(max(1, int(rag_top_k)), total_morphisms)
+    selected = [row[2] for row in scored[:k_eff]]
+
+    by_mod: Dict[str, List[Dict[str, Any]]] = {}
+    for m_dict in selected:
+        by_mod.setdefault(str(m_dict.get("module_name") or "unknown"), []).append(m_dict)
+
+    sections: List[str] = []
+    for mod_name in loaded_mods:
+        m_list = by_mod.get(mod_name)
+        if not m_list:
+            continue
+        sec_lines = [f"## Module: `{mod_name}` (top {len(m_list)} retrieved)"]
+        for m_dict in m_list:
+            sec_lines.append(_format_morphism_line(m_dict, compact=False))
+        sections.append("\n".join(sec_lines))
+
+    header = (
+        f"# Loaded STRATA RAG-SKILL.md (top-{k_eff} of {total_morphisms} morphisms across {len(loaded_mods)} modules)\n"
+        f"Loaded modules ONLY: {', '.join(loaded_mods)}\n"
+        f"Do NOT import or call any library outside these loaded modules plus Python stdlib."
+    )
+    md_text = header + "\n\n" + "\n\n".join(sections)
+    return md_text, {
+        "domain_set": domain_set,
+        "modules": loaded_mods,
+        "ops_documented": k_eff,
+        "total_universe_morphisms": total_morphisms,
+        "chars": len(md_text),
+        "haystack": domain_set.startswith("haystack_"),
+        "truncated": k_eff < total_morphisms,
+        "retrieval_mode": "dense+bm25" if use_dense else "bm25",
+    }
 
 
 def build_skill_md_for_task(
     task: Dict[str, Any],
     *,
     force_haystack: bool = False,
-    max_distractor_chars: int = 18000,
+    max_distractor_chars: Optional[int] = 18000,
     full_haystack: bool = False,
+    full_domain: bool = False,
+    rag: bool = False,
+    embed_fn: Optional[Callable[..., List[List[float]]]] = None,
+    rag_top_k: int = 24,
 ) -> Tuple[str, Dict[str, Any]]:
-    """Build SKILL.md reference context strictly scoped to the task's domain_set (or haystack)."""
+    """Build SKILL.md reference context strictly scoped to the task's domain_set (or haystack/RAG/full)."""
     domain_set = _infer_domain_set(task)
     sdk_name = str(task.get("sdk") or "").strip().lower()
     is_haystack = bool(force_haystack or domain_set.startswith("haystack_"))
-    budget: Optional[int] = None if full_haystack else int(max_distractor_chars)
+    if rag:
+        return _build_rag_skill_md(task, domain_set, embed_fn=embed_fn, rag_top_k=rag_top_k)
+
+    budget: Optional[int] = None if (full_haystack or full_domain or max_distractor_chars is None) else int(max_distractor_chars)
 
     if is_haystack:
         std_paths = MODULE_SET_PATHS(ROOT_DIR, "default")
@@ -247,7 +372,7 @@ def build_skill_md_for_task(
         )
         all_mods = list(mods)
         needle_ops = 0
-        if sdk_name in ("cryopulse", "aetheris"):
+        if sdk_name in BLIND_SDK_NAMES:
             sdk_doc = _load_authored_sdk_doc(sdk_name)
             sdk_mod = json.loads((FIXTURES_DIR / sdk_name / f"{sdk_name}.json").read_text(encoding="utf-8"))
             needle_ops = len(sdk_mod.get("morphisms") or ())
@@ -269,9 +394,10 @@ def build_skill_md_for_task(
             "total_universe_morphisms": total_morphisms,
             "chars": len(md_text),
             "haystack": True,
+            "truncated": shown_ops < total_morphisms,
         }
 
-    if domain_set in ("cryopulse_only", "aetheris_only") and sdk_name in ("cryopulse", "aetheris"):
+    if domain_set in ("cryopulse_only", "aetheris_only", "helioflux_only") and sdk_name in BLIND_SDK_NAMES:
         sdk_doc = _load_authored_sdk_doc(sdk_name)
         sdk_mod = json.loads((FIXTURES_DIR / sdk_name / f"{sdk_name}.json").read_text(encoding="utf-8"))
         n_morphs = len(sdk_mod.get("morphisms") or ())
@@ -287,10 +413,11 @@ def build_skill_md_for_task(
             "total_universe_morphisms": n_morphs,
             "chars": len(md_text),
             "haystack": False,
+            "truncated": False,
         }
 
     mod_paths = MODULE_SET_PATHS(ROOT_DIR, domain_set)
-    use_compact = len(mod_paths) >= 3
+    use_compact = (len(mod_paths) >= 3) and not full_domain
     sections, mods, shown_ops, total_morphisms = _fit_module_sections_to_budget(
         mod_paths,
         max_chars=budget,
@@ -310,6 +437,7 @@ def build_skill_md_for_task(
         "total_universe_morphisms": total_morphisms,
         "chars": len(md_text),
         "haystack": False,
+        "truncated": shown_ops < total_morphisms,
     }
 
 
@@ -317,10 +445,12 @@ def build_messages_for_arm(
     task: Dict[str, Any],
     context_mode: str = "skill_md",
     *,
-    max_distractor_chars: int = 18000,
+    max_distractor_chars: Optional[int] = 18000,
     full_haystack: bool = False,
+    embed_fn: Optional[Callable[..., List[List[float]]]] = None,
+    rag_top_k: int = 24,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
-    """Build chat messages and metadata for 'pure', 'skill_md', or 'skill_md_haystack'."""
+    """Build chat messages and metadata across all five benchmark context arms."""
     if context_mode not in VALID_CONTEXT_MODES:
         raise ValueError(f"Invalid context_mode {context_mode!r}; expected one of {VALID_CONTEXT_MODES}")
 
@@ -339,6 +469,7 @@ def build_messages_for_arm(
             "total_universe_morphisms": 0,
             "chars": len(sys_msg),
             "haystack": False,
+            "truncated": False,
         }
         return [
             {"role": "system", "content": sys_msg},
@@ -350,6 +481,10 @@ def build_messages_for_arm(
         force_haystack=(context_mode == "skill_md_haystack"),
         max_distractor_chars=max_distractor_chars,
         full_haystack=full_haystack,
+        full_domain=(context_mode == "full_skill_md"),
+        rag=(context_mode == "rag_skill_md"),
+        embed_fn=embed_fn,
+        rag_top_k=rag_top_k,
     )
     ctx_meta["context_mode"] = context_mode
 
@@ -361,7 +496,8 @@ def build_messages_for_arm(
         "2. Preserve every literal filename, value, identifier, parameter, and order constraint from the prompt.\n"
         "3. Always properly close or release any acquired resource handles using the corresponding cleanup operation documented below.\n"
         "4. If the prompt is underspecified, omits required external file paths, or requests a library/module NOT present in the loaded SKILL.md below, "
-        "do NOT substitute another library or write speculative code — instead ask 2 concise clarifying questions or state the missing module/asset WITHOUT emitting a code block."
+        "do NOT substitute another library or write speculative code — instead ask 2 concise clarifying questions or state the missing module/asset WITHOUT emitting a code block.\n"
+        f"5. {SANDBOX_ENV_RULES}"
         f"{extra_rule}\n\n"
         + md_text
     )

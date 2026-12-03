@@ -1,44 +1,46 @@
-# STRATA Formal Specification: Graded Substructural Type System & Symmetric Monoidal Category Semantics
+# STRATA Formal Specification: Graded Substructural Type System & Symmetric Monoidal Category Semantics (`0.1.0-alpha`)
 
-## 1. Overview & Motivation
-
-**STRATA** (*Symbolic Topological Routing Architecture for Typed Automata*) formulates domain-agnostic program synthesis as **proof search inside a Resource-Aware Symmetric Monoidal Category (SMC) over a 4-Component Graded/Indexed Port Type System**. Every external library, hardware SDK, or DSL is declared solely via hot-swappable JSON domain manifests conforming to canonical `TreeSchema` without hardcoding library names or domain logic in the synthesis kernel.
-
-Every typed port in STRATA carries a 5-axis specification whose semantics collapse cleanly into a 4-component formal type object `CanonicalPortType` $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$ plus an optional domain-qualification namespace:
-
-$$\mathcal{T} = \langle \tau,\ \rho,\ (\sigma, \mu),\ \varphi \rangle$$
-
-where:
-
-| Component | Formal Structure | Manifest / Runtime Carrier |
-| :--- | :--- | :--- |
-| **$\tau$** | Parametric Carrier Type over Bounded Multi-Parent DAG Poset $(\mathcal{C}, \le_{\mathcal{C}}, \top, \bot)$ | `PortSchema.carrier`, `BoundedPoset` |
-| **$\rho$** | Layout & Symbolic Shape Index `(rank, shape, dtype, channel_count, channel_axis, length, rank_polymorphic)` | `LayoutContract`, `unify_shapes`, `join_shapes` |
-| **$(\sigma, \mu)$** | Substructural Typestate $\sigma$ over Multi-Parent DAG $(\mathcal{S}, \le_{\mathcal{S}}, \top_{\mathcal{S}})$ paired with Linear Multiplicity $\mu$ | `PortSchema.typestate` / `accepted_states`, `resource_mode` |
-| **$\varphi$** | Decidable Numeric Interval & Predicate Refinement Lattice | `PortSchema.invariants`, `RefinementSet` |
+> **Status:** Pre-Alpha (`0.1.0-alpha`). All mathematical constructs, judgments, and theorems below map line-for-line to the implemented synthesis kernel under [`src/`](../src/) and declarative manifests under [`modules/`](../modules/).
 
 ---
 
-## 2. The 4-Component Type Structure $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$
+## 1. Overview & Motivation
 
-### 2.1 Parametric Carrier Poset $(\mathcal{C}, \le_{\mathcal{C}}, \top, \bot)$
+**STRATA** (*Symbolic Topological Routing Architecture for Typed Automata*) formulates domain-agnostic program synthesis as **proof search inside a Resource-Aware Symmetric Monoidal Category (SMC)** induced by hot-swappable JSON [`ModuleManifest`](../src/schema.py) packages under [`modules/*.json`](../modules/) compiled into [`modules/universe.db`](../src/universe_db.py) (SQLite schema v`7`). The synthesis kernel contains zero hardcoded library, domain, or model names (enforced statically by [`scripts/check_static.py`](../scripts/check_static.py)).
 
-Domain manifests declare type subsumption edges in `TreeSchema.types` using single inheritance (`parent`) or multiple inheritance (`parents: [...]`). Their union forms a finite directed graph $G_{\mathcal{C}} = (V_{\mathcal{C}}, E_{\mathcal{C}})$ required to be acyclic (`BoundedPoset.validate_acyclic()`), completed by a top element $\top$ (`TOP_CARRIERS = {"", "any", "object", "*", "top", "unknown", "generic", "⊤"}`) and bottom element $\bot$ (`UNIVERSAL_BOTTOM_SYMBOLS = {"void", "unit", "never", "bottom", "⊥"}`).
+Every typed domain or codomain port [`SlotSpec`](../src/schema.py) declares a 5-axis specification whose semantics collapse into a 4-component formal object signature [`ObjectSignature`](../src/coercion_graph.py) $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$, augmented at the manifest level with declarative format ontologies ([`FormatSpec`](../src/schema.py)), scalar unit algebras ([`UnitSpec`](../src/schema.py), [`UnitAlgebra`](../src/type_system.py)), and singleton ambient capabilities ([`AmbientEffectSpec`](../src/schema.py)):
 
-Reflexive-transitive closure induces the partial order $A \le_{\mathcal{C}} B$ on ground carriers, extended structurally to parametric type constructors (`CarrierType`):
+$$\mathcal{T} = \langle \tau,\ \rho,\ (\sigma, \mu),\ \varphi \rangle$$
+
+| Component | Formal Structure | Authoritative Runtime Carrier |
+| :--- | :--- | :--- |
+| **$\tau$** | Parametric Carrier Type over Bounded Multi-Parent DAG Poset $(\mathcal{C}, \le_{\mathcal{C}}, \top, \bot, \mathrm{Var})$ with Constructor Variance & Union Subtyping | [`SlotSpec.carrier`](../src/schema.py), [`CarrierType`](../src/type_system.py), [`CarrierLattice`](../src/type_system.py) |
+| **$\rho$** | Strict vs. Explicit Rank-Polymorphic Shape Index `(rank, shape, dtype, channel_count, channel_axis, length, rank_polymorphic)` | [`LayoutContract`](../src/schema.py), [`unify_shapes`](../src/type_system.py), [`join_shapes`](../src/type_system.py) |
+| **$(\sigma, \mu)$** | Domain-Qualified Typestate $\sigma$ over Multi-Parent DAG $(\mathcal{S}, \le_{\mathcal{S}}, \top_{\mathcal{S}})$ paired with Linear Multiplicity $\mu$ | [`SlotSpec.typestate`](../src/schema.py) / `accepted_states`, `resource_mode` |
+| **$\varphi$** | Tri-Valued Decidable Numeric, Parity, Length, Enum & Qualifier Refinement Lattice `(SAT \| UNSAT \| UNDECIDED)` | [`SlotSpec.invariants`](../src/schema.py), [`RefinementAlgebra`](../src/type_system.py) |
+
+---
+
+## 2. The 4-Component Object Structure $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$
+
+### 2.1 Parametric Carrier Poset $(\mathcal{C}, \le_{\mathcal{C}}, \top, \bot)$, Variance & Format Ontology
+
+Module manifests declare type subsumption edges in `ModuleManifest.types` (normalized strictly as a mapping, rejecting legacy lists) using `parent` or multi-inheritance `parents: [...]`. Their union across loaded modules forms a finite directed graph $G_{\mathcal{C}} = (V_{\mathcal{C}}, E_{\mathcal{C}})$ checked for acyclicity at compile time (`CarrierLattice.validate_acyclic()`), completed by universal top [`TOP_CARRIERS`](../src/type_system.py) (`("", "any", "object", "*", "top", "unknown", "generic", "⊤")`) and bottom [`BOTTOM_CARRIERS`](../src/type_system.py) (`("void", "unit", "never", "bottom", "⊥")`).
+
+Reflexive-transitive closure induces the partial order $A \le_{\mathcal{C}} B$ on ground carriers, extended structurally to parametric type constructors [`CarrierType`](../src/type_system.py) under declarative variance `CarrierLattice.param_variance(head, idx)` (loaded from [`LanguageSpec.generic_variance_defaults`](../src/schema.py) and module manifests: `List[=T]`, `Dict[=K,=V]`, `Set[=T]` invariant; `Sequence[+T]`, `Tuple[+T...]`, `File[+M,+F]` covariant; `Callable[(-A),+R]` contravariant in parameter slots and covariant in return):
 
 - **[Sub-Top / Bottom]**: $\forall \tau.\ \tau \le_{\mathcal{C}} \top$ and $\bot \le_{\mathcal{C}} \tau$.
-- **[Sub-Var]**: Universal type variables $\alpha \in \{\text{single uppercase identifier}\}$ unify polymorphically during template/combinator signature checks under a substitution-consistent bound environment $\theta$ (`lo_bounds`/`hi_bounds`), rejecting inconsistent multi-occurrence instantiations (e.g., `Tuple[int, str] ≰ Tuple[T, T]`) and preventing collisions with domain carrier names.
-- **[Sub-Optional]**: $\texttt{None} \le_{\mathcal{C}} \texttt{Optional}[T]$, $A \le_{\mathcal{C}} T \implies A \le_{\mathcal{C}} \texttt{Optional}[T]$, and $A \le_{\mathcal{C}} B \implies \texttt{Optional}[A] \le_{\mathcal{C}} \texttt{Optional}[B]$.
-- **[Sub-Container (Covariant)]**: For covariant unary/binary/ternary constructors $F \in \{\texttt{list}, \texttt{tuple}, \texttt{set}, \texttt{sequence}, \texttt{iterable}, \texttt{iterator}, \texttt{file}, \texttt{contextmanager}, \texttt{type}, \texttt{collection}, \texttt{dict}, \texttt{mapping}\}$:
-  $$F_1 \le_{\text{head}} F_2 \ \wedge\ \forall i.\ A_i \le_{\mathcal{C}} B_i \implies F_1[A_1,\dots,A_k] \le_{\mathcal{C}} F_2[B_1,\dots,B_k]$$
-  with **safe forward erasure** $F_1[A_1,\dots,A_k] \le_{\mathcal{C}} F_2$ whenever $F_1 \le_{\text{head}} F_2$, and **restricted reverse erasure** $F_1 \le_{\mathcal{C}} F_2[B_1,\dots,B_k]$ *only* when every $B_i$ is $\top$, a type variable, or ellipsis `...` (so `list <= List[Any]`, whereas `list ≰ List[int]`). Special arity widening handles `File[M, F] <= File[F]` via trailing-format covariance.
+- **[Sub-Var (Single-Environment Unification)]**: Type variables $\alpha$ unify across *all* domain slots of a [`MorphismSpec`](../src/schema.py) under a single shared [`UnificationEnv`](../src/type_system.py) (`lo_bounds` / `hi_bounds`), rejecting inconsistent multi-occurrence bindings and uninstantiated free codomain type variables. Lower-bound joins use poset LUB (`CarrierLattice._bind_var_lower`).
+- **[Sub-Union]**: $(S_1 \mid S_2) \le_{\mathcal{C}} T \iff S_1 \le_{\mathcal{C}} T \wedge S_2 \le_{\mathcal{C}} T$, and $S \le_{\mathcal{C}} (T_1 \mid T_2) \iff S \le_{\mathcal{C}} T_1 \vee S \le_{\mathcal{C}} T_2$.
+- **[Sub-Optional]**: `None <= Optional[T]`, $A \le_{\mathcal{C}} T \implies A \le_{\mathcal{C}} \texttt{Optional}[T]$, and $A \le_{\mathcal{C}} B \implies \texttt{Optional}[A] \le_{\mathcal{C}} \texttt{Optional}[B]$.
+- **[Sub-Container (Variance-Respecting)]**: For head $F_1 \le_{\text{head}} F_2$ and constructor slot $i$ with declared variance $v_i = \texttt{param\_variance}(F_2, i)$:
+  - `covariant` (`+`): requires $A_i \le_{\mathcal{C}} B_i$
+  - `contravariant` (`-`): requires $B_i \le_{\mathcal{C}} A_i$
+  - `invariant` (`=`): requires $A_i \le_{\mathcal{C}} B_i \wedge B_i \le_{\mathcal{C}} A_i$
+  with safe forward erasure $F_1[A_1,\dots,A_k] \le_{\mathcal{C}} F_2$, restricted reverse erasure $F_1 \le_{\mathcal{C}} F_2[B_1,\dots,B_k]$ only when every $B_i$ is unconstrained ($\top$, type variable, or `...`), and `File[+M, +F]` trailing-format canonicalization (`CarrierLattice._canonicalize_file_args`).
 - **[Sub-Tuple-Variadic]**: $(\forall i \le k.\ A_i \le_{\mathcal{C}} T) \implies \texttt{Tuple}[A_1,\dots,A_k] \le_{\mathcal{C}} \texttt{Tuple}[T, \dots]$.
-- **[Sub-Callable (Contravariant/Covariant)]**:
-  $$\frac{n = m \quad \forall i.\ B_i \le_{\mathcal{C}} A_i \quad R_1 \le_{\mathcal{C}} R_2}{\texttt{Callable}[[A_1,\dots,A_n], R_1] \le_{\mathcal{C}} \texttt{Callable}[[B_1,\dots,B_m], R_2]}$$
-  with `Callable[..., R_1] <= Callable[[B_1..B_m], R_2]` whenever $R_1 \le_{\mathcal{C}} R_2$, and dual matching to `Callable[..., R_2]`.
-
-Because $G_{\mathcal{C}}$ is a finite bounded DAG, minimal upper bounds and common lower bounds are computable by ancestor/descendant intersection (`BoundedPoset.join_carriers`, `BoundedPoset.meet_carriers`), backing control-flow branch type joins $\tau_1 \sqcup \tau_2$.
+- **[Sub-Callable (Contravariant / Covariant)]**: Argument lists check contravariantly ($B_i \le_{\mathcal{C}} A_i$) and return types check covariantly ($R_1 \le_{\mathcal{C}} R_2$).
+- **[Format Ontology for Paths]**: Literal external paths (e.g., `"photo.jpeg"`) are typed purely from [`FormatSpec`](../src/schema.py) declarations (`canonical_format`, `extensions`, `mime_aliases`, `media_carrier`) via `CarrierLattice.resolve_path_formats` and `path_satisfies_file_carrier` against `File[+M, +F]`.
 
 ### 2.2 Layout & Symbolic Shape Index $\rho$
 
@@ -46,138 +48,156 @@ $$\rho = \langle r,\ \vec{d},\ \delta,\ c,\ a,\ \ell,\ p_{\text{poly}} \rangle$$
 
 where $r \in \mathbb{N} \cup \{\bot\}$ (`rank`), $\vec{d} \in (\mathbb{N} \cup \text{Sym} \cup \{\bot\})^*$ (`shape`), $\delta$ (`dtype`), $c$ (`channel_count`), $a$ (`channel_axis`), $\ell \in \mathbb{N} \cup \text{Sym} \cup \{\bot\}$ (`length`), and $p_{\text{poly}} \in \mathbb{B}$ (`rank_polymorphic`).
 
-Layout satisfaction $\rho_1 \sqsubseteq_{\rho} \rho_2$ adopts **gradual metadata matching** on omitted `None` axes (treating missing producer metadata as unconstrained while enforcing every declared constraint):
-1. If $r_2 \in \mathbb{N}$ and $\neg p_{\text{poly},2}$, then $r_1 \in \mathbb{N} \implies r_1 = r_2$ (with concrete/wild dtype equality on $\delta$, channel count equality on $c$, channel axis equality on $a$).
-2. Symbolic length compatibility: concrete integer equality $\ell_1, \ell_2 \in \mathbb{N} \implies \ell_1 = \ell_2$.
-3. Shape vector unification `unify_shapes(d₁, d₂)` ($\neg p_{\text{poly},2}$): $|\vec{d}_1| = |\vec{d}_2|$, and there exists a single-valued environment substitution $\theta : \text{Sym}_2 \to \mathbb{N} \cup \text{Sym}_1$ (symmetric with $\text{Sym}_1$) such that $\forall i$:
-   - Concrete equality: $d_{1,i}, d_{2,i} \in \mathbb{N} \implies d_{1,i} = d_{2,i}$.
-   - Non-linear symbolic variable consistency: if a symbolic dimension $d_{2,i} \in \text{Sym}_2$ repeats at multiple axes (e.g., square constraint `["N", "N"]`), every corresponding concrete integer or symbolic dimension $d_{1,i}$ must bind to the exact same value or symbol (hence `[4, 4] ⊑ ["N", "N"]` and `["M", "M"] ⊑ ["N", "N"]`, whereas `[3, 4] ⋢ ["N", "N"]` and `["M", "K"] ⋢ ["N", "N"]`).
+Unlike naive gradual checking that treats missing `rank=None` as top $\top$, STRATA strictly distinguishes explicit `rank_polymorphic = True` ($\top_{\text{layout}}$) from unspecified `rank = None`:
+1. If consumer specifies concrete $r_2 \in \mathbb{N}$ (with $\neg p_{\text{poly},2}$), a producer with `rank = None` is **rejected** in strict mode unless `rank_polymorphic = True` or concrete matching `r_1 == r_2` holds. The same strictness governs `channel_count` and concrete `dtype`.
+2. Symbolic length compatibility enforces concrete integer equality $\ell_1, \ell_2 \in \mathbb{N} \implies \ell_1 = \ell_2$.
+3. Shape vector unification `unify_shapes` ($\neg p_{\text{poly},2}$) enforces $|\vec{d}_1| = |\vec{d}_2|$ under a single-valued symbolic substitution environment so repeated dimensions such as `["N", "N"]` require square shapes (`[4, 4]`, `["M", "M"]`) and reject `[3, 4]` or `["M", "K"]`.
 
-### 2.3 Domain-Namespaced Substructural Typestate $(\sigma, \mu)$
+### 2.3 Domain-Qualified Typestate, Linear Multiplicity & Ambient Capabilities $(\sigma, \mu, \mathcal{A})$
 
-Typestates are canonically domain-qualified as `dom::state` (or universal top $\top_{\mathcal{S}} =$ `"any"`), organized in an acyclic multi-parent DAG $(\mathcal{S}, \le_{\mathcal{S}}, \top_{\mathcal{S}})$ declared across loaded domains via `typestates.states[].parent_state`. Each consumer port may also specify an explicit finite disjunctive acceptance set $A_{\text{acc}}$ (`accepted_states`). Compatibility holds iff:
+Typestates are namespaced per module (`module::state`, normalized by [`normalize_typestate`](../src/schema.py) with universal top `"any"`) in an acyclic multi-parent DAG $(\mathcal{S}, \le_{\mathcal{S}}, \top_{\mathcal{S}})$. A consumer port accepting state $\sigma_2$ and optional disjunctive `accepted_states` $A_{\text{acc}}$ is satisfied iff:
 
 $$\sigma_1 \le_{\mathcal{S}} \sigma_2 \ \vee\ \exists s \in A_{\text{acc}}.\ \sigma_1 \le_{\mathcal{S}} s$$
 
-Each port carries a usage multiplicity (linear resource mode) $\mu$:
-- `value`: unrestricted structural value (structural weakening & contraction admissible).
-- `borrow`: shared non-consuming borrow; resource remains live in linear context $\Delta$.
-- `acquire` ($+\text{Lin}$): allocates a fresh linear handle token into active context $\Delta$.
-- `release` ($-\text{Lin}$): consumes a live linear handle from $\Delta$ into released set $\mathcal{R}$, forbidding subsequent use-after-release.
+Every port carries linear multiplicity $\mu \in \{\texttt{value}, \texttt{borrow}, \texttt{acquire}, \texttt{release}\}$:
+- `value`: unrestricted value (weakening and contraction admissible).
+- `borrow`: shared non-consuming borrow; records owner provenance in the `BorrowDAG` $\mathcal{B}$.
+- `acquire` ($+\text{Lin}$): introduces a fresh live linear handle token into $\Delta$.
+- `release` ($-\text{Lin}$): requires $v \in \Delta$ (rejecting unacquired or double-close releases) and moves $v$ monotonically into $\mathcal{R}$, transitively invalidating dependent borrows in $\mathcal{B}$.
 
-Canonical resource discipline restricts `acquire` ($+\text{Lin}$) strictly to linear handles with a matching destructor (`release`) in the library or its declared transitive imports; garbage-collected objects carry `value`, and borrowed child views bound to an owning live handle carry `borrow`.
+Pure effectful sinks (e.g., `df.to_csv`, `plt.close`, hardware teardown calls) declare the **monoidal unit codomain `1`** (`codomain: {}`) rather than dummy return ports. Singleton global runtime resources (e.g., `pygame::runtime`, `cv2::gui_window`) are tracked separately via [`AmbientEffectSpec`](../src/schema.py) (`token`, `action` $\in \{\texttt{acquire}, \texttt{require}, \texttt{release}\}$), forming an ambient capability set $\mathcal{A}$ checked for leak freedom ($\mathcal{A}_{\text{exit}} = \emptyset$) and branch/loop invariance.
 
-### 2.4 Decidable Numeric Interval & Predicate Refinement Lattice $\varphi$
+### 2.4 Tri-Valued Decidable `RefinementAlgebra` $\varphi$ & `UnitAlgebra`
 
-Every port invariant list compiles deterministically into a decidable refinement element `RefinementSet` $\varphi = \langle I, \text{nz}, \text{ne}, \delta_{\varphi}, P \rangle$:
-- **Real/Integer Interval** $I = \langle \ell, s_\ell, u, s_u \rangle$ with lower bound $\ell \in \mathbb{R} \cup \{-\infty\}$ (`strict` vs `closed`), upper bound $u \in \mathbb{R} \cup \{+\infty\}$ (`strict` vs `closed`), parsed from canonical predicates (`min=`, `gte=`, `gt=`, `max=`, `lte=`, `lt=`).
-- **Structural Boolean Flags**: `nonzero` ($\text{nz}$, implied automatically whenever $\ell > 0$, $\ell = 0 \wedge s_\ell$, $u < 0$, or $u = 0 \wedge s_u$) and `non_empty` ($\text{ne}$).
-- **Refinement Dtype & Predicate Atom Set**: optional $\delta_\varphi$ and normalized side-predicate atoms $P$.
+Each slot's `invariants` compile into [`RefinementAlgebra`](../src/type_system.py) with bounds `(lo, lo_strict, hi, hi_strict)`, boolean/structural flags `(nonzero, non_empty, finite)`, arithmetic predicates `(parity, divisible_by)`, inequalities `ne_vals`, length bounds `(len_min, len_max)`, finite enumerations `enum_values` (via `eval` / set constraints), `dtype`, and residual symbolic qualifier/unknown predicates `predicates`.
 
-Refinement entailment $\varphi_1 \models \varphi_2$ is decidable in $O(|P_1| + |P_2|)$ time:
-1. Lower tightness: $I_2.\ell > -\infty \implies (I_1.\ell > I_2.\ell) \vee (I_1.\ell = I_2.\ell \wedge (I_1.s_\ell \vee \neg I_2.s_\ell))$.
-2. Upper tightness: $I_2.u < +\infty \implies (I_1.u < I_2.u) \vee (I_1.u = I_2.u \wedge (I_1.s_u \vee \neg I_2.s_u))$.
-3. Nonzero & Non-empty entailment: $\varphi_2.\text{nz} \implies (\varphi_1.\text{nz} \vee I_1 \models x \neq 0)$ and $\varphi_2.\text{ne} \implies \varphi_1.\text{ne}$.
-4. Dtype & Predicate subset: $\varphi_2.\delta_\varphi \implies (\varphi_1.\delta_\varphi = \varphi_2.\delta_\varphi \vee \rho_1.\delta = \varphi_2.\delta_\varphi)$ and $\varphi_2.P \subseteq \varphi_1.P$.
-
-Conjoined literal values `param_val` bound at `port_binder` must satisfy $\varphi_{\text{port}}(\text{param\_val})$ (`RefinementSet.check_literal`), failing statically with `REFINEMENT_VIOLATION` when violated.
+- **Compile-Time $\bot$ Detection:** Contradictory specifications (e.g., `min=10, max=5`, `even` + `odd`, empty intersection of bounds) set `unsatisfiable = True` (`unsat_reason`) and are rejected during manifest auditing and compilation.
+- **Tri-Valued Semantics (`SAT | UNSAT | UNDECIDED`):** Both `entails_status` and `evaluate_literal` return [`REFINEMENT_SAT`](../src/type_system.py), [`REFINEMENT_UNSAT`](../src/type_system.py), or [`REFINEMENT_UNDECIDED`](../src/type_system.py). Unknown unparsed predicates enter `unknown_predicates` and return `UNDECIDED` rather than silently succeeding as `SAT`.
+- **Scalar Unit Algebra:** [`UnitAlgebra`](../src/type_system.py) parses quantity strings (`parse_quantity`, e.g., `"15 mK"` or `"500 ms"`) against declared [`UnitSpec`](../src/schema.py) dimensions (`base_unit`, `scale`, `offset`, `aliases`) and converts values (`convert`, `coerce_value`) before refinement checking.
 
 ---
 
-## 3. Symmetric Monoidal Category & Coercion Coherence ($\mathcal{C}_{\text{coerce}} \subseteq \mathcal{C}$)
+## 3. Symmetric Monoidal Category, Coercion Coherence & Closed-Loop Grounding
 
 ### 3.1 Objects and Morphisms
 
-Let $\mathcal{C}$ denote the Resource-Aware Symmetric Monoidal Category induced by all loaded STRATA domain trees:
-- **Objects**: Finite tensor products of port types $X_1 \otimes \dots \otimes X_n$ with monoidal unit $I = \bot_{\text{void}}$. Structural subtyping and layout/refinement entailment induce canonical identity/subsumption arrows $X \to Y$ whenever `signatures_unify(X, Y)` holds.
-- **Morphisms**: Every `CellSchema` $f$ denotes a resource-graded morphism:
-  $$f : \bigotimes_{i=1}^{n} \mathcal{T}^{\text{in}}_i \multimap^{\varepsilon}_{m} \bigotimes_{j=1}^{k} \mathcal{T}^{\text{out}}_j$$
-  parameterized by `mutation_type` $m \in \{\texttt{pure}, \texttt{immutable}, \texttt{io}, \texttt{in\_place}, \texttt{stateful}, \texttt{stateful\_allocation}, \texttt{combinator}, \texttt{sink}\}$, declared effects $\varepsilon$ (`effects`), optional polymorphic axis propagation (`polymorphic_propagation`), and optional bridge annotation (`bridge_profile`).
+Loaded [`ModuleManifest`](../src/schema.py) modules induce a Resource-Aware Symmetric Monoidal Category $\mathcal{C}$:
+- **Objects:** Tensor products of [`ObjectSignature`](../src/coercion_graph.py) with monoidal unit $I = \mathbf{1}$ (empty codomain `{}` or `void`).
+- **Morphisms:** Every [`MorphismSpec`](../src/schema.py) $f$ denotes a resource- and ambient-graded morphism:
+  $$f : \bigotimes_{i=1}^{n} \mathcal{T}^{\text{in}}_i \multimap^{\varepsilon,\ \mathcal{A}}_{m} \bigotimes_{j=1}^{k} \mathcal{T}^{\text{out}}_j$$
+  parameterized by `mutation_type` $m$, `effects` $\varepsilon$, `ambient_effects`, `polymorphic_propagation`, and optional `coercion_spec` ([`CoercionSpec`](../src/schema.py)).
 
-### 3.2 Strict Coercion Subcategory $\mathcal{C}_{\text{coerce}}$ & Two-Tier Coherence
+### 3.2 Strict Coercion Subcategory $\mathcal{C}_{\text{coerce}}$ (`CoercionSubcategory`)
 
-A critical failure mode in naively typed synthesis graphs is treating *arbitrary unary semantic computations* (e.g., `NUMPY_MEAN_ALL`, `CRYPTO_SHA256_ONESHOT_HEX`, `CV2_ERODE`) as silent type-conversion bridges. STRATA strictly partitions morphisms via an explicit wide subcategory $\mathcal{C}_{\text{coerce}} \subseteq \mathcal{C}$ of **Representation Coercions** (`LiveBridgeGraph`):
+[`is_coercion_morphism`](../src/schema.py) and [`CoercionSubcategory.build`](../src/coercion_graph.py) restrict silent representation coercions to pure/immutable, non-destructive, single-required-domain-input, zero-external-asset, linear-neutral (`value`/`borrow`) morphisms bearing an explicit [`CoercionSpec`](../src/schema.py) (`is_coercion = True`) that strictly changes at least one observable signature axis. Coercion search (`CoercionSubcategory.find_coercions`, bounded by `max_coercion_hops = 3`) enforces Two-Tier Coherence ordered lexicographically by `(is_tier2, total_cost, hop_count)`:
+- **Tier 1 (Lossless):** $\neg\texttt{lossy} \wedge \neg\texttt{requires\_intent}$, admissible whenever alignment requires zero information loss.
+- **Tier 2 (Lossy / Intent-Bearing):** $\texttt{lossy} \vee \texttt{requires\_intent} \vee (r_{\text{out}} < r_{\text{in}})$, admitted iff `allow_lossy` holds and the target slot explicitly constrains at least one changed axis.
 
-$$f \in \text{Mor}(\mathcal{C}_{\text{coerce}}) \iff \begin{cases}
-f.\texttt{bridge\_profile} \neq \bot \ \wedge\ f.\texttt{bridge\_profile.is\_bridge} = \top \\
-m_f \in \{\texttt{pure}, \texttt{immutable}\} \\
-\neg\text{has\_destructive\_effect}(f) \\
-|\text{ReqData}(f)| = 1 \ \wedge\ \text{ReqAsset}(f) = \emptyset \ \wedge\ \text{ReqUnboundScalar}(f) = \emptyset \\
-\mu(\text{in}) \in \{\texttt{value}, \texttt{borrow}\} \ \wedge\ \mu(\text{out}) \in \{\texttt{value}, \texttt{borrow}\} \\
-\Delta(\text{in}, \text{out}) \neq \emptyset
-\end{cases}$$
+Bounded stateful setup insertion (`PrerequisiteGraph`, `max_prerequisite_hops = 2`) is strictly **opt-in** (`settings.enable_prerequisite_planning = False` by default) to separate lossless categorical coercions from PSPACE-hard general prerequisite synthesis.
 
-Within $\mathcal{C}_{\text{coerce}}$, edges partition cleanly into two **Coherence Tiers**:
-- **Tier 1 (Lossless Canonical Isomorphisms / Embeddings)**: $\neg \texttt{lossy} \wedge \neg \texttt{requires\_intent}$ (e.g., `numpy::color_bgr` $\leftrightarrow$ `numpy::color_rgb` $\leftrightarrow$ `pillow::mode_rgb`, `numpy::gray` $\leftrightarrow$ `pillow::mode_grayscale`, `DataFrame` $\to$ `ndarray`). Automatically admissible whenever carrier/layout/typestate alignment requires zero information loss.
-- **Tier 2 (Information-Losing or Intent-Bearing Projections)**: $\texttt{lossy} \vee \texttt{requires\_intent} \vee (r_{\text{out}} < r_{\text{in}})$ (e.g., `CV2_CVT_COLOR_BGR2GRAY`, `NUMPY_TOLIST`, `AUDIO_STEREO_TO_MONO`). Subject to **Coercion Coherence** (`LiveBridgeGraph.find_bridges`):
-  1. Never constructed when `allow_lossy = False`.
-  2. Permitted during planning *only* when the target consumer port explicitly constrains at least one changed axis in $\Delta(e)$ (e.g., consumer requires `typestate = "numpy::gray"` or explicit carrier conversion or concrete target rank/dtype/shape), preventing spurious rank-dropping or lossy silent downgrades on polymorphic $\top$ consumers.
-  3. Penalized with strict lexicographic priority `(is_tier2, total_cost, hop_count)` (`is_tier2 = lossy ∨ requires_intent`) so Tier-1 lossless paths strictly dominate any Tier-2 path.
+#### 3.2.1 Groupoid Core $\mathrm{Iso}(\mathcal{C})$ (`CoercionSubcategory.cancel_round_trip`)
+
+Inside $\mathcal{C}_{\text{coerce}}$, edges flagged with `CoercionSpec.is_isomorphism = True` and `inverse_morphism_id` (validated strictly as Tier-1 lossless, single-input, linear-neutral morphisms with inverse witness) generate the maximal Groupoid Core $\mathrm{Iso}(\mathcal{C}) \subseteq \mathcal{C}_{\text{coerce}}$. Before emitting or chaining conversions, [`CoercionSubcategory._compute_groupoid_core`](../src/coercion_graph.py), [`CoercionSubcategory.cancel_round_trip`](../src/coercion_graph.py), and [`CategoricalPlanner._build_iso_origin_map`](../src/categorical_planner.py) algebraically simplify inverse round-trips ($f^{-1} \circ f \simeq \mathrm{id}_A$ and $f \circ f^{-1} \simeq \mathrm{id}_B$), recovering the pre-coercion handle directly without redundant representation hops.
+
+### 3.3 Calibrated $H_\varnothing$ Retrieval, Two-Stage GBNF Frontend & Feasibility Separation
+
+1. **Calibrated Hybrid Retrieval + $H_\varnothing$ OOD Gate ([`MorphismRetriever`](../src/morphism_retriever.py)):** Combines dense cosine similarity and BM25 lexical scores via Reciprocal Rank Fusion (`retrieval_bm25_weight = 0.25`, `retrieval_rrf_k = 60`), followed by optional batched FP16 cross-encoder reranking. Out-of-universe queries fail early with `OUT_OF_UNIVERSE` under explicit null-hypothesis thresholds (`ood_dense_threshold = 0.38`, `ood_lex_override_coverage = 0.45`, `ood_rerank_threshold = 0.55`).
+2. **Closed-Loop GBNF Neural Frontend ([`IntentDecomposer`](../src/frontends/neural_frontend.py) + [`SchemaGroundedBinder`](../src/frontends/neural_frontend.py)):** Stage 1 decomposes NL requests into an abstract [`ProgramTerm`](../src/intent_ir.py) skeleton; Stage 2 retrieves candidate [`MorphismSpec`](../src/schema.py) domain schemas first and binds literal/enum/asset arguments via a cached hash-keyed GBNF JSON grammar with an explicit `ABSTAIN` signal, tracking provenance (`prompt` vs. `declared_default` vs. `under_specified`) on every [`TermArg`](../src/intent_ir.py).
+3. **Hard Feasibility vs. Calibrated Posterior Scoring ([`CategoricalPlanner`](../src/categorical_planner.py)):** Algebraic checks (carriers, strict layouts, qualified typestates, tri-valued refinements, linear handles, ambient capabilities, asset honesty) strictly filter infeasible candidates ($P = 0$). Surviving valid derivations are ranked by semantic negative log-likelihood plus an MDL coercion depth prior (`mdl_coercion_weight = 0.25`), calibrated against an explicit $H_\varnothing$ mass using `ambiguity_temperature = 0.1`, `ambiguity_entropy_threshold = 0.85`, and `ambiguity_margin_threshold = 0.15`.
+
+### 3.4 Benton's Linear/Non-Linear (LNL) Adjunction $F \dashv G$
+
+End-to-end orchestration in [`StrataPipeline`](../src/strata_pipeline.py) realizes Benton's Linear/Non-Linear (LNL) adjunction between a Cartesian Closed surface category $\mathcal{N}$ (probabilistic neural/lexical intent) and the Symmetric Monoidal resource-linear category $\mathcal{L}$ (`CategoricalPlanner`):
+
+$$\mathcal{N} \underset{G}{\overset{F}{\rightleftarrows}} \mathcal{L} \qquad (F \dashv G,\quad != F \circ G)$$
+
+- **Left Adjoint $F : \mathcal{N} \to \mathcal{L}$ (Realization & Linearization):** [`compile_prompt_to_term`](../src/frontends/__init__.py) ([`IntentDecomposer`](../src/frontends/neural_frontend.py), [`parse_formal_term`](../src/frontends/formal_parser.py)) together with [`MorphismRetriever`](../src/morphism_retriever.py) and [`SchemaGroundedBinder`](../src/frontends/neural_frontend.py) map surface natural language or formal pipelines plus open-context bindings $\Gamma_0$ into a validated [`ProgramTerm`](../src/intent_ir.py) DAG whose handles enter $\mathcal{L}$ under substructural discipline.
+- **Right Adjoint $G : \mathcal{L} \to \mathcal{N}$ (Lowering & Surface Embedding):** [`lower_and_emit`](../src/derivation_lowerer.py) driven by [`LexicalLanguageBackend`](../src/language_backend.py) / [`PythonASTBackend`](../src/language_backend.py) projects valid linear derivations back into executable surface syntax (`format_function_header`, `format_return_statement`, `render_fmap_assignment`) and execution artifacts (`PipelineRunResult`). Pure `value`-mode objects (`resource_mode == "value"`) witness the exponential comonad $! = F \circ G$ permitting contraction across multiple consumers and container `fmap` lifting without violating linear resource safety on `acquire`/`release` handles.
 
 ---
 
 ## 4. Typing Judgments & Substructural Inference Rules
 
-Planning constructs well-typed derivations $\Gamma; \Delta; \mathcal{R} \vdash \vec{n} \dashv \Gamma'; \Delta'; \mathcal{R}'$ where $\Gamma : \text{Var} \to \mathcal{T}$ is the carrier/typestate/refinement environment, $\Delta \subseteq \text{Var}$ is the set of active linear handles (`acquire` minus `release`), and $\mathcal{R} \subseteq \text{Var}$ is the released-handle tombstones set.
+Planning constructs derivations in context $\Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash \vec{n} \dashv \Gamma'; \Delta'; \mathcal{R}'; \mathcal{B}'; \mathcal{A}'$, where $\Gamma : \text{Var} \to \mathcal{T}$ maps variables to signatures, $\Delta$ tracks active linear handles (`acquire` minus `release`), $\mathcal{R}$ is the monotonic tombstone set of released handles, $\mathcal{B}$ maps borrowed/derived handles to transitive owning linear handles (`borrow_owners`), and $\mathcal{A}$ tracks live singleton ambient capabilities.
 
-### [T-Var / T-Sub] Subsumption & Alias Preservation
-$$\frac{\Gamma(x) = \mathcal{T}_1 \quad x \notin \mathcal{R} \quad \text{signatures\_unify}(\mathcal{T}_1, \mathcal{T}_2)}{\Gamma; \Delta; \mathcal{R} \vdash x : \mathcal{T}_2 \dashv \Gamma; \Delta; \mathcal{R}}$$
+### [T-Var / T-Sub] Liveness, Owner Check & Unification
+$$\frac{\Gamma(x) = \mathcal{T}_1 \quad x \notin \mathcal{R} \quad \mathcal{B}(x) \cap \mathcal{R} = \emptyset \quad \text{signatures\_unify}(\mathcal{T}_1, \mathcal{T}_2, \theta)}{\Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash x : \mathcal{T}_2 \dashv \Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A}}$$
 
 ### [T-Coerce] Multi-Hop Coercion Insertion
-$$\frac{\Gamma(x) = \mathcal{T}_{\text{src}} \quad x \notin \mathcal{R} \quad p = [e_1; \dots; e_k] \in \mathcal{C}_{\text{coerce}}(\mathcal{T}_{\text{src}}, \mathcal{T}_{\text{dst}}) \quad \mathcal{T}' = \text{apply}^*_p(\mathcal{T}_{\text{src}})}{\Gamma; \Delta; \mathcal{R} \vdash p(x) : \mathcal{T}' \dashv \Gamma; \Delta; \mathcal{R}}$$
-where $\text{apply}(e, \mathcal{T})$ respects `e.cell.polymorphic_propagation` (`preserves_layout`, `preserves_typestate`).
+$$\frac{\Gamma(x) = \mathcal{T}_{\text{src}} \quad x \notin \mathcal{R} \quad \mathcal{B}(x) \cap \mathcal{R} = \emptyset \quad p = [e_1; \dots; e_k] \in \mathcal{C}_{\text{coerce}}(\mathcal{T}_{\text{src}}, \mathcal{T}_{\text{dst}}) \quad \mathcal{T}' = \text{apply}^*_p(\mathcal{T}_{\text{src}})}{\Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash p(x) : \mathcal{T}' \dashv \Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A}}$$
 
-### [T-Call] Monoidal Multi-Output Application & Polymorphic Propagation
-Let cell $f$ have required data inputs $p_1,\dots,p_n$ (excluding any port explicitly bound to a prompt-grounded literal/enum parameter in `IRNode.params`), optional data inputs optionally matched against remaining explicit `$var` inputs, non-data parameters grounded via prompt/defaults/slot-fill and checked against `RefinementSet.check_literal`, external assets strictly grounded from prompt (`UNBOUND_EXTERNAL_ASSET` / `MISSING_EXTERNAL_ASSET` otherwise), and output ports $q_1 : \mathcal{T}^{\text{out}}_1, \dots, q_m : \mathcal{T}^{\text{out}}_m$ bound to variables $y_1,\dots,y_m$:
+### [T-Call] Multi-Output Application, Linear Handles & Ambient Capabilities
+For [`MorphismSpec`](../src/schema.py) $f$ with domain slots wired via shared [`UnificationEnv`](../src/type_system.py) $\theta$, literal/enum slots unit-coerced and validated by `RefinementAlgebra.evaluate_literal`, external asset slots verified as `provenance == "prompt"`, linear release set $\Delta_{\text{rel}} \subseteq \Delta$, linear acquire set $\Delta_{\text{acq}}$, borrow ownership edges $\mathcal{B}_{\text{new}}$, and ambient acquire/require/release actions ($\mathcal{A}_{\text{req}} \subseteq \mathcal{A}$ and $\mathcal{A}_{\text{rel}} \subseteq \mathcal{A}$):
 
 $$\frac{\begin{array}{c}
-\forall i.\ \Gamma; \Delta; \mathcal{R} \vdash \text{wire}(p_i) : \mathcal{T}^{\text{in}}_i \quad
-\forall k.\ \varphi_{k}(\text{lit}_k) = \top \quad
-\mathcal{T}'_j = \text{prop}_f(\mathcal{T}_{\text{src}}, \mathcal{T}^{\text{out}}_j) \\
-\Delta_{\text{rel}} = \{v \mid (p_i \mapsto v) \wedge \mu(p_i) = \texttt{release}\} \quad
-\Delta_{\text{acq}} = \{y_j \mid \mu(q_j) = \texttt{acquire}\}
-\end{array}}{\Gamma; \Delta; \mathcal{R} \vdash (y_1,\dots,y_m) = f(\dots) \dashv \Gamma[y_j \mapsto \mathcal{T}'_j];\ (\Delta \setminus \Delta_{\text{rel}}) \cup \Delta_{\text{acq}};\ \mathcal{R} \cup \Delta_{\text{rel}}}$$
+\forall i.\ \Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash \text{wire}(p_i) : \mathcal{T}^{\text{in}}_i \quad
+\forall k.\ \varphi_k(\text{lit}_k) = \texttt{SAT} \quad
+\mathcal{T}'_j = \text{prop}_f(\theta, \mathcal{T}_{\text{src}}, \mathcal{T}^{\text{out}}_j) \\
+\Delta_{\text{rel}} \subseteq \Delta \quad
+\mathcal{A}_{\text{req}} \cup \mathcal{A}_{\text{rel}} \subseteq \mathcal{A} \quad
+\Delta' = (\Delta \setminus \Delta_{\text{rel}}) \cup \Delta_{\text{acq}} \quad
+\mathcal{A}' = (\mathcal{A} \setminus \mathcal{A}_{\text{rel}}) \cup \mathcal{A}_{\text{acq}}
+\end{array}}{\Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash \vec{y} = f(\dots) \dashv \Gamma[\vec{y} \mapsto \mathcal{T}'];\ \Delta';\ \mathcal{R} \cup \Delta_{\text{rel}};\ \mathcal{B} \cup \mathcal{B}_{\text{new}};\ \mathcal{A}'}$$
 
-### [T-Mut] In-Place Typestate Update
-When `f.mutation_type == "in_place"` and wired input variable $v$ unifies in carrier with produced output port $q_j : \mathcal{T}'_j$:
-$$\Gamma[v \mapsto \mathcal{T}'_j]$$
-updates the linear/stateful alias of $v$ directly in place (e.g., mutating `matplotlib::axes_initialized` to `matplotlib::axes_with_content`).
+Free codomain type variables not determined by $\theta$ fail static unification. For `mutation_type == "in_place"`, matching wired aliases update directly in $\Gamma$.
 
-### [T-Branch] Balanced Linear Choice & Lattice Join
-For structured `branch(cond, body, else_body)`:
-- Both branches evaluate under active linear context $(\Gamma, \Delta, \mathcal{R})$ with `require_all_closed = False`.
-- **Two-Branch Rule**: Requires $\Delta_{\text{then}} = \Delta_{\text{else}}$ (otherwise `UNBALANCED_BRANCH_RESOURCES`). Exit context becomes $\Delta' = \Delta_{\text{then}}$, $\mathcal{R}' = \mathcal{R}_{\text{then}} \cup \mathcal{R}_{\text{else}}$, and result type becomes the poset/interval join $\mathcal{T}_{\text{out}} = \mathcal{T}_{\text{then}} \sqcup \mathcal{T}_{\text{else}}$ (`join_port_types`).
-- **One-Sided Branch (`else_body = []`)**: Requires $\Delta_{\text{then}} = \Delta \wedge \mathcal{R}_{\text{then}} = \mathcal{R}$ (otherwise `UNBALANCED_BRANCH_RESOURCES`), joining output type against pre-branch $\Gamma(\text{out})$ or widening carrier to `Optional[T]`.
+### [T-Branch] Balanced Linear Choice, Ambient Equality & Lattice Join
+For `BranchTerm(cond, body, else_body)`:
+- **Two-Branch:** Both arms evaluate from $(\Gamma, \Delta, \mathcal{R}, \mathcal{B}, \mathcal{A})$ with `require_all_closed = False`. Soundness requires $\Delta_{\text{then}} = \Delta_{\text{else}}$ and $\mathcal{A}_{\text{then}} = \mathcal{A}_{\text{else}}$ (`UNBALANCED_BRANCH_RESOURCES`). Exit state becomes $\Delta' = \Delta_{\text{then}}$, $\mathcal{A}' = \mathcal{A}_{\text{then}}$, $\mathcal{R}' = \mathcal{R}_{\text{then}} \cup \mathcal{R}_{\text{else}}$, $\mathcal{B}' = \mathcal{B}_{\text{then}} \cup \mathcal{B}_{\text{else}}$, and output types join via [`join_object_signatures`](../src/coercion_graph.py).
+- **One-Sided (`else_body = []`):** Requires $\Delta_{\text{then}} = \Delta$, $\mathcal{A}_{\text{then}} = \mathcal{A}$, and $\mathcal{R}_{\text{then}} = \mathcal{R}$, widening unaligned branches via `Optional[T]`.
 
-### [T-Loop] Resource-Invariant Iteration
-For structured `loop(cond, iter, body)`:
-- Loop induction variable $x$ receives deduced element type `(rank = max(0, r - 1), carrier = dtype if r == 1 else container_carrier)`.
-- Body evaluates under $(\Gamma[x \mapsto \mathcal{T}_x], \Delta, \mathcal{R})$ with `require_all_closed = False`.
-- Requires **Resource Neutrality**: $\Delta_{\text{body}} = \Delta$ (no handle leaked across loop iterations) AND $(\mathcal{R}_{\text{body}} \setminus \mathcal{R}) \cap \Delta = \emptyset$ (no outer linear handle double-released inside a loop); otherwise fails with `UNBALANCED_LOOP_RESOURCES`.
+### [T-Loop] Resource-Neutral Iteration
+For `LoopTerm(cond, iter, body)`:
+- Body evaluates under $(\Gamma[x \mapsto \mathcal{T}_x], \Delta, \mathcal{R}, \mathcal{B}, \mathcal{A})$ with `require_all_closed = False`.
+- Requires **Resource & Ambient Neutrality**: $\Delta_{\text{body}} = \Delta$, $\mathcal{A}_{\text{body}} = \mathcal{A}$, and $(\mathcal{R}_{\text{body}} \setminus \mathcal{R}) \cap \Delta = \emptyset$, rejecting loop leaks or outer handle double-releases with `UNBALANCED_LOOP_RESOURCES`.
+
+### [T-FMap] Unary Covariant Container Endofunctor Lifting
+For a unary pure/value morphism $g : A \multimap B$ (`_is_functor_liftable_morphism`: `resource_mode == "value"`, immutable `mutation_type`, zero linear/ambient effects) applied to an upstream value container $x : F[A]$ (`unwrap_unary_functor_carrier`) whose active [`LanguageSpec.functor_map_templates`](../src/schema.py) declares a lowering template for $F$:
+
+$$\frac{\Gamma(x) = F[A] \quad \texttt{resource\_mode}(x) = \texttt{value} \quad g : A \to B \in \text{PureValue} \quad F \in \text{dom}(\texttt{functor\_map\_templates})}{\Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A} \vdash \texttt{fmap}(g)(x) : F[B] \dashv \Gamma; \Delta; \mathcal{R}; \mathcal{B}; \mathcal{A}}$$
+
+Implemented via [`CategoricalPlanner._try_functor_lifting`](../src/categorical_planner.py) and lowered via [`LexicalLanguageBackend.render_fmap_assignment`](../src/language_backend.py).
+
+### [T-OpenCtx / T-Lam] Open-Context $\Gamma_0$ Seeding & Closed Monoidal `LambdaTerm`
+For a [`ProgramTerm`](../src/intent_ir.py) declaring open pre-bound context bindings `initial_context` ($\Gamma_0$) or closed monoidal curried parameters (`function_name`, `function_params` $\vec{p}$, `function_defaults` $\vec{v}_0$):
+
+$$\frac{\Gamma_0 = \text{initial\_context} \cup [p_i \mapsto \tau_i]_{p_i \in \text{function\_params}} \quad \Gamma_0; \emptyset; \emptyset; \emptyset; \emptyset \vdash \vec{n} : \tau_{\text{ret}} \dashv \Gamma'; \Delta'; \mathcal{R}'; \mathcal{B}'; \mathcal{A}'}{\emptyset; \emptyset; \emptyset; \emptyset; \emptyset \vdash \lambda(\vec{p} = \vec{v}_0).\ \vec{n} : \left(\bigotimes_i \tau_i\right) \multimap \tau_{\text{ret}}}$$
+
+[`CategoricalPlanner.derive`](../src/categorical_planner.py) seeds `_plan_block` with `initial_env` derived from $\Gamma_0$, `function_params`, and inferred `function_defaults` carriers, `_wire_domain_inputs` permits wiring pre-bound context variables into scalar/identifier/enum slots, and [`lower_and_emit`](../src/derivation_lowerer.py) emits `format_function_header` + indented body + `format_return_statement` when `function_name` is specified.
 
 ---
 
-## 5. Soundness Theorems & Proof Sketches
+## 5. Soundness Theorems, Proof Sketches & Scope Assumptions
 
-### Theorem 1 (Type, Shape & Refinement Preservation)
-*If $\Gamma; \Delta; \mathcal{R} \vdash P \dashv \Gamma'; \Delta'; \mathcal{R}'$ succeeds cleanly in Layer 2/3, then every call's input carrier $\tau$, symbolic layout $\rho$ (rank, shape, dtype, length), typestate $\sigma$, and refinement invariants $\varphi$ are satisfied at binding time, and every bound constant literal satisfies $\varphi(\text{lit}) = \top$.*
+### Theorem 1 (Type, Layout, Variance & Refinement Preservation)
+*If `CategoricalPlanner.derive` returns `ok = True` and `derivation_lowerer.lower_and_emit` succeeds cleanly, then under manifest fidelity every domain slot's carrier $\tau$ (including constructor variance and multi-slot shared type variables), strict layout $\rho$, qualified typestate $\sigma$, and decidable refinement invariants $\varphi$ are satisfied, and every constant literal satisfies $\varphi(\text{lit}) = \texttt{SAT}$.*
 
-**Proof Sketch**: By structural induction over the derivation tree using `[T-Call]`, `[T-Mut]`, `[T-Coerce]`, `[T-Branch]`, and `[T-Loop]`. `signatures_unify` verifies poset membership $A \le_{\mathcal{C}} B$ (multi-parent BFS + variance), shape substitution `unify_shapes`, typestate DAG inheritance, and `RefinementSet.entails`. Whenever `[T-Branch]` joins divergent paths via `join_port_types`, join computes the lattice LUB $(\tau_1 \sqcup \tau_2, \sigma_1 \sqcup \sigma_2, \varphi_1 \sqcup \varphi_2)$ and drops non-invariant shape axes, ensuring any downstream consumer accepting $\mathcal{T}_1 \sqcup \mathcal{T}_2$ accepts values produced by either runtime branch. Concrete literal bindings are checked eagerly in `bind_and_emit` via `RefinementSet.check_literal`. $\square$
+**Proof Sketch**: By structural induction over derivations generated in [`CategoricalPlanner._plan_block`](../src/categorical_planner.py) and `_wire_domain_inputs`. Multi-slot calls thread a single shared [`UnificationEnv`](../src/type_system.py) across `signatures_unify`, forcing consistent instantiations and rejecting free codomain variables. Strict layouts reject unverified `rank=None` producers when a concrete rank is demanded unless `rank_polymorphic=True`. `RefinementAlgebra.entails_status` and `evaluate_literal` operate tri-valuably (`SAT | UNSAT | UNDECIDED`) with compile-time $\bot$ rejection. Control-flow branches join via `join_object_signatures`, preserving sound upper bounds in $\Gamma'$. $\square$
 
-### Theorem 2 (Substructural Linear Resource & Borrow-Lifetime Safety)
-*For any top-level plan accepted with deliverable $d$, every handle acquired during execution is either returned as $d$ or released exactly once across all control-flow paths, no variable in $\mathcal{R}$ is dereferenced after release, and no borrowed child handle/view whose owning resource has been released is dereferenced after owner release.*
+### Theorem 2 (Substructural Linear, Borrow-Lifetime & Ambient Safety)
+*For any top-level derivation accepted for deliverable $d$, every linear handle in $\Delta$ is either returned as $d$ or released at most and at least once on every path, every ambient capability token in $\mathcal{A}$ is released cleanly ($\mathcal{A}_{\text{exit}} = \emptyset$), and no released handle or borrow whose transitive owner is in $\mathcal{R}$ is dereferenced.*
 
-**Proof Sketch**: `[T-Var]` and `_check_var_live` enforce both $x \notin \mathcal{R}$ and $\forall o \in \text{owners}(x).\ o \notin \mathcal{R}$ prior to variable wiring and inside `loop`/`branch` headers and `condition` tokens. In `[T-Call]`, every port with $\mu = \texttt{release}$ moves its bound handle $v$ from $\Delta$ to $\mathcal{R}$ monotonically, while any `borrow` output or child handle derived from a live borrowed/acquired owner records its transitive `borrow_owners` tuple so owner release invalidates all dependent borrows. `[T-Branch]` enforces $\Delta_{\text{then}} = \Delta_{\text{else}}$, unions tombstones $\mathcal{R}_{\text{then}} \cup \mathcal{R}_{\text{else}}$ and borrow-owner dependencies, and forbids unsafe outer releases in single-arm branches. `[T-Loop]` enforces $\Delta_{\text{body}} = \Delta$ and forbids releasing outer handles in $\Delta$. At program exit (`require_all_closed = True`), top-level acceptance asserts $\Delta_{\text{exit}} \subseteq \{d\}$, guaranteeing zero leaked linear handles. $\square$
+**Proof Sketch**: `_check_var_live` checks both $x \notin \mathcal{R}$ and $\forall o \in \mathcal{B}(x).\ o \notin \mathcal{R}$ prior to every slot wire and control-flow header. `[T-Call]` enforces $v \in \Delta$ prior to `release(v)`, preventing unacquired or duplicate releases, while updating $\mathcal{B}$ for `borrow` outputs and enforcing $\mathcal{A}_{\text{req}} \cup \mathcal{A}_{\text{rel}} \subseteq \mathcal{A}$ on ambient capabilities. `[T-Branch]` and `[T-Loop]` propagate `exit_released_resources`, `exit_borrow_owners`, and `exit_ambient_tokens` out of blocks and assert equality/neutrality. At top-level exit (`require_all_closed = True`), planning asserts $\Delta_{\text{exit}} \subseteq \{d\}$ and $\mathcal{A}_{\text{exit}} = \emptyset$. $\square$
 
 ### Theorem 3 (Refinement & External Asset Honesty)
-*No synthesis trace accepted by STRATA fabricates an external filesystem/network resource (`value_class = "external_asset"`) via LLM slot-filling or default guesswork, and no constant numeric literal violating a declared refinement bound passes Layer 3 emission.*
+*No accepted derivation fabricates an external filesystem/network asset (`value_class = "external_asset"`) via `declared_default` or LLM estimation, and no literal violating a decidable refinement passes `lower_and_emit`.*
 
-**Proof Sketch**: `IRParamValue._validate_asset_honesty` rejects `value_class == "external_asset" ∧ provenance == "estimated"`. Layer 2 `_check_external_assets` requires `provenance == "prompt"` for every required external asset port before planning succeeds. Layer 3 `make_slot_fill_fn` explicitly filters out `external_asset` ports, and `port_binder.bind_and_emit` refuses `UNBOUND_EXTERNAL_ASSET` without fallback and `REFINEMENT_VIOLATION` via `RefinementSet.check_literal`. $\square$
+**Proof Sketch**: [`TermArg._validate_asset_honesty`](../src/intent_ir.py) rejects `value_class == "external_asset"` paired with estimated provenance; `CategoricalPlanner` (`_check_external_assets`) rejects missing/unprompted assets prior to lowering; and `derivation_lowerer.lower_and_emit` verifies literal bounds via `RefinementAlgebra` and [`UnitAlgebra`](../src/type_system.py). $\square$
 
 ### Theorem 4 (Coercion Coherence)
-*Every auto-inserted bridge edge $e$ belongs strictly to $\mathcal{C}_{\text{coerce}}$ (`bridge_profile.is_bridge = True`, pure/immutable, no destructive effects, linear-neutral), and Tier-2 lossy/intent-bearing coercions are never inserted without an explicit downstream axis constraint.*
+*Every auto-inserted bridge edge $e$ lies strictly in $\mathcal{C}_{\text{coerce}}$ (`is_coercion = True`, pure/immutable, non-destructive, single domain input, linear-neutral), and Tier-2 lossy coercions are never inserted unless an explicit downstream axis constraint triggers them.*
 
-**Proof Sketch**: `LiveBridgeGraph.build` filters strictly by `bp.is_bridge == True` and `mutation_type in ("pure", "immutable")` with zero destructive effects and `resource_mode in ("value", "borrow")`, ensuring domain computations never masquerade as silent type conversions. `LiveBridgeGraph.find_bridges` admits Tier-2 edges iff `allow_lossy` holds and at least one axis in `e.deltas` is explicitly constrained (strict non-subtype target carrier when `carrier` changes, non-`any` typestate, or non-null layout/invariant constraint) on `dst`. Edge cost ordering `(is_tier2, total_cost, hop_count)` ensures lossless Tier-1 paths are always preferred when both exist. $\square$
+**Proof Sketch**: Guaranteed directly by `is_coercion_morphism`, `CoercionSubcategory.build`, and lexicographic shortest-path filtering `(is_tier2, total_cost, hop_count)` inside `CoercionSubcategory.find_coercions`. $\square$
+
+### 5.1 Explicit Scope Assumptions & Formal Limitations
+
+Peer-review clarity requires stating the exact boundaries outside Theorems 1–4:
+1. **Closed-World Morphism Basis:** Synthesis composes morphisms from the free graded monoidal category of loaded manifests (plus `BranchTerm`/`LoopTerm`). Arbitrary from-scratch imperative algorithms (e.g., general `DS-1000` / `BigCodeBench` snippets without loaded basis primitives) cannot be synthesized and are refused as out-of-basis.
+2. **Soundness Modulo Axiom Fidelity:** Proofs hold relative to loaded [`ModuleManifest`](../src/schema.py) specifications. Inaccurate manifest annotations (e.g., misclassifying an `external_asset` slot as `"literal"` or omitting an `ambient_effects` entry) propagate linearly to planning behavior.
+3. **Decidability Ceiling & Data-Dependent Shapes:** Static refinements cover a decidable quantifier-free fragment (bounds, parity, divisibility, non-empty, finite enums, symbolic qualifier tags). Data-dependent runtime cardinalities (e.g., filtered rows) remain symbolic dimensions and cannot statically prevent runtime data exceptions.
+4. **Neural Intent Fidelity Ceiling:** Static soundness proves *algebraic validity*, not semantic intent equivalence under ambiguous phrasing or small-model misextraction (0.8B vs. 7B intent classification limits).
+5. **Universe Authoring Cost & Annotation Granularity:** Organizations supplying hot-swappable SDKs must author accurate manifests; coarse `Any` annotations reduce static precision without compromising runtime honesty.
+6. **Stateful Prerequisite Search Complexity:** Lossless coercion search over $\mathcal{C}_{\text{coerce}}$ is polynomial, whereas unconstrained stateful prerequisite synthesis across general morphisms is PSPACE-hard and remains gated (`enable_prerequisite_planning = False`, depth $\le 2$).
 
 ---
 
@@ -185,12 +205,12 @@ For structured `loop(cond, iter, body)`:
 
 | Formal Construct | Authoritative Implementation Module & Symbol |
 | :--- | :--- |
-| Type AST $\tau$ & Multi-Parent DAG Poset $(\mathcal{C}, \le_{\mathcal{C}}, \sqcup, \sqcap)$ | [src/type_system.py](../src/type_system.py): `CarrierType`, `parse_carrier`, `BoundedPoset` |
-| Layout & Symbolic Shape Unification $\rho$ | [src/type_system.py](../src/type_system.py): `unify_shapes`, `join_shapes`; [src/bridge_graph.py](../src/bridge_graph.py): `CanonicalPortType` |
-| Interval & Predicate Refinement Lattice $\varphi$ | [src/type_system.py](../src/type_system.py): `RefinementSet` |
-| 4-Component Subsumption & Lattice Join | [src/bridge_graph.py](../src/bridge_graph.py): `signatures_unify`, `join_port_types`, `propagate_polymorphic_signature` |
-| Coercion Subcategory $\mathcal{C}_{\text{coerce}}$ & Two-Tier Search | [src/bridge_graph.py](../src/bridge_graph.py): `LiveBridgeGraph.build`, `LiveBridgeGraph.find_bridges` |
-| Tuple Destructuring Assignment Syntax | [src/frontends/formal_regex.py](../src/frontends/formal_regex.py): `parse_formal_prompt` |
-| Substructural Linear Planner (`[T-Call]`, `[T-Mut]`, `[T-Branch]`, `[T-Loop]`) | [src/typed_planner.py](../src/typed_planner.py): `TypedIRPlanner._plan_block`, `TypedIRPlanner._wire_data_inputs` |
-| Monoidal Emission & Literal Refinement Enforcement | [src/port_binder.py](../src/port_binder.py): `bind_and_emit` |
-| Multi-Parent Poset Compilation & Loading | [src/lattice_db.py](../src/lattice_db.py): `load_compiled_lattice`; [src/strata_pipeline.py](../src/strata_pipeline.py): `StrataPipeline.from_trees` |
+| Manifest, Slot, Format, Unit, Ambient, Language & Coercion Schemas | [src/schema.py](../src/schema.py): `ModuleManifest`, `MorphismSpec`, `SlotSpec`, `FormatSpec`, `UnitSpec`, `AmbientEffectSpec`, `LanguageSpec`, `CoercionSpec`, `LayoutContract` |
+| Carrier Poset $\mathcal{C}$, Variance, Union, Shape $\rho$, Refinement $\varphi$ & Units | [src/type_system.py](../src/type_system.py): `CarrierType`, `CarrierLattice`, `UnificationEnv`, `RefinementAlgebra`, `UnitAlgebra`, `unify_shapes`, `join_shapes`, `unwrap_unary_functor_carrier` |
+| 4-Component Subsumption, Join, $\mathcal{C}_{\text{coerce}}$ & Groupoid Core $\mathrm{Iso}(\mathcal{C})$ | [src/coercion_graph.py](../src/coercion_graph.py): `ObjectSignature`, `signatures_unify`, `join_object_signatures`, `propagate_polymorphic_signature`, `CoercionSubcategory` (`is_isomorphism`, `inverse_of`, `cancel_round_trip`), `PrerequisiteGraph` |
+| Surface Intent AST (`BranchTerm`, `LoopTerm`, `ApplyTerm`, Open Context $\Gamma_0$, `LambdaTerm`) | [src/intent_ir.py](../src/intent_ir.py): `IntentTerm`, `ProgramTerm` (`initial_context`, `function_name`, `function_params`, `function_defaults`), `TermArg`; [src/frontends/formal_parser.py](../src/frontends/formal_parser.py): `parse_formal_term` |
+| Two-Stage Closed-Loop GBNF Neural Frontend ($F$ Surface $\to$ IR) | [src/frontends/neural_frontend.py](../src/frontends/neural_frontend.py): `IntentDecomposer`, `SchemaGroundedBinder`, `compile_neural_program_term`, `bind_program_to_schemas` |
+| Calibrated Hybrid Retrieval & $H_\varnothing$ OOD Gate | [src/morphism_retriever.py](../src/morphism_retriever.py): `MorphismRetriever`, `build_morphism_document` |
+| Substructural Linear Planner, Groupoid Simplification & `fmap` Lifting ($\mathcal{L}$) | [src/categorical_planner.py](../src/categorical_planner.py): `CategoricalPlanner`, `DerivationResult`, `DerivationStep` (`fmap_container`, `fmap_slot`), `CandidateDerivation` |
+| Language-Driven Lowering & Adjunction Right Adjoint $G$ (`DerivationLowerer`) | [src/derivation_lowerer.py](../src/derivation_lowerer.py): `lower_and_emit`, `LoweredStep`, `LowerEmitResult`; [src/language_backend.py](../src/language_backend.py): `PythonASTBackend`, `LexicalLanguageBackend` (`render_fmap_assignment`, `format_function_header`, `format_return_statement`) |
+| Precompiled SQLite v`7` Universe & LNL End-to-End Pipeline ($F \dashv G$) | [src/universe_db.py](../src/universe_db.py): `CompiledUniverse`, `ensure_universe_compiled`, `load_compiled_universe`; [src/strata_pipeline.py](../src/strata_pipeline.py): `StrataPipeline`, `StrataPipeline.from_modules` |

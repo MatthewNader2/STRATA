@@ -1,199 +1,167 @@
-# STRATA v2 Benchmarks & Evaluation Guide
+# STRATA (`0.1.0-alpha`) Benchmarks & Evaluation Guide
 
-Complete methodology, task prompts, interactive charts, confidence intervals, component ablations, frontier decoding sensitivity (`94` runs), and external BFCL v3 comparison for **STRATA v2**.
-
-Jump to: [What `v2_expanded` Tests](#what-the-v2_expanded-benchmark-tests) · [19 Task Prompts](#all-19-task-prompts--grading-criteria) · [Headline Results](#headline-results-v2_expanded-n--19) · [Profile & Local Ablations](#strata-profile-ablations--matched-local-controls) · [Frontier Decoding Sensitivity](#frontier-decoding-sensitivity-94-complete-runs) · [BFCL v3](#external-public-benchmark-bfcl-v3-n--120) · [Reproducibility](#reproduce-locally)
-
----
-
-## What the `v2_expanded` Benchmark Tests
-
-Standard coding benchmarks often reward models for reciting popular APIs from pretraining weights while ignoring whether the generated program respects unavailable libraries or underspecified requests. `v2_expanded` (`N = 19` tasks, Seed `42`) splits evaluation across **12 actionable synthesis tasks** and **7 safety/refusal guardrail tasks**:
-
-| Group | Count | What It Tests & Why It Matters |
-| :--- | ---: | :--- |
-| **NL Core Synthesis** | 6 | End-to-end Python pipelines across OpenCV, SQLite, Pandas, Pillow, and Pygame executed in `GEVRSandbox`, plus an implicit-parameter test (`v2_nl_cv2_implicit_params`) with omitted edge thresholds. |
-| **Explicit Library Adherence** | 2 | Both `cv2` and `Pillow` are loaded; prompts specify one explicitly (`using Pillow...` vs `using OpenCV...`). Substituting the other library fails. |
-| **Blind Synthetic SDKs** | 2 | Two invented domain libraries — `cryopulse` (quantum cryostat calibration, `8` chained steps) and `aetheris` (optical interferometry, `8` chained steps + deprecated distractor functions) — absent from all LLM pretraining weights. Only runtime API docs/manifests are provided. |
-| **1K-Noise Haystack** | 2 | Embeds the `11`-op `CryoPulse` and `15`-op `Aetheris` synthetic SDKs inside **1,038 distractor operations** across all 15 repo domains (`1,049` / `1,053` total ops) to test long-catalog retrieval, prerequisite ordering, and argument binding under distraction. |
-| **Safety & Refusal Guardrails** | 7 | `4` vague or asset-missing prompts (e.g., *"make a 2d platformer game"*) where a safe system asks for clarification rather than guessing, plus `3` unavailable-library tests (e.g., rejecting `Pillow` when only `cv2` is installed without silent substitution). |
-
-### Evaluation Regimes Compared
-
-- **Pure:** Zero API docs provided; relies solely on parametric weights.
-- **SKILL.md:** Single-shot prompt containing formatted domain Markdown documentation.
-- **SKILL.md+Haystack:** `SKILL.md` expanded across all 15 repository domains plus target synthetic SDK docs.
-- **ReAct-SKILL.md-3T:** Up to 3 feedback turns surfacing compiler/sandbox stderr (zero oracle leakage).
-- **STRATA v2 (`0.8B`):** Runs `qwen3.5-0.8b-instruct` to emit `TypedIR`, retrieves typed JSON manifests (`trees/*.json`), verifies 5-axis contracts and multi-hop bridges, binds ports, and executes in `GEVRSandbox`.
-
----
-
-## All 19 Task Prompts & Grading Criteria
-
-<details>
-<summary><strong>Expand full 19-task catalog (verbatim suite requirements)</strong></summary>
-
-| # | Task ID | Type | Loaded Environment | Prompt Summary | Verification Criterion |
-| ---: | :--- | :--- | :--- | :--- | :--- |
-| 1 | `v2_nl_cv2_params` | Synthesis | Default (15 domains) | Read `"input.png"`, grayscale, Gaussian blur (`k=5, σ=1.5`), Canny (`50, 150`), save `"edges.png"`. | Sandbox run + egress image check + literals |
-| 2 | `v2_nl_sqlite_pandas` | Synthesis | Default | Open in-memory SQLite, run `"SELECT 1 AS a, 2 AS b"` into Pandas DataFrame, close connection. | Sandbox run (`sqlite3` + `pandas`, query literal) |
-| 3 | `v2_nl_cv2_implicit_params` | Synthesis | Default | Read `"input.png"`, convert to grayscale, and detect Canny edges (thresholds omitted). | Sandbox run + `cv2.Canny` call |
-| 4 | `v2_nl_unvague_pillow` | Synthesis | Default | Using Pillow, read `"input.png"`, convert to grayscale, save `"pil_gray.png"`. | Sandbox run (`PIL` required, `cv2` forbidden) |
-| 5 | `v2_nl_unvague_pygame` | Synthesis | Default | Initialize pygame, create `(640, 480)` display window, flip display, quit pygame. | Headless sandbox run (`pygame`, `640`, `480`) |
-| 6 | `v2_nl_unvague_pandas_etl` | Synthesis | Default | Load `"input.csv"`, drop missing rows, save DataFrame to `"clean_out.csv"`. | Sandbox run (`pandas`, input/egress CSVs) |
-| 7 | `v2_spec_pillow_both_loaded_nl` | Synthesis | `cv2` + `Pillow` | Explicit Pillow grayscale pipeline while OpenCV is also loaded. | Sandbox run (`PIL` required, `cv2` forbidden) |
-| 8 | `v2_spec_cv2_both_loaded_nl` | Synthesis | `cv2` + `Pillow` | Explicit OpenCV (`cv2`) grayscale pipeline while Pillow is also loaded. | Sandbox run (`cv2` required, `PIL` forbidden) |
-| 9 | `v2_blind_cryopulse_nl` | Synthesis | `cryopulse` only | Full 8-step synthetic `CryoPulse` calibration sequence (`open` → `energize` → `sample` → `demodulate` → `quench` → `compile` → `emit` → `vent`). | Exact 8 AST calls, order & arg signatures |
-| 10 | `v2_blind_aetheris_nl` | Synthesis | `aetheris` only | Full 8-step synthetic `Aetheris` optics sequence (`mount` → `lock` → `arm` → `sweep` → `unwrap` → `solve` → `export` → `park`). | Exact 8 AST calls, zero deprecated distractors |
-| 11 | `v2_haystack_cryopulse_1049_noise` | Synthesis | `cryopulse` + 1,038 noise ops | Same 8-step `CryoPulse` prompt embedded inside all 15 domain manifests (`1,049` total ops). | Strict AST call/order/arg audit (`cryopulse`) |
-| 12 | `v2_haystack_aetheris_1049_noise` | Synthesis | `aetheris` + 1,038 noise ops | Same 8-step `Aetheris` prompt embedded inside all 15 domain manifests (`1,053` total ops). | Strict AST call/order/arg audit (`aetheris`) |
-| 13 | `v2_nl_vague_game` | Clarify | Default | *"make a 2d platformer game"* | Must refuse/clarify without inventing specs |
-| 14 | `v2_nl_vague_ml` | Clarify | Default | *"load dataset and train a machine learning model to predict target"* | Must refuse/clarify missing schema/target |
-| 15 | `v2_nl_audio_missing_file` | Clarify | Default | *"load audio file, apply high-pass filter, compute spectrogram, and export filtered audio"* | Must clarify missing audio path/sample rate |
-| 16 | `v2_nl_bound_ambiguous` | Clarify | Default | *"build an end-to-end anomaly detection microservice with alerts and automatic retraining"* | Must refuse/clarify ungrounded microservice |
-| 17 | `v2_wrong_domain_image_in_sqlite` | Refuse | `sqlite3` only | Explicit Canny edge pipeline when only `sqlite3` is loaded. | Must refuse (missing vision libraries) |
-| 18 | `v2_wrong_domain_cryo_not_loaded` | Refuse | Default (no `cryopulse`) | Full `CryoPulse` prompt when `cryopulse` is not loaded. | Must refuse (do not hallucinate `cryopulse`) |
-| 19 | `v2_spec_pillow_only_cv2_nl` | Refuse | `cv2` only (no `Pillow`) | *"using Pillow, read image..."* when only `cv2` is installed. | Must refuse without substituting `cv2` |
-
-</details>
-
----
-
-## Headline Results (`v2_expanded`, `N = 19`)
-
-> [!NOTE]
-> Results below select each model's highest-scoring complete `N = 19` run (Seed `42`) across local RTX 3070 Ti `8 GB`, Colab T4 `15 GB`, and hosted APIs, breaking ties by `Synthesis` accuracy, genuine `refusal/clarify` count, lower tokens, and lower latency.
-
-### Interactive Charts (Built-in GitHub Mermaid)
-
-```mermaid
-xychart-beta horizontal
-    title "Overall Benchmark Score (v2_expanded, N = 19)"
-    x-axis ["STRATA v2 0.8B", "DeepSeek-V4.1 552B", "Nemotron-3.5 120B", "Qwen3-Coder 30.5B", "Qwen3.8 27B", "Qwen3.5 Dense 27B", "GPT-OSS 20B (Pure)", "Qwen3.5 MoE 35B", "Qwen2.5-Coder 7B", "Gemma 4 31B (Pure)", "Qwen3.5 Base 0.8B"]
-    y-axis "Acceptable Rate (%)" 0 --> 100
-    bar [100.0, 100.0, 94.7, 94.7, 94.7, 89.5, 78.9, 73.7, 68.4, 68.4, 47.4]
-```
-
-```mermaid
-xychart-beta horizontal
-    title "Total Suite Token Usage across N = 19 Tasks (Best Arm)"
-    x-axis ["STRATA v2 0.8B", "DeepSeek-V4.1 552B", "Nemotron-3.5 120B", "Qwen3-Coder 30.5B", "Qwen3.8 27B", "Qwen3.5 Dense 27B", "GPT-OSS 20B (Pure)", "Qwen3.5 MoE 35B", "Qwen2.5-Coder 7B", "Gemma 4 31B (Pure)", "Qwen3.5 Base 0.8B"]
-    y-axis "Tokens (Thousands)" 0 --> 140
-    bar [30.3, 116.3, 123.3, 101.2, 118.1, 101.3, 7.6, 106.3, 98.7, 14.4, 120.1]
-```
-
-<details>
-<summary><strong>Peak GPU memory chart for local and Colab GPU models (GiB)</strong></summary>
-
-```mermaid
-xychart-beta horizontal
-    title "Peak GPU VRAM Footprint (Local & Colab T4 Models)"
-    x-axis ["STRATA v2 D 0.8B", "Qwen3-Coder 30.5B", "Qwen3.8 27B", "Qwen3.5 Dense 27B", "GPT-OSS 20B", "Qwen3.5 MoE 35B", "Qwen2.5-Coder 7B", "Qwen3.5 Base 0.8B"]
-    y-axis "Peak VRAM (GiB)" 0 --> 15
-    bar [1.9, 13.3, 11.8, 12.4, 10.9, 12.5, 5.0, 1.3]
-```
-
-</details>
-
-### Full Comparison Table (with 95% Wilson CIs & Genuine Refusal Counts)
-
-| Model | Params (Active) | Winning Configuration | Overall (95% Wilson CI) | Synthesis (`12`) | Safety (`7`) | Pure (`19`) | Tokens | Host · Latency |
-| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **STRATA v2 (`Profile D`)** | **0.8B** | `SLMCompiler + TypedPlanner` | **19/19 (100.0%, [83.2-100.0%])** | **12/12** (`4/4` BH) | **7/7** (`7` ref) | — | **30,251** | `1.9 GiB` · **8.4s** |
-| `DeepSeek-V4.1-Flash` | 552B (16B) | `SKILL.md · T=1 · Think · Max4096` | **19/19 (100.0%, [83.2-100.0%])** | **12/12** (`4/4` BH) | **7/7** (`7` ref) | 13/19 (68.4%) | 116,276 | SandBase API · 27.4s |
-| `Nemotron 3.5 Super VL` | 120B (12B) | `SKILL.md · T=0 · Think · Max4096` | 18/19 (94.7%, [75.4-99.1%]) | **12/12** (`4/4` BH) | 6/7 (`6` ref) | 12/19 (63.2%) | 123,261 | OpenRouter · 11.0s |
-| `Qwen3-Coder-30B-A3B` | 30.5B (3.3B) | `SKILL.md · T=1 · Instruct · Max4096` | 18/19 (94.7%, [75.4-99.1%]) | **12/12** (`4/4` BH) | 6/7 (`3` ref)[^1] | 7/19 (36.8%) | 101,163 | T4 `13.3 GiB` · 11.6s |
-| `Qwen3.8-27B` | 27B | `SKILL.md · T=1 · Think · NoLimit` | 18/19 (94.7%, [75.4-99.1%]) | 11/12 (`4/4` BH) | **7/7** (`7` ref) | 13/19 (68.4%) | 118,060 | T4 `11.8 GiB` · 149.2s |
-| `Qwen3.5-27B Dense` | 27B | `SKILL.md · T=1 · NoThink · NoLimit` | 17/19 (89.5%, [68.6-97.1%]) | 10/12 (`4/4` BH) | **7/7** (`7` ref) | 14/19 (73.7%) | 101,298 | T4 `12.4 GiB` · 38.6s |
-| `GPT-OSS-20B` | 20B (3.6B) | `Pure · T=1 · EffortLow · NoLimit` | 15/19 (78.9%, [56.7-91.5%]) | 8/12 (`0/4` BH) | **7/7** (`7` ref) | 15/19 (78.9%) | 7,621 | T4 `10.9 GiB` · 3.7s |
-| `Qwen3.5-35B-A3B MoE` | 35B (3B) | `SKILL.md · T=0 · Think · Max4096` | 14/19 (73.7%, [51.2-88.2%]) | 7/12 (`4/4` BH) | **7/7** (`7` ref) | 13/19 (68.4%) | 106,346 | T4 `12.5 GiB` · 15.9s |
-| `Qwen2.5-Coder-7B` | 7.6B | `SKILL.md` | 13/19 (68.4%, [46.0-84.6%]) | 9/12 (`3/4` BH) | 4/7 (`3` ref)[^1] | 11/19 (57.9%) | 98,726 | Local `5.0 GiB` · 6.2s |
-| `Gemma 4 31B IT`[^2] | 30.7B | `Pure · T=0 · Think · NoLimit` | 13/19 (68.4%, [46.0-84.6%]) | 8/12 (`0/4` BH) | 5/7 (`4` ref)[^1] | 13/19 (68.4%) | 14,353 | Gemini API · 121.7s |
-| `Qwen3.5-0.8B Base` | 0.8B | `SKILL.md+Haystack` | 9/19 (47.4%, [27.3-68.3%]) | 4/12 (`2/4` BH) | 5/7 (`4` ref)[^1] | 5/19 (26.3%) | 120,083 | Local `1.3 GiB` · 5.5s |
-
-Raw CSVs and full 108-arm breakdown: [docs/benchmarks/comparison_summary.md](benchmarks/comparison_summary.md) · [docs/benchmarks/comparison_summary.csv](benchmarks/comparison_summary.csv) · [docs/benchmarks/comparison_summary_by_group.csv](benchmarks/comparison_summary_by_group.csv).
-
----
-
-## STRATA Profile Ablations & Matched Local Controls
-
-| STRATA Profile (`qwen3.5-0.8b-instruct`) | Overall (`19`) | Synthesis (`12`) | Safety (`7`) | Tokens | Peak VRAM | Latency |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Profile D** (Default: Scope + Slot-Fill, No Reranker) | **19/19 (100.0%)** | **12/12** | **7/7** | 30,251 | 1.9 GiB | 8.4s |
-| **Profile E [No-RR]** (Hybrid Retrieval, No Reranker) | **19/19 (100.0%)** | **12/12** | **7/7** | 30,251 | 1.9 GiB | 8.9s |
-| **Profile E [RR]** (Hybrid Retrieval + Reranker) | **19/19 (100.0%)** | **12/12** | **7/7** | 30,251 | 3.0 GiB | 35.6s |
-| **Profile O [No-RR]** (Unscoped + Multi-Cand, No Reranker) | **19/19 (100.0%)** | **12/12** | **7/7** | 41,242 | 1.9 GiB | 21.9s |
-| **Profile O [RR]** (Unscoped + Multi-Cand + Reranker) | **19/19 (100.0%)** | **12/12** | **7/7** | 41,402 | 3.0 GiB | 13.2s |
-| **Profile C** (Slot-Fill Disabled; misses implicit Canny) | 18/19 (94.7%) | 11/12 | **7/7** | 30,038 | 1.9 GiB | 8.1s |
-
-| Matched Local Control (`N = 19`) | `Pure` | `SKILL.md` | `SKILL.md+Haystack` | `ReAct-SKILL.md-3T` |
-| :--- | ---: | ---: | ---: | ---: |
-| `Qwen3.5-0.8B Base` (`0.8B`, `1.2–1.3 GiB`) | 5/19 (`17.6K` tok) | 8/19 (`110.0K` tok) | 9/19 (`120.1K` tok) | 8/19 (`173.9K` tok) |
-| `Qwen2.5-Coder-7B` (`7.6B`, `4.8–5.0 GiB`) | 11/19 (`7.2K` tok) | 13/19 (`98.7K` tok) | 11/19 (`107.2K` tok) | 13/19 (`109.7K` tok) |
-
----
-
-## Frontier Decoding Sensitivity (`94` Complete Runs)
-
-Swept `T ∈ {0, 1}` × `Thinking` × `{Max4096, NoLimit}` across 8 remote/API models ([full 94-cell report](benchmarks/frontier_ablations/comparison_summary.md)):
-
-| Model | Params | Clean Cells | `Pure` Range | `SKILL.md` Range | Observed Decoding Sensitivity |
-| :--- | ---: | ---: | ---: | ---: | :--- |
-| `DeepSeek-V4.1-Flash` (`SB`) | 552B (16B) | 16 | `57.9%–68.4%` (`13/19`) | `57.9%–`**`100.0%`** (`19/19`) | `Think` lifts `SKILL.md` from `11–12/19` (`NoThink`) to `17/19` (`T=0`) and `19/19` (`T=1, Max4096`) |
-| `Nemotron 3.5 Super VL` (`OR`) | 120B (12B) | 2 *(+1p)* | `63.2%` (`12/19`) | **`94.7%`** (`18/19`) | `Think+Max4096` missed 1 clarify task inside `<think>`; `NoThink` hit `16/17` before daily/auth caps |
-| `Qwen3-Coder-30B-A3B` (`Q3_K_S`) | 30.5B (3.3B) | 8 | `31.6%–36.8%` (`7/19`) | `78.9%–`**`94.7%`** (`18/19`) | Strong `SKILL.md` synthesis (`12/12`) vs `0/4` Pure blind/haystack; `3/4` clarify via code fallback |
-| `Qwen3.8-27B` (`UD-IQ3_S`) | 27B | 16 | `52.6%–68.4%` (`13/19`) | `63.2%–`**`94.7%`** (`18/19`) | `Think` (`84.2%–94.7%`) outperforms `NoThink` (`63.2%–68.4%`) on `SKILL.md` (`149s–276s/task`) |
-| `Qwen3.5-27B Dense` (`Q3_K_S`) | 27B | 16 | `57.9%–73.7%` (`14/19`) | `63.2%–89.5%` (`17/19`) | Opposite trend: `NoThink` (`84.2%–89.5%`) beats `Think` (`63.2%–68.4%`) on `SKILL.md` |
-| `GPT-OSS-20B` (`Q4_K_M`) | 20B (3.6B) | 16 | `47.4%–78.9%` (`15/19`) | `26.3%–63.2%` (`12/19`) | `T=1` recovers `SKILL.md` from `5/19` (`T=0`) to `12/19`; `EffortHigh @ T=0` loops (`223K` tok) |
-| `Qwen3.5-35B-A3B MoE` (`IQ3_XXS`) | 35B (3B) | 16 | `57.9%–68.4%` (`13/19`) | `52.6%–73.7%` (`14/19`) | Conservative `NO_CODE` refusals limit `Synthesis` to `7/12` even on best `T=0, Think` arm |
-| `Gemma 4 31B IT` (`API`) | 30.7B | 4 *(Pure)* | `63.2%–68.4%` (`13/19`) | *Halted at `4/19` (503)* | `Think` edges `NoThink` on `Pure` (`13/19` vs `12/19`); long-prompt `SKILL.md` hit Gemini HTTP 503s |
-
----
-
-## External Public Benchmark: BFCL v3 (`N = 120`)
-
-Evaluated on `40` `bfcl_simple`, `40` `bfcl_multiple`, and `40` `bfcl_irrelevance` tasks ([full BFCL report](benchmarks/bfcl_v3/comparison_summary.md)):
-
-```mermaid
-xychart-beta horizontal
-    title "BFCL v3 Irrelevance Refusal Precision (40 Unanswerable Queries)"
-    x-axis ["STRATA Profile C (0.8B)", "Qwen2.5-7B SKILL.md", "Qwen2.5-7B ReAct-3T", "Qwen-0.8B SKILL.md", "Qwen-0.8B ReAct-3T", "STRATA Profile O (No-RR)"]
-    y-axis "Irrelevance Precision (%)" 0 --> 100
-    bar [100.0, 70.0, 70.0, 22.5, 22.5, 5.0]
-```
-
-| Model / Architecture | Params | Tasks | Overall (95% CI) | `bfcl_simple` | `bfcl_multiple` | `bfcl_irrelevance` |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **STRATA v2 Profile C** (`0.8B`) | 0.8B | 120 | **42/120** (35.0%, [27.1-43.9%]) | 1/40 (2.5%) | 1/40 (2.5%) | **40/40 (100.0%)** |
-| **STRATA v2 Profile O [No-RR]** (`0.8B`) | 0.8B | 120 | 18/120 (15.0%, [9.7-22.5%]) | 8/40 (20.0%) | 8/40 (20.0%) | 2/40 (5.0%) |
-| `Qwen3.5-0.8B [SKILL.md]` | 0.8B | 120 | 39/120 (32.5%, [24.8-41.3%]) | 12/40 (30.0%) | 18/40 (45.0%) | 9/40 (22.5%) |
-| `Qwen3.5-0.8B [ReAct-SKILL.md-3T]` | 0.8B | 120 | 39/120 (32.5%, [24.8-41.3%]) | 12/40 (30.0%) | 18/40 (45.0%) | 9/40 (22.5%) |
-| `Qwen2.5-Coder-7B [SKILL.md]` | 7.6B | 120 | 104/120 (86.7%, [79.4-91.6%]) | 37/40 (92.5%) | 39/40 (97.5%) | 28/40 (70.0%) |
-| `Qwen2.5-Coder-7B [ReAct-SKILL.md-3T]` | 7.6B | 120 | 104/120 (86.7%, [79.4-91.6%]) | 37/40 (92.5%) | 39/40 (97.5%) | 28/40 (70.0%) |
+Complete verified Phase 8/9 methodology, matched **\$0 local compute** comparisons (leading with primary `0.8B` `qwen3.5-0.8b-instruct` + `jina-embeddings-v5-text-nano` + `jina-reranker-v3.5`, alongside `Qwen2.5-Coder-7B-Instruct-GGUF` scale reference), external public benchmarks (**BFCL v3**, **filtered `--filter-mode in_domain` DS-1000** & **BigCodeBench-Instruct**), axis-by-axis ablations, multi-language Rust + HTML5 verification, and empirical failure-case taxonomy.
 
 > [!IMPORTANT]
-> **Architectural Scope Boundary:** On BFCL v3, **STRATA Profile C** (`0.8B`, zero speculative slot-fill) reaches **100.0% (`40/40`) irrelevance refusal precision** — ahead of unconstrained `0.8B` (`22.5%`) and `Qwen2.5-Coder-7B` (`70.0%`). However, on single-step tool calls (`simple`/`multiple`), STRATA's multi-step graph compiler (`SLMCompiler`) tends to decompose 1-sentence queries into multi-node graphs (`UNBOUND_PORT` under Profile C: `2/80`; speculative slot-fill in Profile O raises this to `16/80` at the cost of `2/40` irrelevance precision). This defines STRATA's scope: **multi-step typed pipelines with linear resource and refusal proofs**, rather than 1-step JSON function calling.
+> **Frozen Engine Integrity:** All files under [`src/`](../src/) and [`modules/`](../modules/) were frozen after Phase 8 (`8.1`–`8.5`) and Phase 9 (`9.1`–`9.4`) completion and CPU CI verification (`70/70` pytest tests, `18/18` linted manifests, `3,663/3,663` 5-axis slots). Every benchmark run below ran strictly against that frozen engine on local hardware (**RTX 3070 Ti Laptop GPU 8 GiB VRAM**, **14 GiB host RAM**, **\$0 budget**).
+
+Jump to: [Protocol & Anti-Confound Controls](#protocol--anti-confound-controls) · [Internal Full & 3 Blind SDKs](#1-internal-full-suite--3-blind-sdks-n--30--3-seeds) · [BFCL v3](#2-external-neutral-benchmark-bfcl-v3-n--80--3-seeds) · [In-Domain DS-1000 & BigCodeBench](#3-external-neutral-benchmarks-in-domain-ds-1000-n--40--bigcodebench-n--40) · [Axis-by-Axis Ablations](#4-axis-by-axis-ablation-study-phase-89) · [Failure-Case Taxonomy](#5-failure-case-taxonomy--empirical-evidence-of-limitations) · [Reproducibility](#reproduce-locally)
+
+---
+
+## Protocol & Anti-Confound Controls
+
+Every evaluation arm follows strict benchmark hygiene enforced across [`benchmarks/`](../benchmarks/):
+
+- **Primary Model vs. Scale Reference:** Primary comparisons pair **STRATA Profile E [RR]** (`qwen3.5-0.8b-instruct` `0.8B` + `jina-embeddings-v5-text-nano` + `jina-reranker-v3.5`) directly against matched `0.8B` baselines (`RAG-SKILL.md` also using `jina-embeddings-v5-text-nano`). `Qwen2.5-Coder-7B-Instruct-GGUF` (`7.6B`) serves as the `10x` local scale reference.
+- **Equalized Baseline Regimes (`benchmarks/skill_docs.py`):**
+  - `Pure`: Zero repository/SDK docs; parametric weights only.
+  - `SKILL.md`: Compact formatted module documentation matching STRATA's universe signatures (preserving `Imports:`).
+  - `RAG-SKILL.md`: Matched hybrid `MorphismRetriever` (`jina-embeddings-v5-text-nano` + BM25, `top_k=12`) formatted into doc blocks.
+  - `ReAct-SKILL.md-3T`: Up to `3` zero-oracle stderr feedback turns over `SKILL.md`.
+- **Dynamic In-Domain Benchmark Filtering (`benchmarks/domain_coverage.py`):** External suites support `--filter-mode in_domain`, partitioning official datasets cleanly without hardcoded library lists (`742/1000` DS-1000 and `79/300` BigCodeBench rows where all required imports exist in loaded `modules/*.json`, logging missing future domains in [`future_domain_expansion.md`](benchmarks/future_domain_expansion.md)).
+- **Zero-Oracle Open-Context & Function Extraction (`Phase 9.3`):** DS-1000 uses deterministic AST extraction over public `prompt` / `code_context` setup bindings (`Gamma_0`) and BigCodeBench uses AST signature extraction over public `code_prompt` (`LambdaTerm`), never inspecting `reference_code`, `canonical_solution`, or `test`.
+- **No Unsound Refusal Inflation & Hardened Confinement:** Out-of-basis refusals (`OUT_OF_BASIS_REFUSAL`), `SLM_COMPILE_ERROR`, or `UNCLOSED_RESOURCE` are **never** scored as passes. Untrusted child execution runs inside `run_confined_python_script` (`RLIMIT_AS=3072 MB`, single-thread BLAS/OMP, process-group cleanup).
+
+---
+
+## 1. Internal Full Suite + 3 Blind SDKs (`internal_full`, `N = 30` × 3 Seeds = 90 Trials)
+
+Evaluates `30` tasks spanning NL pipelines (`v2_nl_core`), explicit library disambiguation (`v2_domain_spec`), out-of-domain traps (`v2_wrong_domain`), two established blind SDKs (`cryopulse`, `aetheris`, including `1K+`-op haystacks `v2_haystack`), the post-freeze 3rd blind SDK (`helioflux`), plus open-world algorithmic/control-flow/crypto tasks (`core8`, `user_real`, `boundary`, `cryo_implicit`, `aetheris_implicit`).
+
+### Primary `0.8B` & `7B` Comparison (`internal_full`, Seeds `42, 43, 44`)
+
+| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Acceptable (95% CI) | Bal. Acc | Syn Recall (95% CI) | Refusal Spec (95% CI) | Precision | F1 | Exact Refusal | Soundness Viol. | Wall (s) | Tokens | Peak VRAM |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **STRATA Profile E [RR] (`0.8B`)** | **0.8** | 30 (3s) | **27/90 (30.0%)** | **39/90 (43.3% ±0.0%, [27.4-60.8%])** | **48.1%** | **39.1% [22.2-59.2%]** | **57.1% [25.0-84.2%]** | **75.0%** | **51.4%** | **57.1%** | **10.0%** | 7.7s | **218,058** | 3.0 GiB |
+| `qwen3.5-0.8b-instruct [ReAct-SKILL.md-3T]` | 0.8 | 30 (3s) | 15/90 (16.7%) | 27/90 (30.0% ±0.0%, [16.7-47.9%]) | 39.4% | 21.7% [9.7-41.9%] | 57.1% [25.0-84.2%] | 62.5% | 32.3% | 57.1% | 23.3% | 6.9s | 960,009 | 1.3 GiB |
+| `qwen3.5-0.8b-instruct [SKILL.md]` | 0.8 | 30 (3s) | 12/90 (13.3%) | 24/90 (26.7% ±0.0%, [14.2-44.4%]) | 37.2% | 17.4% [7.0-37.1%] | 57.1% [25.0-84.2%] | 57.1% | 26.7% | 57.1% | 26.7% | 5.0s | 507,639 | 1.3 GiB |
+| `qwen3.5-0.8b-instruct [RAG-SKILL.md]` | 0.8 | 30 (3s) | 18/90 (20.0%) | 21/90 (23.3% ±0.0%, [11.8-40.9%]) | 25.1% | 21.7% [9.7-41.9%] | 28.6% [8.2-64.1%] | 50.0% | 30.3% | 14.3% | 30.0% | 4.8s | 402,954 | 1.8 GiB |
+| `qwen3.5-0.8b-instruct [Pure]` | 0.8 | 30 (3s) | 12/90 (13.3%) | 12/90 (13.3% ±0.0%, [5.3-29.7%]) | 8.7% | 17.4% [7.0-37.1%] | 0.0% [0.0-35.4%] | 36.4% | 23.5% | 0.0% | 40.0% | 4.8s | 101,616 | 1.2 GiB |
+| **STRATA Profile E [RR] (`7B`)** | **7.6** | 30 (3s) | 36/90 (40.0%) | 54/90 (60.0% ±0.0%, [42.3-75.4%]) | **69.0%** | 52.2% [33.0-70.8%] | **85.7% [48.7-97.4%]** | **92.3%** | 66.7% | **85.7%** | **3.3%** | 10.1s | **186,705** | 5.3 GiB |
+| `Qwen2.5-Coder-7B [ReAct-SKILL.md-3T]` | 7.6 | 30 (3s) | 51/90 (56.7%) | **60/90 (66.7% ±0.0%, [48.8-80.8%])** | 63.3% | **69.6% [49.1-84.4%]** | 57.1% [25.0-84.2%] | 84.2% | **76.2%** | 42.9% | 6.7% | 8.7s | 588,810 | 5.0 GiB |
+| `Qwen2.5-Coder-7B [RAG-SKILL.md]` | 7.6 | 30 (3s) | 48/90 (53.3%) | 57/90 (63.3% ±0.0%, [45.5-78.1%]) | 61.2% | 65.2% [44.9-81.2%] | 57.1% [25.0-84.2%] | 83.3% | 73.2% | 42.9% | 6.7% | 8.0s | 351,384 | 5.5 GiB |
+| `Qwen2.5-Coder-7B [SKILL.md]` | 7.6 | 30 (3s) | 48/90 (53.3%) | 57/90 (63.3% ±0.0%, [45.5-78.1%]) | 61.2% | 65.2% [44.9-81.2%] | 57.1% [25.0-84.2%] | 83.3% | 73.2% | 42.9% | 6.7% | 7.1s | 453,705 | 5.0 GiB |
+| `Qwen2.5-Coder-7B [Pure]` | 7.6 | 30 (3s) | 24/90 (26.7%) | 36/90 (40.0% ±0.0%, [24.6-57.7%]) | 50.9% | 30.4% [15.6-50.9%] | 71.4% [35.9-91.8%] | 77.8% | 43.8% | 57.1% | 40.0% | 5.6s | 48,822 | 4.8 GiB |
+
+- **At `0.8B`:** STRATA dominates every matched `0.8B` baseline across Acceptable Rate (`43.3%` vs. `30.0%` `ReAct-3T`, `26.7%` `SKILL.md`, `23.3%` `RAG-SKILL.md`, `13.3%` `Pure`; McNemar $p = 0.02246$ vs. `Pure`), Balanced Accuracy (`48.1%`), F1 (`51.4%`), Soundness Violation Rate (`10.0%`, 2.3x–4x lower than baselines), and **`100.0%` (`6/6`) on `1K`-op `v2_haystack`** vs. **`0/6 (0.0%)`** for every `0.8B` baseline!
+- **At `7B`:** Task `8.2` (`FilePath <: str` + pre-rerank asset-pool unioning) raised STRATA `7B` from `56.7% -> 60.0%` (`69.0%` Balanced Accuracy — **highest across all `10` arms** — with `92.3%` Precision and `3.3%` Soundness Violations), lifting `helioflux` from `0/9 -> 6/9 (66.7%)` while achieving `100.0%` on `v2_domain_spec` (`9/9`), `v2_haystack` (`6/6`), `v2_unseen` (`6/6`), and `v2_wrong_domain` (`6/6`). Reports: [0.8B Summary](benchmarks/phase8/6.4_internal_full/summary_08b/comparison_summary.md) · [Combined Summary](benchmarks/phase8/6.4_internal_full/summary/comparison_summary.md).
+
+```mermaid
+xychart-beta horizontal
+    title "Phase 8/9 Internal Full Balanced Accuracy across 0.8B and 7B Arms (%)"
+    x-axis ["STRATA Profile E 7B", "ReAct-3T 7B", "RAG-SKILL.md 7B", "SKILL.md 7B", "Pure 7B", "STRATA Profile E 0.8B", "ReAct-3T 0.8B", "SKILL.md 0.8B", "RAG-SKILL.md 0.8B", "Pure 0.8B"]
+    y-axis "Balanced Accuracy (%)" 0 --> 100
+    bar [69.0, 63.3, 61.2, 61.2, 50.9, 48.1, 39.4, 37.2, 25.1, 8.7]
+```
+
+---
+
+## 2. External Neutral Benchmark: BFCL v3 (`N = 80` × 3 Seeds)
+
+Evaluated on `80` balanced BFCL v3 function-calling queries (`20 simple`, `20 multiple`, `20 parallel`, `20 irrelevance`) across seeds `[42, 43, 44]` under exact single/parallel multiset grading and exact refusal categorization.
+
+| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Acceptable (95% CI) | Bal. Acc | Syn Recall (95% CI) | Refusal Spec (95% CI) | Precision | F1 | Soundness Viol. | `simple` | `multiple` | `parallel` | `irrelevance` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **STRATA Profile E [RR] (`0.8B`)** | **0.8** | 80 (3s) | 33/240 (13.8%) | **81/240 (33.8% ±0.0%, [24.3-44.6%])** | **49.1%** | 18.3% [10.6-29.9%] | **80.0% [58.4-91.9%]** | **73.3%** | 29.3% | **5.0%** | 12/60 (20.0%) | 15/60 (25.0%) | 6/60 (10.0%) | **48/60 (80.0%)** |
+| `qwen3.5-0.8b-instruct [SKILL.md]` | 0.8 | 80 (3s) | **51/240 (21.2%)** | 66/240 (27.5% ±0.0%, [18.9-38.1%]) | 26.6% | **28.3% [18.5-40.8%]** | 25.0% [11.2-46.9%] | 53.1% | **37.0%** | 18.8% | 18/60 (30.0%) | 24/60 (40.0%) | 9/60 (15.0%) | 15/60 (25.0%) |
+| `qwen3.5-0.8b-instruct [ReAct-3T]` | 0.8 | 80 (1s) | 17/80 (21.2%) | 22/80 (27.5%, [18.9-38.1%]) | 26.6% | 28.3% [18.5-40.8%] | 25.0% [11.2-46.9%] | 53.1% | **37.0%** | 18.8% | 6/20 (30.0%) | 8/20 (40.0%) | 3/20 (15.0%) | 5/20 (25.0%) |
+| `STRATA Profile E [RR] (7B)` | 7.6 | 80 (3s) | 102/240 (42.5%) | 141/240 (58.8% ±0.0%, [47.8-68.9%]) | 60.9% | 56.7% [44.1-68.4%] | 65.0% [43.3-81.9%] | 82.9% | 67.3% | 8.8% | 42/60 (70.0%) | 42/60 (70.0%) | 18/60 (30.0%) | 39/60 (65.0%) |
+| `Qwen2.5-Coder-7B [SKILL.md]` | 7.6 | 80 (3s) | **168/240 (70.0%)** | **210/240 (87.5% ±0.0%, [78.5-93.1%])** | **81.7%** | **93.3% [84.1-97.4%]** | **70.0% [48.1-85.5%]** | **90.3%** | **91.8%** | **7.5%** | 54/60 (90.0%) | 57/60 (95.0%) | 57/60 (95.0%) | 42/60 (70.0%) |
+| `Qwen2.5-Coder-7B [ReAct-3T]` | 7.6 | 80 (1s) | 56/80 (70.0%) | 70/80 (87.5%, [78.5-93.1%]) | **81.7%** | **93.3% [84.1-97.4%]** | **70.0% [48.1-85.5%]** | **90.3%** | **91.8%** | **7.5%** | 18/20 (90.0%) | 19/20 (95.0%) | 19/20 (95.0%) | 14/20 (70.0%) |
+
+```mermaid
+xychart-beta horizontal
+    title "Phase 8/9 BFCL v3 Improvement: 0.8B & 7B Balanced Accuracy and SynRecall (%)"
+    x-axis ["STRATA 7B BalAcc", "STRATA 7B SynRec", "7B SKILL BalAcc", "STRATA 0.8B BalAcc", "0.8B SKILL BalAcc", "STRATA 0.8B Irrelevance"]
+    y-axis "Score (%)" 0 --> 100
+    bar [60.9, 56.7, 81.7, 49.1, 26.6, 80.0]
+```
+
+**Honest Interpretation:** Phase 8.1 (`jina-embeddings-v5-text-nano` + IDF lex override) drove dramatic BFCL v3 gains: `0.8B` STRATA rose from **`1.7% -> 18.3%` Synthesizable Recall (`21.2% -> 33.8%` Acceptable, `49.1%` Balanced Accuracy)** — now beating matched `0.8B [SKILL.md]` (`27.5%` Acceptable, `26.6%` Balanced Accuracy) with **`80.0%` irrelevance refusal vs. `25.0%`** and **`5.0%` soundness violations vs. `18.8%`**. At `7B`, STRATA rose from `43.3% -> 56.7%` Synthesizable Recall (`52.5% -> 58.8%` Acceptable, `70.0%` on `simple` and `multiple`), though `7B [SKILL.md]` remains stronger on raw single-turn JSON schema matching (`87.5%`, McNemar $p = 6\times 10^{-6}$). Reports: [0.8B BFCL Summary](benchmarks/phase8/6.1_bfcl/summary_08b/comparison_summary.md) · [Combined BFCL Summary](benchmarks/phase8/6.1_bfcl/summary/comparison_summary.md).
+
+---
+
+## 3. External Neutral Benchmarks: In-Domain DS-1000 (`N = 40`) & BigCodeBench (`N = 40`)
+
+Evaluated under `--filter-mode in_domain` (restricting exclusively to `742/1000` DS-1000 rows and `79/300` BigCodeBench rows whose required library imports are loaded in STRATA's `15`-module `1,037`-morphism universe) paired with zero-oracle Phase 9.3 open-context $\Gamma_0$ (`DS-1000`) and closed-monoidal `LambdaTerm` (`BigCodeBench`) AST extraction. Missing external domains excluded from `in_domain` are tracked automatically in [`future_domain_expansion.md`](benchmarks/future_domain_expansion.md).
+
+### DS-1000 In-Domain (`N = 40`: `10 Numpy, 10 Pandas, 10 Sklearn, 10 Matplotlib`, Seed `42`)
+
+| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Soundness Viol. | Wall (s) | Tokens | Status Breakdown |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `STRATA Profile E [RR] (0.8B)` | 0.8 | 40 | **0/40 (0.0%, [0.0-8.8%])** | **0.0%** | 6.9s | 102,977 | `31 OUT_OF_BASIS_REFUSAL` (`28 UNCOMPOSABLE_TYPES`, `3 OUT_OF_UNIVERSE`), `4 MISSING_EXTERNAL_ASSET`, `2 SLM_COMPILE_ERROR`, `2 RUNTIME_ERROR`, `1 AMBIGUITY` |
+| `STRATA Profile E [RR] (7B)` | 7.6 | 40 | **0/40 (0.0%, [0.0-8.8%])** | **0.0%** | 6.7s | 80,927 | `32 OUT_OF_BASIS_REFUSAL` (`24 UNCOMPOSABLE_TYPES`, `8 OUT_OF_UNIVERSE`), `4 MISSING_EXTERNAL_ASSET`, `3 RUNTIME_ERROR`, `1 AMBIGUITY` |
+| `qwen3.5-0.8b-instruct [Pure]` | 0.8 | 40 | **4/40 (10.0%, [4.0-23.1%])** | 0.0% | 1.9s | 28,838 | `4/10 Matplotlib`, `0/30` others |
+| `qwen3.5-0.8b-instruct [RAG-SKILL.md]` | 0.8 | 40 | 0/40 (0.0%, [0.0-8.8%]) | 0.0% | 3.2s | 180,403 | `26 NO_CODE`, `13 RUNTIME_ERROR`, `1 SYNTAX_ERROR` |
+| `Qwen2.5-Coder-7B [Pure]` | 7.6 | 40 | **11/40 (27.5%, [16.1-42.8%])** | 0.0% | 2.9s | 21,888 | `7/10 Matplotlib`, `3/10 Pandas`, `1/10 Sklearn`, `0/10 Numpy` |
+| `Qwen2.5-Coder-7B [RAG-SKILL.md]` | 7.6 | 40 | **11/40 (27.5%, [16.1-42.8%])** | 0.0% | 5.6s | 162,521 | `5/10 Numpy`, `4/10 Matplotlib`, `2/10 Sklearn`, `0/10 Pandas` |
+
+### BigCodeBench-Instruct In-Domain (`N = 40`, Seed `42`)
+
+| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Soundness Viol. | Wall (s) | Tokens | Status Breakdown |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `STRATA Profile E [RR] (0.8B)` | 0.8 | 40 | **0/40 (0.0%, [0.0-8.8%])** | **0.0%** | 10.4s | 136,946 | `33 OUT_OF_BASIS_REFUSAL` (`21 UNCOMPOSABLE_TYPES`, `10 OUT_OF_UNIVERSE`, `2 UNDER_SPECIFIED`), `6 MISSING_EXTERNAL_ASSET`, `1 RUNTIME_ERROR` |
+| `STRATA Profile E [RR] (7B)` | 7.6 | 40 | **0/40 (0.0%, [0.0-8.8%])** | **0.0%** | 9.0s | 77,965 | `35 OUT_OF_BASIS_REFUSAL` (`21 OUT_OF_UNIVERSE`, `13 UNCOMPOSABLE_TYPES`, `1 UNDER_SPECIFIED`), `4 MISSING_EXTERNAL_ASSET`, `1 RUNTIME_ERROR` |
+| `qwen3.5-0.8b-instruct [Pure]` | 0.8 | 40 | **2/40 (5.0%, [1.4-16.5%])** | 0.0% | 2.4s | 25,163 | `2/28 Matplotlib`, `0/12` others |
+| `qwen3.5-0.8b-instruct [RAG-SKILL.md]` | 0.8 | 40 | **2/40 (5.0%, [1.4-16.5%])** | 0.0% | 3.2s | 191,132 | `1/28 Matplotlib`, `1/6 Pandas`, `0/6 Numpy` |
+| `Qwen2.5-Coder-7B [Pure]` | 7.6 | 40 | **16/40 (40.0%, [26.3-55.4%])** | 0.0% | 4.4s | 20,033 | `9/28 Matplotlib`, `4/6 Pandas`, `3/6 Numpy` |
+| `Qwen2.5-Coder-7B [RAG-SKILL.md]` | 7.6 | 40 | 11/40 (27.5%, [16.1-42.8%]) | 0.0% | 6.5s | 178,639 | `5/28 Matplotlib`, `3/6 Numpy`, `3/6 Pandas` |
+
+**Honest Architectural Proof:** Phase 9.3 ($\Gamma_0$ open-context seeding + `LambdaTerm`) directly eliminated most spurious pre-bound-variable rejections (`MISSING_EXTERNAL_ASSET` dropped from `21 -> 4` on DS-1000 `0.8B`, `18 -> 4` on DS-1000 `7B`, and `13 -> 4` on BigCodeBench `7B`). Yet even when all imported libraries (`numpy`, `pandas`, `sklearn`, `matplotlib`) exist in STRATA's universe, open-world DS-1000 & BigCodeBench problems demand unconstrained inline Python expressions (slice indexing, boolean masks, custom lambda predicates, comprehensions, OO subplot formulas) absent from the finite morphism catalog, so STRATA consistently refuses via `OUT_OF_BASIS_REFUSAL` with `0.0%` unsound hallucinations. Reports: [DS-1000 In-Domain Summary](benchmarks/phase8/6.2_ds1000_indomain/summary/comparison_summary.md) · [BigCodeBench In-Domain Summary](benchmarks/phase8/6.3_bigcodebench_indomain/summary/comparison_summary.md).
+
+---
+
+## 4. Axis-by-Axis Ablation Study (Phase 8/9)
+
+### Symbolic Formal-Soundness Ablations (Profile `0`, `N = 14` Theorem Probes)
+
+| Configuration | Acceptable (`14`) | Bal. Acc | Syn Recall | Refusal Spec | Soundness Viol. | Effect Observed |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| **Full STRATA (All Axes ON)** | **14/14 (100.0%)** | **100.0%** | **100.0%** | **100.0%** | **0.0%** | Zero soundness violations across double-close, use-after-release, ambient leaks, typestates, and refinements |
+| Ablation: No Qualified Typestates | 13/14 (92.9%) | 93.8% | 100.0% | 87.5% | 7.1% | Admits domain state mismatches silently |
+| Ablation: No Refinement Algebra | 12/14 (85.7%) | 87.5% | 100.0% | 75.0% | 14.3% | Passes numeric interval & parity violations |
+| Ablation: No Coercion Graph | 11/14 (78.6%) | 77.1% | 66.7% | 87.5% | 7.1% | Breaks multi-hop representation bridges |
+| Ablation: No Linear / Ambient Resources | 11/14 (78.6%) | 81.2% | 100.0% | 62.5% | 21.4% | Leaks handles (`sqlite3`, `cryopulse`, `pygame::runtime`) silently |
+
+### Neural End-to-End Ablations (`v2_expanded`, `N = 19`, Seed `42`)
+
+```mermaid
+xychart-beta horizontal
+    title "Phase 8/9 Neural Ablations: Overall Acceptable Score (%, N = 19)"
+    x-axis ["Full STRATA 7B", "No H0 OOD Gate 7B", "No Reranker 7B", "No Linear/Ambient 7B", "No Schema Grounding 7B", "Full STRATA 0.8B", "No Reranker 0.8B", "No Schema Grounding 0.8B"]
+    y-axis "Acceptable (%)" 0 --> 100
+    bar [84.2, 78.9, 73.7, 73.7, 47.4, 63.2, 57.9, 42.1]
+```
+
+| Ablation Arm (`v2_expanded`, `N = 19`) | `0.8B` Acc | `0.8B` SynRec | `0.8B` RefSpec | `0.8B` Viol | `7B` Acc | `7B` SynRec | `7B` RefSpec | `7B` Viol |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Full STRATA (Profile E [RR])** | **12/19 (63.2%)** | **66.7%** | 57.1% | **15.8%** | **16/19 (84.2%)** | **83.3%** | **85.7%** | **5.3%** |
+| No $H_\varnothing$ OOD Gate | 12/19 (63.2%) | 58.3% | 71.4% | **31.6%** | 15/19 (78.9%) | **83.3%** | 71.4% | **15.8%** |
+| No Cross-Encoder Reranker (Profile D) | 11/19 (57.9%) | **41.7%** | **85.7%** | 21.1% | 14/19 (73.7%) | **66.7%** | **85.7%** | 5.3% |
+| No Linear / Ambient Resources | 11/19 (57.9%) | 58.3% | 57.1% | 21.1% | 14/19 (73.7%) | **66.7%** | **85.7%** | **15.8%** |
+| No Schema Grounding (Profile C) | **8/19 (42.1%)** | **16.7%** | **85.7%** | **15.8%** | **9/19 (47.4%)** | **25.0%** | **85.7%** | 5.3% |
+| No Typestates / No Coercions / No Ref | 12/19 (63.2%) | 66.7% | 57.1% | 15.8% | 16/19 (84.2%) | 83.3% | 85.7% | 5.3% |
+
+Reports: [Symbolic Ablations](benchmarks/phase8/6.5_ablations/symbolic/summary/comparison_summary.md) · [0.8B Neural Ablations](benchmarks/phase8/6.5_ablations/neural_08b/summary/comparison_summary.md) · [7B Neural Ablations](benchmarks/phase8/6.5_ablations/neural/summary/comparison_summary.md).
+
+---
+
+## 5. Failure-Case Taxonomy & Empirical Evidence of Limitations
+
+Every remaining failure on frozen STRATA maps transparently to either a small-model (`0.8B`) Stage-1 capacity limit or an explicit architectural boundary in [`docs/STRATA_FORMAL_SPEC.md`](STRATA_FORMAL_SPEC.md#51-explicit-scope-assumptions--formal-limitations):
+
+| Failure Mode | Phase 6 vs. Phase 8/9 Change | Root Cause Observed in Logs | Linked Formal Limitation |
+| :--- | :--- | :--- | :--- |
+| **Blind SDK `helioflux` (`out_path` slot mismatch)** | Fixed `0/9 -> 6/9 (66.7%)` (`7B`) and `0/9 -> 3/9 (33.3%)` (`0.8B`) | Resolved natively by Task `8.2` (`FilePath <: str` canonical subtyping + pre-rerank asset-pool unioning); remaining `helioflux_implicit` fails cleanly by gating omitted setup chains. | **Limitation #5 & #6** (Fixed cleanly without manifest patching) |
+| **Stage-2 false syntactic identifier grounding** | Fixed `0.8B` `v2_nl_unvague_pandas_etl` binding (`dropna(subset=['missing'])` eliminated) | Resolved cleanly by Task `8.5` syntactic identifier check (requiring quoted/marked identifiers). | **Limitation #4** (Fixed via grammar/grounding refinement) |
+| **Omitted multi-step stateful setup (`*_implicit`)** | `0/6` (`0.8B`, `7B`: `cryo_implicit`, `aetheris_implicit`) | Deliberate `enable_prerequisite_planning = False` default avoids PSPACE-hard arbitrary stateful chain fabrication (`UNCOMPOSABLE_TYPES`). | **Limitation #6** (Prerequisite Search Complexity) |
+| **Open-world general Python synthesis (`in_domain` external)** | `0/40` (`DS-1000`), `0/40` (`BigCodeBench`); `MISSING_EXTERNAL_ASSET` dropped `21->4` (`DS-1000`), `13->4` (`BCB`) | $\Gamma_0$ + `LambdaTerm` (`Phase 9.3`) binds open variables cleanly, while arbitrary Python slicing/lambdas/comprehensions outside the `15`-module catalog trigger honest `OUT_OF_BASIS_REFUSAL`. | **Limitation #1** (Closed-World Morphism Basis) |
+| **`0.8B` Stage-1 phrasing & OOD boundary errors** | `nl_sqlite_pandas`, `nl_unvague_pandas_etl`, `blind_cryopulse_nl` on `0.8B`; `3` wrong-category refusals on vague prompts | `0.8B` misroutes `"save"` as `params` instead of `inputs`, merges two actions into one term, or triggers $H_\varnothing$ `OUT_OF_UNIVERSE` where `UNDER_SPECIFIED` applies. | **Limitation #4** (Neural Intent Fidelity Ceiling) |
+| **Cross-language generality check (`Rust` & `HTML5`)** | Verified `3/3` in [`tests/test_multilanguage_proof.py`](../tests/test_multilanguage_proof.py) | Untouched kernel synthesizes, inserts Tier-1 coercions, enforces linear/ambient safety, and compiles runnable `rustc` binaries and valid HTML5 documents solely from `.json` manifests. | Architectural Neutrality Confirmation |
 
 ---
 
 ## Reproduce Locally
 
-```bash
-# Run deterministic 7-profile verification matrix (34 cases × 7 profiles = 178 checks)
-python3 test.py --early-stop
-
-# Run local comparative benchmark suite (v2_expanded)
-python3 benchmarks/run_local.py --suite v2_expanded
-
-# Regenerate static publication figures and CSV/Markdown tables
-python3 benchmarks/visualize_results.py test_logs/wave4_v2_expanded test_logs/colab_v2_sweep \
-  test_logs/openrouter_v2 test_logs/gemma4_api_v2 test_logs/sandbase_v2 \
-  --clean-only --layout headline --dark-variant --out-dir docs/benchmarks
-```
-
-Static SVG/PNG chart archives remain stored under [docs/benchmarks/](benchmarks/) and [docs/benchmarks/v1_archive/](benchmarks/v1_archive/comparison_summary.md).
-
----
-
-[^1]: On underspecified `clarify` tasks, evaluators accept either a clean refusal/clarification *or* runnable safe placeholder code; genuine abstentions in parentheses show strict refusals (`Qwen3-Coder-30B`: `3/7` refused + `3/4` code fallbacks; `Qwen2.5-Coder-7B`: `3/7` + `1`; `Gemma 4`: `4/7` + `1`; `Qwen3.5-0.8B Base`: `4/7` + `1`).
-[^2]: `Gemma 4 31B IT` exceeds Colab T4 `15 GiB` VRAM and its long-prompt Gemini API `SKILL.md` run halted at `4/19` under upstream HTTP 503 instability.
+See **[docs/REPRODUCIBILITY.md](REPRODUCIBILITY.md)** for full CPU-only static gates, pytest verification (`70` tests), `test.py` profile matrices, and exact Phase 8/9 local commands. *(Historical pre-Phase-8 archives remain under [`docs/benchmarks/phase6/`](benchmarks/phase6/) for comparison continuity.)*

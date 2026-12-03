@@ -821,6 +821,58 @@ def cmd_run(args: argparse.Namespace) -> None:
             sys.exit(3)
 
 
+def cmd_introspect(args: argparse.Namespace) -> None:
+    """Introspect Python module/class symbols into canonical five-axis STRATA morphisms."""
+    try:
+        from .introspector import introspect_python_target, merge_introspected_morphisms
+    except (ImportError, ValueError):
+        from introspector import introspect_python_target, merge_introspected_morphisms
+
+    symbols = [s.strip() for s in str(getattr(args, "symbols", "") or "").split(",") if s.strip()]
+    if not symbols:
+        print("[!] --symbols requires a comma-separated list of Python attribute/method names.")
+        sys.exit(1)
+
+    cls_target = None
+    recv_carrier = None
+    raw_ct = str(getattr(args, "class_target", "") or "").strip()
+    if raw_ct:
+        if ":" in raw_ct:
+            cls_target, recv_carrier = [p.strip() for p in raw_ct.split(":", 1)]
+        else:
+            cls_target = raw_ct
+
+    merge_path = Path(args.merge) if getattr(args, "merge", None) else None
+    existing = None
+    if merge_path is not None and merge_path.is_file():
+        existing = json.loads(merge_path.read_text(encoding="utf-8"))
+
+    generated = introspect_python_target(
+        args.module,
+        symbols,
+        import_target=getattr(args, "import_target", None) or None,
+        import_alias=getattr(args, "alias", None) or None,
+        class_target=cls_target,
+        receiver_carrier=recv_carrier,
+        receiver_slot=getattr(args, "receiver_slot", None) or None,
+        codomain_carrier=getattr(args, "codomain_carrier", None) or None,
+        id_prefix=getattr(args, "id_prefix", None) or None,
+        mutation_type=getattr(args, "mutation_type", "pure") or "pure",
+        max_optional_params=int(getattr(args, "max_optional_params", 2)),
+        existing_manifest=existing,
+    )
+    if merge_path is not None:
+        added_cnt, added_ids = merge_introspected_morphisms(
+            merge_path,
+            generated,
+            dry_run=bool(getattr(args, "dry_run", False)),
+        )
+        mode_tag = "DRY-RUN" if getattr(args, "dry_run", False) else "MERGED"
+        print(f"[*] [{mode_tag}] Introspected {len(generated)} morphism(s); added {added_cnt} new to '{merge_path}': {added_ids}")
+    else:
+        print(json.dumps(generated, indent=2))
+
+
 def _add_runtime_flags(parser: argparse.ArgumentParser, profile_help: str) -> None:
     parser.add_argument("--db", type=str, default="modules/universe.db", help="Path to SQLite universe database")
     parser.add_argument("--profile", type=str, default="0", help=profile_help)
@@ -863,6 +915,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--output", type=str, default="", help="Optional JSON output report path")
     p_audit.set_defaults(func=cmd_audit)
 
+    p_intro = subparsers.add_parser("introspect", help="Introspect Python APIs into canonical five-axis morphisms")
+    p_intro.add_argument("--module", type=str, required=True, help="Target STRATA module name")
+    p_intro.add_argument("--symbols", type=str, required=True, help="Comma-separated symbol/method names to introspect")
+    p_intro.add_argument("--import-target", type=str, default="", help="Python dotted module to import (defaults to --module)")
+    p_intro.add_argument("--alias", type=str, default="", help="Optional import alias for module-level calls")
+    p_intro.add_argument("--class-target", type=str, default="", help="Optional ClassName[:Carrier] for method introspection")
+    p_intro.add_argument("--receiver-slot", type=str, default="", help="Optional domain receiver placeholder name")
+    p_intro.add_argument("--codomain-carrier", type=str, default="", help="Fallback codomain carrier when annotation absent")
+    p_intro.add_argument("--id-prefix", type=str, default="", help="Optional morphism_id prefix")
+    p_intro.add_argument("--mutation-type", type=str, default="pure", choices=["pure", "in_place", "sink"])
+    p_intro.add_argument("--max-optional-params", type=int, default=2, help="Maximum optional kwargs to include per morphism")
+    p_intro.add_argument("--merge", type=str, default="", help="Optional target manifest JSON path to merge into")
+    p_intro.add_argument("--dry-run", action="store_true", help="Preview merge without modifying the target file")
+    p_intro.set_defaults(func=cmd_introspect)
+
     p_run = subparsers.add_parser("run", help="Synthesize code for one prompt from CLI")
     p_run.add_argument("prompt", type=str, help="Formal or natural-language specification")
     _add_runtime_flags(p_run, "Inference profile (0, A, B, C, D, E, O)")
@@ -884,7 +951,7 @@ def main() -> None:
         StrataShell(debug=True).cmdloop()
         return
 
-    known_cmds = {"compile", "validate", "audit", "run", "shell", "-h", "--help"}
+    known_cmds = {"compile", "validate", "audit", "introspect", "run", "shell", "-h", "--help"}
     if len(sys.argv) > 1 and sys.argv[1] not in known_cmds:
         if sys.argv[1] in ("--debug", "-d") and len(sys.argv) > 2 and sys.argv[2] not in known_cmds:
             sys.argv = [sys.argv[0], "run", sys.argv[2], "--debug"] + sys.argv[3:]

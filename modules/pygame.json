@@ -332,11 +332,7 @@
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
-          "required": false,
-          "default_value": [
-            0,
-            0
-          ],
+          "required": true,
           "description": "Resolution width and height pair.",
           "slot_role": "configuration"
         }
@@ -3304,7 +3300,14 @@
       "primary_codomain_slot": "font",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "ambient_effects": [
+        {
+          "capability": "pygame::font",
+          "mode": "borrow",
+          "description": "Requires initialized Pygame font subsystem."
+        }
+      ]
     },
     {
       "morphism_id": "PYGAME_FONT_RENDER",

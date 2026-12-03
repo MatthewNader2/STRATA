@@ -8317,19 +8317,1478 @@
       ],
       "mutation_type": "in_place",
       "is_context_manager": false
-    }
-  ],
-  "runtime_setup": {
-    "env_vars": {
-      "MPLBACKEND": "Agg"
     },
-    "pre_exec_hooks": [],
-    "notes": "Headless Agg backend for non-interactive Matplotlib rendering."
-  },
-  "aliases": [
-    "mpl",
-    "pyplot",
-    "plt"
+    {
+      "morphism_id": "MATPLOTLIB_PLT_GCA",
+      "module_name": "matplotlib",
+      "docstring": "Get the current Axes.",
+      "code_template": "{result} = plt.gca()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {
+        "result": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by gca.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_GCF",
+      "module_name": "matplotlib",
+      "docstring": "Get the current figure.",
+      "code_template": "{result} = plt.gcf()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {
+        "result": {
+          "carrier": "Figure",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by gcf.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_TITLE",
+      "module_name": "matplotlib",
+      "docstring": "Set a title for the Axes.",
+      "code_template": "{result} = plt.title({label}, fontdict={fontdict}, loc={loc})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "label": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter label.",
+          "slot_role": "literal_parameter"
+        },
+        "fontdict": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter fontdict.",
+          "slot_role": "literal_parameter"
+        },
+        "loc": {
+          "carrier": "Literal",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter loc.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Text",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by title.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "label",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_XLABEL",
+      "module_name": "matplotlib",
+      "docstring": "Set the label for the x-axis.",
+      "code_template": "{result} = plt.xlabel({xlabel}, fontdict={fontdict}, labelpad={labelpad})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "xlabel": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter xlabel.",
+          "slot_role": "literal_parameter"
+        },
+        "fontdict": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter fontdict.",
+          "slot_role": "literal_parameter"
+        },
+        "labelpad": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labelpad.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Text",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by xlabel.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "xlabel",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_YLABEL",
+      "module_name": "matplotlib",
+      "docstring": "Set the label for the y-axis.",
+      "code_template": "{result} = plt.ylabel({ylabel}, fontdict={fontdict}, labelpad={labelpad})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ylabel": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter ylabel.",
+          "slot_role": "literal_parameter"
+        },
+        "fontdict": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter fontdict.",
+          "slot_role": "literal_parameter"
+        },
+        "labelpad": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labelpad.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Text",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by ylabel.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ylabel",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_GRID",
+      "module_name": "matplotlib",
+      "docstring": "Configure the grid lines.",
+      "code_template": "plt.grid(visible={visible}, which={which})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "visible": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter visible.",
+          "slot_role": "literal_parameter"
+        },
+        "which": {
+          "carrier": "Literal",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "major",
+          "description": "Parameter which.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "visible",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_XLIM",
+      "module_name": "matplotlib",
+      "docstring": "Get or set the x limits of the current Axes.",
+      "code_template": "{result} = plt.xlim()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {
+        "result": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by xlim.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_YLIM",
+      "module_name": "matplotlib",
+      "docstring": "Get or set the y-limits of the current Axes.",
+      "code_template": "{result} = plt.ylim()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {
+        "result": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by ylim.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_XTICKS",
+      "module_name": "matplotlib",
+      "docstring": "Get or set the current tick locations and labels of the x-axis.",
+      "code_template": "{result} = plt.xticks(ticks={ticks}, labels={labels})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ticks": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter ticks.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "sequence",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by xticks.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ticks",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_YTICKS",
+      "module_name": "matplotlib",
+      "docstring": "Get or set the current tick locations and labels of the y-axis.",
+      "code_template": "{result} = plt.yticks(ticks={ticks}, labels={labels})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ticks": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter ticks.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "sequence",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by yticks.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ticks",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_RC",
+      "module_name": "matplotlib",
+      "docstring": "Set the current `.rcParams`.",
+      "code_template": "plt.rc({group})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "group": {
+          "carrier": "RcGroupKeyType",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter group.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "group",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_TIGHT_LAYOUT",
+      "module_name": "matplotlib",
+      "docstring": "Adjust the padding between and around subplots.",
+      "code_template": "plt.tight_layout(pad={pad}, h_pad={h_pad})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "pad": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.08,
+          "description": "Parameter pad.",
+          "slot_role": "literal_parameter"
+        },
+        "h_pad": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter h_pad.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "pad",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_CLF",
+      "module_name": "matplotlib",
+      "docstring": "Clear the current figure.",
+      "code_template": "plt.clf()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {},
+      "primary_domain_slot": null,
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_AXHLINE",
+      "module_name": "matplotlib",
+      "docstring": "Add a horizontal line spanning the whole or fraction of the Axes.",
+      "code_template": "{result} = plt.axhline(y={y}, xmin={xmin})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "y": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Parameter y.",
+          "slot_role": "literal_parameter"
+        },
+        "xmin": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Parameter xmin.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Line2D",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by axhline.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "y",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_AXVLINE",
+      "module_name": "matplotlib",
+      "docstring": "Add a vertical line spanning the whole or fraction of the Axes.",
+      "code_template": "{result} = plt.axvline(x={x}, ymin={ymin})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Parameter x.",
+          "slot_role": "literal_parameter"
+        },
+        "ymin": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Parameter ymin.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Line2D",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by axvline.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_PLOT",
+      "module_name": "matplotlib",
+      "docstring": "Plot y versus x as lines and/or markers.",
+      "code_template": "{result} = plt.plot({data}, scalex={scalex}, scaley={scaley})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "data": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter data.",
+          "slot_role": "data_input"
+        },
+        "scalex": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter scalex.",
+          "slot_role": "literal_parameter"
+        },
+        "scaley": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter scaley.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by plot.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_BAR",
+      "module_name": "matplotlib",
+      "docstring": "Make a bar plot.",
+      "code_template": "{result} = plt.bar({x}, {height}, width={width}, bottom={bottom})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter x.",
+          "slot_role": "data_input"
+        },
+        "height": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter height.",
+          "slot_role": "data_input"
+        },
+        "width": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.8,
+          "description": "Parameter width.",
+          "slot_role": "literal_parameter"
+        },
+        "bottom": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter bottom.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "BarContainer",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by bar.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_HIST",
+      "module_name": "matplotlib",
+      "docstring": "Compute and plot a histogram.",
+      "code_template": "{result} = plt.hist({x}, bins={bins}, range={range})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter x.",
+          "slot_role": "data_input"
+        },
+        "bins": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter bins.",
+          "slot_role": "literal_parameter"
+        },
+        "range": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter range.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by hist.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_SCATTER",
+      "module_name": "matplotlib",
+      "docstring": "A scatter plot of *y* vs.",
+      "code_template": "{result} = plt.scatter({x}, {y}, s={s}, c={c})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter x.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter y.",
+          "slot_role": "data_input"
+        },
+        "s": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter s.",
+          "slot_role": "literal_parameter"
+        },
+        "c": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter c.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "PathCollection",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by scatter.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_BOXPLOT",
+      "module_name": "matplotlib",
+      "docstring": "Draw a box and whisker plot.",
+      "code_template": "{result} = plt.boxplot({x}, notch={notch}, sym={sym})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter x.",
+          "slot_role": "data_input"
+        },
+        "notch": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter notch.",
+          "slot_role": "literal_parameter"
+        },
+        "sym": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter sym.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by boxplot.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_SAVEFIG",
+      "module_name": "matplotlib",
+      "docstring": "Save the current figure as an image or vector graphic to a file.",
+      "code_template": "plt.savefig({fname})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "fname": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter fname.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "fname",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "matplotlib"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_AX_SET_YTICKS",
+      "module_name": "matplotlib",
+      "docstring": "Set the yaxis' tick locations and optionally tick labels.",
+      "code_template": "{ax}.set_yticks({ticks}, labels={labels}, minor={minor})\n{result} = {ax}",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input Axes object.",
+          "slot_role": "data_input"
+        },
+        "ticks": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter ticks.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter labels.",
+          "slot_role": "literal_parameter"
+        },
+        "minor": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Parameter minor.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by set_yticks.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "result",
+      "effects": [
+        {
+          "target": "ax"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_SUBPLOT",
+      "module_name": "matplotlib",
+      "docstring": "Add an Axes to the current figure or retrieve an existing Axes.",
+      "code_template": "{result} = plt.subplot({data})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "data": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameter data.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by subplot.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_AX_AXIS",
+      "module_name": "matplotlib",
+      "docstring": "Convenience method to get or set some axis properties.",
+      "code_template": "{result} = {ax}.axis(arg={arg}, emit={emit})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input Axes object.",
+          "slot_role": "data_input"
+        },
+        "arg": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Parameter arg.",
+          "slot_role": "literal_parameter"
+        },
+        "emit": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Parameter emit.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result produced by axis.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
   ],
   "formats": {
     "svg": {
@@ -8376,5 +9835,17 @@
       ],
       "description": "Raster plot image output formats supported by plotting backends."
     }
-  }
+  },
+  "runtime_setup": {
+    "env_vars": {
+      "MPLBACKEND": "Agg"
+    },
+    "pre_exec_hooks": [],
+    "notes": "Headless Agg backend for non-interactive Matplotlib rendering."
+  },
+  "aliases": [
+    "mpl",
+    "pyplot",
+    "plt"
+  ]
 }
