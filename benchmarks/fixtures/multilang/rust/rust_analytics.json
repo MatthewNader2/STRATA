@@ -1,0 +1,142 @@
+{
+  "module": "rust_analytics",
+  "version": "0.1.0-alpha",
+  "description": "Multi-language Rust analytics morphisms operating over rust_core slices and linear buffers.",
+  "is_core": false,
+  "aliases": ["rust_stats"],
+  "imports": ["rust_core"],
+  "types": {},
+  "typestates": {
+    "module": "rust_analytics",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "RUST_SLICE_SUM",
+      "module_name": "rust_analytics",
+      "docstring": "Sum all elements in a borrowed RustSlice &[i64] and multiply by a positive integer scale factor.",
+      "code_template": "let {total}: i64 = {slice}.iter().copied().sum::<i64>() * ({scale} as i64);",
+      "dependencies": [],
+      "domain": {
+        "slice": {
+          "carrier": "RustSlice",
+          "typestate": "rust_core::slice_view",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Borrowed Rust slice view &[i64]."
+        },
+        "scale": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["min=1", "max=100"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Positive integer scale multiplier."
+        }
+      },
+      "codomain": {
+        "total": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scaled i64 sum of slice elements."
+        }
+      },
+      "mutation_type": "pure"
+    },
+    {
+      "morphism_id": "RUST_BUF_PUSH_TOTAL",
+      "module_name": "rust_analytics",
+      "docstring": "Push an integer value in-place into an open linear RustBuf and advance its typestate to buf_sealed.",
+      "code_template": "{buf}.push({value});",
+      "dependencies": [],
+      "domain": {
+        "buf": {
+          "carrier": "RustBuf",
+          "typestate": "rust_core::buf_open",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Open linear mutable RustBuf handle."
+        },
+        "value": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Computed scalar i64 value to push."
+        }
+      },
+      "codomain": {
+        "out_buf": {
+          "carrier": "RustBuf",
+          "typestate": "rust_core::buf_sealed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "i64",
+            "rank_polymorphic": false
+          },
+          "invariants": ["non_empty"],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "In-place sealed RustBuf handle containing the pushed total."
+        }
+      },
+      "mutation_type": "in_place"
+    },
+    {
+      "morphism_id": "RUST_BUF_PRINT_FIRST",
+      "module_name": "rust_analytics",
+      "docstring": "Print the first value stored inside a sealed RustBuf to stdout.",
+      "code_template": "println!(\"RESULT={{}}\", {buf}[0]);",
+      "dependencies": [],
+      "domain": {
+        "buf": {
+          "carrier": "RustBuf",
+          "typestate": "rust_core::buf_sealed",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Sealed linear RustBuf whose first element is printed."
+        }
+      },
+      "codomain": {},
+      "mutation_type": "io"
+    }
+  ]
+}

@@ -34,7 +34,7 @@ _INITIALIZED = False
 
 def setup_logging(
     level: Union[int, str] = logging.INFO,
-    log_file: Optional[Union[str, Path]] = "nstl.log",
+    log_file: Optional[Union[str, Path]] = "strata.log",
     log_dir: Optional[Union[str, Path]] = None,
     console_format: Optional[str] = None,
     file_format: Optional[str] = None,
@@ -60,24 +60,24 @@ def setup_logging(
     # Resolve log level
     if isinstance(level, str):
         level = getattr(logging, level.upper(), logging.INFO)
-    env_level = os.environ.get("NSTL_LOG_LEVEL")
+    env_level = os.environ.get("STRATA_LOG_LEVEL")
     if env_level:
         level = getattr(logging, env_level.upper(), level)
 
     # Format strings
     c_fmt = (
         console_format
-        or os.environ.get("NSTL_CONSOLE_FORMAT")
-        or os.environ.get("NSTL_LOG_FORMAT")
+        or os.environ.get("STRATA_CONSOLE_FORMAT")
+        or os.environ.get("STRATA_LOG_FORMAT")
         or DEFAULT_CONSOLE_FORMAT
     )
     f_fmt = (
         file_format
-        or os.environ.get("NSTL_FILE_FORMAT")
-        or os.environ.get("NSTL_LOG_FORMAT")
+        or os.environ.get("STRATA_FILE_FORMAT")
+        or os.environ.get("STRATA_LOG_FORMAT")
         or DEFAULT_FILE_FORMAT
     )
-    d_fmt = datefmt or os.environ.get("NSTL_DATE_FORMAT") or DEFAULT_DATE_FORMAT
+    d_fmt = datefmt or os.environ.get("STRATA_DATE_FORMAT") or DEFAULT_DATE_FORMAT
 
     root = logging.getLogger()
     root.setLevel(level)
@@ -94,22 +94,22 @@ def setup_logging(
     root.addHandler(console)
 
     # Determine file logging target
-    file_logging_enabled = os.environ.get("NSTL_LOG_TO_FILE", "1").lower() not in ("0", "false", "no", "off")
+    file_logging_enabled = os.environ.get("STRATA_LOG_TO_FILE", "1").lower() not in ("0", "false", "no", "off")
     resolved_log_path: Optional[str] = None
 
     if file_logging_enabled and log_file:
-        env_log_path = os.environ.get("NSTL_LOG_PATH")
+        env_log_path = os.environ.get("STRATA_LOG_PATH")
         if env_log_path:
             resolved_log_path = env_log_path
         else:
             resolved_dir = (
                 str(log_dir)
                 if log_dir is not None
-                else os.environ.get("NSTL_LOG_DIR")
-                or os.environ.get("NSTL_LOGS_DIR")
+                else os.environ.get("STRATA_LOG_DIR")
+                or os.environ.get("STRATA_LOGS_DIR")
                 or str(_DEFAULT_LOG_DIR)
             )
-            resolved_file = os.environ.get("NSTL_LOG_FILE") or str(log_file)
+            resolved_file = os.environ.get("STRATA_LOG_FILE") or str(log_file)
             if os.path.isabs(resolved_file):
                 resolved_log_path = resolved_file
             else:
@@ -119,8 +119,8 @@ def setup_logging(
         # Rotating file handler
         file_handler = RotatingFileHandler(
             resolved_log_path,
-            maxBytes=int(os.environ.get("NSTL_LOG_MAX_BYTES", max_bytes)),
-            backupCount=int(os.environ.get("NSTL_LOG_BACKUP_COUNT", backup_count)),
+            maxBytes=int(os.environ.get("STRATA_LOG_MAX_BYTES", max_bytes)),
+            backupCount=int(os.environ.get("STRATA_LOG_BACKUP_COUNT", backup_count)),
             encoding="utf-8",
         )
         file_handler.setLevel(logging.DEBUG)
@@ -132,7 +132,7 @@ def setup_logging(
     if extra_silenced_loggers:
         targets.update(extra_silenced_loggers)
 
-    env_silenced = os.environ.get("NSTL_SILENCED_LOGGERS")
+    env_silenced = os.environ.get("STRATA_SILENCED_LOGGERS")
     if env_silenced:
         targets.update([s.strip() for s in env_silenced.split(",") if s.strip()])
 
@@ -153,7 +153,5 @@ def get_logger(name: str) -> logging.Logger:
     Usage: logger = get_logger("router") -> creates logger "strata.router"
     """
     if name.startswith("strata."):
-        return logging.getLogger(name)
-    if name.startswith("nstl."):
         return logging.getLogger(name)
     return logging.getLogger(f"strata.{name}")

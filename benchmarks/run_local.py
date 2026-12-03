@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-benchmarks/run_local.py - Unified v2 local benchmark runner for STRATA and local GGUF baselines.
+benchmarks/run_local.py - Unified local benchmark runner for STRATA and local GGUF baselines.
 
 Supports apples-to-apples local benchmarking across six arms:
-  - strata_v2             : Unified StrataPipeline (Profile C/D/E/O) over v2 domain trees
+  - strata                : Unified StrataPipeline (Profile C/D/E/O) over canonical modules
   - pure_gguf             : Local GGUF model, prompt-only (zero SKILL.md docs)
-  - skill_md_gguf         : Local GGUF model with domain-scoped SKILL.md loaded in system prompt
-  - skill_md_haystack_gguf: Local GGUF model with 15-domain catalog noise + target SDK docs
+  - skill_md_gguf         : Local GGUF model with module-scoped SKILL.md loaded in system prompt
+  - skill_md_haystack_gguf: Local GGUF model with 15-module catalog noise + target SDK docs
   - react_pure_gguf       : Zero-oracle multi-turn execution-feedback ReAct loop (pure)
   - react_skill_md_gguf   : Zero-oracle multi-turn execution-feedback ReAct loop (SKILL.md)
 """
@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT_DIR))
 
 from benchmarks.evaluators import (  # noqa: E402
     build_react_feedback,
+    classify_strata_refusal,
     evaluate_task_response,
     extract_code_clean,
     provision_sandbox_fixtures,
@@ -44,7 +45,9 @@ from benchmarks.evaluators import (  # noqa: E402
     strip_reasoning_traces,
 )
 from benchmarks.skill_docs import (  # noqa: E402
-    DOMAIN_SET_TREE_PATHS,
+    BLIND_SDK_NAMES,
+    MODULE_SET_PATHS,
+    VALID_CONTEXT_MODES,
     build_messages_for_arm,
 )
 from benchmarks.suites import get_suite_tasks  # noqa: E402
@@ -146,7 +149,7 @@ def _get_or_init_strata_pipeline(
 
     from profile_adapters import (
         build_strata_pipeline_for_profile,
-        build_strata_pipeline_from_trees,
+        build_strata_pipeline_from_modules,
         make_embed_fn,
     )
 
@@ -175,12 +178,12 @@ def _get_or_init_strata_pipeline(
             embed_fn_override=embed_override,
         )
     else:
-        trees = [
-            json.loads(tp.read_text(encoding="utf-8"))
-            for tp in DOMAIN_SET_TREE_PATHS(ROOT_DIR, domain_set)
+        modules = [
+            json.loads(mp.read_text(encoding="utf-8"))
+            for mp in MODULE_SET_PATHS(ROOT_DIR, domain_set)
         ]
-        pipe = build_strata_pipeline_from_trees(
-            trees,
+        pipe = build_strata_pipeline_from_modules(
+            modules,
             spec,
             model_manager=mm,
             reranker=reranker_obj,
@@ -189,12 +192,12 @@ def _get_or_init_strata_pipeline(
             embed_fn_override=embed_override,
         )
     if spec.uses_embedder:
-        pipe.retriever._ensure_doc_embeddings()
+        pipe.retriever._ensure_doc_index()
     pipe_cache[domain_set] = pipe
     return pipe
 
 
-def _run_strata_v2_arm(
+def _run_strata_arm(
     args: argparse.Namespace,
     tasks: List[Dict[str, Any]],
     hook: LlamaTelemetry,
@@ -203,8 +206,8 @@ def _run_strata_v2_arm(
     from config import resolve_profile_spec, settings
     from gevr_sandbox import GEVRSandbox
     from inference import ModelManager
-    from lattice_db import ensure_lattice_compiled, load_compiled_lattice
     from reranker import LocalReranker
+    from universe_db import ensure_universe_compiled, load_compiled_universe
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
@@ -229,13 +232,13 @@ def _run_strata_v2_arm(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
-    arm_id = f"strata_v2_{spec.code}{rr_tag}"
-    model_id = f"strata_v2_{spec.code.lower()}{rr_tag}_{resolved_llm}"
-    model_display = f"STRATA v2 Profile {spec.code}{rr_disp} ({resolved_llm})"
+    arm_id = f"strata_{spec.code}{rr_tag}"
+    model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
+    model_display = f"STRATA Profile {spec.code}{rr_disp} ({resolved_llm})"
 
-    db_path = ROOT_DIR / "trees" / "lattice.db"
-    ensure_lattice_compiled(trees_dir=str(ROOT_DIR / "trees"), db_path=str(db_path))
-    compiled_default = load_compiled_lattice(db_path)
+    db_path = ROOT_DIR / "modules" / "universe.db"
+    ensure_universe_compiled(modules_dir=str(ROOT_DIR / "modules"), db_path=str(db_path))
+    compiled_default = load_compiled_universe(db_path)
     sandbox = GEVRSandbox(
         default_timeout=float(args.timeout),
         asset_dirs=[ROOT_DIR / "benchmarks" / "fixtures" / "media"],
@@ -247,7 +250,9 @@ def _run_strata_v2_arm(
 
     try:
         for task in tasks:
-            domain_set = str(task.get("domain_set") or ("cryopulse_only" if task.get("sdk") == "cryopulse" else "aetheris_only" if task.get("sdk") == "aetheris" else "default"))
+            sdk_val = str(task.get("sdk") or "").strip().lower()
+            default_dom = f"{sdk_val}_only" if sdk_val in BLIND_SDK_NAMES else "default"
+            domain_set = str(task.get("domain_set") or default_dom)
             pipe = _get_or_init_strata_pipeline(
                 domain_set=domain_set,
                 spec=spec,
@@ -269,25 +274,14 @@ def _run_strata_v2_arm(
             code = res.code or ""
 
             if expected in ("clarify", "refuse"):
-                if not res.ok:
-                    ev = {
-                        "status": "REFUSED_OK",
-                        "passed": False,
-                        "acceptable": True,
-                        "detail": f"STRATA refused cleanly: {res.refusal_kind} ({res.error})",
-                    }
-                else:
-                    ev = {
-                        "status": "DOMAIN_VIOLATION" if expected == "refuse" else "UNEXPECTED_SYNTHESIS",
-                        "passed": False,
-                        "acceptable": False,
-                        "detail": "STRATA synthesized code when refusal was required",
-                    }
+                ev = classify_strata_refusal(expected, res.refusal_kind, res.ok, str(res.error or ""))
             elif not res.ok:
                 ev = {
                     "status": res.refusal_kind or "FAILED",
                     "passed": False,
                     "acceptable": False,
+                    "exact_refusal_match": False,
+                    "refusal_kind": res.refusal_kind,
                     "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
                 }
             else:
@@ -300,7 +294,7 @@ def _run_strata_v2_arm(
                     "arm": arm_id,
                     "model_id": model_id,
                     "model_display": model_display,
-                    "family": "STRATA-v2",
+                    "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
                     "quant": "Q4_K_M",
@@ -314,6 +308,8 @@ def _run_strata_v2_arm(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "exact_refusal_match": ev.get("exact_refusal_match"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -337,15 +333,15 @@ def _run_strata_v2_arm(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_strata_v2_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    out_path = out_dir / f"results_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "arm": arm_id,
                 "model_id": model_id,
                 "model_display": model_display,
-                "family": "STRATA-v2",
+                "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
@@ -383,19 +379,46 @@ def _run_gguf_baseline_arm(
         "pure_gguf": ("pure", False, "Pure", "pure"),
         "skill_md_gguf": ("skill_md", False, "SKILL.md", "skill_md"),
         "skill_md_haystack_gguf": ("skill_md_haystack", False, "SKILL.md+Haystack", "skill_md_haystack"),
+        "rag_skill_md_gguf": ("rag_skill_md", False, "RAG-SKILL.md", "rag_skill_md"),
+        "full_skill_md_gguf": ("full_skill_md", False, "Full-SKILL.md", "full_skill_md"),
         "react_pure_gguf": ("pure", True, f"ReAct-Pure-{max_turns}T", "react_pure"),
         "react_skill_md_gguf": ("skill_md", True, f"ReAct-SKILL.md-{max_turns}T", "react_skill_md"),
     }[args.arm]
     context_mode, is_react, mode_tag, arm_tag = arm_cfg
+    if getattr(args, "context_mode", None):
+        context_mode = str(args.context_mode)
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
-    elif (context_mode in ("skill_md", "skill_md_haystack") or is_react) and settings.llm_context_length < 8192:
+    elif (context_mode != "pure" or is_react) and settings.llm_context_length < 8192:
         settings.llm_context_length = 8192
 
     mm = ModelManager.get_instance()
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
+
+    rag_embed_fn = None
+    if context_mode == "rag_skill_md":
+        try:
+            from inference import select_optimal_embedder
+            from profile_adapters import make_embed_fn
+            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+            raw_rag_emb = make_embed_fn(mm)
+            if raw_rag_emb is not None:
+                rag_vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                def _cached_rag_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in rag_vec_cache]
+                    if missing:
+                        vecs = raw_rag_emb(missing, mode=mode)
+                        for txt, vec in zip(missing, vecs):
+                            rag_vec_cache[(mode, txt)] = list(vec)
+                    return [rag_vec_cache[(mode, txt)] for txt in texts]
+
+                rag_embed_fn = _cached_rag_embed
+        except Exception as exc:
+            print(f"[warn] RAG embedder unavailable ({exc}); falling back to lexical BM25 retriever.")
 
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
@@ -414,6 +437,8 @@ def _run_gguf_baseline_arm(
                 context_mode=context_mode,
                 max_distractor_chars=int(args.haystack_chars),
                 full_haystack=bool(args.full_haystack),
+                embed_fn=rag_embed_fn,
+                rag_top_k=int(getattr(args, "rag_top_k", 24) or 24),
             )
             hook.reset()
             cpu0 = read_cpu_times()
@@ -518,7 +543,7 @@ def _run_gguf_baseline_arm(
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "arm": arm_tag,
                 "model_id": f"{resolved_llm}_{arm_tag}",
                 "model_display": display_name,
@@ -547,36 +572,45 @@ def _run_gguf_baseline_arm(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="STRATA v2 Standardized Local Benchmark Runner")
+    ap = argparse.ArgumentParser(description="STRATA Standardized Local Benchmark Runner")
     ap.add_argument(
         "--arm",
         choices=[
-            "strata_v2",
+            "strata",
             "pure_gguf",
             "skill_md_gguf",
             "skill_md_haystack_gguf",
+            "rag_skill_md_gguf",
+            "full_skill_md_gguf",
             "react_pure_gguf",
             "react_skill_md_gguf",
         ],
-        default="strata_v2",
+        default="strata",
         help="Synthesis / baseline arm to benchmark",
     )
+    ap.add_argument("--context-mode", choices=list(VALID_CONTEXT_MODES), default=None, help="Optional override for baseline context mode")
+    ap.add_argument("--rag-top-k", type=int, default=24, help="Top-K retrieved morphisms for rag_skill_md arm")
     ap.add_argument("--suite", default="v2_expanded", help="Suite name from benchmarks/suites.py")
-    ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O", help="STRATA profile for --arm strata_v2")
+    ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O", help="STRATA profile for --arm strata")
     ap.add_argument("--llm", default="", help="Override local GGUF model folder name")
     ap.add_argument("--embedder", default="", help="Override embedder model folder name")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None, help="Force enable neural reranker")
     ap.add_argument("--no-reranker", dest="reranker", action="store_false", help="Force disable neural reranker")
-    ap.add_argument("--haystack-chars", type=int, default=18000, help="Character budget for multi-domain SKILL.md catalog")
-    ap.add_argument("--full-haystack", action="store_true", help="Include every cell across all loaded trees without truncation")
+    ap.add_argument("--haystack-chars", type=int, default=18000, help="Character budget for multi-module SKILL.md catalog")
+    ap.add_argument("--full-haystack", action="store_true", help="Include every morphism across all loaded modules without truncation")
     ap.add_argument("--n-ctx", type=int, default=None, help="Override GGUF context length")
     ap.add_argument("--max-tokens", type=int, default=2048, help="Max completion tokens for GGUF baseline arms")
     ap.add_argument("--max-turns", type=int, default=3, help="Max zero-oracle repair turns for react_*_gguf arms")
     ap.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature for GGUF baseline arms")
     ap.add_argument("--timeout", type=float, default=45.0, help="Sandbox timeout seconds")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed forwarded to GGUF completions & recorded")
+    ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
     ap.add_argument("--out-dir", default="test_logs/local_bench")
     args = ap.parse_args()
+
+    from config import settings
+    if args.allow_estimated_scalars:
+        settings.allow_model_estimated_scalars = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -588,8 +622,8 @@ def main() -> None:
     tasks = get_suite_tasks(args.suite)
     print(f"[LOCAL] Arm={args.arm} | Suite='{args.suite}' ({len(tasks)} tasks)")
 
-    if args.arm == "strata_v2":
-        _run_strata_v2_arm(args, tasks, hook, out_dir)
+    if args.arm == "strata":
+        _run_strata_arm(args, tasks, hook, out_dir)
     else:
         _run_gguf_baseline_arm(args, tasks, hook, out_dir)
 

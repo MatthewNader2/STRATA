@@ -1,0 +1,7 @@
+model,bfcl_irrelevance,bfcl_multiple,bfcl_parallel,bfcl_simple
+STRATA Profile E [RR] (qwen3.5-0.8b-instruct),80.0,25.0,10.0,20.0
+STRATA Profile E [RR] (Qwen2.5-Coder-7B-Instruct-GGUF),65.0,70.0,30.0,70.0
+qwen3.5-0.8b-instruct [ReAct-SKILL.md-3T],25.0,40.0,15.0,30.0
+qwen3.5-0.8b-instruct [SKILL.md],25.0,40.0,15.0,30.0
+Qwen2.5-Coder-7B-Instruct-GGUF [ReAct-SKILL.md-3T],70.0,95.0,95.0,90.0
+Qwen2.5-Coder-7B-Instruct-GGUF [SKILL.md],70.0,95.0,95.0,90.0

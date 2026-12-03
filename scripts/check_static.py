@@ -3,11 +3,11 @@
 scripts/check_static.py — STRATA Architectural Hygiene, Neutrality & Static Gate.
 
 Enforces:
-  1. Zero forbidden constructs (`re` outside formal_regex.py, `frozenset`, etc.).
-  2. Clean core kernel neutrality (zero hardcoded library/domain tokens in src/).
+  1. Zero forbidden constructs (`re` outside formal_parser.py, `frozenset`, etc.).
+  2. Clean core kernel neutrality (zero hardcoded library/module tokens in src/).
   3. GEVRSandbox import & attribute neutrality (zero hardcoded third-party hooks).
-  4. Model-agnostic core/inference modules & backend-neutral PortBinder AST isolation.
-  5. Tooling script neutrality (scripts/ and tools/ contain zero hardcoded domain logic).
+  4. Model-agnostic core/inference modules & backend-neutral derivation lowerer AST isolation.
+  5. Tooling script neutrality (scripts/ and tools/ contain zero hardcoded library logic).
   6. Closed-hierarchy self.<method>() resolution and pyflakes undefined-name checks.
 
 Usage:
@@ -31,20 +31,21 @@ TARGETS = [
 UNDEFINED_NAME_RE = re.compile(r": undefined name '([^']+)'")
 
 # Architectural hygiene gates enforced over engine source under src/.
-# formal_regex.py is explicitly quarantined as the ONLY module in src/ allowed to use regex.
+# formal_parser.py is explicitly quarantined as the ONLY module in src/ allowed to use regex.
 LEGACY_EXEMPT: set[str] = set()
-REGEX_ALLOWED_REL_PATHS = {"src/frontends/formal_regex.py"}
+REGEX_ALLOWED_REL_PATHS = {"src/frontends/formal_parser.py"}
 CLEAN_CORE_MODULES = {
     "src/schema.py",
     "src/type_system.py",
-    "src/bridge_graph.py",
-    "src/typed_ir.py",
+    "src/coercion_graph.py",
+    "src/intent_ir.py",
     "src/frontends/__init__.py",
-    "src/frontends/formal_regex.py",
-    "src/frontends/slm_compiler.py",
-    "src/subgoal_retrieval.py",
-    "src/typed_planner.py",
-    "src/port_binder.py",
+    "src/frontends/formal_parser.py",
+    "src/frontends/neural_frontend.py",
+    "src/morphism_retriever.py",
+    "src/categorical_planner.py",
+    "src/derivation_lowerer.py",
+    "src/bidirectional_elaborator.py",
     "src/profile_adapters.py",
     "src/strata_pipeline.py",
     "src/language_backend.py",
@@ -86,13 +87,14 @@ MODEL_CHECK_MODULES = {
     "src/cli.py",
     "src/strata_pipeline.py",
     "src/profile_adapters.py",
-    "src/subgoal_retrieval.py",
+    "src/morphism_retriever.py",
 }
 TOOLING_CHECK_MODULES = {
-    "scripts/lint_trees.py",
-    "scripts/audit_trees.py",
-    "scripts/neutralize_trees.py",
-    "tools/compile_trees.py",
+    "scripts/lint_modules.py",
+    "scripts/audit_modules.py",
+    "scripts/neutralize_modules.py",
+    "tools/compile_universe.py",
+    "src/universe_db.py",
 }
 FORBIDDEN_IDENTIFIERS = {
     "frozenset",
@@ -148,13 +150,13 @@ def _check_src_hygiene() -> list[str]:
 def _check_clean_module_neutrality() -> list[str]:
     """
     Verify clean core modules contain zero imports or string references to concrete
-    library or non-core domain names loaded from trees/*.json.
+    library or non-core module names loaded from modules/*.json.
     """
     forbidden_names = set(EXPLICIT_FORBIDDEN_LIBS)
-    trees_dir = ROOT_DIR / "trees"
-    if trees_dir.is_dir():
-        for tree_path in trees_dir.glob("*.json"):
-            stem = tree_path.stem.strip().lower()
+    modules_dir = ROOT_DIR / "modules"
+    if modules_dir.is_dir():
+        for mod_path in modules_dir.glob("*.json"):
+            stem = mod_path.stem.strip().lower()
             if stem and stem not in ("python_core", "control_flow"):
                 forbidden_names.add(stem)
 
@@ -224,7 +226,7 @@ def _check_sandbox_import_neutrality() -> list[str]:
 
 
 def _check_hardcoded_models_and_ast() -> list[str]:
-    """Forbid hardcoded model tokens in config/inference/reranker and forbid Python ast parsing in port_binder."""
+    """Forbid hardcoded model tokens in config/inference/reranker and forbid Python ast parsing in derivation_lowerer."""
     violations: list[str] = []
     for rel in sorted(MODEL_CHECK_MODULES):
         p = ROOT_DIR / rel
@@ -241,38 +243,38 @@ def _check_hardcoded_models_and_ast() -> list[str]:
                 if hits:
                     violations.append(f"{rel}:{node.lineno}: hardcoded model token {hits} in string literal {node.value!r}")
 
-    pb_path = ROOT_DIR / "src" / "port_binder.py"
-    if pb_path.is_file():
+    dl_path = ROOT_DIR / "src" / "derivation_lowerer.py"
+    if dl_path.is_file():
         try:
-            pb_tree = ast.parse(pb_path.read_text(encoding="utf-8"), filename="src/port_binder.py")
+            dl_tree = ast.parse(dl_path.read_text(encoding="utf-8"), filename="src/derivation_lowerer.py")
         except SyntaxError:
-            pb_tree = None
-        if pb_tree is not None:
-            for node in ast.walk(pb_tree):
+            dl_tree = None
+        if dl_tree is not None:
+            for node in ast.walk(dl_tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         if alias.name == "ast" or alias.name.startswith("ast."):
-                            violations.append(f"src/port_binder.py:{node.lineno}: forbidden import '{alias.name}'")
+                            violations.append(f"src/derivation_lowerer.py:{node.lineno}: forbidden import '{alias.name}'")
                 elif isinstance(node, ast.ImportFrom):
                     if node.module == "ast" or (node.module or "").startswith("ast."):
-                        violations.append(f"src/port_binder.py:{node.lineno}: forbidden from-import '{node.module}'")
+                        violations.append(f"src/derivation_lowerer.py:{node.lineno}: forbidden from-import '{node.module}'")
                 elif (
                     isinstance(node, ast.Attribute)
                     and isinstance(node.value, ast.Name)
                     and node.value.id == "ast"
                     and node.attr == "parse"
                 ):
-                    violations.append(f"src/port_binder.py:{node.lineno}: forbidden 'ast.parse' call")
+                    violations.append(f"src/derivation_lowerer.py:{node.lineno}: forbidden 'ast.parse' call")
     return violations
 
 
 def _check_tooling_neutrality() -> list[str]:
-    """Verify domain tree validators, auditors, normalizers, and compilers stay domain-neutral."""
+    """Verify module manifest validators, auditors, normalizers, and compilers stay library-neutral."""
     forbidden_names = set(EXPLICIT_FORBIDDEN_LIBS) - {"pathlib"}
-    trees_dir = ROOT_DIR / "trees"
-    if trees_dir.is_dir():
-        for tree_path in trees_dir.glob("*.json"):
-            stem = tree_path.stem.strip().lower()
+    modules_dir = ROOT_DIR / "modules"
+    if modules_dir.is_dir():
+        for mod_path in modules_dir.glob("*.json"):
+            stem = mod_path.stem.strip().lower()
             if stem and stem not in ("python_core", "control_flow"):
                 forbidden_names.add(stem)
 
@@ -281,7 +283,11 @@ def _check_tooling_neutrality() -> list[str]:
         py_path = ROOT_DIR / rel
         if not py_path.is_file():
             continue
-        allowed_stdlib_imports = {"pathlib", "sqlite3"} if rel == "tools/compile_trees.py" else {"pathlib"}
+        allowed_stdlib_imports = (
+            {"pathlib", "sqlite3"}
+            if rel in {"tools/compile_universe.py", "src/universe_db.py"}
+            else {"pathlib"}
+        )
         try:
             tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel)
         except SyntaxError:

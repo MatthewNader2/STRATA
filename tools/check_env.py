@@ -4,7 +4,7 @@ tools/check_env.py - STRATA Environment & Database Sync Verifier.
 
 Usage:
   python3 tools/check_env.py --write-lock   # Freeze current tested versions into requirements.lock
-  python3 tools/check_env.py --check        # Verify environment against requirements.lock and check lattice.db sync
+  python3 tools/check_env.py --check        # Verify environment against requirements.lock and check universe.db sync
 """
 
 from __future__ import annotations
@@ -88,47 +88,47 @@ def check_lockfile(lock_path: Path) -> bool:
     return True
 
 
-def verify_database_sync(trees_dir: Path, db_path: Path, auto_compile: bool = False) -> bool:
-    from lattice_db import compute_trees_fingerprint, get_stored_fingerprint, ensure_lattice_compiled
+def verify_database_sync(modules_dir: Path, db_path: Path, auto_compile: bool = False) -> bool:
+    from universe_db import compute_modules_fingerprint, ensure_universe_compiled, get_stored_fingerprint
 
     if auto_compile:
-        rebuilt = ensure_lattice_compiled(trees_dir=trees_dir, db_path=db_path)
+        rebuilt = ensure_universe_compiled(modules_dir=modules_dir, db_path=db_path)
         if rebuilt:
-            print(f"[+] Recompiled '{db_path}' to match '{trees_dir}'.")
+            print(f"[+] Recompiled '{db_path}' to match '{modules_dir}'.")
 
-    current_fp = compute_trees_fingerprint(trees_dir)
+    current_fp = compute_modules_fingerprint(modules_dir)
     stored_fp = get_stored_fingerprint(db_path)
     if current_fp in ("MISSING", "EMPTY"):
-        print(f"[!] Trees directory '{trees_dir}' is {current_fp}.")
+        print(f"[!] Modules directory '{modules_dir}' is {current_fp}.")
         return False
 
     if stored_fp != current_fp:
         print(
             f"[X] Database out of sync! '{db_path}' fingerprint={stored_fp}, "
-            f"'{trees_dir}' fingerprint={current_fp}."
+            f"'{modules_dir}' fingerprint={current_fp}."
         )
         print("    Run: python3 strata_cli.py compile --clean")
         return False
 
-    print(f"[✓] Database '{db_path}' is strictly synchronized with '{trees_dir}' (sha256={current_fp[:12]}...).")
+    print(f"[✓] Database '{db_path}' is strictly synchronized with '{modules_dir}' (sha256={current_fp[:12]}...).")
     return True
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="STRATA Environment & Lattice DB Sync Checker")
+    parser = argparse.ArgumentParser(description="STRATA Environment & Universe DB Sync Checker")
     parser.add_argument("--lockfile", type=Path, default=PROJECT_ROOT / "requirements.lock")
-    parser.add_argument("--trees-dir", type=Path, default=PROJECT_ROOT / "trees")
-    parser.add_argument("--db-path", type=Path, default=PROJECT_ROOT / "trees" / "lattice.db")
-    parser.add_argument("--check", action="store_true", help="Verify lockfile and lattice DB synchronization (default)")
+    parser.add_argument("--modules-dir", type=Path, default=PROJECT_ROOT / "modules")
+    parser.add_argument("--db-path", type=Path, default=PROJECT_ROOT / "modules" / "universe.db")
+    parser.add_argument("--check", action="store_true", help="Verify lockfile and universe DB synchronization (default)")
     parser.add_argument("--write-lock", action="store_true", help="Generate requirements.lock from current environment")
-    parser.add_argument("--auto-compile", action="store_true", help="Auto-compile lattice.db if out of sync")
+    parser.add_argument("--auto-compile", action="store_true", help="Auto-compile universe.db if out of sync")
     args = parser.parse_args()
 
     if args.write_lock:
         write_lockfile(args.lockfile)
 
     env_ok = check_lockfile(args.lockfile)
-    db_ok = verify_database_sync(args.trees_dir, args.db_path, auto_compile=args.auto_compile)
+    db_ok = verify_database_sync(args.modules_dir, args.db_path, auto_compile=args.auto_compile)
     return 0 if (env_ok and db_ok) else 1
 
 

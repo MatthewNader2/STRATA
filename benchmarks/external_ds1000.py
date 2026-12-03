@@ -1,0 +1,977 @@
+#!/usr/bin/env python3
+"""
+benchmarks/external_ds1000.py - Neutral External Execution Benchmark (DS-1000).
+
+Evaluates STRATA (Profile E + Reranker) vs. matched Pure and RAG-SKILL.md GGUF
+baselines on an evenly stratified execution slice of DS-1000 (`xlangai/DS-1000`)
+covering Numpy, Pandas, Sklearn, and Matplotlib.
+
+Strict honesty rules:
+  - Execution pass against official DS-1000 `test_execution(solution)` is required
+    for `passed=True` and `acceptable=True`.
+  - Clean STRATA refusals outside its loaded morphism basis are recorded explicitly
+    as `OUT_OF_BASIS_REFUSAL` (`acceptable=False`), never inflated as passes.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+os.environ.setdefault("MPLBACKEND", "Agg")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+for _p in (str(ROOT_DIR / "src"), str(ROOT_DIR)):
+    while _p in sys.path:
+        sys.path.remove(_p)
+sys.path.insert(0, str(ROOT_DIR / "src"))
+sys.path.insert(0, str(ROOT_DIR))
+
+from benchmarks.domain_coverage import (  # noqa: E402
+    extract_ds1000_required_domains,
+    generate_expansion_ledger_markdown,
+    is_task_basis_complete,
+    load_universe_api_symbols,
+    load_universe_import_tokens,
+)
+from benchmarks.evaluators import (  # noqa: E402
+    extract_code_clean,
+    read_cpu_times,
+    read_gpu_vram_mb,
+    read_proc_mem_mb,
+    run_confined_python_script,
+)
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
+
+DS1000_HF_REPO = "xlangai/DS-1000"
+DEFAULT_LIBS: Tuple[str, ...] = ("Numpy", "Pandas", "Sklearn", "Matplotlib")
+
+
+def _even_indices(total: int, count: int) -> List[int]:
+    if count <= 0 or total <= 0:
+        return []
+    if count >= total:
+        return list(range(total))
+    out: List[int] = []
+    seen = set()
+    for i in range(count):
+        idx = min(total - 1, int(i * total / count))
+        if idx not in seen:
+            seen.add(idx)
+            out.append(idx)
+    return out
+
+
+_DS1000_CALL_CARRIERS: Dict[str, str] = {
+    "DataFrame": "DataFrame",
+    "read_csv": "DataFrame",
+    "read_json": "DataFrame",
+    "read_parquet": "DataFrame",
+    "Series": "Series",
+    "array": "ndarray",
+    "asarray": "ndarray",
+    "zeros": "ndarray",
+    "ones": "ndarray",
+    "empty": "ndarray",
+    "arange": "ndarray",
+    "linspace": "ndarray",
+    "full": "ndarray",
+    "eye": "ndarray",
+    "randn": "ndarray",
+    "rand": "ndarray",
+    "randint": "ndarray",
+    "figure": "Figure",
+    "subplot": "Axes",
+    "gca": "Axes",
+    "LinearSVC": "Estimator",
+    "SVC": "Estimator",
+    "StandardScaler": "Estimator",
+    "MinMaxScaler": "Estimator",
+    "PCA": "Estimator",
+    "KMeans": "Estimator",
+    "LogisticRegression": "Estimator",
+    "RandomForestClassifier": "Estimator",
+    "Ridge": "Estimator",
+    "TfidfVectorizer": "Estimator",
+}
+
+
+def _simplify_type_expr(node: ast.AST) -> Optional[str]:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Subscript):
+        head = _simplify_type_expr(node.value)
+        if not head:
+            return None
+        sl = node.slice
+        if isinstance(sl, ast.Tuple):
+            args = [_simplify_type_expr(el) or "any" for el in sl.elts]
+        else:
+            args = [_simplify_type_expr(sl) or "any"]
+        return f"{head}[{', '.join(args)}]"
+    return None
+
+
+def _infer_ast_rhs_carrier(node: ast.AST) -> Optional[str]:
+    if isinstance(node, ast.Constant):
+        v = node.value
+        if isinstance(v, bool):
+            return "bool"
+        if isinstance(v, int):
+            return "int"
+        if isinstance(v, float):
+            return "float"
+        if isinstance(v, str):
+            return "str"
+    if isinstance(node, ast.List):
+        elem_cs = {_infer_ast_rhs_carrier(el) for el in node.elts}
+        elem_cs.discard(None)
+        if len(elem_cs) == 1:
+            return f"list[{next(iter(elem_cs))}]"
+        return "list"
+    if isinstance(node, ast.Tuple):
+        return "tuple"
+    if isinstance(node, ast.Dict):
+        return "dict"
+    if isinstance(node, ast.Call):
+        fn = node.func
+        callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+        if callee in _DS1000_CALL_CARRIERS:
+            return _DS1000_CALL_CARRIERS[callee]
+        if callee == "subplots":
+            return "tuple[Figure, Axes]"
+        # Method chain on e.g. np.arange(...).reshape(...)
+        if isinstance(fn, ast.Attribute):
+            return _infer_ast_rhs_carrier(fn.value)
+    return None
+
+
+def _extract_raw_code_spans_from_prompt(prompt: str) -> List[str]:
+    """Return raw text of all `<code>...</code>` (including unclosed trailing solution stubs at prompt EOF)."""
+    spans: List[str] = []
+    pos = 0
+    low = prompt.lower()
+    while True:
+        start = low.find("<code>", pos)
+        if start == -1:
+            break
+        end = low.find("</code>", start + 6)
+        if end == -1:
+            raw = prompt[start + 6 :]
+            if raw.strip():
+                spans.append(raw)
+            break
+        raw = prompt[start + 6 : end]
+        if raw.strip():
+            spans.append(raw)
+        pos = end + 7
+    if not spans and any(m in prompt for m in ("SOLUTION START", "BEGIN SOLUTION", "# put your solution")):
+        spans.append(prompt)
+    return spans
+
+
+def _extract_code_blocks_from_prompt(prompt: str) -> List[str]:
+    blocks: List[str] = []
+    for raw in _extract_raw_code_spans_from_prompt(prompt):
+        cut = len(raw)
+        for marker in ("BEGIN SOLUTION", "SOLUTION START", "# put your solution"):
+            idx = raw.find(marker)
+            if idx != -1 and idx < cut:
+                cut = idx
+        snippet = raw[:cut].strip()
+        if snippet:
+            blocks.append(snippet)
+    return blocks
+
+
+def _parse_snippet_tolerant(src: str) -> Optional[ast.Module]:
+    for cand in (src, src + "\n    pass\n", src + "\npass\n"):
+        try:
+            return ast.parse(cand)
+        except SyntaxError:
+            continue
+    return None
+
+
+def extract_ds1000_function_body_spec(prompt: str) -> Tuple[Optional[str], List[str], Dict[str, Any], bool]:
+    """
+    Zero-oracle detector for DS-1000 function-body insertion prompts (e.g. `def f(a = example_a, power = 5):\\n ### BEGIN SOLUTION`).
+    Returns `(fn_name, fn_params, fn_defaults, is_body_insert)`.
+    """
+    for raw in _extract_raw_code_spans_from_prompt(str(prompt or "")):
+        has_sol_marker = any(m in raw for m in ("BEGIN SOLUTION", "SOLUTION START", "# return the solution"))
+        if not has_sol_marker:
+            continue
+        cut = len(raw)
+        for marker in ("BEGIN SOLUTION", "SOLUTION START"):
+            idx = raw.find(marker)
+            if idx != -1 and idx < cut:
+                cut = idx
+        head = raw[:cut].rstrip()
+        tree = _parse_snippet_tolerant(head)
+        if tree is None:
+            continue
+        fn_defs = [nd for nd in tree.body if isinstance(nd, ast.FunctionDef)]
+        if not fn_defs:
+            continue
+        fn_node = fn_defs[-1]
+        if fn_node.lineno <= 0:
+            continue
+        pos_args = list(fn_node.args.posonlyargs) + list(fn_node.args.args)
+        kw_args = list(fn_node.args.kwonlyargs)
+        params = [a.arg for a in pos_args + kw_args]
+        defaults: Dict[str, Any] = {}
+        n_defs = len(fn_node.args.defaults)
+        if n_defs > 0:
+            for arg_n, def_n in zip(pos_args[-n_defs:], fn_node.args.defaults):
+                try:
+                    defaults[arg_n.arg] = ast.literal_eval(def_n)
+                except Exception:
+                    pass
+        for arg_n, def_n in zip(kw_args, fn_node.args.kw_defaults):
+            if def_n is not None:
+                try:
+                    defaults[arg_n.arg] = ast.literal_eval(def_n)
+                except Exception:
+                    pass
+        return fn_node.name, params, defaults, True
+    return None, [], {}, False
+
+
+def format_ds1000_solution_for_context(code: str, prompt: str) -> str:
+    """
+    If `prompt` requests a function body (`[insert]` inside `def <fn>(...):`), unwrap any
+    top-level `def <fn>` wrapper or indent statements so the candidate compiles inside `exec_context`.
+    """
+    src = str(code or "").strip()
+    if not src:
+        return src
+    fn_name, _, _, is_body = extract_ds1000_function_body_spec(prompt)
+    if not is_body:
+        return src
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return "\n".join("    " + ln if ln.strip() else "" for ln in src.splitlines())
+
+    body_lines: List[str] = []
+    target_fn: Optional[ast.FunctionDef] = None
+    for nd in tree.body:
+        if isinstance(nd, ast.FunctionDef) and (not fn_name or nd.name == fn_name):
+            target_fn = nd
+    if target_fn is not None:
+        for nd in tree.body:
+            if isinstance(nd, (ast.Import, ast.ImportFrom)):
+                seg = ast.get_source_segment(src, nd) or ast.unparse(nd)
+                for ln in seg.splitlines():
+                    body_lines.append("    " + ln if ln.strip() else "")
+        for st in target_fn.body:
+            seg = ast.get_source_segment(src, st) or ast.unparse(st)
+            raw_lines = seg.splitlines()
+            min_ind = min((len(ln) - len(ln.lstrip()) for ln in raw_lines if ln.strip()), default=0)
+            for ln in raw_lines:
+                stripped = ln[min_ind:] if len(ln) >= min_ind else ln.lstrip()
+                body_lines.append("    " + stripped if stripped.strip() else "")
+        return "\n".join(body_lines)
+
+    return "\n".join("    " + ln if ln.strip() else "" for ln in src.splitlines())
+
+
+def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[str, str]:
+    """
+    Zero-oracle AST extractor for DS-1000 pre-bound open-context variables (Gamma_0).
+    Inspects ONLY `prompt` `<code>` blocks (and top-level non-function statements in `code_context`
+    only when `prompt` has no `<code>` blocks); NEVER walks harness functions such as
+    `generate_test_case`, `generate_ans`, `test_execution`, or `reference_code`.
+    """
+    prompt_blocks = _extract_code_blocks_from_prompt(str(prompt or ""))
+    ctx_src = str(code_context or "").strip()
+    sources: List[Tuple[str, bool]] = [(blk, True) for blk in prompt_blocks]
+    if not sources and ctx_src:
+        sources.append((ctx_src, False))
+
+    fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
+    harness_reserved = {"exec_context", "test_input", "expected_result", "ans"}
+    gamma0: Dict[str, str] = {}
+    for src, allow_solve in sources:
+        tree = _parse_snippet_tolerant(src)
+        if tree is None:
+            continue
+        stmts: List[ast.stmt] = []
+        extra_fn_params: List[str] = []
+        for node in tree.body:
+            if allow_solve and isinstance(node, ast.FunctionDef) and (
+                node.name == "solve" or (is_fn_body and fn_name_body and node.name == fn_name_body)
+            ):
+                for arg_n in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                    extra_fn_params.append(arg_n.arg)
+                stmts.extend(node.body)
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                stmts.append(node)
+        for p_name in extra_fn_params:
+            if p_name and p_name not in harness_reserved:
+                gamma0.setdefault(p_name, "any")
+        for st in stmts:
+            if isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+                if st.target.id in harness_reserved:
+                    continue
+                car = _simplify_type_expr(st.annotation)
+                if not car and st.value is not None:
+                    car = _infer_ast_rhs_carrier(st.value)
+                if car:
+                    gamma0.setdefault(st.target.id, car)
+            elif isinstance(st, ast.Assign) and st.value is not None:
+                inferred = _infer_ast_rhs_carrier(st.value)
+                for tgt in st.targets:
+                    if isinstance(tgt, ast.Name):
+                        if tgt.id in harness_reserved:
+                            continue
+                        gamma0.setdefault(tgt.id, inferred or "any")
+                    elif isinstance(tgt, ast.Tuple):
+                        if len(tgt.elts) == 2 and inferred == "tuple[Figure, Axes]":
+                            if isinstance(tgt.elts[0], ast.Name) and tgt.elts[0].id not in harness_reserved:
+                                gamma0.setdefault(tgt.elts[0].id, "Figure")
+                            if isinstance(tgt.elts[1], ast.Name) and tgt.elts[1].id not in harness_reserved:
+                                gamma0.setdefault(tgt.elts[1].id, "Axes")
+                        else:
+                            for el in tgt.elts:
+                                if isinstance(el, ast.Name) and el.id not in harness_reserved:
+                                    gamma0.setdefault(el.id, "any")
+            elif isinstance(st, ast.Assert) and isinstance(st.test, ast.Compare):
+                # Recognize `assert type(X) == np.ndarray` in DS-1000 setup blocks
+                lhs_n = st.test.left
+                if (
+                    isinstance(lhs_n, ast.Call)
+                    and isinstance(lhs_n.func, ast.Name)
+                    and lhs_n.func.id == "type"
+                    and len(lhs_n.args) == 1
+                    and isinstance(lhs_n.args[0], ast.Name)
+                    and len(st.test.comparators) == 1
+                ):
+                    t_car = _simplify_type_expr(st.test.comparators[0])
+                    if t_car and lhs_n.args[0].id not in harness_reserved:
+                        gamma0[lhs_n.args[0].id] = t_car
+    return gamma0
+
+
+def extract_ds1000_target_var(prompt: str) -> Optional[str]:
+    """Zero-oracle extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
+    for raw_ln in str(prompt or "").splitlines():
+        s = raw_ln.strip()
+        if "# put solution" in s and "=" in s:
+            lhs = s.split("=", 1)[0].strip()
+            if lhs.isidentifier():
+                return lhs
+    return None
+
+
+def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str, Any]:
+    """Upgrade DS-1000 AST-inferred Gamma_0 carriers with observable 1D vector rank/dtype when explicit."""
+    from coercion_graph import ObjectSignature
+
+    gamma0 = extract_ds1000_initial_context(code_context, prompt)
+    snippets: List[str] = _extract_code_blocks_from_prompt(str(prompt or ""))
+    if not snippets and str(code_context or "").strip():
+        snippets.append(str(code_context or "").strip())
+
+    fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
+    rank1_vars = set()
+    for src in snippets:
+        tree = _parse_snippet_tolerant(src)
+        if tree is None:
+            continue
+        top_stmts: List[ast.stmt] = [
+            nd for nd in tree.body if not isinstance(nd, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+        for nd in tree.body:
+            if isinstance(nd, ast.FunctionDef) and (
+                nd.name == "solve" or (is_fn_body and fn_name_body and nd.name == fn_name_body)
+            ):
+                top_stmts.extend(nd.body)
+        for st in top_stmts:
+            if isinstance(st, ast.Assign) and isinstance(st.value, ast.Call):
+                fn = st.value.func
+                callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+                is_1d = callee in ("arange", "linspace") or (
+                    callee in ("randn", "rand", "zeros", "ones", "empty")
+                    and len(st.value.args) == 1
+                    and isinstance(st.value.args[0], ast.Constant)
+                    and isinstance(st.value.args[0].value, int)
+                )
+                if is_1d:
+                    for tgt in st.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id in gamma0:
+                            rank1_vars.add(tgt.id)
+
+    env_out: Dict[str, Any] = {}
+    for k, car in gamma0.items():
+        if k in rank1_vars and car == "ndarray":
+            env_out[k] = ObjectSignature(carrier="ndarray", rank=1, dtype="float64", rank_polymorphic=False)
+        else:
+            env_out[k] = car
+    return env_out
+
+
+def load_ds1000_tasks(
+    *,
+    per_lib: int = 10,
+    libs: Sequence[str] = DEFAULT_LIBS,
+    cache_dir: Optional[Path] = None,
+    filter_mode: str = "all",
+    modules_dir: Optional[Path] = None,
+    expansion_ledger_path: Optional[Path] = None,
+) -> List[Dict[str, Any]]:
+    """Download/cache official xlangai/DS-1000 test.jsonl and evenly sample `per_lib` tasks per library."""
+    from huggingface_hub import hf_hub_download
+
+    dl_kwargs: Dict[str, Any] = {"repo_id": DS1000_HF_REPO, "repo_type": "dataset"}
+    if cache_dir is not None:
+        cache_dir = Path(cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        dl_kwargs["cache_dir"] = str(cache_dir)
+
+    q_path = Path(hf_hub_download(filename="test.jsonl", **dl_kwargs))
+    eff_mods_dir = Path(modules_dir or (ROOT_DIR / "modules"))
+    loaded_tokens, _ = load_universe_import_tokens(eff_mods_dir)
+    universe_apis = load_universe_api_symbols(eff_mods_dir) if filter_mode == "basis_complete" else set()
+    all_raw_rows: List[Dict[str, Any]] = []
+    with open(q_path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                all_raw_rows.append(json.loads(line))
+
+    if expansion_ledger_path is not None:
+        ledger_md = generate_expansion_ledger_markdown(eff_mods_dir, ds1000_rows=all_raw_rows)
+        Path(expansion_ledger_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(expansion_ledger_path).write_text(ledger_md, encoding="utf-8")
+
+    by_lib: Dict[str, List[Dict[str, Any]]] = {str(lib): [] for lib in libs}
+    for idx, row in enumerate(all_raw_rows):
+        meta = row.get("metadata") or {}
+        lib = str(meta.get("library") or "")
+        if lib not in by_lib:
+            continue
+        reqs = extract_ds1000_required_domains(row)
+        missing = sorted(r for r in reqs if r not in loaded_tokens)
+        if filter_mode == "in_domain" and missing:
+            continue
+        if filter_mode == "basis_complete":
+            ok_bc, _ = is_task_basis_complete(row, reqs, loaded_tokens, "reference_code", universe_apis)
+            if not ok_bc:
+                continue
+        by_lib[lib].append(
+            {
+                "id": f"ds1000_{lib.lower()}_{meta.get('problem_id', idx)}",
+                "group": f"ds1000_{lib.lower()}",
+                "library": lib,
+                "kind": "ds1000_exec",
+                "expected": "synthesize",
+                "domain_set": "default",
+                "prompt": str(row.get("prompt") or ""),
+                "code_context": str(row.get("code_context") or ""),
+                "reference_code": str(row.get("reference_code") or ""),
+                "required_domains": sorted(reqs),
+                "missing_domains": missing,
+            }
+        )
+
+    sampled: List[Dict[str, Any]] = []
+    for lib in libs:
+        pool = by_lib[str(lib)]
+        for i in _even_indices(len(pool), per_lib):
+            sampled.append(pool[i])
+    return sampled
+
+
+def evaluate_ds1000_code(
+    candidate_code: str,
+    task: Dict[str, Any],
+    *,
+    timeout: float = 20.0,
+) -> Dict[str, Any]:
+    """Execute `candidate_code` inside the official DS-1000 `test_execution(solution)` harness."""
+    code = str(candidate_code or "").strip("\r\n")
+    if not code.strip():
+        return {
+            "status": "NO_CODE",
+            "passed": False,
+            "acceptable": False,
+            "detail": "Empty candidate code",
+        }
+    fn_name, _, _, is_fn_body = extract_ds1000_function_body_spec(str(task.get("prompt") or ""))
+    if not is_fn_body:
+        try:
+            compile(code, "<ds1000_candidate>", "exec")
+        except SyntaxError as se:
+            return {
+                "status": "SYNTAX_ERROR",
+                "passed": False,
+                "acceptable": False,
+                "detail": f"SyntaxError: {se.msg} (line {se.lineno})",
+            }
+    else:
+        try:
+            compile(f"def {fn_name or '_f'}():\n{code}\n", "<ds1000_candidate_body>", "exec")
+        except SyntaxError as se:
+            return {
+                "status": "SYNTAX_ERROR",
+                "passed": False,
+                "acceptable": False,
+                "detail": f"SyntaxError: {se.msg} (line {se.lineno})",
+            }
+
+    runner_src = (
+        "import os, matplotlib\n"
+        "os.environ.setdefault('MPLBACKEND', 'Agg')\n"
+        "matplotlib.use('Agg')\n"
+        + str(task.get("code_context") or "")
+        + "\n\n"
+        + f"_SOL = {code!r}\n"
+        + "test_execution(_SOL)\n"
+    )
+    rc, stdout, stderr, timed_out = run_confined_python_script(
+        runner_src,
+        timeout=float(timeout),
+        mem_limit_mb=3072,
+        tmp_prefix="ds1000_eval_",
+    )
+    if timed_out:
+        return {
+            "status": "TIMEOUT",
+            "passed": False,
+            "acceptable": False,
+            "detail": f"DS-1000 test_execution timed out after {timeout}s",
+        }
+
+    if rc == 0:
+        return {
+            "status": "PASSED",
+            "passed": True,
+            "acceptable": True,
+            "detail": "Official DS-1000 test_execution passed",
+        }
+    err_tail = (stderr + "\n" + stdout).strip().splitlines()
+    return {
+        "status": "RUNTIME_ERROR",
+        "passed": False,
+        "acceptable": False,
+        "detail": (err_tail[-1] if err_tail else f"Exit code {rc}")[:240],
+    }
+
+
+def _run_ds1000_strata(
+    args: argparse.Namespace,
+    tasks: List[Dict[str, Any]],
+    hook: LlamaTelemetry,
+    out_dir: Path,
+) -> Path:
+    from config import resolve_profile_spec, settings
+    from profile_adapters import build_strata_pipeline_for_profile, make_embed_fn
+    from inference import ModelManager
+    from reranker import LocalReranker
+    from universe_db import ensure_universe_compiled, load_compiled_universe
+
+    if args.n_ctx is not None:
+        settings.llm_context_length = int(args.n_ctx)
+    if args.reranker is not None:
+        settings.use_reranker = bool(args.reranker)
+    if args.seed is not None:
+        settings.llm_seed = int(args.seed)
+
+    spec = resolve_profile_spec(args.profile)
+    use_reranker = bool(spec.uses_reranker and settings.use_reranker)
+    rr_tag = ("_rr" if use_reranker else "_norr") if spec.uses_reranker else ""
+    rr_disp = (" [RR]" if use_reranker else " [No-RR]") if spec.uses_reranker else ""
+    mm = ModelManager.get_instance()
+    mem_before = read_proc_mem_mb()
+    gpu_before = read_gpu_vram_mb()
+    t_init0 = time.perf_counter()
+    mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+    rr_obj = LocalReranker.get_shared(device="auto") if use_reranker else None
+    init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
+    gpu_after_init = read_gpu_vram_mb()
+
+    resolved_llm = mm.llm_name or args.llm or "unknown"
+    params_b = _infer_params_b(resolved_llm, fallback=7.6)
+    arm_id = f"strata_{spec.code}{rr_tag}"
+    model_id = f"ds1000_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
+    model_display = f"STRATA Profile {spec.code}{rr_disp} ({resolved_llm})"
+
+    db_path = ROOT_DIR / "modules" / "universe.db"
+    ensure_universe_compiled(modules_dir=str(ROOT_DIR / "modules"), db_path=str(db_path))
+    compiled_default = load_compiled_universe(db_path)
+
+    embed_override = None
+    embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
+    if spec.uses_embedder:
+        raw_embed = make_embed_fn(mm)
+        if raw_embed is not None:
+            def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                missing = [t for t in dict.fromkeys(texts) if (mode, t) not in embed_vec_cache]
+                if missing:
+                    vecs = raw_embed(missing, mode=mode)
+                    for txt, vec in zip(missing, vecs):
+                        embed_vec_cache[(mode, txt)] = list(vec)
+                return [embed_vec_cache[(mode, txt)] for txt in texts]
+
+            embed_override = _cached_embed
+
+    pipe = build_strata_pipeline_for_profile(
+        compiled_default,
+        spec,
+        model_manager=mm,
+        reranker=rr_obj,
+        sandbox=None,
+        embed_fn_override=embed_override,
+    )
+    if spec.uses_embedder:
+        pipe.retriever._ensure_doc_index()
+
+    records: List[Dict[str, Any]] = []
+    try:
+        for idx, task in enumerate(tasks, 1):
+            hook.reset()
+            cpu0 = read_cpu_times()
+            t0 = time.perf_counter()
+            gamma0 = extract_ds1000_initial_env(task.get("code_context", ""), task.get("prompt", ""))
+            target_var = extract_ds1000_target_var(task.get("prompt", ""))
+            ds_fn_name, ds_fn_params, ds_fn_defs, ds_is_body = extract_ds1000_function_body_spec(
+                task.get("prompt", "")
+            )
+            res = pipe.run(
+                task["prompt"],
+                execute=False,
+                initial_env=gamma0 or None,
+                function_name=ds_fn_name,
+                function_params=ds_fn_params,
+                function_defaults=ds_fn_defs or None,
+                target_var=target_var,
+                is_function_body=ds_is_body,
+                synthesis_mode="elaboration",
+            )
+            raw_code = res.code or ""
+            code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
+
+            if not res.ok:
+                rk = str(res.refusal_kind or "FAILED")
+                is_oob = rk in {
+                    "OUT_OF_UNIVERSE",
+                    "UNAVAILABLE_DOMAIN",
+                    "UNCOMPOSABLE_TYPES",
+                    "UNDER_SPECIFIED",
+                    "NO_MATCHING_OPERATION",
+                }
+                ev = {
+                    "status": "OUT_OF_BASIS_REFUSAL" if is_oob else rk,
+                    "passed": False,
+                    "acceptable": False,
+                    "refusal_kind": rk,
+                    "detail": str(res.error or rk),
+                }
+            else:
+                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+
+            wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            cpu1 = read_cpu_times()
+            records.append(
+                {
+                    "arm": arm_id,
+                    "model_id": model_id,
+                    "model_display": model_display,
+                    "family": "STRATA",
+                    "params_b": params_b,
+                    "active_params_b": params_b,
+                    "quant": "Q4_K_M",
+                    "task_id": task["id"],
+                    "group": task["group"],
+                    "kind": task["kind"],
+                    "expected": "synthesize",
+                    "seed": args.seed,
+                    "prompt": task["prompt"],
+                    "status": ev["status"],
+                    "passed": bool(ev["passed"]),
+                    "acceptable": bool(ev["acceptable"]),
+                    "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "detail": ev.get("detail", ""),
+                    "wall_ms": wall_ms,
+                    "llm_calls": hook.calls,
+                    "prompt_tokens": hook.prompt_tokens,
+                    "completion_tokens": hook.completion_tokens,
+                    "total_tokens": hook.total_tokens,
+                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
+                    "mem_mb": read_proc_mem_mb(),
+                    "gpu_mb": read_gpu_vram_mb(),
+                    "code": code,
+                }
+            )
+            if idx % 10 == 0 or idx == len(tasks) or ev["passed"]:
+                print(
+                    f"[DS-1000:STRATA-{spec.code}{rr_disp}] [{idx:02d}/{len(tasks):02d}] "
+                    f"{task['id']:<20} -> {ev['status']:<20} | {wall_ms:6.1f} ms"
+                )
+    finally:
+        mm.cleanup(release_reranker=True)
+
+    safe_llm = resolved_llm.replace("/", "_")
+    seed_tag = f"_s{args.seed}" if args.seed is not None else ""
+    out_path = out_dir / f"results_ds1000_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    out_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "strata_bench_0.1",
+                "benchmark": "DS-1000",
+                "arm": arm_id,
+                "model_id": model_id,
+                "model_display": model_display,
+                "family": "STRATA",
+                "params_b": params_b,
+                "active_params_b": params_b,
+                "quant": "Q4_K_M",
+                "seed": args.seed,
+                "init": {
+                    "profile": spec.code,
+                    "reranker": use_reranker,
+                    "init_ms": init_ms,
+                    "mem_before": mem_before,
+                    "gpu_before": gpu_before,
+                    "gpu_after_init": gpu_after_init,
+                },
+                "records": records,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"Saved {out_path}")
+    return out_path
+
+
+def _run_ds1000_gguf(
+    args: argparse.Namespace,
+    tasks: List[Dict[str, Any]],
+    hook: LlamaTelemetry,
+    out_dir: Path,
+) -> Path:
+    from config import settings
+    from hardware import HardwareProfiler
+    from inference import ModelManager, select_optimal_embedder, select_optimal_llm
+    from profile_adapters import make_embed_fn
+
+    context_mode = "rag_skill_md" if args.arm == "rag_skill_md_gguf" else "pure"
+    mode_tag = "RAG-SKILL.md" if context_mode == "rag_skill_md" else "Pure"
+    if args.n_ctx is not None:
+        settings.llm_context_length = int(args.n_ctx)
+    elif context_mode == "rag_skill_md":
+        settings.llm_context_length = 6144
+    elif settings.llm_context_length > 4096:
+        settings.llm_context_length = 4096
+
+    mm = ModelManager.get_instance()
+    resolved_llm = select_optimal_llm(args.llm or "")
+    params_b = _infer_params_b(resolved_llm, fallback=7.6)
+
+    rag_embed_fn = None
+    if context_mode == "rag_skill_md":
+        try:
+            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+            raw_emb = make_embed_fn(mm)
+            if raw_emb is not None:
+                vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in vec_cache]
+                    if missing:
+                        vecs = raw_emb(missing, mode=mode)
+                        for txt, vec in zip(missing, vecs):
+                            vec_cache[(mode, txt)] = list(vec)
+                    return [vec_cache[(mode, txt)] for txt in texts]
+
+                rag_embed_fn = _cached_embed
+        except Exception as exc:
+            print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
+
+    mem_before = read_proc_mem_mb()
+    gpu_before = read_gpu_vram_mb()
+    t_init0 = time.perf_counter()
+    mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
+    gpu_after_init = read_gpu_vram_mb()
+
+    display_name = f"{resolved_llm} [{mode_tag}]"
+    records: List[Dict[str, Any]] = []
+    try:
+        for idx, task in enumerate(tasks, 1):
+            messages, ctx_meta = build_messages_for_arm(
+                task,
+                context_mode=context_mode,
+                embed_fn=rag_embed_fn,
+                rag_top_k=int(args.rag_top_k),
+            )
+            hook.reset()
+            cpu0 = read_cpu_times()
+            t0 = time.perf_counter()
+            raw_reply = ""
+            code = ""
+            try:
+                chat_kw: Dict[str, Any] = {
+                    "messages": messages,
+                    "max_tokens": int(args.max_tokens),
+                    "temperature": float(args.temperature),
+                    "top_p": 0.95,
+                }
+                if args.seed is not None:
+                    chat_kw["seed"] = int(args.seed)
+                resp = mm.llm.create_chat_completion(**chat_kw)
+                msg = (resp.get("choices") or [{}])[0].get("message") or {}
+                raw_reply = str(msg.get("content") or "").strip()
+                code = extract_code_clean(raw_reply)
+                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+            except Exception as exc:
+                ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
+
+            wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            cpu1 = read_cpu_times()
+            records.append(
+                {
+                    "arm": context_mode,
+                    "model_id": f"ds1000_{resolved_llm}_{context_mode}",
+                    "model_display": display_name,
+                    "family": "Local-GGUF",
+                    "params_b": params_b,
+                    "active_params_b": params_b,
+                    "quant": "Q4_K_M",
+                    "task_id": task["id"],
+                    "group": task["group"],
+                    "kind": task["kind"],
+                    "context_meta": ctx_meta,
+                    "expected": "synthesize",
+                    "seed": args.seed,
+                    "prompt": task["prompt"],
+                    "status": ev["status"],
+                    "passed": bool(ev["passed"]),
+                    "acceptable": bool(ev["acceptable"]),
+                    "detail": ev.get("detail", ""),
+                    "wall_ms": wall_ms,
+                    "llm_calls": hook.calls,
+                    "prompt_tokens": hook.prompt_tokens,
+                    "completion_tokens": hook.completion_tokens,
+                    "total_tokens": hook.total_tokens,
+                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
+                    "mem_mb": read_proc_mem_mb(),
+                    "gpu_mb": read_gpu_vram_mb(),
+                    "code": code,
+                    "raw_reply_preview": raw_reply[:1200],
+                }
+            )
+            print(
+                f"[DS-1000:{mode_tag}:{resolved_llm}] [{idx:02d}/{len(tasks):02d}] "
+                f"{task['id']:<20} -> {ev['status']:<18} | {wall_ms:6.1f} ms",
+                flush=True,
+            )
+    finally:
+        mm.cleanup(release_reranker=True)
+
+    safe_llm = resolved_llm.replace("/", "_")
+    seed_tag = f"_s{args.seed}" if args.seed is not None else ""
+    out_path = out_dir / f"results_ds1000_{args.arm}_{safe_llm}{seed_tag}.json"
+    out_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "strata_bench_0.1",
+                "benchmark": "DS-1000",
+                "arm": context_mode,
+                "model_id": f"ds1000_{resolved_llm}_{context_mode}",
+                "model_display": display_name,
+                "family": "Local-GGUF",
+                "params_b": params_b,
+                "active_params_b": params_b,
+                "quant": "Q4_K_M",
+                "seed": args.seed,
+                "init": {
+                    "init_ms": init_ms,
+                    "n_ctx": settings.llm_context_length,
+                    "temperature": float(args.temperature),
+                    "mem_before": mem_before,
+                    "gpu_before": gpu_before,
+                    "gpu_after_init": gpu_after_init,
+                },
+                "records": records,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"Saved {out_path}")
+    return out_path
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="STRATA External Neutral Benchmark (DS-1000)")
+    ap.add_argument("--arm", choices=["strata", "pure_gguf", "rag_skill_md_gguf"], default="strata")
+    ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="E")
+    ap.add_argument("--llm", default="")
+    ap.add_argument("--embedder", default="")
+    ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
+    ap.add_argument("--no-reranker", dest="reranker", action="store_false")
+    ap.add_argument("--per-lib", type=int, default=10, help="Tasks sampled evenly per library (10 -> N=40)")
+    ap.add_argument("--libs", nargs="+", default=list(DEFAULT_LIBS))
+    ap.add_argument(
+        "--filter-mode",
+        choices=["all", "in_domain", "basis_complete"],
+        default="all",
+        help="Dynamic domain filter: 'in_domain' excludes unloaded modules, 'basis_complete' also requires all reference APIs in universe",
+    )
+    ap.add_argument("--modules-dir", default="modules")
+    ap.add_argument("--write-expansion-ledger", default=None)
+    ap.add_argument("--rag-top-k", type=int, default=24)
+    ap.add_argument("--n-ctx", type=int, default=None)
+    ap.add_argument("--max-tokens", type=int, default=1024)
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--timeout", type=float, default=20.0)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
+    ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
+    args = ap.parse_args()
+
+    from config import settings
+    if args.allow_estimated_scalars:
+        settings.allow_model_estimated_scalars = True
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tasks = load_ds1000_tasks(
+        per_lib=int(args.per_lib),
+        libs=tuple(args.libs),
+        cache_dir=Path(args.cache_dir),
+        filter_mode=str(args.filter_mode),
+        modules_dir=Path(args.modules_dir),
+        expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
+    )
+    print(f"[DS-1000] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)} ({args.per_lib} x {args.libs})")
+
+    hook = LlamaTelemetry()
+    hook.install()
+
+    if args.arm == "strata":
+        _run_ds1000_strata(args, tasks, hook, out_dir)
+    else:
+        _run_ds1000_gguf(args, tasks, hook, out_dir)
+
+
+if __name__ == "__main__":
+    main()

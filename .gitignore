@@ -45,6 +45,10 @@ model_3/
 trees/*.db
 trees/*.backup
 trees/*.bak
+modules/*.db
+modules/*.backup
+modules/*.bak
+.strata_cache/
 harvests/
 backup/
 

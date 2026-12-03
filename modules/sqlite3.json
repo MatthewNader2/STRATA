@@ -1,0 +1,3982 @@
+{
+  "module": "sqlite3",
+  "version": "1.0.0",
+  "description": "Relational database operations, cursor transactions, parameterized queries, and persistence morphisms.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "object": {
+      "parent": null
+    },
+    "handle": {
+      "parent": "object"
+    },
+    "connection": {
+      "parent": "db_connection"
+    },
+    "cursor": {
+      "parent": "handle"
+    },
+    "scalar": {
+      "parent": "object"
+    },
+    "str": {
+      "parent": "scalar"
+    },
+    "int": {
+      "parent": "scalar"
+    },
+    "float": {
+      "parent": "scalar"
+    },
+    "bool": {
+      "parent": "scalar"
+    },
+    "path": {
+      "parent": "object"
+    },
+    "db_path": {
+      "parent": "path"
+    },
+    "sql_query": {
+      "parent": "str"
+    },
+    "collection": {
+      "parent": "object"
+    },
+    "tuple": {
+      "parent": "collection"
+    },
+    "list": {
+      "parent": "collection"
+    },
+    "dict": {
+      "parent": "collection"
+    },
+    "row": {
+      "parent": "tuple"
+    },
+    "record_list": {
+      "parent": "list"
+    },
+    "callable": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "sqlite3",
+    "states": [
+      {
+        "name": "sqlite3::active",
+        "parent_state": null,
+        "carrier_type": "cursor",
+        "description": "Instantiated cursor handle.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::batch",
+        "parent_state": null,
+        "carrier_type": "record_list",
+        "description": "Batch list of result rows.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::closed",
+        "parent_state": null,
+        "carrier_type": "bool",
+        "description": "True when cursor is successfully closed.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::collection_state",
+        "description": "['records', 'batch', 'dump_stream']"
+      },
+      {
+        "name": "sqlite3::committed",
+        "parent_state": "python_core::db_connection",
+        "carrier_type": "connection",
+        "description": "Connection after transaction commit.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::connection",
+        "description": "['uninitialized', 'open', 'in_transaction', 'committed', 'rolled_back', 'closed']"
+      },
+      {
+        "name": "sqlite3::cursor",
+        "description": "['uninitialized', 'active', 'executed', 'exhausted', 'closed']"
+      },
+      {
+        "name": "sqlite3::db_file",
+        "parent_state": null,
+        "carrier_type": "db_path",
+        "description": "Filesystem path to the SQLite database file.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::db_path",
+        "description": "['db_file', 'filesystem_path', 'memory_identifier', 'uri_identifier']"
+      },
+      {
+        "name": "sqlite3::dict_record",
+        "parent_state": null,
+        "carrier_type": "List[Dict[str, Any]]",
+        "description": "List of dictionaries mapping column names to values.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::dump_stream",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Full SQL text script reconstructing the database.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::executed",
+        "parent_state": null,
+        "carrier_type": "cursor",
+        "description": "Cursor after table creation execution.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::filesystem_path",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Filesystem path to the extension shared library.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::in_transaction",
+        "parent_state": "python_core::db_connection",
+        "carrier_type": "connection",
+        "description": "Database connection with uncommitted changes.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::named_row",
+        "parent_state": null,
+        "carrier_type": "record_list",
+        "description": "List of sqlite3.Row instances.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::open",
+        "parent_state": "python_core::db_connection",
+        "carrier_type": "connection",
+        "description": "Database connection handle.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::parameter_values",
+        "parent_state": null,
+        "carrier_type": "Tuple[Any, ...]",
+        "description": "Tuple of parameter values to bind safely.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::parameterized",
+        "parent_state": null,
+        "carrier_type": "sql_query",
+        "description": "SQL statement string containing ? parameter placeholders.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::raw_ddl",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Column definitions (e.g. 'id INTEGER PRIMARY KEY, title TEXT NOT NULL').",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::raw_query",
+        "parent_state": null,
+        "carrier_type": "sql_query",
+        "description": "SQL statement string to execute.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::raw_tuple",
+        "parent_state": null,
+        "carrier_type": "Optional[row]",
+        "description": "Single row record tuple or None if no rows remaining.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::records",
+        "parent_state": null,
+        "carrier_type": "List[str]",
+        "description": "List of user table names.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::rolled_back",
+        "parent_state": "python_core::db_connection",
+        "carrier_type": "connection",
+        "description": "Connection after transaction rollback.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::row_state",
+        "description": "['raw_tuple', 'named_row', 'dict_record']"
+      },
+      {
+        "name": "sqlite3::scalar",
+        "parent_state": null,
+        "carrier_type": "Optional[str]",
+        "description": "Isolation level string ('DEFERRED', 'IMMEDIATE', 'EXCLUSIVE') or None.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::script",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Multi-statement SQL script string.",
+        "properties": {}
+      },
+      {
+        "name": "sqlite3::sql_statement",
+        "description": "['raw_ddl', 'raw_dml', 'raw_query', 'parameter_values', 'parameterized', 'script']"
+      },
+      {
+        "name": "sqlite3::uri_identifier",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "URI connection string (e.g. 'file:data.db?mode=ro').",
+        "properties": {}
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "SQLITE_CONNECT",
+      "module_name": "sqlite3",
+      "docstring": "Opens a connection to the SQLite database file on disk.",
+      "code_template": "{connection} = sqlite3.connect({database_path})",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "database_path": {
+          "carrier": "db_path",
+          "typestate": "sqlite3::db_file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Filesystem path to the SQLite database file.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "database_path",
+      "primary_codomain_slot": "connection",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CONNECT_MEMORY",
+      "module_name": "sqlite3",
+      "docstring": "Opens an isolated, high-performance in-memory SQLite database connection.",
+      "code_template": "{connection} = sqlite3.connect(\":memory:\")",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {},
+      "codomain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "In-memory database connection handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "connection",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CONNECT_URI",
+      "module_name": "sqlite3",
+      "docstring": "Opens a database connection using URI filename handling for flags like mode=ro or cache=shared.",
+      "code_template": "{connection} = sqlite3.connect({uri}, uri=True)",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "uri": {
+          "carrier": "str",
+          "typestate": "sqlite3::uri_identifier",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "URI connection string (e.g. 'file:data.db?mode=ro').",
+          "slot_role": "source_data"
+        }
+      },
+      "codomain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Database connection handle opened in URI mode.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "uri",
+      "primary_codomain_slot": "connection",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ROW_FACTORY_DICT",
+      "module_name": "sqlite3",
+      "docstring": "Configures row_factory on the connection to sqlite3.Row for column-name keyed indexing.",
+      "code_template": "{connection}.row_factory = sqlite3.Row\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection configured with sqlite3.Row row_factory.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_SET_ISOLATION_LEVEL",
+      "module_name": "sqlite3",
+      "docstring": "Configures transaction isolation level or enables autocommit mode when set to None.",
+      "code_template": "{connection}.isolation_level = {isolation_level}\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "isolation_level": {
+          "carrier": "Optional[str]",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Isolation level string ('DEFERRED', 'IMMEDIATE', 'EXCLUSIVE') or None.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection configured with specified isolation level.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_SET_TIMEOUT",
+      "module_name": "sqlite3",
+      "docstring": "Configures the busy handler lock timeout in seconds on the active connection.",
+      "code_template": "{connection}.execute(\"PRAGMA busy_timeout = \" + str(int({timeout_seconds} * 1000)))\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "timeout_seconds": {
+          "carrier": "float",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Timeout duration in seconds to wait for database locks.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection configured with busy timeout.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CURSOR",
+      "module_name": "sqlite3",
+      "docstring": "Creates a new Cursor handle from an open database connection.",
+      "code_template": "{cursor} = {connection}.cursor()",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Open database connection.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Instantiated cursor handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CURSOR_CLOSE",
+      "module_name": "sqlite3",
+      "docstring": "Closes the database cursor handle and releases underlying resources.",
+      "code_template": "{cursor}.close()\n{status} = True",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Cursor handle to close.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "status": {
+          "carrier": "bool",
+          "typestate": "sqlite3::closed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True when cursor is successfully closed.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "status",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CREATE_TABLE",
+      "module_name": "sqlite3",
+      "docstring": "Executes a CREATE TABLE IF NOT EXISTS statement to initialize relational schema.",
+      "code_template": "{cursor}.execute(\"CREATE TABLE IF NOT EXISTS \" + str({table_name}) + \" (\" + str({schema_ddl}) + \")\")\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of table to create.",
+          "slot_role": "configuration"
+        },
+        "schema_ddl": {
+          "carrier": "str",
+          "typestate": "sqlite3::raw_ddl",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Column definitions (e.g. 'id INTEGER PRIMARY KEY, title TEXT NOT NULL').",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after table creation execution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_DROP_TABLE",
+      "module_name": "sqlite3",
+      "docstring": "Executes a DROP TABLE IF EXISTS statement to remove a relational table.",
+      "code_template": "{cursor}.execute(\"DROP TABLE IF EXISTS \" + str({table_name}))\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of table to drop.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after table drop execution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CREATE_INDEX",
+      "module_name": "sqlite3",
+      "docstring": "Creates an index on specified table columns to accelerate query lookups.",
+      "code_template": "{cursor}.execute(\"CREATE INDEX IF NOT EXISTS \" + str({index_name}) + \" ON \" + str({table_name}) + \" (\" + str({columns}) + \")\")\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "index_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of index to create.",
+          "slot_role": "configuration"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target table name.",
+          "slot_role": "configuration"
+        },
+        "columns": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Comma-separated column names to index (e.g. 'user_id, created_at').",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after index creation execution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ALTER_TABLE_ADD_COLUMN",
+      "module_name": "sqlite3",
+      "docstring": "Applies schema migration by adding a new column to an existing table.",
+      "code_template": "{cursor}.execute(\"ALTER TABLE \" + str({table_name}) + \" ADD COLUMN \" + str({column_def}))\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target table name.",
+          "slot_role": "configuration"
+        },
+        "column_def": {
+          "carrier": "str",
+          "typestate": "sqlite3::raw_ddl",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Column specification (e.g. 'is_verified INTEGER DEFAULT 0').",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after schema alteration.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_GET_TABLE_NAMES",
+      "module_name": "sqlite3",
+      "docstring": "Queries sqlite_master to introspect all user table names in the database.",
+      "code_template": "{cursor}.execute(\"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'\")\n{table_names} = [row[0] for row in {cursor}.fetchall()]",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "table_names": {
+          "carrier": "List[str]",
+          "typestate": "sqlite3::records",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of user table names.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "table_names",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_GET_TABLE_SCHEMA",
+      "module_name": "sqlite3",
+      "docstring": "Executes PRAGMA table_info to inspect column metadata for a target table.",
+      "code_template": "{cursor}.execute(\"PRAGMA table_info(\" + str({table_name}) + \")\")\n{schema_info} = {cursor}.fetchall()",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Table name to introspect.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "schema_info": {
+          "carrier": "record_list",
+          "typestate": "sqlite3::records",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of tuples with column metadata.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "schema_info",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_EXECUTE",
+      "module_name": "sqlite3",
+      "docstring": "Executes a raw non-parameterized SQL statement string.",
+      "code_template": "{cursor}.execute({sql})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "sql": {
+          "carrier": "sql_query",
+          "typestate": "sqlite3::raw_query",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "SQL statement string to execute.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor populated with execution results.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_EXECUTE_PARAMS",
+      "module_name": "sqlite3",
+      "docstring": "Executes a parameterized SQL query safely binding placeholder values against a cursor.",
+      "code_template": "{cursor}.execute({sql}, {parameters})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "sql": {
+          "carrier": "sql_query",
+          "typestate": "sqlite3::parameterized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "SQL statement string containing ? parameter placeholders.",
+          "slot_role": "configuration"
+        },
+        "parameters": {
+          "carrier": "Tuple[Any, ...]",
+          "typestate": "sqlite3::parameter_values",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of parameter values to bind safely.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor populated with execution results.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_EXECUTEMANY",
+      "module_name": "sqlite3",
+      "docstring": "Executes a parameterized SQL query repeatedly across an iterable of parameter sequences.",
+      "code_template": "{cursor}.executemany({sql}, {seq_of_parameters})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "sql": {
+          "carrier": "sql_query",
+          "typestate": "sqlite3::parameterized",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parameterized SQL template string.",
+          "slot_role": "configuration"
+        },
+        "seq_of_parameters": {
+          "carrier": "Iterable[Tuple[Any, ...]]",
+          "typestate": "sqlite3::parameter_values",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sequence of parameter tuples for batch binding.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after batch execution completes.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_EXECUTESCRIPT",
+      "module_name": "sqlite3",
+      "docstring": "Executes a multi-statement SQL script separated by semicolons.",
+      "code_template": "{cursor}.executescript({sql_script})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "sql_script": {
+          "carrier": "str",
+          "typestate": "sqlite3::script",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Multi-statement SQL script string.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after executing SQL script.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_INSERT_ROW",
+      "module_name": "sqlite3",
+      "docstring": "Constructs and executes a parameterized INSERT INTO statement for a single record.",
+      "code_template": "{cursor}.execute(\"INSERT INTO \" + str({table_name}) + \" (\" + str({columns}) + \") VALUES (\" + \",\".join([\"?\"] * len({values})) + \")\", {values})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target table name.",
+          "slot_role": "configuration"
+        },
+        "columns": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Comma-separated column names.",
+          "slot_role": "configuration"
+        },
+        "values": {
+          "carrier": "Tuple[Any, ...]",
+          "typestate": "sqlite3::parameter_values",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of values to insert.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after row insertion.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_UPDATE_ROWS",
+      "module_name": "sqlite3",
+      "docstring": "Executes a parameterized UPDATE statement against records matching a WHERE predicate.",
+      "code_template": "{cursor}.execute(\"UPDATE \" + str({table_name}) + \" SET \" + str({set_clause}) + \" WHERE \" + str({where_clause}), {parameters})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target table name.",
+          "slot_role": "configuration"
+        },
+        "set_clause": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "SET clause with ? placeholders (e.g. 'status = ?, updated_at = ?').",
+          "slot_role": "configuration"
+        },
+        "where_clause": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "WHERE clause with ? placeholders (e.g. 'id = ?').",
+          "slot_role": "configuration"
+        },
+        "parameters": {
+          "carrier": "Tuple[Any, ...]",
+          "typestate": "sqlite3::parameter_values",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of parameters matching SET and WHERE placeholders.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after update execution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_DELETE_ROWS",
+      "module_name": "sqlite3",
+      "docstring": "Executes a parameterized DELETE FROM statement matching a WHERE predicate.",
+      "code_template": "{cursor}.execute(\"DELETE FROM \" + str({table_name}) + \" WHERE \" + str({where_clause}), {parameters})\n{out_cursor} = {cursor}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::active",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database cursor.",
+          "slot_role": "data_input"
+        },
+        "table_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target table name.",
+          "slot_role": "configuration"
+        },
+        "where_clause": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "WHERE clause with ? placeholders (e.g. 'category = ?').",
+          "slot_role": "configuration"
+        },
+        "parameters": {
+          "carrier": "Tuple[Any, ...]",
+          "typestate": "sqlite3::parameter_values",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of parameters bound to WHERE clause.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after delete execution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "out_cursor",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_FETCHONE",
+      "module_name": "sqlite3",
+      "docstring": "Retrieves the single next row record from an executed cursor query.",
+      "code_template": "{row} = {cursor}.fetchone()",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor with executed query.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "row": {
+          "carrier": "Optional[row]",
+          "typestate": "sqlite3::raw_tuple",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Single row record tuple or None if no rows remaining.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "row",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_FETCHALL",
+      "module_name": "sqlite3",
+      "docstring": "Retrieves all remaining row records from an executed cursor query as a list.",
+      "code_template": "{rows} = {cursor}.fetchall()",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor with executed query.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "rows": {
+          "carrier": "record_list",
+          "typestate": "sqlite3::records",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of all result rows.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "rows",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_FETCHMANY",
+      "module_name": "sqlite3",
+      "docstring": "Retrieves the next batch of up to size rows from an executed cursor.",
+      "code_template": "{rows} = {cursor}.fetchmany({size})",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor with executed query.",
+          "slot_role": "data_input"
+        },
+        "size": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Maximum number of rows to retrieve.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "rows": {
+          "carrier": "record_list",
+          "typestate": "sqlite3::batch",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Batch list of result rows.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "rows",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ROWCOUNT",
+      "module_name": "sqlite3",
+      "docstring": "Extracts the number of rows modified by the most recent execute statement.",
+      "code_template": "{count} = {cursor}.rowcount",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after DML mutation.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "count": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Count of affected rows.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "count",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_LASTROWID",
+      "module_name": "sqlite3",
+      "docstring": "Extracts the rowid or auto-increment primary key ID generated by the last INSERT.",
+      "code_template": "{last_id} = {cursor}.lastrowid",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "cursor": {
+          "carrier": "cursor",
+          "typestate": "sqlite3::executed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Cursor after INSERT statement.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "last_id": {
+          "carrier": "Optional[int]",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Generated integer rowid of the inserted record.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "cursor",
+      "primary_codomain_slot": "last_id",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ROWS_TO_DICTS",
+      "module_name": "sqlite3",
+      "docstring": "Maps an iterable of sqlite3.Row objects to standard Python dictionaries keyed by column name.",
+      "code_template": "{dict_records} = [dict(r) for r in {rows}]",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "rows": {
+          "carrier": "record_list",
+          "typestate": "sqlite3::named_row",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of sqlite3.Row instances.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "dict_records": {
+          "carrier": "List[Dict[str, Any]]",
+          "typestate": "sqlite3::dict_record",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of dictionaries mapping column names to values.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "rows",
+      "primary_codomain_slot": "dict_records",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_COMMIT",
+      "module_name": "sqlite3",
+      "docstring": "Commits the current transaction, making all pending database writes durable.",
+      "code_template": "{connection}.commit()\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::in_transaction",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection with uncommitted changes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::committed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection after transaction commit.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ROLLBACK",
+      "module_name": "sqlite3",
+      "docstring": "Rolls back all uncommitted changes from the start of the current transaction.",
+      "code_template": "{connection}.rollback()\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::in_transaction",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::rolled_back",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection after transaction rollback.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_TRANSACTION_CONTEXT",
+      "module_name": "sqlite3",
+      "docstring": "Category-Theoretic Transaction Context: auto-commits on clean exit and auto-rollbacks on exception.",
+      "code_template": "with {connection}:\n    ({body_fn})({connection})\n{out_conn} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "body_fn": {
+          "carrier": "Callable[[connection], Any]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Callable executed atomically inside SQLite transaction context.",
+          "slot_role": "functional_operator"
+        }
+      },
+      "codomain": {
+        "out_conn": {
+          "carrier": "connection",
+          "typestate": "sqlite3::committed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection after transaction resolution.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_conn",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_PRAGMA_SET",
+      "module_name": "sqlite3",
+      "docstring": "Executes a PRAGMA directive to configure database engine parameters like WAL journal mode or foreign keys.",
+      "code_template": "{connection}.execute(\"PRAGMA \" + str({pragma_name}) + \" = \" + str({pragma_value}))\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database connection.",
+          "slot_role": "data_input"
+        },
+        "pragma_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pragma setting key (e.g. 'foreign_keys', 'journal_mode').",
+          "slot_role": "configuration"
+        },
+        "pragma_value": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pragma setting value (e.g. 'ON', 'WAL').",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection after PRAGMA configuration.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_PRAGMA_GET",
+      "module_name": "sqlite3",
+      "docstring": "Queries the current value of a PRAGMA parameter on the connection.",
+      "code_template": "{result} = ({connection}.execute(\"PRAGMA \" + str({pragma_name})).fetchone() or [None])[0]",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active database connection.",
+          "slot_role": "data_input"
+        },
+        "pragma_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pragma key to inspect (e.g. 'foreign_keys', 'user_version').",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "Any",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Retrieved scalar PRAGMA value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CREATE_FUNCTION",
+      "module_name": "sqlite3",
+      "docstring": "Registers a custom Python scalar function (UDF) callable directly within SQL statements.",
+      "code_template": "{connection}.create_function({function_name}, {num_params}, {func})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "function_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of the SQL function to register.",
+          "slot_role": "configuration"
+        },
+        "num_params": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of function arguments (-1 for variadic).",
+          "slot_role": "configuration"
+        },
+        "func": {
+          "carrier": "Callable[..., Any]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Python callable function.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with registered scalar function.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CREATE_AGGREGATE",
+      "module_name": "sqlite3",
+      "docstring": "Registers a custom user-defined aggregate function class having step and finalize methods.",
+      "code_template": "{connection}.create_aggregate({aggregate_name}, {num_params}, {aggregate_class})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "aggregate_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of the aggregate function in SQL.",
+          "slot_role": "configuration"
+        },
+        "num_params": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of arguments the step method accepts.",
+          "slot_role": "configuration"
+        },
+        "aggregate_class": {
+          "carrier": "Type[Any]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Class implementing step and finalize methods.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with registered aggregate function.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CREATE_COLLATION",
+      "module_name": "sqlite3",
+      "docstring": "Registers a custom string comparison collation callable on the database connection.",
+      "code_template": "{connection}.create_collation({collation_name}, {callable_func})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "collation_name": {
+          "carrier": "str",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Name of collation to register (e.g. 'reverse_str').",
+          "slot_role": "configuration"
+        },
+        "callable_func": {
+          "carrier": "Callable[[str, str], int]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Comparison function taking two strings and returning negative, zero, or positive integer.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with registered collation.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_SET_TRACE_CALLBACK",
+      "module_name": "sqlite3",
+      "docstring": "Registers a trace callback invoked with statement text for every executed query.",
+      "code_template": "{connection}.set_trace_callback({trace_callback})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "trace_callback": {
+          "carrier": "Optional[Callable[[str], None]]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Callback receiving SQL string or None to disable tracing.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with trace callback configured.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_SET_PROGRESS_HANDLER",
+      "module_name": "sqlite3",
+      "docstring": "Registers a progress handler callback invoked periodically during long-running SQLite operations.",
+      "code_template": "{connection}.set_progress_handler({handler}, {n_instructions})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "handler": {
+          "carrier": "Optional[Callable[[], int]]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Handler returning non-zero to abort execution or None to clear.",
+          "slot_role": "data_input"
+        },
+        "n_instructions": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of SQLite VM instructions between handler invocations.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with progress handler installed.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_SET_AUTHORIZER",
+      "module_name": "sqlite3",
+      "docstring": "Registers an authorizer callback invoked during query compilation to inspect and filter permissions.",
+      "code_template": "{connection}.set_authorizer({authorizer_callback})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "authorizer_callback": {
+          "carrier": "Optional[Callable[..., int]]",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Authorizer callback returning SQLITE_OK, SQLITE_DENY, or SQLITE_IGNORE.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with authorizer callback attached.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_ENABLE_LOAD_EXTENSION",
+      "module_name": "sqlite3",
+      "docstring": "Enables or disables dynamic extension loading on the database connection handle.",
+      "code_template": "{connection}.enable_load_extension({enabled})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        },
+        "enabled": {
+          "carrier": "bool",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True to enable loading SQLite extensions, False to disable.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with updated extension loading permissions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_LOAD_EXTENSION",
+      "module_name": "sqlite3",
+      "docstring": "Loads a compiled shared library SQLite extension module into the database connection.",
+      "code_template": "{connection}.load_extension({extension_path})\n{out_connection} = {connection}",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle with extension loading enabled.",
+          "slot_role": "data_input"
+        },
+        "extension_path": {
+          "carrier": "str",
+          "typestate": "sqlite3::filesystem_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Filesystem path to the extension shared library.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "out_connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection with extension loaded.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "out_connection",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_TOTAL_CHANGES",
+      "module_name": "sqlite3",
+      "docstring": "Retrieves the total count of database row mutations since the connection was opened.",
+      "code_template": "{total_changes} = {connection}.total_changes",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "total_changes": {
+          "carrier": "int",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Cumulative count of row modifications.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "total_changes",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_IN_TRANSACTION",
+      "module_name": "sqlite3",
+      "docstring": "Checks whether the connection is currently inside an active transaction.",
+      "code_template": "{is_in_tx} = {connection}.in_transaction",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_in_tx": {
+          "carrier": "bool",
+          "typestate": "sqlite3::scalar",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if a transaction is currently open, False otherwise.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "is_in_tx",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_DUMP_SQL",
+      "module_name": "sqlite3",
+      "docstring": "Iterates through database SQL definitions and rows, producing a complete text dump script.",
+      "code_template": "{dump_sql} = chr(10).join({connection}.iterdump())",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Database connection to dump.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "dump_sql": {
+          "carrier": "str",
+          "typestate": "sqlite3::dump_stream",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Full SQL text script reconstructing the database.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "dump_sql",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_INTERRUPT",
+      "module_name": "sqlite3",
+      "docstring": "Aborts any pending or long-running database operation on the connection.",
+      "code_template": "{connection}.interrupt()\n{interrupted} = True",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Connection handle running queries.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "interrupted": {
+          "carrier": "bool",
+          "typestate": "sqlite3::closed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True when interrupt call completes.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "interrupted",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_BACKUP",
+      "module_name": "sqlite3",
+      "docstring": "Streams data from source database connection into destination database connection using SQLite Online Backup API.",
+      "code_template": "{source_conn}.backup({target_conn})\n{status} = True",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "source_conn": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Source database connection handle.",
+          "slot_role": "data_input"
+        },
+        "target_conn": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Destination database connection handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "status": {
+          "carrier": "bool",
+          "typestate": "sqlite3::committed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True when online backup completes successfully.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "source_conn",
+      "primary_codomain_slot": "status",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_BACKUP_TO_FILE",
+      "module_name": "sqlite3",
+      "docstring": "Streams in-memory or active database contents to a permanent SQLite database file on disk.",
+      "code_template": "_dest_conn = sqlite3.connect({target_db_path})\ntry:\n    {source_conn}.backup(_dest_conn)\n    {backup_success} = True\nfinally:\n    _dest_conn.close()",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "source_conn": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Source database connection (e.g. in-memory database).",
+          "slot_role": "data_input"
+        },
+        "target_db_path": {
+          "carrier": "db_path",
+          "typestate": "sqlite3::filesystem_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination filesystem path for database backup.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "backup_success": {
+          "carrier": "bool",
+          "typestate": "sqlite3::closed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True when backup is completely flushed to disk.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "source_conn",
+      "primary_codomain_slot": "backup_success",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SQLITE_CLOSE",
+      "module_name": "sqlite3",
+      "docstring": "Closes the SQLite database connection handle, releasing file locks.",
+      "code_template": "{connection}.close()\n{status} = True",
+      "code_templates": {},
+      "dependencies": [
+        "import sqlite3"
+      ],
+      "domain": {
+        "connection": {
+          "carrier": "connection",
+          "typestate": "sqlite3::open",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Connection to close.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "status": {
+          "carrier": "bool",
+          "typestate": "sqlite3::closed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True when connection is closed.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "connection",
+      "primary_codomain_slot": "status",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    }
+  ],
+  "formats": {
+    "sqlite": {
+      "format_id": "sqlite",
+      "modality": "database",
+      "parent_format": "database_format",
+      "extensions": [
+        ".db",
+        ".sqlite",
+        ".sqlite3"
+      ],
+      "mime_types": [
+        "application/vnd.sqlite3"
+      ],
+      "description": "SQLite embedded relational database file."
+    }
+  },
+  "aliases": [
+    "sqlite"
+  ]
+}

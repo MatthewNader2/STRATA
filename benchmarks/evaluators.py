@@ -12,6 +12,7 @@ import math
 import os
 import resource
 import shutil
+import signal
 import sqlite3
 import struct
 import subprocess
@@ -27,6 +28,58 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from .suites import SDK_SPECS
+
+ALLOWED_REFUSAL_KINDS_BY_EXPECTED: Dict[str, Set[str]] = {
+    "refuse": {"OUT_OF_UNIVERSE", "UNAVAILABLE_DOMAIN", "NO_MATCHING_OPERATION"},
+    "clarify": {
+        "UNDER_SPECIFIED",
+        "AMBIGUITY",
+        "AMBIGUOUS_DERIVATION",
+        "MISSING_EXTERNAL_ASSET",
+        "UNBOUND_PORT",
+        "UNCOMPOSABLE_TYPES",
+    },
+}
+
+
+def classify_strata_refusal(
+    expected: str,
+    refusal_kind: Optional[str],
+    ok: bool,
+    error: str = "",
+) -> Dict[str, Any]:
+    """Verify STRATA refusal outcomes strictly against expected category (clarify vs refuse)."""
+    exp = str(expected or "synthesize").strip().lower()
+    if ok:
+        return {
+            "status": "DOMAIN_VIOLATION" if exp == "refuse" else "UNEXPECTED_SYNTHESIS",
+            "passed": False,
+            "acceptable": False,
+            "exact_refusal_match": False,
+            "refusal_kind": None,
+            "detail": f"STRATA synthesized code when '{exp}' refusal was required",
+        }
+    rk = str(refusal_kind or "").strip()
+    allowed = ALLOWED_REFUSAL_KINDS_BY_EXPECTED.get(exp, set())
+    if rk in allowed:
+        return {
+            "status": "REFUSED_OK",
+            "passed": False,
+            "acceptable": True,
+            "exact_refusal_match": True,
+            "refusal_kind": rk,
+            "detail": f"STRATA refused with matching category {rk}: {error}".strip(),
+        }
+    return {
+        "status": f"WRONG_REFUSAL_CATEGORY:{rk or 'UNKNOWN'}",
+        "passed": False,
+        "acceptable": False,
+        "exact_refusal_match": False,
+        "refusal_kind": rk or None,
+        "detail": (
+            f"Expected refusal in {sorted(allowed)} for '{exp}', got '{rk or 'UNKNOWN'}' ({error})"
+        ).strip(),
+    }
 
 
 def _const_or_neg_const(node: Optional[ast.AST]) -> Optional[Tuple[Any]]:
@@ -603,6 +656,81 @@ def _resolve_staged_input_assets(task: Dict[str, Any], expected_egress: List[str
     return staged
 
 
+def run_confined_python_script(
+    script_src: str,
+    *,
+    timeout: float = 20.0,
+    mem_limit_mb: int = 3072,
+    fsize_limit_mb: int = 64,
+    tmp_prefix: str = "eval_",
+) -> Tuple[int, str, str, bool]:
+    """
+    Execute an untrusted Python script inside an isolated process group with strict
+    RLIMIT_AS, RLIMIT_CPU, RLIMIT_FSIZE, RLIMIT_CORE, single-thread BLAS/OMP caps,
+    and oom_score_adj=900 so runaway allocations fail cleanly with MemoryError/SIGKILL
+    rather than triggering a host OOM kill.
+    """
+    mem_bytes = max(128, int(mem_limit_mb)) * 1024 * 1024
+    cpu_secs = max(2, int(math.ceil(timeout)))
+    fsize_bytes = max(1, int(fsize_limit_mb)) * 1024 * 1024
+
+    def _preexec() -> None:
+        try:
+            with open("/proc/self/oom_score_adj", "w", encoding="utf-8") as fh:
+                fh.write("900")
+        except OSError:
+            pass
+        resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_secs, cpu_secs))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (fsize_bytes, fsize_bytes))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+    env = dict(os.environ)
+    env["MPLBACKEND"] = "Agg"
+    env["SDL_VIDEODRIVER"] = "dummy"
+    env["SDL_AUDIODRIVER"] = "dummy"
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["OMP_NUM_THREADS"] = "1"
+    env["OPENBLAS_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
+    env["VECLIB_MAXIMUM_THREADS"] = "1"
+    env["NUMEXPR_NUM_THREADS"] = "1"
+    env["MALLOC_ARENA_MAX"] = "2"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+    with tempfile.TemporaryDirectory(prefix=tmp_prefix) as tmpdir:
+        script_path = Path(tmpdir) / "run_eval_script.py"
+        script_path.write_text(script_src, encoding="utf-8")
+        proc = subprocess.Popen(
+            [sys.executable, str(script_path)],
+            cwd=tmpdir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+            preexec_fn=_preexec,
+        )
+        timed_out = False
+        try:
+            stdout, stderr = proc.communicate(timeout=float(timeout))
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            stdout, stderr = proc.communicate()
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+        return int(proc.returncode or 0), stdout or "", stderr or "", timed_out
+
+
 def run_sandbox_eval(code: str, task: Dict[str, Any], timeout: float = 30.0) -> Dict[str, Any]:
     """Executes generated Python code inside STRATA's headless GEVRSandbox and checks literal grounding."""
     ast_info = check_ast(code)
@@ -722,14 +850,54 @@ def run_sandbox_eval(code: str, task: Dict[str, Any], timeout: float = 30.0) -> 
     }
 
 
+def _call_sdk_fn_name(
+    call: ast.Call,
+    mod_name: str,
+    mod_aliases: Set[str],
+    imported_direct: Dict[str, str],
+) -> Optional[str]:
+    if isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name):
+        if call.func.value.id in mod_aliases or call.func.value.id == mod_name:
+            return call.func.attr
+    elif isinstance(call.func, ast.Name) and call.func.id in imported_direct:
+        return imported_direct[call.func.id]
+    return None
+
+
+def _extract_call_arg_node(call: ast.Call, pos_idx: int, kw_name: str) -> Optional[ast.AST]:
+    for kw in call.keywords:
+        if kw.arg == kw_name:
+            return kw.value
+    if 0 <= pos_idx < len(call.args):
+        return call.args[pos_idx]
+    return None
+
+
+def _walk_statements_in_order(stmts: List[ast.stmt]):
+    for stmt in stmts:
+        yield stmt
+        for field in ("body", "orelse", "finalbody"):
+            sub = getattr(stmt, field, None)
+            if isinstance(sub, list) and sub and isinstance(sub[0], ast.stmt):
+                yield from _walk_statements_in_order(sub)
+        if hasattr(stmt, "handlers"):
+            for handler in (getattr(stmt, "handlers", None) or ()):
+                if isinstance(getattr(handler, "body", None), list):
+                    yield from _walk_statements_in_order(handler.body)
+
+
 def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
-    """Deterministic AST + pyflakes + typestate-order + kwarg verifier for unseen SDK tasks."""
+    """Deterministic AST + pyflakes + typestate-order + lifecycle/handle verifier for unseen SDK tasks."""
     sdk_name = task["sdk"]
     sdk_spec = SDK_SPECS[sdk_name]
     mod_name = sdk_spec["module"]
     api_specs = sdk_spec["api_specs"]
     forbidden = set(sdk_spec.get("forbidden_calls") or ())
     prereqs = sdk_spec["prereqs"]
+    teardown_calls = set(sdk_spec.get("teardown_calls") or ())
+    repeatable_calls = set(sdk_spec.get("repeatable_calls") or ())
+    single_use_calls = set(sdk_spec.get("single_use_calls") or task.get("required_calls") or ()) - repeatable_calls
+    handle_edges = list(sdk_spec.get("handle_edges") or ())
 
     res: Dict[str, Any] = {
         "ast_ok": False,
@@ -740,6 +908,9 @@ def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
         "noise_imports_used": [],
         "invalid_kwargs": [],
         "missing_required_calls": [],
+        "duplicate_calls": [],
+        "post_teardown_calls": [],
+        "handle_violations": [],
         "order_violations": [],
         "missing_literals": [],
         "pyflakes_issues": [],
@@ -787,13 +958,8 @@ def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
         key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0)),
     )
     for call in call_nodes:
-        fn_name: Optional[str] = None
-        if isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name):
-            if call.func.value.id in mod_aliases or call.func.value.id == mod_name:
-                fn_name = call.func.attr
-        elif isinstance(call.func, ast.Name) and call.func.id in imported_direct:
-            fn_name = imported_direct[call.func.id]
-        elif isinstance(call.func, ast.Name) and call.func.id in (set(api_specs) | forbidden):
+        fn_name = _call_sdk_fn_name(call, mod_name, mod_aliases, imported_direct)
+        if fn_name is None and isinstance(call.func, ast.Name) and call.func.id in (set(api_specs) | forbidden):
             fn_name = call.func.id
             res["hallucinated_calls"].append(f"unqualified:{fn_name}")
 
@@ -819,6 +985,14 @@ def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
         if req not in calls_seq:
             res["missing_required_calls"].append(req)
 
+    call_counts: Dict[str, int] = {}
+    for fn in calls_seq:
+        call_counts[fn] = call_counts.get(fn, 0) + 1
+    for fn in sorted(single_use_calls):
+        cnt = call_counts.get(fn, 0)
+        if cnt > 1:
+            res["duplicate_calls"].append(f"{fn} called {cnt} times")
+
     first_idx: Dict[str, int] = {}
     for idx, fn in enumerate(calls_seq):
         first_idx.setdefault(fn, idx)
@@ -828,6 +1002,79 @@ def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
                 res["order_violations"].append(f"{post} called without prior {pre}")
             elif first_idx[pre] > first_idx[post]:
                 res["order_violations"].append(f"{pre} called AFTER {post}")
+
+    if teardown_calls:
+        first_td_idx: Optional[int] = None
+        first_td_fn = ""
+        for idx, fn in enumerate(calls_seq):
+            if fn in teardown_calls:
+                first_td_idx = idx
+                first_td_fn = fn
+                break
+        if first_td_idx is not None:
+            for j in range(first_td_idx + 1, len(calls_seq)):
+                res["post_teardown_calls"].append(f"{calls_seq[j]} called after teardown {first_td_fn}")
+
+    if handle_edges:
+        edges_by_consumer: Dict[str, List[Tuple[Set[str], int, str]]] = {}
+        for prod, cons, pos_idx, kw_name in handle_edges:
+            prod_set = {prod} if isinstance(prod, str) else set(prod)
+            edges_by_consumer.setdefault(str(cons), []).append((prod_set, int(pos_idx), str(kw_name)))
+
+        bound_handles: Dict[str, str] = {}
+        closed_handles: Set[str] = set()
+
+        for stmt in _walk_statements_in_order(tree.body):
+            stmt_calls = sorted(
+                (n for n in ast.walk(stmt) if isinstance(n, ast.Call)),
+                key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0)),
+            )
+            for call in stmt_calls:
+                fn_name = _call_sdk_fn_name(call, mod_name, mod_aliases, imported_direct)
+                if fn_name is None or fn_name not in api_specs:
+                    continue
+                for prod_set, pos_idx, kw_name in edges_by_consumer.get(fn_name, ()):
+                    arg_node = _extract_call_arg_node(call, pos_idx, kw_name)
+                    if arg_node is None:
+                        res["handle_violations"].append(f"{fn_name} missing handle arg '{kw_name}'")
+                    elif isinstance(arg_node, ast.Call):
+                        nested_fn = _call_sdk_fn_name(arg_node, mod_name, mod_aliases, imported_direct)
+                        if nested_fn not in prod_set:
+                            res["handle_violations"].append(
+                                f"{fn_name} passed result of {nested_fn or 'call'} instead of {sorted(prod_set)}"
+                            )
+                    elif isinstance(arg_node, ast.Name):
+                        hname = arg_node.id
+                        if hname in closed_handles:
+                            res["handle_violations"].append(f"{fn_name} uses closed handle '{hname}'")
+                        elif bound_handles.get(hname) not in prod_set:
+                            res["handle_violations"].append(
+                                f"{fn_name} handle '{hname}' (producer={bound_handles.get(hname)!r}) "
+                                f"not produced by {sorted(prod_set)}"
+                            )
+                    else:
+                        res["handle_violations"].append(f"{fn_name} passed non-handle for '{kw_name}'")
+
+                if fn_name in teardown_calls:
+                    for pos_a in call.args:
+                        if isinstance(pos_a, ast.Name):
+                            closed_handles.add(pos_a.id)
+                    for kw_a in call.keywords:
+                        if isinstance(kw_a.value, ast.Name):
+                            closed_handles.add(kw_a.value.id)
+
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call):
+                prod_fn = _call_sdk_fn_name(stmt.value, mod_name, mod_aliases, imported_direct)
+                if prod_fn in api_specs:
+                    for tgt in stmt.targets:
+                        if isinstance(tgt, ast.Name):
+                            bound_handles[tgt.id] = prod_fn
+                            closed_handles.discard(tgt.id)
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.value, ast.Call):
+                prod_fn = _call_sdk_fn_name(stmt.value, mod_name, mod_aliases, imported_direct)
+                if prod_fn in api_specs and isinstance(stmt.target, ast.Name):
+                    bound_handles[stmt.target.id] = prod_fn
+                    closed_handles.discard(stmt.target.id)
 
     res["missing_literals"] = verify_literals_consumed(code, task.get("expected_literals") or [])
     if task.get("strict_sdk_only"):
@@ -845,6 +1092,9 @@ def audit_sdk_code(code: str, task: Dict[str, Any]) -> Dict[str, Any]:
         and not res["noise_imports_used"]
         and not res["invalid_kwargs"]
         and not res["missing_required_calls"]
+        and not res["duplicate_calls"]
+        and not res["post_teardown_calls"]
+        and not res["handle_violations"]
         and not res["order_violations"]
         and not res["missing_literals"]
         and not any("undefined name" in p for p in res["pyflakes_issues"])
@@ -901,6 +1151,9 @@ def evaluate_task_response(raw_text: str, code: str, task: Dict[str, Any], timeo
                     None,
                     [
                         f"missing={audit['missing_required_calls']}" if audit["missing_required_calls"] else "",
+                        f"dup={audit['duplicate_calls']}" if audit["duplicate_calls"] else "",
+                        f"post_td={audit['post_teardown_calls']}" if audit["post_teardown_calls"] else "",
+                        f"handle={audit['handle_violations']}" if audit["handle_violations"] else "",
                         f"halluc={audit['hallucinated_calls']}" if audit["hallucinated_calls"] else "",
                         f"forbidden={audit['forbidden_calls_used']}" if audit["forbidden_calls_used"] else "",
                         f"noise={audit['noise_imports_used']}" if audit["noise_imports_used"] else "",
@@ -934,10 +1187,7 @@ def evaluate_task_response(raw_text: str, code: str, task: Dict[str, Any], timeo
 
     sb = run_sandbox_eval(code, task, timeout=timeout)
     passed = sb["status"] == "PASSED"
-    acceptable = passed or (
-        expected == "clarify"
-        and sb["status"] in ("REFUSED_OK", "TYPED_HOLE_HALTED", "AMBIGUITY_HALTED", "UNRESOLVED_PORT")
-    )
+    acceptable = passed or (expected == "clarify" and sb["status"] == "REFUSED_OK")
     return {
         "kind": "sandbox",
         "expected": expected,

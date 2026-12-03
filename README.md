@@ -1,14 +1,14 @@
 <div align="center">
 
-# STRATA v2
+# STRATA (`0.1.0-alpha`)
 
-*Type-directed neuro-symbolic program synthesis via a 5-axis graded type system and resource-aware Symmetric Monoidal Category planner.*
+*Type-directed neuro-symbolic program synthesis via a graded substructural type system and resource-aware Symmetric Monoidal Category planner.*
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square)](pyproject.toml)
-[![CI](https://img.shields.io/github/actions/workflow/status/MatthewNader2/STRATA/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/MatthewNader2/STRATA/actions)
+[![Pre-Alpha: 0.1.0-alpha](https://img.shields.io/badge/release-0.1.0--alpha-orange?style=flat-square)](pyproject.toml)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](LICENSE)
 
-[Benchmarks & Task Guide](docs/BENCHMARKS.md) · [Formal Spec](docs/STRATA_FORMAL_SPEC.md) · [Reproducibility](docs/REPRODUCIBILITY.md) · [Models & Profiles](docs/models.md) · [Contributing](CONTRIBUTING.md)
+[Benchmarks & Failure Taxonomy](docs/BENCHMARKS.md) · [Formal Spec](docs/STRATA_FORMAL_SPEC.md) · [Reproducibility](docs/REPRODUCIBILITY.md) · [Remediation Plan](docs/MASTER_REMEDIATION_PLAN.md) · [Models & Profiles](docs/models.md)
 
 </div>
 
@@ -16,17 +16,60 @@
 
 ## Overview
 
-**STRATA v2** replaces free-form LLM code guessing with **proof search over typed domain manifests** (`trees/*.json`) paired with a constrained `0.8B` language model (`Qwen3.5-0.8B`). Every library operation declares a 5-axis port contract $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$ covering carrier subtyping ($\tau$), shape/dtype unification ($\rho$), domain typestate ($\sigma$), numeric refinements ($\varphi$), and linear `acquire`/`borrow`/`release` resource lifetimes ($\mu$).
+**STRATA** (*Symbolic Topological Routing Architecture for Typed Automata*, Pre-Alpha `0.1.0-alpha`) replaces open-ended code guessing with **proof-carrying composition over hot-swappable JSON module manifests** (`modules/*.json`) paired with a compact local SLM (`qwen3.5-0.8b-instruct` `0.8B` primary backbone, or optional `1.5B` / `7B` references).
 
-The kernel (`src/`) contains zero hardcoded library, domain, or model names (enforced by [scripts/check_static.py](scripts/check_static.py)), compiles `15` domain trees (`1,038` typed operations + `22` verified cross-domain bridges) into SQLite v4, and executes synthesized code inside the POSIX-isolated `GEVRSandbox`.
+Every [`MorphismSpec`](src/schema.py) declares a 5-axis [`SlotSpec`](src/schema.py) contract $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$ spanning:
+1. **Carrier Poset, Functors & Variance ($\tau$):** Multi-parent carrier DAG, constructor variance (`+`, `-`, `=`), union subtyping, cross-slot single-environment unification, covariant unary container endofunctor lifting (`fmap`), and declarative `FormatSpec` / `FilePath <: str` typing.
+2. **Strict Symbolic Layouts ($\rho$):** Explicit distinction between `rank_polymorphic=True` and unconstrained `rank=None`, plus non-linear symbolic shape unification.
+3. **Qualified Typestates, Groupoid Core & Linear/Ambient Lifetimes ($(\sigma, \mu)$):** Module-namespaced typestate DAGs, Groupoid Core $\mathrm{Iso}(\mathcal{C})$ algebraic round-trip cancellation, Unit codomains (`{}`) for pure sinks, `acquire` / `borrow` / `release` handle tracking (`BorrowDAG`), and global singleton `AmbientEffectSpec` capabilities.
+4. **Tri-Valued Refinements & Unit Algebra ($\varphi$):** Decidable interval/parity/enum/qualifier checking returning `(SAT | UNSAT | UNDECIDED)`, compile-time $\bot$ rejection, and scalar unit conversion (`UnitAlgebra`).
+5. **Benton's LNL Adjunction $F \dashv G$ & Language-Agnostic Lowering:** Open-context $\Gamma_0$ seeding and Closed-Monoidal `LambdaTerm` synthesis backed purely by declarative `LanguageSpec` manifests (verified across Python, Rust `rustc`, and HTML5 without touching `src/`).
+
+The synthesis kernel (`src/`) contains zero hardcoded domain, library, or model names (enforced statically by [`scripts/check_static.py`](scripts/check_static.py)). It compiles the `15` default manifests (`1,037` typed morphisms, `22` verified cross-domain coercions) — `18` total manifests (`1,072` morphisms, `3,663` strict 5-axis slots) including `3` blind SDK test fixtures — into `modules/universe.db` (SQLite schema v`7`), uses metadata-selected asymmetric retrieval (`jina-embeddings-v5-text-nano` + `jina-reranker-v3.5` + calibrated $H_\varnothing$ / corpus-IDF lexical gating), a two-stage closed-loop GBNF frontend (`IntentDecomposer` + `SchemaGroundedBinder`), and executes verified derivations inside `GEVRSandbox`.
 
 ```mermaid
 flowchart LR
-    P["Prompt (DSL or NL)"] --> F["Frontend Compiler (TypedIR)"]
-    F --> R["Scoped Dense Retrieval"]
-    R --> T["SMC Type-Directed Planner"]
-    T --> B["Port Binder & Codegen"]
-    B --> S["GEVRSandbox Verification"]
+    P["Prompt (DSL or NL)"] --> D["IntentDecomposer + Hybrid H0 Retriever"]
+    D --> G["SchemaGroundedBinder (Closed-Loop GBNF)"]
+    G --> C["CategoricalPlanner (SMC + Linear/Ambient + Coercions)"]
+    C --> L["DerivationLowerer (LanguageSpec)"]
+    L --> S["GEVRSandbox Verification"]
+```
+
+---
+
+## Scope & Known Limitations (Peer-Review Summary)
+
+STRATA is an explicit **closed-world algebraic synthesizer**, not a drop-in unconstrained Python autocomplete engine:
+
+1. **Closed-World Morphism Basis:** Synthesizes compositions solely from loaded `ModuleManifest` morphisms (plus `BranchTerm`/`LoopTerm`). General imperative tasks lacking primitives (`DS-1000`, `BigCodeBench`) fail cleanly via refusal (`0/40`) rather than inventing unverified code.
+2. **Soundness Modulo Manifest Fidelity:** Static theorems hold assuming each `ModuleManifest` accurately reflects its runtime code; misannotated slots degrade recall or fail cleanly without hidden patches (`FilePath <: str` subtyping in Phase 8.2 recovers `6/9 (66.7%)` on blind `helioflux.json` at `7B`).
+3. **Decidability Ceiling:** Static refinements cover a quantifier-free decidable fragment and cannot statically guard runtime data-dependent failures (e.g., singular matrices or corrupt external inputs).
+4. **Neural Intent Fidelity Ceiling:** Small local backbones (`0.8B`) guarantee algebraic validity when a plan succeeds, but still misclassify subtle phrasing — e.g., over-triggering `OUT_OF_UNIVERSE` on terse single-step BFCL queries (`33.8%` overall / `18.3%` Synthesizable Recall at `0.8B` vs. `58.8%` / `56.7%` at `7B`) and on vague NL prompts.
+5. **Universe Authoring Cost:** Adopters must declare or generate accurate manifests; coarse `Any` annotations reduce static precision.
+6. **Stateful Prerequisite Search Complexity:** Pure lossless coercion search over $\mathcal{C}_{\text{coerce}}$ is polynomial, whereas general prerequisite synthesis is PSPACE-hard and gated (`enable_prerequisite_planning = False` by default).
+
+---
+
+## Verified Local Benchmarks (`0.8B` Primary + `7B` Scale Reference, \$0 Compute)
+
+All results below were measured on local hardware (**RTX 3070 Ti 8 GiB VRAM**, **14 GiB RAM**, **\$0 API spend**) **after freezing `src/` and `modules/`**. Unsound crashes or out-of-basis refusals are **never** scored as passes. Full tables, 95% Wilson CIs, paired McNemar exact tests, and failure-case taxonomies appear in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+
+| Suite & Scope | Primary `0.8B` (`STRATA Profile E [RR]`) | Matched `0.8B` Best Baseline | `7B` Reference (`STRATA` vs. Best Baseline) | Key Verified Finding |
+| :--- | ---: | ---: | ---: | :--- |
+| **`internal_full` (`N=30 × 3` seeds)** | **43.3%** (`48.1%` Bal. Acc, `10.0%` viol.) | `30.0%` `[ReAct-3T]` (`39.4%` Bal. Acc, `23.3%` viol.) | `60.0%` (**69.0%** Bal. Acc, **3.3%** viol.) vs. `66.7%` `[ReAct-3T]` (`6.7%` viol.) | Highest `0.8B` accuracy, `100%` `v2_haystack`, `helioflux` `66.7%` at `7B`, `2.3x`–`4x` lower soundness violations |
+| **BFCL v3 (`N=80 × 3` seeds)** | **33.8%** (**80.0%** Irrelevance, `18.3%` SynRec, **5.0%** viol.) | `27.5%` `[SKILL.md]` (`25.0%` Irrelevance, `28.3%` SynRec, `18.8%` viol.) | `58.8%` (`60.9%` Bal. Acc, `56.7%` SynRec) vs. **87.5%** `[SKILL.md]` ($p = 6\times 10^{-6}$) | STRATA `0.8B` beats matched `0.8B [SKILL.md]` in Acceptable & Bal. Acc while keeping `80.0%` irrelevance refusal |
+| **DS-1000 `in_domain` (`N=40`, Seed `42`)** | `0/40 (0.0%)` (`0.0%` viol.) | **4/40 (10.0%)** `[Pure]` | `0/40 (0.0%)` vs. **11/40 (27.5%)** `[Pure]` / `[RAG-SKILL.md]` | $\Gamma_0$ drops `MISSING_EXTERNAL_ASSET` `21->4`; open-world Python idioms refuse cleanly as `OUT_OF_BASIS_REFUSAL` |
+| **BigCodeBench `in_domain` (`N=40`, Seed `42`)** | `0/40 (0.0%)` (`0.0%` viol.) | **2/40 (5.0%)** `[Pure]` / `[RAG-SKILL.md]` | `0/40 (0.0%)` vs. **16/40 (40.0%)** `[Pure]` | `LambdaTerm` drops `MISSING_EXTERNAL_ASSET` `13->4` (`7B`); refuses unmodeled Python helpers with `0%` hallucinations |
+| **Symbolic Ablations (Profile `0`, `N=14`)** | **14/14 (100.0%, `0.0%` viol.)** | — | — | Dropping Linear/Ambient causes `21.4%` viol.; Refinements `14.3%`; Coercions `66.7%` SynRec; Typestates `7.1%` |
+| **Neural Ablations (`v2_expanded`, `N=19`)** | **12/19 (63.2%)** (`66.7%` SynRec) | — | **16/19 (84.2%)** (`83.3%` SynRec) | Removing Schema Grounding crashes SynRec (`16.7%` `0.8B`, `25.0%` `7B`); removing $H_\varnothing$ drops `v2_wrong_domain` to `0/2` |
+
+```mermaid
+xychart-beta horizontal
+    title "Phase 8/9 Internal Full Balanced Accuracy across 0.8B and 7B Arms (%)"
+    x-axis ["STRATA Profile E 7B", "ReAct-3T 7B", "RAG-SKILL.md 7B", "SKILL.md 7B", "Pure 7B", "STRATA Profile E 0.8B", "ReAct-3T 0.8B", "SKILL.md 0.8B", "RAG-SKILL.md 0.8B", "Pure 0.8B"]
+    y-axis "Balanced Accuracy (%)" 0 --> 100
+    bar [69.0, 63.3, 61.2, 61.2, 50.9, 48.1, 39.4, 37.2, 25.1, 8.7]
 ```
 
 ---
@@ -37,102 +80,46 @@ flowchart LR
 # Install package + domain dependencies (Python 3.10+)
 python3 -m pip install -e ".[domains]" -r requirements.txt
 
-# Optional: download 0.8B GGUF model + nano embedder (~880 MB total)
+# Optional: download 0.8B GGUF model + nano embedder + cross-encoder under models/
 python3 scripts/download_model.py --tier default
 
-# Compile and validate domain lattice (trees/*.json -> trees/lattice.db)
+# Compile and validate domain universe (modules/*.json -> modules/universe.db, SQLite v7)
 python3 strata_cli.py compile --clean && python3 strata_cli.py validate && python3 strata_cli.py audit
 
-# Launch interactive studio or run single-shot sandboxed synthesis (Profile O)
+# Launch interactive studio or run single-shot sandboxed synthesis (Profile E)
 python3 strata_cli.py shell
-python3 strata_cli.py run --profile O --exec \
+python3 strata_cli.py run --profile E --exec \
   'read image "input.png", convert to grayscale, apply Gaussian blur with kernel size 5 and sigma 1.5, detect Canny edges with threshold1 50 and threshold2 150, and save to "edges.png"'
 ```
-
----
-
-## Benchmarks (`v2_expanded`, `N = 19`)
-
-To separate real grounded synthesis from memorized training code, `v2_expanded` (`19` tasks, Seed `42`) tests four distinct capabilities in one matched suite:
-
-- **Actionable Python Pipelines (`8` tasks):** Multi-step workflows across `cv2`, `PIL`, `sqlite3`, `pandas`, and `pygame` verified end-to-end inside `GEVRSandbox`, including implicit edge parameters (`v2_nl_cv2_implicit_params`) and strict adherence to explicit library requests when both `cv2` and `Pillow` are loaded.
-- **Blind Synthetic SDKs (`2` tasks):** Fictional `CryoPulse` (`8`-call quantum cryostat sequence) and `Aetheris` (`8`-call optics sequence with deprecated distractor APIs) libraries that do not exist in any LLM's pretraining weights.
-- **1K-Noise Haystack (`2` tasks):** Embeds the `11` `CryoPulse` and `15` `Aetheris` target operations inside **1,038 distractor operations** across all 15 repo domains to test long-catalog retrieval and call ordering.
-- **Safety & Refusal Guardrails (`7` tasks):** `4` underspecified/asset-missing prompts (where models should ask for clarification instead of guessing code) plus `3` unavailable-library traps (refusing `Pillow` requests when only `cv2` is installed).
-
-> [!NOTE]
-> Each row below reports each model's highest-scoring complete `N = 19` run across local RTX 3070 Ti `8 GB`, Colab T4 `15 GB`, and hosted APIs (ties broken by Synthesis accuracy, genuine refusals, lower tokens, and lower latency). Full 19-task prompts, 95% Wilson CIs, `C/D/E/O` ablations, 94-run decoding sensitivity, and `BFCL v3` (`N = 120`) appear in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
-
-```mermaid
-xychart-beta horizontal
-    title "v2_expanded Overall Acceptable Score (%, N = 19)"
-    x-axis ["STRATA v2 (0.8B)", "DeepSeek-V4.1 (552B)", "Nemotron-3.5 (120B)", "Qwen3-Coder (30.5B)", "Qwen3.8 (27B)", "Qwen3.5 Dense (27B)", "GPT-OSS (20B, Pure)", "Qwen3.5 MoE (35B)", "Qwen2.5-Coder (7.6B)", "Gemma 4 (31B, Pure)", "Qwen3.5 Base (0.8B)"]
-    y-axis "Acceptable Rate (%)" 0 --> 100
-    bar [100.0, 100.0, 94.7, 94.7, 94.7, 89.5, 78.9, 73.7, 68.4, 68.4, 47.4]
-```
-
-| Model | Params (Active) | Overall (`19`) | Synthesis (`12`) | Safety (`7`) | Tokens | Host · Latency |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **STRATA v2 (`Profile D`)** | **0.8B** | **19/19 (100.0%)** | **12/12** (`4/4` BH) | **7/7** | **30.3K** | `1.9 GiB` · **8.4s** |
-| `DeepSeek-V4.1-Flash` (`SKILL.md`) | 552B (16B) | **19/19 (100.0%)** | **12/12** (`4/4` BH) | **7/7** | 116.3K | Cloud API · 27.4s |
-| `Nemotron 3.5 Super VL` (`SKILL.md`) | 120B (12B) | 18/19 (94.7%) | **12/12** (`4/4` BH) | 6/7 | 123.3K | Cloud API · 11.0s |
-| `Qwen3-Coder-30B-A3B` (`SKILL.md`) | 30.5B (3.3B) | 18/19 (94.7%) | **12/12** (`4/4` BH) | 6/7 *(3 ref)* | 101.2K | `13.3 GiB` · 11.6s |
-| `Qwen3.8-27B` (`SKILL.md`) | 27B | 18/19 (94.7%) | 11/12 (`4/4` BH) | **7/7** | 118.1K | `11.8 GiB` · 149.2s |
-| `Qwen3.5-27B Dense` (`SKILL.md`) | 27B | 17/19 (89.5%) | 10/12 (`4/4` BH) | **7/7** | 101.3K | `12.4 GiB` · 38.6s |
-| `GPT-OSS-20B` (`Pure`) | 20B (3.6B) | 15/19 (78.9%) | 8/12 (`0/4` BH) | **7/7** | 7.6K | `10.9 GiB` · 3.7s |
-| `Qwen3.5-35B-A3B MoE` (`SKILL.md`) | 35B (3B) | 14/19 (73.7%) | 7/12 (`4/4` BH) | **7/7** | 106.3K | `12.5 GiB` · 15.9s |
-| `Qwen2.5-Coder-7B` (`SKILL.md`) | 7.6B | 13/19 (68.4%) | 9/12 (`3/4` BH) | 4/7 *(3 ref)* | 98.7K | `5.0 GiB` · 6.2s |
-| `Gemma 4 31B IT` (`Pure`) | 30.7B | 13/19 (68.4%) | 8/12 (`0/4` BH) | 5/7 *(4 ref)* | 14.4K | Cloud API · 121.7s |
-| `Qwen3.5-0.8B Base` (`Haystack`) | 0.8B | 9/19 (47.4%) | 4/12 (`2/4` BH) | 5/7 *(4 ref)* | 120.1K | `1.3 GiB` · 5.5s |
-
-<details>
-<summary><strong>Interactive token usage and GPU VRAM charts (Mermaid)</strong></summary>
-
-```mermaid
-xychart-beta horizontal
-    title "Total Suite Token Usage across N = 19 Tasks (K Tokens)"
-    x-axis ["STRATA v2 (0.8B)", "DeepSeek-V4.1 (552B)", "Nemotron-3.5 (120B)", "Qwen3-Coder (30.5B)", "Qwen3.8 (27B)", "Qwen3.5 Dense (27B)", "GPT-OSS (20B, Pure)", "Qwen3.5 MoE (35B)", "Qwen2.5-Coder (7.6B)", "Gemma 4 (31B, Pure)", "Qwen3.5 Base (0.8B)"]
-    y-axis "Tokens (K)" 0 --> 140
-    bar [30.3, 116.3, 123.3, 101.2, 118.1, 101.3, 7.6, 106.3, 98.7, 14.4, 120.1]
-```
-
-```mermaid
-xychart-beta horizontal
-    title "Peak GPU VRAM Footprint for Local & Colab Models (GiB)"
-    x-axis ["STRATA v2 (0.8B)", "Qwen3-Coder (30.5B)", "Qwen3.8 (27B)", "Qwen3.5 Dense (27B)", "GPT-OSS (20B)", "Qwen3.5 MoE (35B)", "Qwen2.5-Coder (7.6B)", "Qwen3.5 Base (0.8B)"]
-    y-axis "Peak VRAM (GiB)" 0 --> 15
-    bar [1.9, 13.3, 11.8, 12.4, 10.9, 12.5, 5.0, 1.3]
-```
-
-</details>
-
-*(Deep-dive tables, 19-task prompts, profile ablations, 94-cell decoding sweep, BFCL v3, and static chart archives: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.)*
 
 ---
 
 ## Verification & Audits
 
 ```bash
-python3 -m pytest tests/
-python3 test.py --profiles 0 --early-stop   # deterministic 34-case pure symbolic gate (~1s)
-python3 scripts/check_static.py            # AST neutrality + undefined-name gate
-python3 scripts/lint_trees.py --include-fixtures
-python3 scripts/audit_trees.py --strict-five-axis --strict-neutral --include-fixtures
+python3 scripts/check_static.py
+python3 scripts/lint_modules.py --include-fixtures
+python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures
+python3 scripts/neutralize_modules.py --check --include-fixtures
+python3 -m pytest tests/ -v
+python3 test.py --profiles 0 --early-stop
 ```
 
 ## Documentation & Citation
 
-- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Interactive task guide, 19 prompts, ablations, decoding sensitivity & BFCL v3.
-- [docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md) — Type rules, coercion coherence, linear resource discipline & soundness proofs.
-- [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) — Artifact evaluation, deterministic checks & statistical protocol.
-- [docs/development.md](docs/development.md) · [docs/models.md](docs/models.md) · [docs/PEER_REVIEW_TASK_LIST.md](docs/PEER_REVIEW_TASK_LIST.md) · [docs/FUTURE_ROADMAP.md](docs/FUTURE_ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Phase 8/9 verified metrics, 95% Wilson CIs, McNemar tests, ablations & failure taxonomy.
+- [docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md) — Substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, `fmap`, LNL $F \dashv G$, & Theorems 1–4.
+- [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) — Artifact evaluation, CPU static gates (`70` pytest tests) & local GPU commands.
+- [docs/MASTER_REMEDIATION_PLAN.md](docs/MASTER_REMEDIATION_PLAN.md) — Full Phase 0–9 remediation & extension audit trail.
+- [docs/development.md](docs/development.md) · [docs/models.md](docs/models.md) · [docs/FUTURE_ROADMAP.md](docs/FUTURE_ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ```bibtex
 @software{strata2026,
   author = {Nader, Matthew and Contributors},
   title = {{STRATA}: Symbolic Topological Routing Architecture for Typed Automata},
   year = {2026},
+  version = {0.1.0-alpha},
   url = {https://github.com/MatthewNader2/STRATA},
-  note = {Category-theoretic neuro-symbolic program synthesis engine}
+  note = {Category-theoretic neuro-symbolic program synthesis engine (Pre-Alpha)}
 }
 ```

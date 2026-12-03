@@ -1,0 +1,68 @@
+{
+  "module": "html_components",
+  "version": "0.1.0-alpha",
+  "description": "Multi-language HTML5 UI component morphisms building upon html_core ambient document tracking.",
+  "is_core": false,
+  "aliases": ["html_ui"],
+  "imports": ["html_core"],
+  "types": {},
+  "typestates": {
+    "module": "html_components",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "HTML_CARD",
+      "module_name": "html_components",
+      "docstring": "Emit a themed HTML5 article card with heading and paragraph inside an open HTML5 document.",
+      "code_template": "<article data-theme={theme}><h2>{heading}</h2><p>{body}</p></article>",
+      "dependencies": [],
+      "domain": {
+        "heading": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["non_empty"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Card section heading text."
+        },
+        "body": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["non_empty"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Card paragraph body text."
+        },
+        "theme": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "light",
+          "enum_values": ["light", "dark"],
+          "description": "Theme enum attribute attached to the card article."
+        }
+      },
+      "codomain": {},
+      "ambient_effects": [
+        {
+          "capability": "html::document",
+          "mode": "borrow",
+          "description": "Requires an open HTML5 body context."
+        }
+      ],
+      "mutation_type": "io"
+    }
+  ]
+}
