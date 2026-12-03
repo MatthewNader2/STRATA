@@ -1,0 +1,7 @@
+model,bcb_matplotlib,bcb_numpy,bcb_pandas
+STRATA Profile E [RR] (qwen3.5-0.8b-instruct),0.0,0.0,0.0
+STRATA Profile E [RR] (Qwen2.5-Coder-7B-Instruct-GGUF),0.0,0.0,0.0
+qwen3.5-0.8b-instruct [Pure],7.1,0.0,0.0
+qwen3.5-0.8b-instruct [RAG-SKILL.md],3.6,0.0,16.7
+Qwen2.5-Coder-7B-Instruct-GGUF [Pure],32.1,50.0,66.7
+Qwen2.5-Coder-7B-Instruct-GGUF [RAG-SKILL.md],17.9,50.0,50.0

@@ -1,0 +1,4737 @@
+{
+  "module": "pathlib",
+  "version": "1.0.0",
+  "description": "Object-oriented filesystem paths, directory navigation, file inspection, and file tree manipulation morphisms.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "object": {
+      "parent": null
+    },
+    "scalar": {
+      "parent": "object",
+      "kind": "scalar"
+    },
+    "str": {
+      "parent": "scalar",
+      "kind": "string"
+    },
+    "int": {
+      "parent": "scalar",
+      "kind": "numeric"
+    },
+    "float": {
+      "parent": "scalar",
+      "kind": "numeric"
+    },
+    "bool": {
+      "parent": "scalar",
+      "kind": "boolean"
+    },
+    "path": {
+      "parent": "object",
+      "kind": "path",
+      "properties": {
+        "is_atomic": true,
+        "literal_compatible": true
+      }
+    },
+    "file_path": {
+      "parent": "path",
+      "kind": "path",
+      "properties": {
+        "is_atomic": true,
+        "literal_compatible": true
+      }
+    },
+    "dir_path": {
+      "parent": "path",
+      "kind": "path",
+      "properties": {
+        "is_atomic": true,
+        "literal_compatible": true
+      }
+    },
+    "path_list": {
+      "parent": "object"
+    },
+    "file_content_text": {
+      "parent": "str",
+      "kind": "string"
+    },
+    "file_content_bytes": {
+      "parent": "bytes"
+    },
+    "stat_result": {
+      "parent": "object"
+    },
+    "disk_usage": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "pathlib",
+    "states": [
+      {
+        "name": "pathlib::absolute_path",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path instance with fully resolved absolute filesystem coordinates."
+      },
+      {
+        "name": "pathlib::binary_payload",
+        "parent_state": "pathlib::raw_bytes",
+        "description": "In-memory bytes content for read or write operations."
+      },
+      {
+        "name": "pathlib::boolean_flag",
+        "description": "Boolean predicate outcome."
+      },
+      {
+        "name": "pathlib::byte_count",
+        "description": "Integer count of bytes written, transferred, or measured."
+      },
+      {
+        "name": "pathlib::char_count",
+        "description": "Integer count of characters written."
+      },
+      {
+        "name": "pathlib::command_name",
+        "description": "Executable binary or command name string."
+      },
+      {
+        "name": "pathlib::dir_list",
+        "description": "Collection of directory Path objects."
+      },
+      {
+        "name": "pathlib::directory",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path referencing an existing directory node."
+      },
+      {
+        "name": "pathlib::directory_created",
+        "parent_state": "pathlib::existing_path",
+        "description": "Directory newly created or verified present on filesystem.",
+        "properties": {
+          "is_materialized": true
+        }
+      },
+      {
+        "name": "pathlib::directory_deleted",
+        "description": "Directory node removed from filesystem.",
+        "properties": {
+          "is_invalid": true,
+          "is_terminal_invalid": true
+        }
+      },
+      {
+        "name": "pathlib::disk_usage_tuple",
+        "description": "Namedtuple storing total, used, and free disk space."
+      },
+      {
+        "name": "pathlib::existing_path",
+        "description": "Path verified to exist on current filesystem."
+      },
+      {
+        "name": "pathlib::file",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path referencing an existing regular file node."
+      },
+      {
+        "name": "pathlib::file_created",
+        "parent_state": "pathlib::existing_path",
+        "description": "File newly created or touched on filesystem.",
+        "properties": {
+          "is_materialized": true
+        }
+      },
+      {
+        "name": "pathlib::file_deleted",
+        "description": "File node deleted from filesystem.",
+        "properties": {
+          "is_invalid": true,
+          "is_terminal_invalid": true
+        }
+      },
+      {
+        "name": "pathlib::file_list",
+        "description": "Collection of file Path objects."
+      },
+      {
+        "name": "pathlib::file_renamed",
+        "parent_state": "pathlib::existing_path",
+        "description": "File or directory path successfully renamed."
+      },
+      {
+        "name": "pathlib::glob_pattern",
+        "description": "String representing search glob pattern with wildcards."
+      },
+      {
+        "name": "pathlib::hardlink",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path referencing a hard-linked filesystem node."
+      },
+      {
+        "name": "pathlib::paths_list",
+        "description": "Collection of Path objects resulting from query or traversal."
+      },
+      {
+        "name": "pathlib::stat_metadata",
+        "description": "POSIX stat metadata object describing filesystem attributes."
+      },
+      {
+        "name": "pathlib::string_extension",
+        "description": "String representing file suffix or extension."
+      },
+      {
+        "name": "pathlib::string_name",
+        "description": "String representing path leaf or segment name."
+      },
+      {
+        "name": "pathlib::string_parts",
+        "description": "Tuple or list of component parts of a path."
+      },
+      {
+        "name": "pathlib::symlink",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path referencing a symbolic link."
+      },
+      {
+        "name": "pathlib::text_payload",
+        "description": "In-memory string content for read or write operations."
+      },
+      {
+        "name": "pathlib::unresolved_path",
+        "parent_state": "pathlib::existing_path",
+        "description": "Path instance that may or may not exist and has not been normalized."
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "PATH_INIT",
+      "module_name": "pathlib",
+      "docstring": "Constructs a pathlib.Path object from a string or path-like expression.",
+      "code_template": "{path_obj} = Path({raw_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "raw_path": {
+          "carrier": "str",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "String representation of filesystem path.",
+          "slot_role": "source_data"
+        }
+      },
+      "codomain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Instantiated Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "raw_path",
+      "primary_codomain_slot": "path_obj",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_CWD",
+      "module_name": "pathlib",
+      "docstring": "Returns a Path object representing the current working directory.",
+      "code_template": "{cwd_path} = Path.cwd()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {},
+      "codomain": {
+        "cwd_path": {
+          "carrier": "dir_path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Current working directory Path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "cwd_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_HOME",
+      "module_name": "pathlib",
+      "docstring": "Returns a Path object representing the user's home directory.",
+      "code_template": "{home_path} = Path.home()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {},
+      "codomain": {
+        "home_path": {
+          "carrier": "dir_path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "User home directory Path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "home_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_FROM_URI",
+      "module_name": "pathlib",
+      "docstring": "Constructs a Path object from a file URI string.",
+      "code_template": "{path_obj} = Path.from_uri({uri})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "uri": {
+          "carrier": "str",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File URI string e.g. 'file:///tmp/file.txt'.",
+          "slot_role": "source_data"
+        }
+      },
+      "codomain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "uri",
+      "primary_codomain_slot": "path_obj",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_JOIN",
+      "module_name": "pathlib",
+      "docstring": "Appends a subpath or filename to a parent Path using the division slash operator.",
+      "code_template": "{joined_path} = {parent_path} / {child_name}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "parent_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Base directory Path.",
+          "slot_role": "data_input"
+        },
+        "child_name": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Child file or directory name.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "joined_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Combined Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "parent_path",
+      "primary_codomain_slot": "joined_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_JOINPATH",
+      "module_name": "pathlib",
+      "docstring": "Combines base Path with one or more subpath arguments via joinpath.",
+      "code_template": "{joined_path} = {base_path}.joinpath({sub_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "base_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Base directory Path.",
+          "slot_role": "data_input"
+        },
+        "sub_path": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Subpath or filename string.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "joined_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Resolved composite Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "base_path",
+      "primary_codomain_slot": "joined_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_RESOLVE",
+      "module_name": "pathlib",
+      "docstring": "Resolves symbolic links and relative segments to make the Path absolute and canonical.",
+      "code_template": "{resolved_path} = {path_obj}.resolve(strict={strict})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to resolve.",
+          "slot_role": "data_input"
+        },
+        "strict": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Whether to raise FileNotFoundError if path does not exist.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "resolved_path": {
+          "carrier": "path",
+          "typestate": "pathlib::absolute_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Canonical absolute Path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "resolved_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_PARENT",
+      "module_name": "pathlib",
+      "docstring": "Returns the immediate logical parent directory of the Path.",
+      "code_template": "{parent_path} = {path_obj}.parent",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Child Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "parent_path": {
+          "carrier": "dir_path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Immediate parent directory Path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "parent_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_PARENTS",
+      "module_name": "pathlib",
+      "docstring": "Returns a sequence of all logical ancestor directories of the Path.",
+      "code_template": "{parents_list} = list({path_obj}.parents)",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "parents_list": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of ancestor directory Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "parents_list",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_PARTS",
+      "module_name": "pathlib",
+      "docstring": "Returns a tuple giving access to the path's various components.",
+      "code_template": "{parts_tuple} = {path_obj}.parts",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "parts_tuple": {
+          "carrier": "Tuple[str]",
+          "typestate": "pathlib::string_parts",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of path segments.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "parts_tuple",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WITH_NAME",
+      "module_name": "pathlib",
+      "docstring": "Returns a new Path with the filename replaced by the provided name.",
+      "code_template": "{new_path} = {path_obj}.with_name({name})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initial Path object.",
+          "slot_role": "data_input"
+        },
+        "name": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New filename string.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "new_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New Path with modified name.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "new_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WITH_SUFFIX",
+      "module_name": "pathlib",
+      "docstring": "Returns a new Path with the file extension changed or removed.",
+      "code_template": "{new_path} = {path_obj}.with_suffix({suffix})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initial Path object.",
+          "slot_role": "data_input"
+        },
+        "suffix": {
+          "carrier": "str",
+          "typestate": "pathlib::string_extension",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New extension string e.g. '.parquet' or empty string.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "new_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New Path with updated suffix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "new_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WITH_STEM",
+      "module_name": "pathlib",
+      "docstring": "Returns a new Path with the stem altered while preserving the file extension.",
+      "code_template": "{new_path} = {path_obj}.with_stem({stem})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initial Path object.",
+          "slot_role": "data_input"
+        },
+        "stem": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New stem string.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "new_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New Path with updated stem.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "new_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_RELATIVE_TO",
+      "module_name": "pathlib",
+      "docstring": "Computes a version of this path relative to the specified base path.",
+      "code_template": "{relative_path} = {path_obj}.relative_to({other_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target Path object.",
+          "slot_role": "data_input"
+        },
+        "other_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Base directory Path.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "relative_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Relative Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "relative_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_RELATIVE_TO",
+      "module_name": "pathlib",
+      "docstring": "Checks whether this path is relative to the specified other path.",
+      "code_template": "{is_relative} = {path_obj}.is_relative_to({other_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target Path object.",
+          "slot_role": "data_input"
+        },
+        "other_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reference ancestor Path.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_relative": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is relative to other_path, False otherwise.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_relative",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_EXPANDUSER",
+      "module_name": "pathlib",
+      "docstring": "Expands user home directory constructs like '~' or '~user'.",
+      "code_template": "{expanded_path} = {path_obj}.expanduser()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path containing tilde notation.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "expanded_path": {
+          "carrier": "path",
+          "typestate": "pathlib::absolute_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path with expanded home directory.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "expanded_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_AS_POSIX",
+      "module_name": "pathlib",
+      "docstring": "Returns the string representation of the path with forward slashes.",
+      "code_template": "{posix_str} = {path_obj}.as_posix()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to convert.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "posix_str": {
+          "carrier": "str",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "POSIX-compliant forward-slash path string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "posix_str",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_AS_URI",
+      "module_name": "pathlib",
+      "docstring": "Represents the path as a file URI string.",
+      "code_template": "{uri_str} = {path_obj}.as_uri()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::absolute_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Absolute Path to convert.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "uri_str": {
+          "carrier": "str",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File URI string representation.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "uri_str",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_TO_STR",
+      "module_name": "pathlib",
+      "docstring": "Casts a Path object into its native OS string representation.",
+      "code_template": "{str_path} = str({path_obj})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object to convert.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "str_path": {
+          "carrier": "str",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Native OS string representation of path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "str_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_EXISTS",
+      "module_name": "pathlib",
+      "docstring": "Queries whether the path points to an existing file or directory.",
+      "code_template": "{exists_flag} = {path_obj}.exists()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to test.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "exists_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path exists on filesystem.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "exists_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_FILE",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a regular file.",
+      "code_template": "{is_file_flag} = {path_obj}.is_file()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to check.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_file_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is a regular file.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_file_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_DIR",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a directory.",
+      "code_template": "{is_dir_flag} = {path_obj}.is_dir()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to check.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_dir_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is a directory.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_dir_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_SYMLINK",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a symbolic link.",
+      "code_template": "{is_symlink_flag} = {path_obj}.is_symlink()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to check.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_symlink_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is a symlink.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_symlink_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_ABSOLUTE",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path is absolute (has both root and drive if applicable).",
+      "code_template": "{is_absolute_flag} = {path_obj}.is_absolute()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_absolute_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is absolute.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_absolute_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_MOUNT",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path is a mount point.",
+      "code_template": "{is_mount_flag} = {path_obj}.is_mount()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to check.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_mount_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is a filesystem mount point.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_mount_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_SOCKET",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a Unix domain socket.",
+      "code_template": "{is_socket_flag} = {path_obj}.is_socket()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to test.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_socket_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path points to a socket.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_socket_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_FIFO",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a FIFO named pipe.",
+      "code_template": "{is_fifo_flag} = {path_obj}.is_fifo()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to test.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_fifo_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path points to a FIFO.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_fifo_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_IS_BLOCK_DEVICE",
+      "module_name": "pathlib",
+      "docstring": "Tests whether the path points to a block device.",
+      "code_template": "{is_block_flag} = {path_obj}.is_block_device()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to test.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_block_flag": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path is a block device.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_block_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_NAME",
+      "module_name": "pathlib",
+      "docstring": "Extracts the final path component name as a string.",
+      "code_template": "{file_name} = {path_obj}.name",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "file_name": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Filename string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "file_name",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_STEM",
+      "module_name": "pathlib",
+      "docstring": "Extracts the final path component without its suffix.",
+      "code_template": "{stem} = {path_obj}.stem",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "stem": {
+          "carrier": "str",
+          "typestate": "pathlib::string_name",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stem string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "stem",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_SUFFIX",
+      "module_name": "pathlib",
+      "docstring": "Extracts the file extension suffix string.",
+      "code_template": "{suffix} = {path_obj}.suffix",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "suffix": {
+          "carrier": "str",
+          "typestate": "pathlib::string_extension",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extension string including leading dot.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "suffix",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_SUFFIXES",
+      "module_name": "pathlib",
+      "docstring": "Extracts the list of file extensions for compound suffixes like '.tar.gz'.",
+      "code_template": "{suffixes} = {path_obj}.suffixes",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "suffixes": {
+          "carrier": "List[str]",
+          "typestate": "pathlib::string_parts",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of suffix strings.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "suffixes",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_STAT",
+      "module_name": "pathlib",
+      "docstring": "Retrieves the os.stat_result object containing metadata about this path.",
+      "code_template": "{stat_info} = {path_obj}.stat()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "stat_info": {
+          "carrier": "stat_result",
+          "typestate": "pathlib::stat_metadata",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stat structure containing size, timestamps, permissions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "stat_info",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_SIZE",
+      "module_name": "pathlib",
+      "docstring": "Computes file size in bytes from path stat metadata.",
+      "code_template": "{size_bytes} = {path_obj}.stat().st_size",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to measure.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "size_bytes": {
+          "carrier": "int",
+          "typestate": "pathlib::byte_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File size in bytes.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "size_bytes",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_MTIME",
+      "module_name": "pathlib",
+      "docstring": "Retrieves the last modification timestamp of the path in seconds since epoch.",
+      "code_template": "{mtime} = {path_obj}.stat().st_mtime",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "mtime": {
+          "carrier": "float",
+          "typestate": "pathlib::stat_metadata",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Modification timestamp in seconds.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "mtime",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GET_CTIME",
+      "module_name": "pathlib",
+      "docstring": "Retrieves the metadata change or creation timestamp in seconds since epoch.",
+      "code_template": "{ctime} = {path_obj}.stat().st_ctime",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "ctime": {
+          "carrier": "float",
+          "typestate": "pathlib::stat_metadata",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Status change or creation timestamp in seconds.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "ctime",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_SAMEFILE",
+      "module_name": "pathlib",
+      "docstring": "Determines whether this path points to the same file system inode as another path.",
+      "code_template": "{is_same} = {path_obj}.samefile({other_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First Path object.",
+          "slot_role": "data_input"
+        },
+        "other_path": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second Path object to compare against.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "is_same": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if both paths resolve to identical inode.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_same",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_MATCH",
+      "module_name": "pathlib",
+      "docstring": "Matches this path against the provided glob-style pattern.",
+      "code_template": "{is_match} = {path_obj}.match({pattern})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to test.",
+          "slot_role": "data_input"
+        },
+        "pattern": {
+          "carrier": "str",
+          "typestate": "pathlib::glob_pattern",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Glob pattern e.g. '**/*.py'.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "is_match": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if path matches pattern.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "is_match",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_GLOB",
+      "module_name": "pathlib",
+      "docstring": "Yields or lists all paths in directory matching the glob pattern.",
+      "code_template": "{matched_paths} = list({dir_path}.glob({pattern}))",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "dir_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Parent directory Path object.",
+          "slot_role": "data_input"
+        },
+        "pattern": {
+          "carrier": "str",
+          "typestate": "pathlib::glob_pattern",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Wildcard pattern string e.g. '*.csv'.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "matched_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of matching Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "dir_path",
+      "primary_codomain_slot": "matched_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_RGLOB",
+      "module_name": "pathlib",
+      "docstring": "Recursively yields or lists all paths in directory and subdirectories matching pattern.",
+      "code_template": "{matched_paths} = list({dir_path}.rglob({pattern}))",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "dir_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Root directory Path object.",
+          "slot_role": "data_input"
+        },
+        "pattern": {
+          "carrier": "str",
+          "typestate": "pathlib::glob_pattern",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Wildcard pattern string e.g. '*.json'.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "matched_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of recursively matched Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "dir_path",
+      "primary_codomain_slot": "matched_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_ITERDIR",
+      "module_name": "pathlib",
+      "docstring": "Lists all immediate directory contents as Path objects.",
+      "code_template": "{child_paths} = list({dir_path}.iterdir())",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "dir_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target directory Path.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "child_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of child Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "dir_path",
+      "primary_codomain_slot": "child_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_FILTER_BY_EXTENSION",
+      "module_name": "pathlib",
+      "docstring": "Filters an iterable of paths, selecting only those matching the designated extension.",
+      "code_template": "{filtered_paths} = [p for p in {paths} if p.suffix == {suffix}]",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        },
+        "suffix": {
+          "carrier": "str",
+          "typestate": "pathlib::string_extension",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extension to filter by e.g. '.parquet'.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "filtered_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Filtered list of Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "filtered_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_FILTER_FILES",
+      "module_name": "pathlib",
+      "docstring": "Filters a list of paths, returning only regular files.",
+      "code_template": "{files_only} = [p for p in {paths} if p.is_file()]",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "files_only": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::file_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Collection containing only regular files.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "files_only",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_FILTER_DIRS",
+      "module_name": "pathlib",
+      "docstring": "Filters a list of paths, returning only directories.",
+      "code_template": "{dirs_only} = [p for p in {paths} if p.is_dir()]",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "dirs_only": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::dir_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Collection containing only directories.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "dirs_only",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_SORT_BY_NAME",
+      "module_name": "pathlib",
+      "docstring": "Sorts a list of paths alphabetically by filename.",
+      "code_template": "{sorted_paths} = sorted({paths}, key=lambda p: p.name)",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "sorted_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Alphabetically sorted list of Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "sorted_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_SORT_BY_MTIME",
+      "module_name": "pathlib",
+      "docstring": "Sorts a list of paths by modification time timestamp.",
+      "code_template": "{sorted_paths} = sorted({paths}, key=lambda p: p.stat().st_mtime, reverse={reverse})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        },
+        "reverse": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "True for newest first, False for oldest first.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "sorted_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Time-sorted list of Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "sorted_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_SORT_BY_SIZE",
+      "module_name": "pathlib",
+      "docstring": "Sorts a list of paths by file size.",
+      "code_template": "{sorted_paths} = sorted({paths}, key=lambda p: p.stat().st_size, reverse={reverse})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input collection of Path objects.",
+          "slot_role": "data_input"
+        },
+        "reverse": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "True for largest first, False for smallest first.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "sorted_paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::paths_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Size-sorted list of Path objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "sorted_paths",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_FOR_EACH_FILE",
+      "module_name": "pathlib",
+      "docstring": "Category-Theoretic Traced Loop combinator: iterates over each matching Path in a directory list.",
+      "code_template": "{processed_count} = 0\nfor _item_path in {paths}:\n    ({body_fn})(_item_path)\n    {processed_count} += 1",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "paths": {
+          "carrier": "List[path]",
+          "typestate": "pathlib::file_list",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of files to iterate over.",
+          "slot_role": "data_input"
+        },
+        "body_fn": {
+          "carrier": "Callable[[path], Any]",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Callable executed for each Path item yielded by the loop.",
+          "slot_role": "functional_operator"
+        }
+      },
+      "codomain": {
+        "processed_count": {
+          "carrier": "int",
+          "typestate": "pathlib::byte_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of files processed in loop.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "paths",
+      "primary_codomain_slot": "processed_count",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_READLINK",
+      "module_name": "pathlib",
+      "docstring": "Returns the path to which the symbolic link points.",
+      "code_template": "{target_path} = {symlink_path}.readlink()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "symlink_path": {
+          "carrier": "path",
+          "typestate": "pathlib::symlink",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Symbolic link Path object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "target_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target Path pointed to by symlink.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "symlink_path",
+      "primary_codomain_slot": "target_path",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_READ_TEXT",
+      "module_name": "pathlib",
+      "docstring": "Reads the entire decoded text content of the file designated by the Path object.",
+      "code_template": "{content} = {file_path}.read_text(encoding={encoding})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object representing file.",
+          "slot_role": "data_input"
+        },
+        "encoding": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "utf-8",
+          "description": "Text decoding encoding.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "content": {
+          "carrier": "file_content_text",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Decoded text content.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "file_path",
+      "primary_codomain_slot": "content",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_READ_BYTES",
+      "module_name": "pathlib",
+      "docstring": "Reads raw binary bytes from the target file.",
+      "code_template": "{content} = {file_path}.read_bytes()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object representing file.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "content": {
+          "carrier": "file_content_bytes",
+          "typestate": "pathlib::binary_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Raw file bytes.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "file_path",
+      "primary_codomain_slot": "content",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_READ_LINES",
+      "module_name": "pathlib",
+      "docstring": "Reads file text content and splits it into a list of lines.",
+      "code_template": "{lines} = {file_path}.read_text(encoding={encoding}).splitlines()",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object representing file.",
+          "slot_role": "data_input"
+        },
+        "encoding": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "utf-8",
+          "description": "Text decoding encoding.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "lines": {
+          "carrier": "List[str]",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of text lines.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "file_path",
+      "primary_codomain_slot": "lines",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_MKDIR",
+      "module_name": "pathlib",
+      "docstring": "Creates directory on filesystem with support for intermediate parents and idempotency.",
+      "code_template": "{dir_path}.mkdir(parents={parents}, exist_ok={exist_ok})\n{created_dir} = {dir_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "dir_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Directory Path to create.",
+          "slot_role": "destination"
+        },
+        "parents": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Whether to create parent directories as needed.",
+          "slot_role": "configuration"
+        },
+        "exist_ok": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Whether to ignore existing directory.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "created_dir": {
+          "carrier": "dir_path",
+          "typestate": "pathlib::directory_created",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created directory Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "dir_path",
+      "primary_codomain_slot": "created_dir",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_RMDIR",
+      "module_name": "pathlib",
+      "docstring": "Removes an empty directory from the filesystem.",
+      "code_template": "{dir_path}.rmdir()\n{removed_path} = {dir_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "dir_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Empty directory to delete.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "removed_path": {
+          "carrier": "path",
+          "typestate": "pathlib::directory_deleted",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Removed directory Path object.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "dir_path",
+      "primary_codomain_slot": "removed_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_UNLINK",
+      "module_name": "pathlib",
+      "docstring": "Deletes the target regular file or symbolic link.",
+      "code_template": "{file_path}.unlink(missing_ok={missing_ok})\n{unlinked_path} = {file_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File Path to unlink.",
+          "slot_role": "destination"
+        },
+        "missing_ok": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Suppress FileNotFoundError if file is missing.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "unlinked_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_deleted",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Unlinked file Path object.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "file_path",
+      "primary_codomain_slot": "unlinked_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_RENAME",
+      "module_name": "pathlib",
+      "docstring": "Renames or moves the file/directory to the specified target path.",
+      "code_template": "{renamed_path} = {source_path}.rename({target_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "source_path": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source path to rename.",
+          "slot_role": "data_input"
+        },
+        "target_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New target path destination.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "renamed_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_renamed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Renamed destination Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "source_path",
+      "primary_codomain_slot": "renamed_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_REPLACE",
+      "module_name": "pathlib",
+      "docstring": "Renames file/directory to target, silently overwriting destination if it exists.",
+      "code_template": "{replaced_path} = {source_path}.replace({target_path})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "source_path": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source path.",
+          "slot_role": "data_input"
+        },
+        "target_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination path to overwrite.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "replaced_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_renamed",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Replaced destination Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "source_path",
+      "primary_codomain_slot": "replaced_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_TOUCH",
+      "module_name": "pathlib",
+      "docstring": "Creates an empty file at the path or updates its modification timestamp.",
+      "code_template": "{file_path}.touch(exist_ok={exist_ok})\n{touched_path} = {file_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File Path to touch.",
+          "slot_role": "destination"
+        },
+        "exist_ok": {
+          "carrier": "bool",
+          "typestate": "pathlib::boolean_flag",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Whether to ignore existing file.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "touched_path": {
+          "carrier": "file_path",
+          "typestate": "pathlib::file_created",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Touched file Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "file_path",
+      "primary_codomain_slot": "touched_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_CHMOD",
+      "module_name": "pathlib",
+      "docstring": "Changes file mode bits and permissions.",
+      "code_template": "{path_obj}.chmod({mode})\n{modified_path} = {path_obj}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "path_obj": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to update permissions on.",
+          "slot_role": "destination"
+        },
+        "mode": {
+          "carrier": "int",
+          "typestate": "pathlib::byte_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Numeric mode octal integer e.g. 0o755.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "modified_path": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path with updated permissions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "path_obj",
+      "primary_codomain_slot": "modified_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_SYMLINK_TO",
+      "module_name": "pathlib",
+      "docstring": "Creates a symbolic link pointing to the designated target path.",
+      "code_template": "{link_path}.symlink_to({target_path})\n{created_symlink} = {link_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "link_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path of the new symlink to create.",
+          "slot_role": "destination"
+        },
+        "target_path": {
+          "carrier": "path",
+          "typestate": "pathlib::existing_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Existing target path to link to.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "created_symlink": {
+          "carrier": "path",
+          "typestate": "pathlib::symlink",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created symlink Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "link_path",
+      "primary_codomain_slot": "created_symlink",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_HARDLINK_TO",
+      "module_name": "pathlib",
+      "docstring": "Creates a hard link pointing to the designated existing file.",
+      "code_template": "{link_path}.hardlink_to({target_path})\n{created_hardlink} = {link_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "link_path": {
+          "carrier": "path",
+          "typestate": "pathlib::unresolved_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path of the new hard link.",
+          "slot_role": "destination"
+        },
+        "target_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target file Path.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "created_hardlink": {
+          "carrier": "path",
+          "typestate": "pathlib::hardlink",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created hard link Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "link_path",
+      "primary_codomain_slot": "created_hardlink",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WRITE_TEXT",
+      "module_name": "pathlib",
+      "docstring": "Writes text string content directly to the file designated by the Path object.",
+      "code_template": "{bytes_written} = {file_path}.write_text({content}, encoding={encoding})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_created",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object representing file.",
+          "slot_role": "destination"
+        },
+        "content": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Text content to write.",
+          "slot_role": "data_input"
+        },
+        "encoding": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "utf-8",
+          "description": "File text encoding.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "bytes_written": {
+          "carrier": "int",
+          "typestate": "pathlib::char_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of characters written.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "content",
+      "primary_codomain_slot": "bytes_written",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WRITE_BYTES",
+      "module_name": "pathlib",
+      "docstring": "Writes raw binary byte data directly to the designated file.",
+      "code_template": "{bytes_written} = {file_path}.write_bytes({content})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_created",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path object representing file.",
+          "slot_role": "destination"
+        },
+        "content": {
+          "carrier": "file_content_bytes",
+          "typestate": "pathlib::binary_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Binary payload to write.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "bytes_written": {
+          "carrier": "int",
+          "typestate": "pathlib::byte_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of bytes written.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "content",
+      "primary_codomain_slot": "bytes_written",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_APPEND_TEXT",
+      "module_name": "pathlib",
+      "docstring": "Appends text string content to an existing or new file.",
+      "code_template": "with open({file_path}, 'a', encoding={encoding}) as _f:\n    {chars_appended} = _f.write({content})",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File Path to append to.",
+          "slot_role": "destination"
+        },
+        "content": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Text content to append.",
+          "slot_role": "data_input"
+        },
+        "encoding": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "utf-8",
+          "description": "File text encoding.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "chars_appended": {
+          "carrier": "int",
+          "typestate": "pathlib::char_count",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Number of characters appended.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "content",
+      "primary_codomain_slot": "chars_appended",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PATH_WRITE_LINES",
+      "module_name": "pathlib",
+      "docstring": "Writes a list of text strings as consecutive lines into a file.",
+      "code_template": "with open({file_path}, 'w', encoding={encoding}) as _f:\n    _f.writelines({lines})\n{written_path} = {file_path}",
+      "code_templates": {},
+      "dependencies": [
+        "from pathlib import Path"
+      ],
+      "domain": {
+        "file_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file_created",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "File Path to write.",
+          "slot_role": "destination"
+        },
+        "lines": {
+          "carrier": "List[str]",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of strings to write.",
+          "slot_role": "data_input"
+        },
+        "encoding": {
+          "carrier": "str",
+          "typestate": "pathlib::text_payload",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "utf-8",
+          "description": "File text encoding.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "written_path": {
+          "carrier": "path",
+          "typestate": "pathlib::file",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Written file Path object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "lines",
+      "primary_codomain_slot": "written_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    }
+  ],
+  "aliases": [
+    "path"
+  ]
+}

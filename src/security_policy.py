@@ -120,14 +120,14 @@ DEFAULT_CAPABILITY_MODULES: Dict[str, str] = {
 
 class SecurityPolicy:
     """
-    Enforces the security floor and evaluates tree-declared capabilities.
+    Enforces the security floor and evaluates module-declared capabilities.
     Default-deny: capability-gated modules require explicit authorization.
     """
 
     def __init__(
         self,
         allowed_capabilities: Optional[Set[str]] = None,
-        tree_capabilities: Optional[Dict[str, Set[str]]] = None,
+        module_capabilities: Optional[Dict[str, Set[str]]] = None,
     ) -> None:
         self.allowed_capabilities: Set[str] = set(allowed_capabilities or set())
         # Mapping from module name to required capability set
@@ -137,9 +137,9 @@ class SecurityPolicy:
         for mod, cap in DEFAULT_CAPABILITY_MODULES.items():
             self.module_to_capabilities.setdefault(mod, set()).add(cap)
 
-        # Merge tree-declared capabilities
-        if tree_capabilities:
-            for cap_name, modules in tree_capabilities.items():
+        # Merge module-declared capabilities
+        if module_capabilities:
+            for cap_name, modules in module_capabilities.items():
                 for mod in modules:
                     self.module_to_capabilities.setdefault(mod, set()).add(cap_name)
 
@@ -214,6 +214,16 @@ class _SecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        # Allow strictly the read-only type-name idiom `<expr>.__class__.__name__`.
+        if (
+            node.attr == "__name__"
+            and isinstance(node.ctx, ast.Load)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "__class__"
+            and isinstance(node.value.ctx, ast.Load)
+        ):
+            self.visit(node.value.value)
+            return
         if node.attr in NON_OVERRIDABLE_BLOCKED_ATTRS:
             raise SecurityViolationError(
                 f"Line {node.lineno}: Access to restricted meta-attribute '{node.attr}' is forbidden."

@@ -2,15 +2,15 @@
 """
 benchmarks/external_bfcl.py - Standardized External Public Benchmark (BFCL v3).
 
-Evaluates STRATA v2 (domain-neutral JSON schema -> TreeSchema compilation + typed
+Evaluates STRATA (domain-neutral JSON schema -> ModuleManifest compilation + typed
 retrieval/planning/binding) against matched single-shot (`skill_md_gguf`) and
 zero-oracle iterative (`react_skill_md_gguf`) GGUF baselines on a stratified N=120
 subset of UC Berkeley's Berkeley Function Calling Leaderboard v3
 (`gorilla-llm/Berkeley-Function-Calling-Leaderboard`: 40 simple, 40 multiple,
 40 irrelevance).
 
-Zero hardcoded tool or domain names: every BFCL function schema is compiled on the
-fly into a generic STRATA v2 TreeSchema manifest.
+Zero hardcoded tool or module names: every BFCL function schema is compiled on the
+fly into a generic STRATA ModuleManifest.
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ sys.path.insert(0, str(ROOT_DIR / "src"))
 sys.path.insert(0, str(ROOT_DIR))
 
 from benchmarks.evaluators import (  # noqa: E402
+    classify_strata_refusal,
     extract_code_clean,
     read_cpu_times,
     read_gpu_vram_mb,
@@ -47,6 +48,17 @@ from benchmarks.evaluators import (  # noqa: E402
 from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
 
 BFCL_HF_REPO = "gorilla-llm/Berkeley-Function-Calling-Leaderboard"
+
+_BFCL_ZERO_CALL_REFUSALS = {
+    "OUT_OF_UNIVERSE",
+    "NO_MATCHING_OPERATION",
+    "UNAVAILABLE_DOMAIN",
+    "UNDER_SPECIFIED",
+    "TYPE_MISMATCH",
+    "UNCOMPOSABLE_TYPES",
+    "MISSING_EXTERNAL_ASSET",
+    "AMBIGUITY",
+}
 
 _JSON_TYPE_TO_CARRIER: Dict[str, str] = {
     "integer": "int",
@@ -145,16 +157,16 @@ def load_bfcl_v3_tasks(
     return tasks
 
 
-def bfcl_functions_to_strata_tree(
+def bfcl_functions_to_strata_module(
     functions: Sequence[Dict[str, Any]],
     *,
-    domain_name: str = "bfcl_tools",
+    module_name: str = "bfcl_tools",
 ) -> Dict[str, Any]:
     """
-    Domain-neutrally compile arbitrary BFCL JSON tool schemas into a valid STRATA v2 TreeSchema dict.
+    Domain-neutrally compile arbitrary BFCL JSON tool schemas into a valid STRATA ModuleManifest dict.
     Zero hardcoded function names.
     """
-    cells: List[Dict[str, Any]] = []
+    morphisms: List[Dict[str, Any]] = []
     for fn in functions:
         fn_name = str(fn.get("name") or "").strip()
         if not fn_name:
@@ -165,20 +177,38 @@ def bfcl_functions_to_strata_tree(
         req_set = {str(r) for r in (params_obj.get("required") or ())}
 
         prop_names = [str(pn) for pn in raw_props.keys()]
-        out_port = "result"
-        while out_port in prop_names:
-            out_port = f"{out_port}_out" if out_port != "result" else "out_val"
+        out_slot = "result"
+        while out_slot in prop_names:
+            out_slot = f"{out_slot}_out" if out_slot != "result" else "out_val"
 
-        inputs_spec: Dict[str, Dict[str, Any]] = {}
+        domain_spec: Dict[str, Dict[str, Any]] = {}
         for pname, pspec in raw_props.items():
             p_str = str(pname)
             ps = pspec if isinstance(pspec, dict) else {}
             raw_type = str(ps.get("type") or "any").strip().lower()
             carrier = _JSON_TYPE_TO_CARRIER.get(raw_type, "any")
             raw_enum = ps.get("enum")
+            if not (isinstance(raw_enum, list) and len(raw_enum) > 0) and raw_type == "array":
+                items_obj = ps.get("items")
+                if isinstance(items_obj, dict) and isinstance(items_obj.get("enum"), list) and len(items_obj["enum"]) > 0:
+                    raw_enum = items_obj["enum"]
             is_enum = isinstance(raw_enum, list) and len(raw_enum) > 0
             has_default = "default" in ps and ps.get("default") is not None
-            inputs_spec[p_str] = {
+            desc_str = str(ps.get("description") or "")
+            s_meta: Optional[Dict[str, Any]] = None
+            sub_props = ps.get("properties") if raw_type in ("dict", "object") and isinstance(ps.get("properties"), dict) else None
+            if sub_props:
+                sub_req = {str(x) for x in (ps.get("required") or ())}
+                sub_parts: List[str] = []
+                for sub_k, sub_v in sub_props.items():
+                    sv_d = sub_v if isinstance(sub_v, dict) else {}
+                    sv_t = str(sv_d.get("type") or "any")
+                    sv_r = "required" if str(sub_k) in sub_req else "optional"
+                    sub_parts.append(f"{sub_k}: {sv_t} ({sv_r})")
+                keys_hint = "dict keys: [" + ", ".join(sub_parts) + "]"
+                desc_str = f"{desc_str} ({keys_hint})".strip() if desc_str else keys_hint
+                s_meta = {"properties": {str(sk): str((sv if isinstance(sv, dict) else {}).get("type") or "any") for sk, sv in sub_props.items()}}
+            domain_spec[p_str] = {
                 "carrier": carrier,
                 "typestate": "any",
                 "value_class": "enum" if is_enum else "literal",
@@ -186,42 +216,43 @@ def bfcl_functions_to_strata_tree(
                 "required": (p_str in req_set) and not has_default,
                 "default_value": ps.get("default") if has_default else None,
                 "enum_values": list(raw_enum) if is_enum else None,
-                "description": str(ps.get("description") or ""),
+                "schema_meta": s_meta,
+                "description": desc_str,
             }
 
         args_tmpl = ", ".join(f"{pn}={{{pn}}}" for pn in prop_names)
-        code_tmpl = f"{{{out_port}}} = {fn_name}({args_tmpl})"
-        cells.append(
+        code_tmpl = f"{{{out_slot}}} = {fn_name}({args_tmpl})"
+        morphisms.append(
             {
-                "cell_id": fn_name,
-                "domain_name": domain_name,
+                "morphism_id": fn_name,
+                "module_name": module_name,
                 "docstring": desc or f"Invoke {fn_name}.",
                 "code_template": code_tmpl,
                 "dependencies": [],
-                "inputs": inputs_spec,
-                "outputs": {
-                    out_port: {
+                "domain": domain_spec,
+                "codomain": {
+                    out_slot: {
                         "carrier": "any",
-                        "typestate": f"{domain_name}::call_result",
+                        "typestate": f"{module_name}::call_result",
                         "value_class": "data",
                         "resource_mode": "value",
                         "required": True,
                     }
                 },
-                "primary_out": out_port,
+                "primary_codomain_slot": out_slot,
                 "mutation_type": "pure",
             }
         )
 
     return {
-        "domain": domain_name,
-        "version": "2.0.0",
-        "description": "Dynamically compiled external function-calling domain manifest.",
+        "module": module_name,
+        "version": "0.1.0-alpha",
+        "description": "Dynamically compiled external function-calling module manifest.",
         "is_core": False,
-        "aliases": [domain_name],
+        "aliases": [module_name],
         "imports": ["python_core"],
         "types": {},
-        "cells": cells,
+        "morphisms": morphisms,
     }
 
 
@@ -244,6 +275,8 @@ def _render_bfcl_tools_markdown(functions: Sequence[Dict[str, Any]]) -> str:
                 extra_bits.append(f"default={ps['default']!r}")
             if isinstance(ps.get("enum"), list) and ps["enum"]:
                 extra_bits.append(f"enum={ps['enum']}")
+            elif ptype.strip().lower() == "array" and isinstance(ps.get("items"), dict) and isinstance(ps["items"].get("enum"), list) and ps["items"]["enum"]:
+                extra_bits.append(f"item_enum={ps['items']['enum']}")
             sig_parts.append(f"{pname}: {ptype}")
             pdesc = str(ps.get("description") or "").strip()
             param_lines.append(f"  - `{pname}` ({ptype}, {', '.join(extra_bits)}): {pdesc}")
@@ -338,6 +371,82 @@ def _values_match(actual: Any, expected: Any) -> bool:
     return actual == expected
 
 
+def _schema_tool_calls(
+    calls: List[Tuple[str, ast.Call]],
+    fn_schemas: Dict[str, Dict[str, Any]],
+) -> List[Tuple[str, ast.Call]]:
+    schema_tool_names = set(fn_schemas.keys())
+    suffix_to_full: Dict[str, List[str]] = {}
+    for sname in schema_tool_names:
+        suffix_to_full.setdefault(sname.rsplit(".", 1)[-1], []).append(sname)
+    out: List[Tuple[str, ast.Call]] = []
+    for cname, call_node in calls:
+        if cname in schema_tool_names:
+            out.append((cname, call_node))
+        elif cname in suffix_to_full:
+            out.append((suffix_to_full[cname][0], call_node))
+    return out
+
+
+def _match_call_node_to_gt(
+    exp_fn: str,
+    param_spec_map: Dict[str, List[Any]],
+    cname: str,
+    call_node: ast.Call,
+    fn_schemas: Dict[str, Dict[str, Any]],
+    const_env: Dict[str, Any],
+) -> Tuple[bool, str]:
+    exp_suffix = exp_fn.rsplit(".", 1)[-1]
+    if not (cname == exp_fn or ("." in exp_fn and cname == exp_suffix)):
+        return False, f"Expected call '{exp_fn}', got '{cname}'"
+
+    schema = fn_schemas.get(exp_fn) or {}
+    props = (schema.get("parameters") or {}).get("properties") or {}
+    prop_order = [str(k) for k in props.keys()]
+    allowed_kwargs = set(prop_order)
+
+    if any(isinstance(a, ast.Starred) for a in call_node.args):
+        return False, "Unsupported *args unpacking"
+    if len(call_node.args) > len(prop_order):
+        return False, f"Too many positional args for '{exp_fn}'"
+
+    bound: Dict[str, Any] = {}
+    for pos_idx, arg_node in enumerate(call_node.args):
+        ok_v, val = _eval_ast_value(arg_node, const_env)
+        if not ok_v:
+            return False, f"Non-literal positional arg at index {pos_idx}"
+        bound[prop_order[pos_idx]] = val
+
+    for kw in call_node.keywords:
+        if kw.arg is None:
+            return False, "Unsupported **kwargs unpacking"
+        if allowed_kwargs and kw.arg not in allowed_kwargs:
+            return False, f"Unknown keyword arg '{kw.arg}' for '{exp_fn}'"
+        if kw.arg in bound:
+            return False, f"Duplicate argument '{kw.arg}'"
+        ok_v, val = _eval_ast_value(kw.value, const_env)
+        if not ok_v:
+            return False, f"Non-literal value for kwarg '{kw.arg}'"
+        bound[kw.arg] = val
+
+    for pname, accepted_vals in (param_spec_map or {}).items():
+        accepts_omit = ("" in accepted_vals) or (None in accepted_vals)
+        if pname not in bound or bound[pname] is None:
+            if not accepts_omit:
+                return False, f"Missing required parameter '{pname}' on '{exp_fn}'"
+            continue
+        actual_val = bound[pname]
+        non_empty_cands = [v for v in accepted_vals if v != "" and v is not None]
+        if not non_empty_cands:
+            return False, f"Parameter '{pname}' had unexpected value {actual_val!r}"
+        if not any(_values_match(actual_val, cand) for cand in non_empty_cands):
+            return False, (
+                f"Parameter '{pname}' mismatch on '{exp_fn}': "
+                f"got {actual_val!r}, expected one of {non_empty_cands[:3]}"
+            )
+    return True, f"Matched BFCL call '{exp_fn}'"
+
+
 def _match_single_ground_truth_entry(
     gt_entry: Dict[str, Dict[str, List[Any]]],
     calls: List[Tuple[str, ast.Call]],
@@ -349,96 +458,57 @@ def _match_single_ground_truth_entry(
     exp_fn, param_spec_map = next(iter(gt_entry.items()))
     exp_suffix = exp_fn.rsplit(".", 1)[-1]
 
-    schema = fn_schemas.get(exp_fn) or {}
-    props = (schema.get("parameters") or {}).get("properties") or {}
-    prop_order = [str(k) for k in props.keys()]
-    allowed_kwargs = set(prop_order)
-
     schema_tool_names = set(fn_schemas.keys())
     other_tool_calls = [
         cn for cn, _ in calls
-        if cn in schema_tool_names and cn != exp_fn
+        if cn in schema_tool_names and cn != exp_fn and not ("." in exp_fn and cn == exp_suffix)
     ]
     if other_tool_calls:
         return False, f"Extraneous schema tool call(s): {other_tool_calls}"
 
     matching_calls = [
-        call_node for cname, call_node in calls
+        (cname, call_node) for cname, call_node in calls
         if cname == exp_fn or ("." in exp_fn and cname == exp_suffix)
     ]
     if not matching_calls:
         found = [cn for cn, _ in calls]
         return False, f"Expected call '{exp_fn}', found {found}"
+    if len(matching_calls) != 1:
+        return False, f"Expected exactly 1 call to '{exp_fn}', found {len(matching_calls)}"
 
-    last_reason = "Call mismatch"
-    for call_node in matching_calls:
-        if any(isinstance(a, ast.Starred) for a in call_node.args):
-            last_reason = "Unsupported *args unpacking"
-            continue
-        bound: Dict[str, Any] = {}
-        ok_bind = True
-        if len(call_node.args) > len(prop_order):
-            last_reason = f"Too many positional args for '{exp_fn}'"
-            continue
-        for pos_idx, arg_node in enumerate(call_node.args):
-            ok_v, val = _eval_ast_value(arg_node, const_env)
-            if not ok_v:
-                ok_bind = False
-                last_reason = f"Non-literal positional arg at index {pos_idx}"
-                break
-            bound[prop_order[pos_idx]] = val
-        if not ok_bind:
-            continue
+    cname, call_node = matching_calls[0]
+    return _match_call_node_to_gt(exp_fn, param_spec_map, cname, call_node, fn_schemas, const_env)
 
-        for kw in call_node.keywords:
-            if kw.arg is None:
-                ok_bind = False
-                last_reason = "Unsupported **kwargs unpacking"
-                break
-            if allowed_kwargs and kw.arg not in allowed_kwargs:
-                ok_bind = False
-                last_reason = f"Unknown keyword arg '{kw.arg}' for '{exp_fn}'"
-                break
-            if kw.arg in bound:
-                ok_bind = False
-                last_reason = f"Duplicate argument '{kw.arg}'"
-                break
-            ok_v, val = _eval_ast_value(kw.value, const_env)
-            if not ok_v:
-                ok_bind = False
-                last_reason = f"Non-literal value for kwarg '{kw.arg}'"
-                break
-            bound[kw.arg] = val
-        if not ok_bind:
-            continue
 
-        all_params_ok = True
-        for pname, accepted_vals in (param_spec_map or {}).items():
-            accepts_omit = ("" in accepted_vals) or (None in accepted_vals)
-            if pname not in bound or bound[pname] is None:
-                if not accepts_omit:
-                    all_params_ok = False
-                    last_reason = f"Missing required parameter '{pname}' on '{exp_fn}'"
-                    break
+def _match_parallel_ground_truth(
+    gt_list: List[Dict[str, Dict[str, List[Any]]]],
+    calls: List[Tuple[str, ast.Call]],
+    fn_schemas: Dict[str, Dict[str, Any]],
+    const_env: Dict[str, Any],
+) -> Tuple[bool, str]:
+    schema_calls = _schema_tool_calls(calls, fn_schemas)
+    if len(schema_calls) != len(gt_list):
+        return False, f"Expected exactly {len(gt_list)} tool call(s), found {len(schema_calls)}"
+
+    used_call_indices: Set[int] = set()
+    for gt_idx, gt_entry in enumerate(gt_list):
+        if len(gt_entry) != 1:
+            return False, "Unsupported multi-entry BFCL parallel ground_truth dict"
+        exp_fn, param_spec_map = next(iter(gt_entry.items()))
+        matched_idx: Optional[int] = None
+        last_err = f"No unused call matched '{exp_fn}'"
+        for c_idx, (cname, call_node) in enumerate(schema_calls):
+            if c_idx in used_call_indices:
                 continue
-            actual_val = bound[pname]
-            non_empty_cands = [v for v in accepted_vals if v != "" and v is not None]
-            if not non_empty_cands:
-                # GT only allowed omitted/empty
-                all_params_ok = False
-                last_reason = f"Parameter '{pname}' had unexpected value {actual_val!r}"
+            ok_m, msg = _match_call_node_to_gt(exp_fn, param_spec_map, cname, call_node, fn_schemas, const_env)
+            if ok_m:
+                matched_idx = c_idx
                 break
-            if not any(_values_match(actual_val, cand) for cand in non_empty_cands):
-                all_params_ok = False
-                last_reason = (
-                    f"Parameter '{pname}' mismatch on '{exp_fn}': "
-                    f"got {actual_val!r}, expected one of {non_empty_cands[:3]}"
-                )
-                break
-        if all_params_ok:
-            return True, f"Matched BFCL call '{exp_fn}'"
-
-    return False, last_reason
+            last_err = msg
+        if matched_idx is None:
+            return False, f"Parallel item {gt_idx}: {last_err}"
+        used_call_indices.add(matched_idx)
+    return True, f"Matched all {len(gt_list)} BFCL parallel call(s)"
 
 
 def evaluate_bfcl_response(raw_text: str, code: str, task: Dict[str, Any]) -> Dict[str, Any]:
@@ -549,6 +619,29 @@ def evaluate_bfcl_response(raw_text: str, code: str, task: Dict[str, Any]) -> Di
             "detail": "Empty BFCL ground_truth",
         }
 
+    is_parallel = bool(
+        task.get("parallel_calls")
+        or str(task.get("group") or "") in ("bfcl_parallel", "bfcl_parallel_multiple")
+        or (len(gt_list) > 1 and all(isinstance(g, dict) and len(g) == 1 for g in gt_list) and len({next(iter(g)) for g in gt_list}) > 1)
+    )
+    if is_parallel:
+        ok_p, msg_p = _match_parallel_ground_truth(
+            [g for g in gt_list if isinstance(g, dict)],
+            calls,
+            fn_schemas,
+            const_env,
+        )
+        return {
+            "kind": kind,
+            "expected": expected,
+            "status": "PASSED" if ok_p else "AST_FAILED",
+            "passed": ok_p,
+            "acceptable": ok_p,
+            "ast_ok": True,
+            "pyflakes_issues": pyflakes_issues,
+            "detail": msg_p,
+        }
+
     reasons: List[str] = []
     for gt_entry in gt_list:
         if isinstance(gt_entry, dict):
@@ -603,7 +696,7 @@ def _run_bfcl_strata(
 ) -> Path:
     from config import resolve_profile_spec, settings
     from inference import ModelManager
-    from profile_adapters import build_strata_pipeline_from_trees, make_embed_fn
+    from profile_adapters import build_strata_pipeline_from_modules, make_embed_fn
     from reranker import LocalReranker
 
     if args.n_ctx is not None:
@@ -629,12 +722,12 @@ def _run_bfcl_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
-    arm_id = f"strata_v2_{spec.code}{rr_tag}"
-    model_id = f"strata_v2_{spec.code.lower()}{rr_tag}_{resolved_llm}"
-    model_display = f"STRATA v2 Profile {spec.code}{rr_disp} ({resolved_llm})"
+    arm_id = f"strata_{spec.code}{rr_tag}"
+    model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
+    model_display = f"STRATA Profile {spec.code}{rr_disp} ({resolved_llm})"
 
-    python_core_raw = json.loads((ROOT_DIR / "trees" / "python_core.json").read_text(encoding="utf-8"))
-    python_core_base = {**python_core_raw, "cells": []}
+    python_core_raw = json.loads((ROOT_DIR / "modules" / "python_core.json").read_text(encoding="utf-8"))
+    python_core_base = {**python_core_raw, "morphisms": []}
     embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
     embed_override = None
     if spec.uses_embedder:
@@ -653,9 +746,9 @@ def _run_bfcl_strata(
     records: List[Dict[str, Any]] = []
     try:
         for idx, task in enumerate(tasks, 1):
-            bfcl_tree = bfcl_functions_to_strata_tree(task.get("functions") or ())
-            pipe = build_strata_pipeline_from_trees(
-                [python_core_base, bfcl_tree],
+            bfcl_mod = bfcl_functions_to_strata_module(task.get("functions") or ())
+            pipe = build_strata_pipeline_from_modules(
+                [python_core_base, bfcl_mod],
                 spec,
                 model_manager=mm,
                 reranker=rr_obj,
@@ -667,17 +760,15 @@ def _run_bfcl_strata(
             t0 = time.perf_counter()
             expected = str(task.get("expected") or "synthesize")
 
-            res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_tree["cells"])))
+            res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_mod["morphisms"])))
             code = res.code or ""
 
             if expected == "refuse":
                 if not res.ok:
-                    ev = {
-                        "status": "REFUSED_OK",
-                        "passed": False,
-                        "acceptable": True,
-                        "detail": f"STRATA refused cleanly: {res.refusal_kind} ({res.error})",
-                    }
+                    ev = classify_strata_refusal("refuse", res.refusal_kind, res.ok, str(res.error or ""))
+                    if str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS:
+                        ev["status"] = "REFUSED_OK"
+                        ev["acceptable"] = True
                 else:
                     ev = evaluate_bfcl_response("", code, task)
             elif not res.ok:
@@ -685,6 +776,8 @@ def _run_bfcl_strata(
                     "status": res.refusal_kind or "FAILED",
                     "passed": False,
                     "acceptable": False,
+                    "exact_refusal_match": False,
+                    "refusal_kind": res.refusal_kind,
                     "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
                 }
             else:
@@ -697,7 +790,7 @@ def _run_bfcl_strata(
                     "arm": arm_id,
                     "model_id": model_id,
                     "model_display": model_display,
-                    "family": "STRATA-v2",
+                    "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
                     "quant": "Q4_K_M",
@@ -710,6 +803,8 @@ def _run_bfcl_strata(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "exact_refusal_match": ev.get("exact_refusal_match"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -733,16 +828,16 @@ def _run_bfcl_strata(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_bfcl_strata_v2_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    out_path = out_dir / f"results_bfcl_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "benchmark": "BFCL_v3",
                 "arm": arm_id,
                 "model_id": model_id,
                 "model_display": model_display,
-                "family": "STRATA-v2",
+                "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
@@ -895,7 +990,7 @@ def _run_bfcl_gguf(
     out_path.write_text(
         json.dumps(
             {
-                "schema_version": "strata_bench_v2",
+                "schema_version": "strata_bench_0.1",
                 "benchmark": "BFCL_v3",
                 "arm": arm_tag,
                 "model_id": f"{resolved_llm}_{arm_tag}",
@@ -925,11 +1020,11 @@ def _run_bfcl_gguf(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="STRATA v2 Standardized External Benchmark Runner (BFCL v3)")
+    ap = argparse.ArgumentParser(description="STRATA Standardized External Benchmark Runner (BFCL v3)")
     ap.add_argument(
         "--arm",
-        choices=["strata_v2", "skill_md_gguf", "react_skill_md_gguf"],
-        default="strata_v2",
+        choices=["strata", "skill_md_gguf", "react_skill_md_gguf"],
+        default="strata",
     )
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O")
     ap.add_argument("--llm", default="")
@@ -943,9 +1038,14 @@ def main() -> None:
     ap.add_argument("--max-turns", type=int, default=3)
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
     ap.add_argument("--cache-dir", default="test_logs/bfcl_cache")
     ap.add_argument("--out-dir", default="test_logs/wave4_bfcl_v3")
     args = ap.parse_args()
+
+    from config import settings
+    if args.allow_estimated_scalars:
+        settings.allow_model_estimated_scalars = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -959,7 +1059,7 @@ def main() -> None:
     hook = LlamaTelemetry()
     hook.install()
 
-    if args.arm == "strata_v2":
+    if args.arm == "strata":
         _run_bfcl_strata(args, tasks, hook, out_dir)
     else:
         _run_bfcl_gguf(args, tasks, hook, out_dir)

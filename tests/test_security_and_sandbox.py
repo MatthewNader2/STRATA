@@ -78,3 +78,35 @@ def test_sandbox_enforces_timeout_and_runtime_setups() -> None:
     )
     assert res_env["success"] is True
     assert res_env["results"].get("val") == "ok_42"
+
+
+def test_sandbox_zygote_vs_forkserver_parity_and_post_timeout_recovery(monkeypatch) -> None:
+    snippets = (
+        "x = 6 * 7",
+        "import subprocess\nx = 1",
+        "s = open('/etc/hostname').read()",
+        "import socket\ns = socket.socket()",
+    )
+
+    def _run_all(zygote: str):
+        monkeypatch.setenv("STRATA_SANDBOX_ZYGOTE", zygote)
+        sb = GEVRSandbox(default_timeout=10.0, allowed_capabilities=set(), asset_dirs=[MEDIA_FIXTURES_DIR])
+        out = []
+        for code in snippets:
+            r = sb.execute(code)
+            out.append((r["success"], r.get("results", {}).get("x"), r.get("error_kind")))
+        return out, sb
+
+    zy, sb_zy = _run_all("1")
+    fk, _ = _run_all("0")
+    assert zy == fk
+    assert zy[0] == (True, 42, None)
+    assert all(not ok for ok, _, _ in zy[1:])
+    assert zy[1][2] == "security" and zy[2][2] == "security" and zy[3][2] == "security"
+
+    monkeypatch.setenv("STRATA_SANDBOX_ZYGOTE", "1")
+    sb = GEVRSandbox(default_timeout=10.0, allowed_capabilities=set(), asset_dirs=[MEDIA_FIXTURES_DIR])
+    res_to = sb.execute("while True:\n    pass", timeout=0.5)
+    assert not res_to["success"] and res_to["error_kind"] == "timeout"
+    res_after = sb.execute("z = 21 * 2", timeout=5.0)
+    assert res_after["success"] is True and res_after["results"]["z"] == 42

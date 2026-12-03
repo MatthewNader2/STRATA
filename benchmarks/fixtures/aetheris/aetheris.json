@@ -1,241 +1,231 @@
 {
-  "domain": "aetheris",
+  "module": "aetheris",
   "version": "1.0.0",
   "description": "Aetheris photonic phase-array interferometry SDK: optical bench initialization, cavity locking, phase modulator arming, fringe sweep capture, branch-cut residue unwrapping, Zernike wavefront solving, and .ael LUT export.",
   "is_core": false,
   "imports": [
     "python_core"
   ],
-  "types": [
-    {
-      "name": "OpticalBench",
+  "types": {
+    "OpticalBench": {
       "parent": "object"
     },
-    {
-      "name": "LockedCavity",
+    "LockedCavity": {
       "parent": "object"
     },
-    {
-      "name": "ModulatorBank",
+    "ModulatorBank": {
       "parent": "object"
     },
-    {
-      "name": "FringeStack",
+    "FringeStack": {
       "parent": "object"
     },
-    {
-      "name": "PhaseField",
+    "PhaseField": {
       "parent": "object"
     },
-    {
-      "name": "WavefrontModel",
+    "WavefrontModel": {
       "parent": "object"
     },
-    {
-      "name": "ContrastAudit",
+    "ContrastAudit": {
       "parent": "dict"
     },
-    {
-      "name": "LegacyBench",
+    "LegacyBench": {
       "parent": "object"
     },
-    {
-      "name": "CoarseEstimate",
+    "CoarseEstimate": {
       "parent": "object"
     },
-    {
-      "name": "BenchDraft",
+    "BenchDraft": {
       "parent": "object"
     }
-  ],
+  },
   "top_types": [],
   "typestates": {
-    "domain": "aetheris",
+    "module": "aetheris",
     "states": [
       {
-        "name": "rack_id",
+        "name": "aetheris::rack_id",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Optical bench rack identifier.",
         "properties": {}
       },
       {
-        "name": "wavelength_nm",
+        "name": "aetheris::wavelength_nm",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Reference laser wavelength in nanometers.",
         "properties": {}
       },
       {
-        "name": "bench_mounted",
+        "name": "aetheris::bench_mounted",
         "parent_state": null,
         "carrier_type": "OpticalBench",
         "description": "Mounted active vibration-isolated optical bench.",
         "properties": {}
       },
       {
-        "name": "cavity_mode",
+        "name": "aetheris::cavity_mode",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Optical cavity transverse mode label.",
         "properties": {}
       },
       {
-        "name": "power_mw",
+        "name": "aetheris::power_mw",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Reference laser power in milliwatts.",
         "properties": {}
       },
       {
-        "name": "cavity_locked",
+        "name": "aetheris::cavity_locked",
         "parent_state": null,
         "carrier_type": "LockedCavity",
         "description": "Phase-locked reference laser cavity handle.",
         "properties": {}
       },
       {
-        "name": "lane_count",
+        "name": "aetheris::lane_count",
         "parent_state": null,
         "carrier_type": "int",
         "description": "Active electro-optic modulator channel count.",
         "properties": {}
       },
       {
-        "name": "vpi_volts",
+        "name": "aetheris::vpi_volts",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Half-wave voltage Vpi of phase modulator.",
         "properties": {}
       },
       {
-        "name": "modulator_armed",
+        "name": "aetheris::modulator_armed",
         "parent_state": null,
         "carrier_type": "ModulatorBank",
         "description": "Armed electro-optic phase modulator bank.",
         "properties": {}
       },
       {
-        "name": "span_pm",
+        "name": "aetheris::span_pm",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Wavelength sweep span in picometers.",
         "properties": {}
       },
       {
-        "name": "frames",
+        "name": "aetheris::frames",
         "parent_state": null,
         "carrier_type": "int",
         "description": "Interferogram sweep frame count.",
         "properties": {}
       },
       {
-        "name": "fringe_captured",
+        "name": "aetheris::fringe_captured",
         "parent_state": null,
         "carrier_type": "FringeStack",
         "description": "Captured raw interferogram fringe stack.",
         "properties": {}
       },
       {
-        "name": "branch_cut",
+        "name": "aetheris::branch_cut",
         "parent_state": null,
         "carrier_type": "str",
         "description": "2D phase-unwrapping branch-cut solver name.",
         "properties": {}
       },
       {
-        "name": "residues_unwrapped",
+        "name": "aetheris::residues_unwrapped",
         "parent_state": null,
         "carrier_type": "PhaseField",
         "description": "Unwrapped continuous optical phase field.",
         "properties": {}
       },
       {
-        "name": "zernike_order",
+        "name": "aetheris::zernike_order",
         "parent_state": null,
         "carrier_type": "int",
         "description": "Maximum Zernike radial polynomial order.",
         "properties": {}
       },
       {
-        "name": "wavefront_solved",
+        "name": "aetheris::wavefront_solved",
         "parent_state": null,
         "carrier_type": "WavefrontModel",
         "description": "Fitted Zernike wavefront aberration model.",
         "properties": {}
       },
       {
-        "name": "lut_path",
+        "name": "aetheris::lut_path",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Destination .ael phase LUT path.",
         "properties": {}
       },
       {
-        "name": "lut_exported",
+        "name": "aetheris::lut_exported",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Exported .ael LUT file path.",
         "properties": {}
       },
       {
-        "name": "drift_readout",
+        "name": "aetheris::drift_readout",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Optical bench thermal drift measurement in nm.",
         "properties": {}
       },
       {
-        "name": "contrast_audited",
+        "name": "aetheris::contrast_audited",
         "parent_state": null,
         "carrier_type": "ContrastAudit",
         "description": "Michelson visibility and fringe SNR report.",
         "properties": {}
       },
       {
-        "name": "bench_parked",
+        "name": "aetheris::bench_parked",
         "parent_state": null,
         "carrier_type": "None",
         "description": "Safely parked optical bench lifecycle state.",
         "properties": {}
       },
       {
-        "name": "shroud_target_k",
+        "name": "aetheris::shroud_target_k",
         "parent_state": null,
         "carrier_type": "float",
         "description": "Thermal shroud target temperature in Kelvin.",
         "properties": {}
       },
       {
-        "name": "raw_csv_path",
+        "name": "aetheris::raw_csv_path",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Destination CSV path for raw detector fringe dump.",
         "properties": {}
       },
       {
-        "name": "raw_csv_dumped",
+        "name": "aetheris::raw_csv_dumped",
         "parent_state": null,
         "carrier_type": "str",
         "description": "Exported raw detector CSV file path.",
         "properties": {}
       },
       {
-        "name": "legacy_bench_mounted",
+        "name": "aetheris::legacy_bench_mounted",
         "parent_state": null,
         "carrier_type": "LegacyBench",
         "description": "Deprecated v1.x pneumatic LegacyBench handle.",
         "properties": {}
       },
       {
-        "name": "phase_preview",
+        "name": "aetheris::phase_preview",
         "parent_state": null,
         "carrier_type": "CoarseEstimate",
         "description": "Wrapped preview CoarseEstimate unsuitable for Zernike solving.",
         "properties": {}
       },
       {
-        "name": "laser_coarse_tuned",
+        "name": "aetheris::laser_coarse_tuned",
         "parent_state": null,
         "carrier_type": "BenchDraft",
         "description": "Open-loop BenchDraft alignment handle unsuitable for modulator arming.",
@@ -250,17 +240,17 @@
       "raw_csv_dumped"
     ]
   },
-  "cells": [
+  "morphisms": [
     {
-      "cell_id": "AETHERIS_MOUNT_OPTICAL_TABLE",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_MOUNT_OPTICAL_TABLE",
+      "module_name": "aetheris",
       "docstring": "Mounts and levels a vibration-isolated OpticalBench handle at the given rack_id and reference wavelength_nm.",
       "code_template": "{bench} = aetheris.mount_optical_table(rack_id={rack_id}, wavelength_nm={wavelength_nm})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "rack_id": {
           "carrier": "str",
           "typestate": "aetheris::rack_id",
@@ -281,7 +271,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Optical bench rack identifier string.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "wavelength_nm": {
           "carrier": "float",
@@ -304,10 +294,10 @@
           "required": false,
           "default_value": 1550.0,
           "description": "Reference laser wavelength in nanometers.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "bench": {
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
@@ -326,25 +316,25 @@
           "resource_mode": "acquire",
           "required": true,
           "description": "Mounted OpticalBench handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "rack_id",
-      "primary_out": "bench",
+      "primary_domain_slot": "rack_id",
+      "primary_codomain_slot": "bench",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_LOCK_REFERENCE_LASER",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_LOCK_REFERENCE_LASER",
+      "module_name": "aetheris",
       "docstring": "Locks a reference laser cavity mode onto a mounted OpticalBench and returns a LockedCavity.",
       "code_template": "{cavity} = aetheris.lock_reference_laser({bench}, cavity_mode={cavity_mode}, power_mw={power_mw})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "bench": {
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
@@ -363,7 +353,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Mounted OpticalBench handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "cavity_mode": {
           "carrier": "str",
@@ -385,7 +375,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Optical cavity transverse mode label.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "power_mw": {
           "carrier": "float",
@@ -408,10 +398,10 @@
           "required": false,
           "default_value": 12.0,
           "description": "Reference laser power in milliwatts.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "cavity": {
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
@@ -430,25 +420,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Phase-locked LockedCavity handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "bench",
-      "primary_out": "cavity",
+      "primary_domain_slot": "bench",
+      "primary_codomain_slot": "cavity",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_ARM_PHASE_MODULATOR",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_ARM_PHASE_MODULATOR",
+      "module_name": "aetheris",
       "docstring": "Arms the electro-optic phase modulator bank driven by a LockedCavity and returns a ModulatorBank.",
       "code_template": "{modulator} = aetheris.arm_phase_modulator({cavity}, lane_count={lane_count}, vpi_volts={vpi_volts})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "cavity": {
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
@@ -467,7 +457,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Phase-locked cavity handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "lane_count": {
           "carrier": "int",
@@ -490,7 +480,7 @@
           "required": false,
           "default_value": 8,
           "description": "Modulator lane count.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "vpi_volts": {
           "carrier": "float",
@@ -513,10 +503,10 @@
           "required": false,
           "default_value": 3.2,
           "description": "Half-wave Vpi voltage.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "modulator": {
           "carrier": "ModulatorBank",
           "typestate": "aetheris::modulator_armed",
@@ -535,25 +525,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Armed ModulatorBank handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "cavity",
-      "primary_out": "modulator",
+      "primary_domain_slot": "cavity",
+      "primary_codomain_slot": "modulator",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_SWEEP_FRINGE_INTERFEROGRAM",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_SWEEP_FRINGE_INTERFEROGRAM",
+      "module_name": "aetheris",
       "docstring": "Sweeps the armed ModulatorBank over span_pm picometers to capture a raw FringeStack interferogram.",
       "code_template": "{fringes} = aetheris.sweep_fringe_interferogram({modulator}, span_pm={span_pm}, frames={frames})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "modulator": {
           "carrier": "ModulatorBank",
           "typestate": "aetheris::modulator_armed",
@@ -572,7 +562,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Armed ModulatorBank handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "span_pm": {
           "carrier": "float",
@@ -595,7 +585,7 @@
           "required": false,
           "default_value": 40.0,
           "description": "Wavelength sweep span in picometers.",
-          "port_role": "config"
+          "slot_role": "config"
         },
         "frames": {
           "carrier": "int",
@@ -618,10 +608,10 @@
           "required": false,
           "default_value": 512,
           "description": "Captured frame count.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "fringes": {
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
@@ -640,25 +630,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Captured FringeStack object.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "modulator",
-      "primary_out": "fringes",
+      "primary_domain_slot": "modulator",
+      "primary_codomain_slot": "fringes",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_UNWRAP_PHASE_RESIDUES",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_UNWRAP_PHASE_RESIDUES",
+      "module_name": "aetheris",
       "docstring": "Resolves 2pi phase discontinuities and branch-cut residues in a FringeStack, producing an unwrapped PhaseField.",
       "code_template": "{phase} = aetheris.unwrap_phase_residues({fringes}, branch_cut={branch_cut})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "fringes": {
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
@@ -677,7 +667,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Captured FringeStack object.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "branch_cut": {
           "carrier": "str",
@@ -700,10 +690,10 @@
           "required": false,
           "default_value": "goldstein",
           "description": "Branch-cut unwrapping solver name.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "phase": {
           "carrier": "PhaseField",
           "typestate": "aetheris::residues_unwrapped",
@@ -722,25 +712,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Unwrapped continuous PhaseField.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "fringes",
-      "primary_out": "phase",
+      "primary_domain_slot": "fringes",
+      "primary_codomain_slot": "phase",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_SOLVE_ZERNIKE_WAVEFRONT",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_SOLVE_ZERNIKE_WAVEFRONT",
+      "module_name": "aetheris",
       "docstring": "Fits a Zernike polynomial wavefront aberration model onto an unwrapped PhaseField.",
       "code_template": "{model} = aetheris.solve_zernike_wavefront({phase}, order={order})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "phase": {
           "carrier": "PhaseField",
           "typestate": "aetheris::residues_unwrapped",
@@ -759,7 +749,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Unwrapped PhaseField produced by unwrap_phase_residues.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "order": {
           "carrier": "int",
@@ -782,10 +772,10 @@
           "required": false,
           "default_value": 6,
           "description": "Maximum Zernike radial polynomial order.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "model": {
           "carrier": "WavefrontModel",
           "typestate": "aetheris::wavefront_solved",
@@ -804,25 +794,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Fitted WavefrontModel.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "phase",
-      "primary_out": "model",
+      "primary_domain_slot": "phase",
+      "primary_codomain_slot": "model",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_EXPORT_PHASE_LUT",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_EXPORT_PHASE_LUT",
+      "module_name": "aetheris",
       "docstring": "Exports a calibrated WavefrontModel to a binary .ael phase lookup-table file on disk.",
       "code_template": "{lut_file} = aetheris.export_phase_lut({model}, out_path={out_path})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "model": {
           "carrier": "WavefrontModel",
           "typestate": "aetheris::wavefront_solved",
@@ -841,7 +831,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Fitted WavefrontModel.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "out_path": {
           "carrier": "str",
@@ -863,10 +853,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Destination .ael phase LUT path.",
-          "port_role": "destination"
+          "slot_role": "destination"
         }
       },
-      "outputs": {
+      "codomain": {
         "lut_file": {
           "carrier": "str",
           "typestate": "aetheris::lut_exported",
@@ -885,11 +875,11 @@
           "resource_mode": "value",
           "required": true,
           "description": "Written .ael LUT path.",
-          "port_role": "terminal_output"
+          "slot_role": "terminal_output"
         }
       },
-      "primary_in": "model",
-      "primary_out": "lut_file",
+      "primary_domain_slot": "model",
+      "primary_codomain_slot": "lut_file",
       "effects": [
         "io_write"
       ],
@@ -897,15 +887,15 @@
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_MEASURE_BENCH_DRIFT",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_MEASURE_BENCH_DRIFT",
+      "module_name": "aetheris",
       "docstring": "Measures instantaneous mechanical thermal drift of a mounted OpticalBench in nanometers.",
       "code_template": "{drift_nm} = aetheris.measure_bench_drift({bench})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "bench": {
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
@@ -924,10 +914,10 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Mounted OpticalBench handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "drift_nm": {
           "carrier": "float",
           "typestate": "aetheris::drift_readout",
@@ -946,11 +936,11 @@
           "resource_mode": "value",
           "required": true,
           "description": "Thermal drift in nanometers.",
-          "port_role": "metric_output"
+          "slot_role": "metric_output"
         }
       },
-      "primary_in": "bench",
-      "primary_out": "drift_nm",
+      "primary_domain_slot": "bench",
+      "primary_codomain_slot": "drift_nm",
       "effects": [
         "sensor_read"
       ],
@@ -958,15 +948,15 @@
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_AUDIT_FRINGE_CONTRAST",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_AUDIT_FRINGE_CONTRAST",
+      "module_name": "aetheris",
       "docstring": "Computes Michelson visibility and SNR contrast metrics from a captured FringeStack.",
       "code_template": "{audit} = aetheris.audit_fringe_contrast({fringes})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "fringes": {
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
@@ -985,10 +975,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Captured FringeStack.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "audit": {
           "carrier": "ContrastAudit",
           "typestate": "aetheris::contrast_audited",
@@ -1007,25 +997,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Fringe contrast diagnostic dict.",
-          "port_role": "metric_output"
+          "slot_role": "metric_output"
         }
       },
-      "primary_in": "fringes",
-      "primary_out": "audit",
+      "primary_domain_slot": "fringes",
+      "primary_codomain_slot": "audit",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_PARK_OPTICAL_TABLE",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_PARK_OPTICAL_TABLE",
+      "module_name": "aetheris",
       "docstring": "Safely parks pneumatic isolators and shuts down a mounted OpticalBench.",
       "code_template": "aetheris.park_optical_table({bench})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "bench": {
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
@@ -1044,12 +1034,12 @@
           "resource_mode": "release",
           "required": true,
           "description": "Mounted OpticalBench handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {},
-      "primary_in": "bench",
-      "primary_out": null,
+      "codomain": {},
+      "primary_domain_slot": "bench",
+      "primary_codomain_slot": null,
       "effects": [
         "hardware_shutdown"
       ],
@@ -1057,15 +1047,15 @@
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_CALIBRATE_THERMAL_SHROUD",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_CALIBRATE_THERMAL_SHROUD",
+      "module_name": "aetheris",
       "docstring": "Re-stabilizes the shroud housing on a LockedCavity at target_k Kelvin.",
       "code_template": "{stabilized_cavity} = aetheris.calibrate_thermal_shroud({cavity}, target_k={target_k})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "cavity": {
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
@@ -1084,7 +1074,7 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Phase-locked LockedCavity handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "target_k": {
           "carrier": "float",
@@ -1107,10 +1097,10 @@
           "required": false,
           "default_value": 293.15,
           "description": "Target shroud temperature in Kelvin.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "stabilized_cavity": {
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
@@ -1129,25 +1119,25 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Thermally stabilized LockedCavity handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "cavity",
-      "primary_out": "stabilized_cavity",
+      "primary_domain_slot": "cavity",
+      "primary_codomain_slot": "stabilized_cavity",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_DUMP_RAW_FRINGES_CSV",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_DUMP_RAW_FRINGES_CSV",
+      "module_name": "aetheris",
       "docstring": "Dumps raw uncalibrated FringeStack frames to a .csv text file (does not fit Zernike models or produce .ael LUTs).",
       "code_template": "{csv_file} = aetheris.dump_raw_fringes_csv({fringes}, csv_path={csv_path})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "fringes": {
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
@@ -1166,7 +1156,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Captured raw FringeStack interferogram.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         },
         "csv_path": {
           "carrier": "str",
@@ -1188,10 +1178,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Destination .csv file path.",
-          "port_role": "destination"
+          "slot_role": "destination"
         }
       },
-      "outputs": {
+      "codomain": {
         "csv_file": {
           "carrier": "str",
           "typestate": "aetheris::raw_csv_dumped",
@@ -1210,11 +1200,11 @@
           "resource_mode": "value",
           "required": true,
           "description": "Exported raw fringe .csv file path.",
-          "port_role": "terminal_output"
+          "slot_role": "terminal_output"
         }
       },
-      "primary_in": "fringes",
-      "primary_out": "csv_file",
+      "primary_domain_slot": "fringes",
+      "primary_codomain_slot": "csv_file",
       "effects": [
         "io_write"
       ],
@@ -1222,15 +1212,15 @@
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_LEGACY_MOUNT_BENCH",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_LEGACY_MOUNT_BENCH",
+      "module_name": "aetheris",
       "docstring": "DEPRECATED v1.x pneumatic mount returning LegacyBench (incompatible with v2.x lock_reference_laser and measure_bench_drift).",
       "code_template": "{legacy_bench} = aetheris.legacy_mount_bench(rack_id={rack_id})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "rack_id": {
           "carrier": "str",
           "typestate": "aetheris::rack_id",
@@ -1251,10 +1241,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Optical bench rack identifier string.",
-          "port_role": "config"
+          "slot_role": "config"
         }
       },
-      "outputs": {
+      "codomain": {
         "legacy_bench": {
           "carrier": "LegacyBench",
           "typestate": "aetheris::legacy_bench_mounted",
@@ -1273,25 +1263,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Deprecated v1.x LegacyBench handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "rack_id",
-      "primary_out": "legacy_bench",
+      "primary_domain_slot": "rack_id",
+      "primary_codomain_slot": "legacy_bench",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_QUICK_PHASE_ESTIMATE",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_QUICK_PHASE_ESTIMATE",
+      "module_name": "aetheris",
       "docstring": "Computes wrapped preview CoarseEstimate directly from FringeStack without unwrapping residues (rejected by solve_zernike_wavefront).",
       "code_template": "{estimate} = aetheris.quick_phase_estimate({fringes})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "fringes": {
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
@@ -1310,10 +1300,10 @@
           "resource_mode": "value",
           "required": true,
           "description": "Captured FringeStack interferogram.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "estimate": {
           "carrier": "CoarseEstimate",
           "typestate": "aetheris::phase_preview",
@@ -1332,25 +1322,25 @@
           "resource_mode": "value",
           "required": true,
           "description": "Wrapped preview CoarseEstimate object.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "fringes",
-      "primary_out": "estimate",
+      "primary_domain_slot": "fringes",
+      "primary_codomain_slot": "estimate",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
     },
     {
-      "cell_id": "AETHERIS_TUNE_LASER_COARSE",
-      "domain_name": "aetheris",
+      "morphism_id": "AETHERIS_TUNE_LASER_COARSE",
+      "module_name": "aetheris",
       "docstring": "Performs open-loop service alignment on an OpticalBench without locking cavity phase, returning BenchDraft (incompatible with arm_phase_modulator).",
       "code_template": "{draft} = aetheris.tune_laser_coarse({bench})",
       "code_templates": {},
       "dependencies": [
         "import aetheris"
       ],
-      "inputs": {
+      "domain": {
         "bench": {
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
@@ -1369,10 +1359,10 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Mounted OpticalBench handle.",
-          "port_role": "data_input"
+          "slot_role": "data_input"
         }
       },
-      "outputs": {
+      "codomain": {
         "draft": {
           "carrier": "BenchDraft",
           "typestate": "aetheris::laser_coarse_tuned",
@@ -1391,11 +1381,11 @@
           "resource_mode": "borrow",
           "required": true,
           "description": "Open-loop BenchDraft alignment handle.",
-          "port_role": "data_output"
+          "slot_role": "data_output"
         }
       },
-      "primary_in": "bench",
-      "primary_out": "draft",
+      "primary_domain_slot": "bench",
+      "primary_codomain_slot": "draft",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false

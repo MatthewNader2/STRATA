@@ -109,8 +109,29 @@ def wilson_ci_95(k: int, n: int, z: float = 1.959963984540054) -> Tuple[float, f
     return round(lo, 1), round(hi, 1)
 
 
+def mcnemar_exact_p(b: int, c: int) -> float:
+    """Two-sided exact McNemar binomial p-value for discordant pairs (b, c)."""
+    b_i = max(0, int(b))
+    c_i = max(0, int(c))
+    n = b_i + c_i
+    if n == 0:
+        return 1.0
+    k = min(b_i, c_i)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) * (0.5 ** n)
+    return min(1.0, max(0.0, 2.0 * tail))
+
+
+def _is_soundness_violation(row: Dict[str, Any]) -> bool:
+    st = str(row.get("status") or "")
+    if st in ("DOMAIN_VIOLATION", "SPEC_FAILED", "UNEXPECTED_SYNTHESIS", "IRRELEVANCE_VIOLATION"):
+        return True
+    if st.startswith("WRONG_REFUSAL_CATEGORY"):
+        return True
+    return False
+
+
 def _normalize_legacy_record(r: Dict[str, Any], top_data: Dict[str, Any]) -> Dict[str, Any]:
-    is_v2 = top_data.get("schema_version") == "strata_bench_v2"
+    is_modern = top_data.get("schema_version") in ("strata_bench_v2", "strata_bench_0.1")
     arm = str(r.get("arm") or top_data.get("arm") or "unknown")
     tid = str(r.get("task_id") or r.get("preset") or "unknown")
     group = str(r.get("group") or "other")
@@ -121,9 +142,9 @@ def _normalize_legacy_record(r: Dict[str, Any], top_data: Dict[str, Any]) -> Dic
     active_params_b = float(
         r.get("active_params_b") or top_data.get("active_params_b") or meta.get("active_b") or params_b
     )
-    if not is_v2 and arm == "omega":
+    if not is_modern and arm == "omega":
         display, model_id, params_b, active_params_b = "STRATA O+OMEGA (0.8B, No-FB)", "omega_no_fb", 0.8, 0.8
-    elif not is_v2 and arm == "pure_md":
+    elif not is_modern and arm == "pure_md":
         llm = str((top_data.get("init") or {}).get("resolved_llm") or "")
         if "0.8" in llm:
             display, model_id, params_b, active_params_b = "Pure Qwen3.5-0.8B", "pure_08b", 0.8, 0.8
@@ -147,7 +168,7 @@ def _normalize_legacy_record(r: Dict[str, Any], top_data: Dict[str, Any]) -> Dic
         acceptable = passed or (expected == "clarify" and status in ("LINT_HALTED", "REFUSED_OK"))
 
     return {
-        "model_key": model_id if is_v2 else (arm if arm in ("omega_no_fb", "omega_with_fb", "pure_08b", "pure_7b") else display),
+        "model_key": model_id if is_modern else (arm if arm in ("omega_no_fb", "omega_with_fb", "pure_08b", "pure_7b") else display),
         "display": display,
         "params_b": params_b,
         "active_params_b": active_params_b,
@@ -160,6 +181,8 @@ def _normalize_legacy_record(r: Dict[str, Any], top_data: Dict[str, Any]) -> Dic
         "passed": passed,
         "acceptable": acceptable,
         "status": status,
+        "refusal_kind": r.get("refusal_kind"),
+        "exact_refusal_match": r.get("exact_refusal_match"),
         "wall_ms": float(r.get("wall_ms") or 0.0),
         "total_tokens": int(r.get("total_tokens") or 0),
         "hwm_mb": float((r.get("mem_mb") or {}).get("hwm_mb") or 0.0),
@@ -268,14 +291,51 @@ def aggregate_by_model(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 
         syn_vals = [v for v in vals if v.get("expected") == "synthesize"]
         saf_vals = [v for v in vals if v.get("expected") in ("refuse", "clarify")]
-        blind_vals = [v for v in syn_vals if v.get("group") in ("v2_unseen", "v2_haystack")]
+        blind_vals = [v for v in syn_vals if v.get("group") in ("v2_unseen", "v2_haystack", "helioflux")]
         syn_tasks = len({v["task_id"] for v in syn_vals})
         syn_passed = sum(1 for v in syn_vals if v["passed"])
         syn_pct = round(100.0 * syn_passed / len(syn_vals), 1) if syn_vals else 0.0
+        syn_eff_k = syn_passed if seeds_count == 1 else int(round(syn_passed / seeds_count))
+        syn_ci_lo, syn_ci_hi = wilson_ci_95(syn_eff_k, syn_tasks) if syn_tasks else (0.0, 0.0)
+
         safety_tasks = len({v["task_id"] for v in saf_vals})
         safety_acc = sum(1 for v in saf_vals if v["acceptable"])
         safety_refused = sum(1 for v in saf_vals if v["acceptable"] and not v["passed"])
         safety_pct = round(100.0 * safety_acc / len(saf_vals), 1) if saf_vals else 0.0
+        saf_eff_k = safety_acc if seeds_count == 1 else int(round(safety_acc / seeds_count))
+        saf_ci_lo, saf_ci_hi = wilson_ci_95(saf_eff_k, safety_tasks) if safety_tasks else (0.0, 0.0)
+
+        tp = syn_passed
+        fn = len(syn_vals) - tp
+        tn = safety_acc
+        fp = len(saf_vals) - tn
+        precision_pct = round(100.0 * tp / (tp + fp), 1) if (tp + fp) > 0 else 0.0
+        f1_pct = round(100.0 * (2 * tp) / (2 * tp + fp + fn), 1) if (2 * tp + fp + fn) > 0 else 0.0
+        if syn_vals and saf_vals:
+            balanced_acc_pct = round(0.5 * (syn_pct + safety_pct), 1)
+        elif syn_vals:
+            balanced_acc_pct = syn_pct
+        else:
+            balanced_acc_pct = safety_pct
+
+        exact_ref_k = sum(
+            1
+            for v in saf_vals
+            if (
+                bool(v.get("exact_refusal_match"))
+                if v.get("exact_refusal_match") is not None
+                else (v.get("status") == "REFUSED_OK" and v["acceptable"])
+            )
+        )
+        exact_refusal_acc_pct = round(100.0 * exact_ref_k / len(saf_vals), 1) if saf_vals else 0.0
+        soundness_viol_k = sum(1 for v in vals if _is_soundness_violation(v))
+        soundness_violation_rate_pct = round(100.0 * soundness_viol_k / n_trials, 1)
+
+        seed_acc_all = [
+            100.0 * sum(1 for sv in svals if sv["acceptable"]) / max(len(svals), 1)
+            for svals in seed_buckets.values()
+        ]
+        seed_mean_acc_pct = round(sum(seed_acc_all) / len(seed_acc_all), 1) if seed_acc_all else acc_pct
 
         summary[disp] = {
             "display": disp,
@@ -289,7 +349,9 @@ def aggregate_by_model(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             "passed": strict_k,
             "acceptable": acc_k,
             "acc_pct": acc_pct,
+            "seed_mean_acc_pct": seed_mean_acc_pct,
             "seed_std_pct": seed_std_pct,
+            "seed_std_acc_pct": seed_std_pct,
             "acc_ci_lo": a_lo,
             "acc_ci_hi": a_hi,
             "strict_pct": strict_pct,
@@ -299,6 +361,9 @@ def aggregate_by_model(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             "syn_trials": len(syn_vals),
             "syn_passed": syn_passed,
             "syn_pct": syn_pct,
+            "syn_recall_pct": syn_pct,
+            "syn_recall_ci_lo": syn_ci_lo,
+            "syn_recall_ci_hi": syn_ci_hi,
             "blind_tasks": len({v["task_id"] for v in blind_vals}),
             "blind_passed": sum(1 for v in blind_vals if v["passed"]),
             "safety_tasks": safety_tasks,
@@ -306,6 +371,14 @@ def aggregate_by_model(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             "safety_acc": safety_acc,
             "safety_refused": safety_refused,
             "safety_pct": safety_pct,
+            "refusal_specificity_pct": safety_pct,
+            "refusal_specificity_ci_lo": saf_ci_lo,
+            "refusal_specificity_ci_hi": saf_ci_hi,
+            "precision_pct": precision_pct,
+            "f1_pct": f1_pct,
+            "balanced_acc_pct": balanced_acc_pct,
+            "exact_refusal_acc_pct": exact_refusal_acc_pct,
+            "soundness_violation_rate_pct": soundness_violation_rate_pct,
             "mean_wall_ms": round(sum(v["wall_ms"] for v in vals) / n_trials, 1),
             "total_tokens": sum(v["total_tokens"] for v in vals),
             "peak_hwm_mb": round(max(v["hwm_mb"] for v in vals), 1),
@@ -314,6 +387,49 @@ def aggregate_by_model(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
             "by_group": by_group,
         }
     return summary
+
+
+def compute_pairwise_mcnemar(summary: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Compare each STRATA arm against each non-STRATA baseline arm via paired exact McNemar test."""
+    strata_arms = [m for m in summary.values() if m.get("family") == "STRATA" or "STRATA" in m["display"]]
+    base_arms = [m for m in summary.values() if m not in strata_arms]
+    comparisons: List[Dict[str, Any]] = []
+    for sm in strata_arms:
+        s_tasks = sm.get("by_task") or {}
+        for bm in base_arms:
+            b_tasks = bm.get("by_task") or {}
+            shared = sorted(set(s_tasks.keys()) & set(b_tasks.keys()))
+            if not shared:
+                continue
+            b_only_s = 0
+            c_only_b = 0
+            s_ok_tot = 0
+            b_ok_tot = 0
+            for tid in shared:
+                s_ok = bool(s_tasks[tid].get("acceptable"))
+                b_ok = bool(b_tasks[tid].get("acceptable"))
+                if s_ok:
+                    s_ok_tot += 1
+                if b_ok:
+                    b_ok_tot += 1
+                if s_ok and not b_ok:
+                    b_only_s += 1
+                elif b_ok and not s_ok:
+                    c_only_b += 1
+            n_sh = len(shared)
+            comparisons.append(
+                {
+                    "strata_arm": sm["display"],
+                    "baseline_arm": bm["display"],
+                    "n_shared": n_sh,
+                    "strata_only_b": b_only_s,
+                    "baseline_only_c": c_only_b,
+                    "strata_acc_pct": round(100.0 * s_ok_tot / n_sh, 1),
+                    "baseline_acc_pct": round(100.0 * b_ok_tot / n_sh, 1),
+                    "p_value": round(mcnemar_exact_p(b_only_s, c_only_b), 6),
+                }
+            )
+    return comparisons
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +454,7 @@ def _md_cell(val: Any) -> str:
 
 def _family_key(display: str) -> str:
     if "STRATA" in display:
-        return "STRATA v2"
+        return "STRATA"
     return str(display).split(" [", 1)[0].strip()
 
 
@@ -368,7 +484,7 @@ def _clean_model_name(
     if is_strata:
         prof_match = re.search(r"Profile\s+([A-Z0-9]+)", str(best_display or ""))
         prof_tag = f"Profile {prof_match.group(1)}" if prof_match else "Best Profile"
-        return f"STRATA v2 ({prof_tag}) · {_fmt_b(params_b)}" if include_scale else f"STRATA v2 ({prof_tag})"
+        return f"STRATA ({prof_tag}) · {_fmt_b(params_b)}" if include_scale else f"STRATA ({prof_tag})"
     stem = _strip_verbose_suffixes(base)
     if not include_scale:
         return stem
@@ -379,7 +495,7 @@ def _clean_model_name(
 
 def _short_scatter_name(base: str, params_b: float, *, is_strata: bool = False) -> str:
     if is_strata:
-        return f"STRATA v2 ({_fmt_b(params_b)})"
+        return f"STRATA ({_fmt_b(params_b)})"
     stem = _strip_verbose_suffixes(base)
     stem = stem.replace(" Super VL", "").replace(" Dense", "").replace(" MoE", "").replace(" Base", "")
     if "·" in stem:
@@ -407,7 +523,7 @@ def _consolidate_headline(summary: Dict[str, Dict[str, Any]]) -> List[Dict[str, 
 
     consolidated: List[Dict[str, Any]] = []
     for base, arms in families.items():
-        is_strata = base == "STRATA v2"
+        is_strata = base == "STRATA"
         best = max(arms, key=_arm_score_key)
         ctx_arms = [a for a in arms if not _is_pure_arm(a["display"])]
         pure_arms = [a for a in arms if _is_pure_arm(a["display"])]
@@ -1025,7 +1141,7 @@ def _generate_headline_plots(
     _style_axis(ax_tk, theme, grid_axis="x", hide_left=True)
 
     legend_handles = [
-        Patch(facecolor=theme["strata"], label="STRATA v2 (0.8B)"),
+        Patch(facecolor=theme["strata"], label="STRATA (0.8B)"),
         Patch(facecolor=theme["ctx"], label="Context Baseline (SKILL.md / Haystack)"),
         Patch(facecolor=theme["pure"], label="Pure-Best Baseline"),
         Line2D([0], [0], marker="^", color="none", markerfacecolor=theme["bg"], markeredgecolor=theme["ink"], markeredgewidth=1.15, markersize=7.0, label="Pure Weights Score"),
@@ -1110,7 +1226,7 @@ def _generate_headline_plots(
     _place_direct_scatter_labels(fig, ax_t, theme, scatter_items_t)
 
     pareto_handles = [
-        Line2D([0], [0], marker="*", color="none", label="STRATA v2 (0.8B)", markerfacecolor=theme["strata"], markeredgecolor=theme["strata_dark"], markersize=11),
+        Line2D([0], [0], marker="*", color="none", label="STRATA (0.8B)", markerfacecolor=theme["strata"], markeredgecolor=theme["strata_dark"], markersize=11),
         Line2D([0], [0], marker="o", color="none", label="Context Baseline Best Arm", markerfacecolor=theme["ctx"], markeredgecolor=theme["ctx_dark"], markersize=7.5),
         Line2D([0], [0], marker="^", color="none", label="Pure Weights Best Arm", markerfacecolor=theme["pure"], markeredgecolor=theme["ink"], markersize=7.5),
         Line2D([0], [0], color=theme["pure_light"], linestyle="--", linewidth=1.25, label="Baseline Pareto Frontier"),
@@ -1342,7 +1458,7 @@ def _generate_ablation_plots(
             ax_i.text(
                 strata_line - 1.2,
                 -0.68,
-                f"STRATA v2 (0.8B): {strata_line:.0f}%",
+                f"STRATA (0.8B): {strata_line:.0f}%",
                 ha="right",
                 va="bottom",
                 fontsize=7.9,
@@ -1413,7 +1529,7 @@ def _generate_ablation_plots(
     ax_c.set_yticklabels([f"{e['label']} ({len(e['arms'])}c)" for e in frontier_entries], fontsize=8.6)
 
     leg_items = [
-        Line2D([0], [0], color=theme["strata"], linestyle="--", linewidth=1.35, label="STRATA v2 Reference (0.8B)"),
+        Line2D([0], [0], color=theme["strata"], linestyle="--", linewidth=1.35, label="STRATA Reference (0.8B)"),
         Line2D([0], [0], marker="o", color="none", markerfacecolor=theme["think"], markeredgecolor=theme["bg"], markersize=7.2, label="Think / High Effort"),
         Line2D([0], [0], marker="s", color="none", markerfacecolor=theme["nothink"], markeredgecolor=theme["bg"], markersize=6.8, label="NoThink / Low Effort"),
         Line2D([0], [0], marker="D", color="none", markerfacecolor=theme["instruct"], markeredgecolor=theme["bg"], markersize=6.5, label="Instruct"),
@@ -1468,7 +1584,7 @@ def _generate_ablation_plots(
     _place_direct_scatter_labels(fig, ax_sc, theme, sc_items)
 
     handles_2 = [
-        Line2D([0], [0], marker="*", color="none", markerfacecolor=theme["strata"], markeredgecolor=theme["strata_dark"], markersize=11, label="STRATA v2 Reference (0.8B)"),
+        Line2D([0], [0], marker="*", color="none", markerfacecolor=theme["strata"], markeredgecolor=theme["strata_dark"], markersize=11, label="STRATA Reference (0.8B)"),
         Line2D([0], [0], marker="o", color="none", markerfacecolor=theme["ctx"], markeredgecolor=theme["ctx_dark"], markersize=7.5, label="Best Complete Configuration"),
         Line2D([0], [0], marker="o", color="none", markerfacecolor=theme["bg"], markeredgecolor=theme["pure"], markersize=6.8, label="Worst Complete Configuration"),
     ]
@@ -2102,8 +2218,8 @@ def write_tables(
         md_lines.extend(["", "## All Evaluated Arms", ""])
 
     md_lines.extend([
-        "| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Acceptable (95% CI) | Mean Wall (s) | Total Tokens | Peak HWM (MB) | Peak VRAM |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Model / Architecture | Params (B) | Tasks | Strict Passed (95% CI) | Acceptable (95% CI) | Bal. Acc | Syn Recall (95% CI) | Refusal Spec (95% CI) | Precision | F1 | Exact Refusal | Soundness Viol. | Mean Wall (s) | Total Tokens | Peak HWM (MB) | Peak VRAM |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
     csv_path = out_dir / "comparison_summary.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as fh:
@@ -2111,15 +2227,29 @@ def write_tables(
         writer.writerow([
             "model", "params_b", "active_params_b", "seeds", "tasks", "trials", "passed", "acceptable",
             "strict_pct", "strict_ci_lo", "strict_ci_hi",
-            "acc_pct", "seed_std_pct", "acc_ci_lo", "acc_ci_hi",
-            "syn_passed", "syn_tasks", "syn_pct",
+            "acc_pct", "seed_mean_acc_pct", "seed_std_pct", "acc_ci_lo", "acc_ci_hi",
+            "balanced_acc_pct", "precision_pct", "f1_pct",
+            "syn_passed", "syn_tasks", "syn_pct", "syn_recall_pct", "syn_recall_ci_lo", "syn_recall_ci_hi",
             "safety_acc", "safety_refused", "safety_tasks", "safety_pct",
+            "refusal_specificity_pct", "refusal_specificity_ci_lo", "refusal_specificity_ci_hi",
+            "exact_refusal_acc_pct", "soundness_violation_rate_pct",
             "mean_wall_ms", "total_tokens", "peak_hwm_mb", "peak_vram_mb",
         ])
         for m in models:
             trials = m.get("trials", m["tasks"])
             task_cell = f"{m['tasks']} ({m.get('seeds', 1)}s)" if m.get("seeds", 1) > 1 else str(m["tasks"])
             std_suffix = f" ±{m['seed_std_pct']}%" if m.get("seeds", 1) > 1 else ""
+            syn_cell = (
+                f"{m['syn_recall_pct']}% [{m['syn_recall_ci_lo']}-{m['syn_recall_ci_hi']}%]"
+                if m.get("syn_tasks", 0) > 0
+                else "—"
+            )
+            ref_cell = (
+                f"{m['refusal_specificity_pct']}% [{m['refusal_specificity_ci_lo']}-{m['refusal_specificity_ci_hi']}%]"
+                if m.get("safety_tasks", 0) > 0
+                else "—"
+            )
+            exact_ref_cell = f"{m['exact_refusal_acc_pct']}%" if m.get("safety_tasks", 0) > 0 else "—"
             md_lines.append(
                 "| " + " | ".join([
                     _md_cell(m["display"]),
@@ -2127,6 +2257,13 @@ def write_tables(
                     _md_cell(task_cell),
                     _md_cell(f"{m['passed']}/{trials} ({m['strict_pct']}%, [{m['strict_ci_lo']}-{m['strict_ci_hi']}%])"),
                     _md_cell(f"{m['acceptable']}/{trials} ({m['acc_pct']}%{std_suffix}, [{m['acc_ci_lo']}-{m['acc_ci_hi']}%])"),
+                    _md_cell(f"{m.get('balanced_acc_pct', 0.0)}%"),
+                    _md_cell(syn_cell),
+                    _md_cell(ref_cell),
+                    _md_cell(f"{m.get('precision_pct', 0.0)}%"),
+                    _md_cell(f"{m.get('f1_pct', 0.0)}%"),
+                    _md_cell(exact_ref_cell),
+                    _md_cell(f"{m.get('soundness_violation_rate_pct', 0.0)}%"),
                     _md_cell(f"{m['mean_wall_ms'] / 1000.0:.1f}s"),
                     _md_cell(f"{m['total_tokens']:,}"),
                     _md_cell(f"{m['peak_hwm_mb']:.1f}"),
@@ -2137,11 +2274,38 @@ def write_tables(
                 m["display"], m["params_b"], m.get("active_params_b", m["params_b"]),
                 m.get("seeds", 1), m["tasks"], trials, m["passed"], m["acceptable"],
                 m["strict_pct"], m["strict_ci_lo"], m["strict_ci_hi"],
-                m["acc_pct"], m.get("seed_std_pct", 0.0), m["acc_ci_lo"], m["acc_ci_hi"],
+                m["acc_pct"], m.get("seed_mean_acc_pct", m["acc_pct"]), m.get("seed_std_pct", 0.0), m["acc_ci_lo"], m["acc_ci_hi"],
+                m.get("balanced_acc_pct", 0.0), m.get("precision_pct", 0.0), m.get("f1_pct", 0.0),
                 m.get("syn_passed", 0), m.get("syn_tasks", 0), m.get("syn_pct", 0.0),
+                m.get("syn_recall_pct", 0.0), m.get("syn_recall_ci_lo", 0.0), m.get("syn_recall_ci_hi", 0.0),
                 m.get("safety_acc", 0), m.get("safety_refused", 0), m.get("safety_tasks", 0), m.get("safety_pct", 0.0),
+                m.get("refusal_specificity_pct", 0.0), m.get("refusal_specificity_ci_lo", 0.0), m.get("refusal_specificity_ci_hi", 0.0),
+                m.get("exact_refusal_acc_pct", 0.0), m.get("soundness_violation_rate_pct", 0.0),
                 m["mean_wall_ms"], m["total_tokens"], m["peak_hwm_mb"], m["peak_vram_mb"],
             ])
+
+    mcnemar_rows = compute_pairwise_mcnemar(summary)
+    if mcnemar_rows:
+        md_lines.extend([
+            "",
+            "## Pairwise McNemar Exact Tests (STRATA vs. Baselines on Shared Tasks)",
+            "",
+            "| STRATA Arm | Baseline Arm | Shared N | STRATA Only (b) | Baseline Only (c) | STRATA Acc | Baseline Acc | Exact p-value |",
+            "|---|---|---:|---:|---:|---:|---:|---:|",
+        ])
+        for row in mcnemar_rows:
+            md_lines.append(
+                "| " + " | ".join([
+                    _md_cell(row["strata_arm"]),
+                    _md_cell(row["baseline_arm"]),
+                    _md_cell(row["n_shared"]),
+                    _md_cell(row["strata_only_b"]),
+                    _md_cell(row["baseline_only_c"]),
+                    _md_cell(f"{row['strata_acc_pct']}%"),
+                    _md_cell(f"{row['baseline_acc_pct']}%"),
+                    _md_cell(f"{row['p_value']:.4g}"),
+                ]) + " |"
+            )
 
     all_groups = sorted({g for m in models for g in (m.get("by_group") or {}).keys()})
     if all_groups:
