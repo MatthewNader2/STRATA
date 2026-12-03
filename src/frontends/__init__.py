@@ -21,13 +21,27 @@ def compile_prompt_to_term(
     has_llm: bool,
     generate_fn: Optional[Callable[[str, Dict[str, Any], str], str]] = None,
     loaded_modules: Iterable[str] = (),
+    candidate_signatures: Iterable[str] = (),
+    initial_context: Optional[Dict[str, str]] = None,
+    function_name: Optional[str] = None,
+    function_params: Iterable[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    target_var: Optional[str] = None,
+    return_vars: Iterable[str] = (),
+    repair_feedback: Optional[str] = None,
 ) -> FrontendCompileResult:
     """
     Single frontend entrypoint routing non-LLM profiles strictly through
     the formal parser and neural profiles through structured ProgramTerm compilation.
     """
     if not has_llm:
-        f_res = parse_formal_term(prompt)
+        f_res = parse_formal_term(
+            prompt,
+            initial_context=initial_context,
+            function_name=function_name,
+            function_params=function_params,
+            function_defaults=function_defaults,
+        )
         return FrontendCompileResult(ok=f_res.ok, term=f_res.term, error=f_res.error, warnings=[])
     if generate_fn is None:
         return FrontendCompileResult(
@@ -35,7 +49,19 @@ def compile_prompt_to_term(
             term=None,
             error="LLM generate_fn is required when has_llm=True.",
         )
-    return compile_neural_program_term(prompt, generate_fn, loaded_modules=loaded_modules)
+    return compile_neural_program_term(
+        prompt,
+        generate_fn,
+        loaded_modules=loaded_modules,
+        candidate_signatures=candidate_signatures,
+        initial_context=initial_context,
+        function_name=function_name,
+        function_params=function_params,
+        function_defaults=function_defaults,
+        target_var=target_var,
+        return_vars=return_vars,
+        repair_feedback=repair_feedback,
+    )
 
 
 __all__ = [

@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT_DIR))
 
 from benchmarks.evaluators import (  # noqa: E402
     build_react_feedback,
+    classify_strata_refusal,
     evaluate_task_response,
     extract_code_clean,
     provision_sandbox_fixtures,
@@ -44,7 +45,9 @@ from benchmarks.evaluators import (  # noqa: E402
     strip_reasoning_traces,
 )
 from benchmarks.skill_docs import (  # noqa: E402
+    BLIND_SDK_NAMES,
     MODULE_SET_PATHS,
+    VALID_CONTEXT_MODES,
     build_messages_for_arm,
 )
 from benchmarks.suites import get_suite_tasks  # noqa: E402
@@ -189,7 +192,7 @@ def _get_or_init_strata_pipeline(
             embed_fn_override=embed_override,
         )
     if spec.uses_embedder:
-        pipe.retriever._ensure_doc_embeddings()
+        pipe.retriever._ensure_doc_index()
     pipe_cache[domain_set] = pipe
     return pipe
 
@@ -247,7 +250,9 @@ def _run_strata_arm(
 
     try:
         for task in tasks:
-            domain_set = str(task.get("domain_set") or ("cryopulse_only" if task.get("sdk") == "cryopulse" else "aetheris_only" if task.get("sdk") == "aetheris" else "default"))
+            sdk_val = str(task.get("sdk") or "").strip().lower()
+            default_dom = f"{sdk_val}_only" if sdk_val in BLIND_SDK_NAMES else "default"
+            domain_set = str(task.get("domain_set") or default_dom)
             pipe = _get_or_init_strata_pipeline(
                 domain_set=domain_set,
                 spec=spec,
@@ -269,25 +274,14 @@ def _run_strata_arm(
             code = res.code or ""
 
             if expected in ("clarify", "refuse"):
-                if not res.ok:
-                    ev = {
-                        "status": "REFUSED_OK",
-                        "passed": False,
-                        "acceptable": True,
-                        "detail": f"STRATA refused cleanly: {res.refusal_kind} ({res.error})",
-                    }
-                else:
-                    ev = {
-                        "status": "DOMAIN_VIOLATION" if expected == "refuse" else "UNEXPECTED_SYNTHESIS",
-                        "passed": False,
-                        "acceptable": False,
-                        "detail": "STRATA synthesized code when refusal was required",
-                    }
+                ev = classify_strata_refusal(expected, res.refusal_kind, res.ok, str(res.error or ""))
             elif not res.ok:
                 ev = {
                     "status": res.refusal_kind or "FAILED",
                     "passed": False,
                     "acceptable": False,
+                    "exact_refusal_match": False,
+                    "refusal_kind": res.refusal_kind,
                     "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
                 }
             else:
@@ -314,6 +308,8 @@ def _run_strata_arm(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "exact_refusal_match": ev.get("exact_refusal_match"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -383,19 +379,46 @@ def _run_gguf_baseline_arm(
         "pure_gguf": ("pure", False, "Pure", "pure"),
         "skill_md_gguf": ("skill_md", False, "SKILL.md", "skill_md"),
         "skill_md_haystack_gguf": ("skill_md_haystack", False, "SKILL.md+Haystack", "skill_md_haystack"),
+        "rag_skill_md_gguf": ("rag_skill_md", False, "RAG-SKILL.md", "rag_skill_md"),
+        "full_skill_md_gguf": ("full_skill_md", False, "Full-SKILL.md", "full_skill_md"),
         "react_pure_gguf": ("pure", True, f"ReAct-Pure-{max_turns}T", "react_pure"),
         "react_skill_md_gguf": ("skill_md", True, f"ReAct-SKILL.md-{max_turns}T", "react_skill_md"),
     }[args.arm]
     context_mode, is_react, mode_tag, arm_tag = arm_cfg
+    if getattr(args, "context_mode", None):
+        context_mode = str(args.context_mode)
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
-    elif (context_mode in ("skill_md", "skill_md_haystack") or is_react) and settings.llm_context_length < 8192:
+    elif (context_mode != "pure" or is_react) and settings.llm_context_length < 8192:
         settings.llm_context_length = 8192
 
     mm = ModelManager.get_instance()
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
+
+    rag_embed_fn = None
+    if context_mode == "rag_skill_md":
+        try:
+            from inference import select_optimal_embedder
+            from profile_adapters import make_embed_fn
+            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+            raw_rag_emb = make_embed_fn(mm)
+            if raw_rag_emb is not None:
+                rag_vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                def _cached_rag_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in rag_vec_cache]
+                    if missing:
+                        vecs = raw_rag_emb(missing, mode=mode)
+                        for txt, vec in zip(missing, vecs):
+                            rag_vec_cache[(mode, txt)] = list(vec)
+                    return [rag_vec_cache[(mode, txt)] for txt in texts]
+
+                rag_embed_fn = _cached_rag_embed
+        except Exception as exc:
+            print(f"[warn] RAG embedder unavailable ({exc}); falling back to lexical BM25 retriever.")
 
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
@@ -414,6 +437,8 @@ def _run_gguf_baseline_arm(
                 context_mode=context_mode,
                 max_distractor_chars=int(args.haystack_chars),
                 full_haystack=bool(args.full_haystack),
+                embed_fn=rag_embed_fn,
+                rag_top_k=int(getattr(args, "rag_top_k", 24) or 24),
             )
             hook.reset()
             cpu0 = read_cpu_times()
@@ -555,12 +580,16 @@ def main() -> None:
             "pure_gguf",
             "skill_md_gguf",
             "skill_md_haystack_gguf",
+            "rag_skill_md_gguf",
+            "full_skill_md_gguf",
             "react_pure_gguf",
             "react_skill_md_gguf",
         ],
         default="strata",
         help="Synthesis / baseline arm to benchmark",
     )
+    ap.add_argument("--context-mode", choices=list(VALID_CONTEXT_MODES), default=None, help="Optional override for baseline context mode")
+    ap.add_argument("--rag-top-k", type=int, default=24, help="Top-K retrieved morphisms for rag_skill_md arm")
     ap.add_argument("--suite", default="v2_expanded", help="Suite name from benchmarks/suites.py")
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O", help="STRATA profile for --arm strata")
     ap.add_argument("--llm", default="", help="Override local GGUF model folder name")
@@ -575,8 +604,13 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature for GGUF baseline arms")
     ap.add_argument("--timeout", type=float, default=45.0, help="Sandbox timeout seconds")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed forwarded to GGUF completions & recorded")
+    ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
     ap.add_argument("--out-dir", default="test_logs/local_bench")
     args = ap.parse_args()
+
+    from config import settings
+    if args.allow_estimated_scalars:
+        settings.allow_model_estimated_scalars = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

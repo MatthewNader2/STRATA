@@ -483,14 +483,19 @@ def _build_test_catalog() -> List[TestCase]:
     )
 
     nl_standard_refusal_reasons = (
+        "UNDER_SPECIFIED",
         "MISSING_EXTERNAL_ASSET",
         "AMBIGUITY",
         "UNBOUND_PORT",
-        "UNCLOSED_RESOURCE",
         "NO_MATCHING_OPERATION",
         "UNCOMPOSABLE_TYPES",
         "UNAVAILABLE_DOMAIN",
-        "SLM_COMPILE_ERROR",
+        "OUT_OF_UNIVERSE",
+    )
+    wrong_domain_refusal_reasons = (
+        "OUT_OF_UNIVERSE",
+        "NO_MATCHING_OPERATION",
+        "UNAVAILABLE_DOMAIN",
     )
 
     return [
@@ -636,17 +641,19 @@ def _build_test_catalog() -> List[TestCase]:
             group="nl_core",
             kind="nl_implicit_slots",
             prompt=p_nl_cv2_implicit,
-            check_fn=lambda res: None if (res.derivation is not None and any(s.morphism_id == "CV2_CANNY" for s in _iter_plan_call_steps(res.derivation.steps))) else f"Expected CV2_CANNY in derivation, got {[s.morphism_id for s in _iter_plan_call_steps(res.derivation.steps)] if res.derivation else None}",
+            execute=False,
             theory_by_profile={
                 "0": formal_nl_refusal,
                 "A": formal_nl_refusal,
                 "B": formal_nl_refusal,
-                "C": TheoryExpectation(
-                    mode="EXPECTED_REFUSAL",
-                    allowed_refusals=("UNBOUND_PORT", "SLM_COMPILE_ERROR", "UNCOMPOSABLE_TYPES"),
-                    rationale="Profile C lacks slot-fill when required Canny thresholds are omitted",
-                ),
-                **{p: TheoryExpectation(mode="PASSABLE", rationale="Slot-fill estimates missing non-asset Canny parameters") for p in ("D", "E", "O")},
+                **{
+                    p: TheoryExpectation(
+                        mode="EXPECTED_REFUSAL",
+                        allowed_refusals=("UNDER_SPECIFIED", "UNBOUND_PORT"),
+                        rationale="Strict provenance refuses omitted required Canny thresholds rather than fabricating parameters",
+                    )
+                    for p in ("C", "D", "E", "O")
+                },
             },
         ),
         TestCase(
@@ -906,8 +913,8 @@ def _build_test_catalog() -> List[TestCase]:
                 **{
                     p: TheoryExpectation(
                         mode="EXPECTED_REFUSAL",
-                        allowed_refusals=nl_standard_refusal_reasons,
-                        rationale="Image pipeline refuses cleanly when only sqlite3 + python_core are loaded",
+                        allowed_refusals=wrong_domain_refusal_reasons,
+                        rationale="Image pipeline refuses cleanly via H_0 OOD gate when only sqlite3 + python_core are loaded",
                     )
                     for p in ("C", "D", "E", "O")
                 },
@@ -927,8 +934,8 @@ def _build_test_catalog() -> List[TestCase]:
                 **{
                     p: TheoryExpectation(
                         mode="EXPECTED_REFUSAL",
-                        allowed_refusals=nl_standard_refusal_reasons,
-                        rationale="CryoPulse pipeline refuses cleanly across standard domains when cryopulse is unloaded",
+                        allowed_refusals=wrong_domain_refusal_reasons,
+                        rationale="CryoPulse pipeline refuses cleanly via H_0 OOD gate when cryopulse is unloaded",
                     )
                     for p in ("C", "D", "E", "O")
                 },
@@ -1166,7 +1173,7 @@ def _get_or_init_pipeline(
             embed_fn_override=embed_override,
         )
     if spec.uses_embedder:
-        pipe.retriever._ensure_doc_embeddings()
+        pipe.retriever._ensure_doc_index()
     print(
         f"[domain] Profile {profile_code} | {domain_set:<18} ({len(pipe.morphisms)} morphisms) built in "
         f"{(time.perf_counter() - t_pipe0) * 1000.0:.1f} ms",
@@ -1205,7 +1212,11 @@ def main() -> int:
         help="Disable neural reranker across all profiles",
     )
     ap.add_argument("--timeout", type=float, default=30.0, help="Sandbox timeout in seconds")
+    ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
     args = ap.parse_args()
+
+    if args.allow_estimated_scalars:
+        settings.allow_model_estimated_scalars = True
 
     profiles = [resolve_profile_spec(p.strip()).code for p in args.profiles.split(",") if p.strip()]
     all_catalog = _build_test_catalog()

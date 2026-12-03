@@ -703,13 +703,40 @@ def _generate_llama_with_optional_schema(
 
 
 def _discover_local_embedders() -> List[str]:
+    """
+    Scan MODELS_DIR/embeddings and rank models strictly via neutral model metadata:
+    asymmetric retrieval declaration first, then shallower depth / narrower hidden width,
+    with lexicographical tie-breaking (zero model-name hardcodes).
+    """
     emb_base_dir = os.path.join(MODELS_DIR, "embeddings")
     if not os.path.isdir(emb_base_dir):
         return []
-    return sorted(
-        d for d in os.listdir(emb_base_dir)
-        if os.path.isdir(os.path.join(emb_base_dir, d)) and not d.endswith("-GGUF")
-    )
+    candidates: List[Tuple[int, int, int, str]] = []
+    for d in os.listdir(emb_base_dir):
+        full_dir = os.path.join(emb_base_dir, d)
+        if not os.path.isdir(full_dir) or d.endswith("-GGUF"):
+            continue
+        task_name = _resolve_embedder_task(full_dir)
+        has_retrieval_rank = 0 if task_name == "retrieval" else 1
+        num_layers = 999
+        hidden_size = 9999
+        cfg_file = os.path.join(full_dir, "config.json")
+        if os.path.isfile(cfg_file):
+            try:
+                with open(cfg_file, "r", encoding="utf-8") as fh:
+                    cfg_data = json.load(fh)
+                if isinstance(cfg_data, dict):
+                    raw_l = cfg_data.get("num_hidden_layers") or cfg_data.get("n_layers")
+                    raw_h = cfg_data.get("hidden_size")
+                    if raw_l is not None:
+                        num_layers = int(raw_l)
+                    if raw_h is not None:
+                        hidden_size = int(raw_h)
+            except Exception:
+                pass
+        candidates.append((has_retrieval_rank, num_layers, hidden_size, d))
+    candidates.sort()
+    return [c[3] for c in candidates]
 
 
 def select_optimal_embedder(requested_name: str = "") -> str:
@@ -978,6 +1005,8 @@ def _cast_embedder_half_precision(model: Any, device: str) -> Any:
 
 def resolve_embedding_dimension(model: Any) -> int:
     """Resolve embedding dimension of a loaded SentenceTransformer model."""
+    import warnings
+
     modern = getattr(model, "get_embedding_dimension", None)
     if callable(modern):
         try:
@@ -989,7 +1018,9 @@ def resolve_embedding_dimension(model: Any) -> int:
     legacy = getattr(model, "get_sentence_embedding_dimension", None)
     if callable(legacy):
         try:
-            dim = int(legacy())
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", FutureWarning)
+                dim = int(legacy())
             if dim > 0:
                 return dim
         except Exception:

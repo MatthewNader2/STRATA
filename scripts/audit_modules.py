@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import builtins
 import collections
 import glob
 import json
@@ -26,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+from language_backend import LexicalLanguageBackend, _mask_placeholders  # noqa: E402
 from schema import (  # noqa: E402
     LayoutContract,
     ModuleManifest,
@@ -42,6 +44,72 @@ CANONICAL_LAYOUT_KEYS: Set[str] = set(LayoutContract.model_fields.keys())
 VALID_VALUE_CLASSES: Set[str] = {"data", "literal", "external_asset", "identifier", "enum"}
 VALID_RESOURCE_MODES: Set[str] = {"value", "acquire", "borrow", "release"}
 UNIVERSAL_STATES: Set[str] = set(TOP_STATES)
+
+
+BUILTIN_NAMES: Set[str] = set(dir(builtins))
+
+
+def find_unbound_template_symbols(
+    morph: Dict[str, Any],
+    *,
+    backend: LexicalLanguageBackend | None = None,
+) -> Tuple[List[str], str | None]:
+    """Verify Python-backed `code_template` has no free unbound symbols beyond imports/placeholders."""
+    tmpl = str(morph.get("code_template") or "").strip()
+    if not tmpl:
+        return [], None
+    masked, ph_map = _mask_placeholders(tmpl)
+    try:
+        tree = ast.parse(masked)
+    except SyntaxError as exc:
+        return [], f"SyntaxError: {exc.msg}"
+
+    bound: Set[str] = set(ph_map.values()) | BUILTIN_NAMES
+    for dep in (morph.get("dependencies") or ()):
+        stmt = (
+            backend.format_dependency_statement(str(dep or ""))
+            if backend is not None
+            else str(dep or "").strip()
+        )
+        if not stmt:
+            continue
+        if not stmt.startswith(("import ", "from ")):
+            stmt = f"import {stmt}"
+        try:
+            dep_tree = ast.parse(stmt)
+        except SyntaxError:
+            continue
+        for node in ast.walk(dep_tree):
+            if isinstance(node, ast.Import):
+                for al in node.names:
+                    bound.add(al.asname or al.name.split(".", 1)[0])
+            elif isinstance(node, ast.ImportFrom):
+                for al in node.names:
+                    if al.name != "*":
+                        bound.add(al.asname or al.name)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.alias):
+            bound.add(node.asname or node.name.split(".", 1)[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+        elif hasattr(ast, "MatchAs") and isinstance(node, ast.MatchAs) and node.name:
+            bound.add(node.name)
+        elif hasattr(ast, "MatchStar") and isinstance(node, ast.MatchStar) and node.name:
+            bound.add(node.name)
+
+    free = sorted({
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in bound
+    })
+    return free, None
 
 
 def _extract_meta_tokens(obj: Any) -> List[str]:
@@ -206,6 +274,9 @@ def audit_directory(
         five_axis_slots = 0
         total_slots = 0
         raw_imports = raw.get("imports")
+        lspec = raw.get("language_spec")
+        is_python_mod = not (isinstance(lspec, dict) and str(lspec.get("name") or "python").strip().lower() not in ("", "python"))
+        mod_backend = LexicalLanguageBackend(lspec) if isinstance(lspec, dict) else None
         imports_declared = isinstance(raw_imports, list)
         allowed_foreign_modules: Set[str] = {mod, "python_core"}
         if imports_declared:
@@ -217,6 +288,17 @@ def audit_directory(
             if not isinstance(morph, dict):
                 continue
             mid = str(morph.get("morphism_id") or "<unknown>")
+            if is_python_mod:
+                free_syms, syn_err = find_unbound_template_symbols(morph, backend=mod_backend)
+                if syn_err:
+                    d_counts["morphisms_unbound_symbols"] += 1
+                    schema_errors.append(f"{p.name}:{mid}: template {syn_err}")
+                elif free_syms:
+                    d_counts["morphisms_unbound_symbols"] += 1
+                    schema_errors.append(
+                        f"{p.name}:{mid}: unbound template symbol(s) {free_syms} "
+                        f"(deps={morph.get('dependencies') or []})"
+                    )
             extra_morph = sorted(set(morph.keys()) - CANONICAL_MORPHISM_KEYS)
             if extra_morph:
                 d_counts["legacy_morphism_keys"] += len(extra_morph)
@@ -356,6 +438,7 @@ def main() -> int:
     parser.add_argument("--modules-dir", type=Path, default=ROOT / "modules", help="Path to modules directory")
     parser.add_argument("--strict-five-axis", action="store_true", help="Fail if any slot lacks explicit canonical 5-axis fields")
     parser.add_argument("--strict-neutral", action="store_true", help="Fail on any legacy keys, undeclared foreign imports, collisions, or leaks")
+    parser.add_argument("--strict-symbols", action="store_true", help="Fail if any Python template references unbound free symbols")
     parser.add_argument("--include-fixtures", action="store_true", help="Also audit held-out fixture modules under benchmarks/fixtures/*/*.json")
     parser.add_argument("--json", action="store_true", help="Emit JSON report")
     args = parser.parse_args()
@@ -389,12 +472,13 @@ def main() -> int:
                 f"coercions={c.get('coercion_morphisms', 0):2d}"
             )
 
-    if rep["schema_errors"]:
+    if rep["schema_errors"] or (args.strict_symbols and rep["totals"].get("morphisms_unbound_symbols", 0) > 0):
         return 1
     t = rep["totals"]
     if args.strict_five_axis:
         if (
-            t.get("five_axis_slots", 0) < t.get("total_slots", 0)
+            t.get("morphisms_unbound_symbols", 0) > 0
+            or t.get("five_axis_slots", 0) < t.get("total_slots", 0)
             or t.get("slots_empty_carrier", 0) > 0
             or t.get("slots_empty_typestate", 0) > 0
             or t.get("slots_invalid_layout", 0) > 0

@@ -14,26 +14,35 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import inspect
 import json
+import keyword
 import math
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 try:
+    from ..config import settings
+    from ..core_calculus import validate_core_expr
     from ..intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from ..schema import (
         coerce_literal_for_slot,
         derive_value_class,
         get_attr,
         is_value_compatible_with_primitive_carrier,
+        validate_enum_slot_value,
     )
+    from ..type_system import REFINEMENT_SAT, RefinementAlgebra
     from ..utils import extract_json_object
 except (ImportError, ValueError):
+    from config import settings
+    from core_calculus import validate_core_expr
     from intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from schema import (
         coerce_literal_for_slot,
         derive_value_class,
         get_attr,
         is_value_compatible_with_primitive_carrier,
+        validate_enum_slot_value,
     )
+    from type_system import REFINEMENT_SAT, RefinementAlgebra
     from utils import extract_json_object
 
 
@@ -62,13 +71,14 @@ _TERM_JSON_SCHEMA: Dict[str, Any] = {
     "additionalProperties": False,
     "properties": {
         "id": {"type": "string"},
-        "kind": {"type": "string", "enum": ["call", "loop", "branch"]},
+        "kind": {"type": "string", "enum": ["call", "loop", "branch", "expr"]},
         "intent": {"type": "string"},
         "module_hint": {"type": ["string", "null"]},
         "inputs": {"type": "array", "maxItems": 8, "items": {"type": "string"}},
         "outputs": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
         "params": {"type": "object", "maxProperties": 12, "additionalProperties": _SCALAR_OR_LIST_SCHEMA},
         "condition": {"type": ["string", "null"]},
+        "expr": {"type": ["string", "null"]},
         "body": {"type": "array", "maxItems": 8, "items": {"type": "object"}},
         "else_body": {"type": "array", "maxItems": 8, "items": {"type": "object"}},
     },
@@ -91,15 +101,26 @@ SLM_PROGRAM_JSON_SCHEMA: Dict[str, Any] = {
     },
 }
 
+SLM_PROGRAM_TUPLE_JSON_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["terms"],
+    "additionalProperties": False,
+    "properties": {
+        **SLM_PROGRAM_JSON_SCHEMA["properties"],
+        "return_vars": {"type": ["array", "null"], "maxItems": 4, "items": {"type": "string"}},
+    },
+}
+
 SLM_SYSTEM_PROMPT_TEMPLATE = """\
-Convert every action in the user request into an ordered JSON pipeline of atomic steps.
-Loaded modules: {loaded_modules}
+Convert the user request into a minimal JSON ProgramTerm of 1 or more atomic steps (use 1 step when a single operation satisfies the request).
+Loaded modules: {loaded_modules}{available_ops_block}
 
 Output ONLY one valid JSON object with:
 - "assets": object mapping short key to every concrete input or output file path or URI verbatim from the user text (ONLY paths with file extensions or / : separators; NEVER put plain IDs, tags, or generic nouns in assets; use {{}} if none).
 - "required_modules": list of library/package names ONLY when the user explicitly writes "using X" or "in library X" (verbatim, even if NOT in Loaded modules); otherwise [].
-- "terms": list with ONE term per comma-separated action clause in the user text in order (keep each action together with all its quoted tags and "at"/"with"/"on"/"for"/"over"/"into" parameters in ONE term rather than splitting an action and its parameter into two terms; NEVER merge two separate action verbs into one term and NEVER omit any final output, export, cleanup, or teardown step stated by the user). Each term has:
+- "terms": list with ONE term per action clause in the user text in order (keep each action together with all its quoted tags and parameters in ONE term rather than splitting an action and its parameter into two terms; if candidate operations are listed above, decompose directly at their operation granularity; if the user request asks for a single operation or calculation, output ONLY 1 term; when the user asks for the same operation across multiple items or combinations, emit one term per combination; order lifecycle steps chronologically: initialize/open before use, and release/finalize resources only at the end; when using kind="loop" or kind="branch", provide both a non-empty "condition" and a non-empty "body" list of child terms; NEVER invent extra summary/output/return/teardown steps not stated by the user, NEVER merge two separate action verbs into one term, NEVER duplicate the same operation twice, and NEVER omit any final output, export, cleanup, or teardown step stated by the user). Each term has:
   - "id": "n1", "n2", ...
+  - "kind": "call" (default for any API/library/action step); ONLY use "expr" for pure inline expressions (arithmetic, indexing, comparison, len, lambda) with "expr": "<expression>", or "loop"/"branch" with nested "body"/"else_body" for explicit iteration/conditionals
   - "intent": short neutral description of that single operation
   - "module_hint": matching name from Loaded modules (or explicitly requested library name if not loaded, or null if uncertain)
   - "inputs": list of ONLY earlier term "outputs" names or "assets" keys used by this step (every "assets" key MUST be referenced in "inputs")
@@ -111,47 +132,48 @@ Output ONLY one valid JSON object with:
 SLM_FEW_SHOT_MESSAGES: List[Dict[str, str]] = [
     {
         "role": "user",
-        "content": 'load "raw.dat", transform with factor 2.5 and offset 1, and compute metric',
+        "content": 'using acme_io, read "in.bin" with tag "A1" and dims (4, 8), scale values with factor 2.0, and save to "out.bin"',
     },
     {
         "role": "assistant",
         "content": json.dumps(
             {
-                "assets": {"src": "raw.dat"},
-                "required_modules": [],
+                "assets": {"src": "in.bin", "dst": "out.bin"},
+                "required_modules": ["acme_io"],
                 "terms": [
-                    {"id": "n1", "intent": "load data from file", "module_hint": None, "inputs": ["src"], "outputs": ["d1"], "params": {}},
-                    {"id": "n2", "intent": "transform values", "module_hint": None, "inputs": ["d1"], "outputs": ["d2"], "params": {"factor": 2.5, "offset": 1}},
-                    {"id": "n3", "intent": "compute metric", "module_hint": None, "inputs": ["d2"], "outputs": ["m1"], "params": {}},
+                    {
+                        "id": "n1",
+                        "intent": "load archive",
+                        "module_hint": "acme_io",
+                        "inputs": ["src"],
+                        "outputs": ["v1"],
+                        "params": {"tag": "A1", "dims": [4, 8]},
+                    },
+                    {
+                        "id": "n2",
+                        "intent": "scale values",
+                        "module_hint": "acme_io",
+                        "inputs": ["v1"],
+                        "outputs": ["v2"],
+                        "params": {"factor": 2.0},
+                    },
+                    {
+                        "id": "n3",
+                        "intent": "save output",
+                        "module_hint": "acme_io",
+                        "inputs": ["v2", "dst"],
+                        "outputs": ["v3"],
+                        "params": {},
+                    },
                 ],
-                "deliverable": "m1",
+                "deliverable": "v3",
                 "ambiguities": [],
             }
         ),
     },
     {
         "role": "user",
-        "content": 'using demo_pkg, read "input.bin" tag "K7" at 4.2, transform format, and save to "result.bin"',
-    },
-    {
-        "role": "assistant",
-        "content": json.dumps(
-            {
-                "assets": {"src": "input.bin", "dst": "result.bin"},
-                "required_modules": ["demo_pkg"],
-                "terms": [
-                    {"id": "n1", "intent": "read data from file", "module_hint": "demo_pkg", "inputs": ["src"], "outputs": ["r1"], "params": {"tag": "K7", "level": 4.2}},
-                    {"id": "n2", "intent": "transform format", "module_hint": "demo_pkg", "inputs": ["r1"], "outputs": ["r2"], "params": {}},
-                    {"id": "n3", "intent": "save data to file", "module_hint": "demo_pkg", "inputs": ["r2", "dst"], "outputs": ["saved1"], "params": {}},
-                ],
-                "deliverable": "saved1",
-                "ambiguities": [],
-            }
-        ),
-    },
-    {
-        "role": "user",
-        "content": "initialize engine, create canvas of size (320, 240), update canvas, and shut down engine",
+        "content": 'compute score for series "alpha" with weight 3.5',
     },
     {
         "role": "assistant",
@@ -160,12 +182,16 @@ SLM_FEW_SHOT_MESSAGES: List[Dict[str, str]] = [
                 "assets": {},
                 "required_modules": [],
                 "terms": [
-                    {"id": "n1", "intent": "initialize engine", "module_hint": None, "inputs": [], "outputs": ["eng1"], "params": {}},
-                    {"id": "n2", "intent": "create canvas", "module_hint": None, "inputs": ["eng1"], "outputs": ["c1"], "params": {"size": [320, 240]}},
-                    {"id": "n3", "intent": "update canvas", "module_hint": None, "inputs": ["c1"], "outputs": ["u1"], "params": {}},
-                    {"id": "n4", "intent": "shut down engine", "module_hint": None, "inputs": [], "outputs": ["done1"], "params": {}},
+                    {
+                        "id": "n1",
+                        "intent": "compute score",
+                        "module_hint": None,
+                        "inputs": [],
+                        "outputs": ["r1"],
+                        "params": {"series": "alpha", "weight": 3.5},
+                    }
                 ],
-                "deliverable": "done1",
+                "deliverable": "r1",
                 "ambiguities": [],
             }
         ),
@@ -179,7 +205,18 @@ Rules:
 2. Output null for ANY slot whose value is NOT explicitly stated in the user request — NEVER guess, invent, or fill defaults yourself.
 3. If a slot shows a unit (e.g. unit="kg") and the user request states a quantity with a unit (e.g. "2500 g" or "2.5 kilograms"), copy that quantity string verbatim without manual unit conversion.
 4. For pair/tuple slots when the user gives a single square/isotropic integer N (e.g. size 5 for (width, height)), return [N, N].
-5. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step's clause onto an unrelated or teardown step (output null instead)."""
+5. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step's clause onto an unrelated or teardown step (output null instead).
+6. For identifier/column/key slots, ONLY bind names explicitly named as identifiers or quoted in the user request — NEVER bind ordinary prose adjectives or nouns (output null instead)."""
+
+_SCHEMA_BINDER_ESTIMATE_SYSTEM_PROMPT = """\
+You extract concrete parameter values from the user request into typed operation slots.
+Rules:
+1. Return ONLY a valid JSON object mapping each step id to an object of slot bindings.
+2. Copy EVERY explicitly stated value or unit quantity from the user request verbatim.
+3. ONLY for slots marked `required` (no default value) whose value is omitted in the user request, propose a sensible carrier- and constraint-valid value. NEVER invent filenames, URLs, or asset paths (output null if omitted).
+4. For optional slots with defaults, output null unless explicitly stated in the user request.
+5. For pair/tuple slots when the user gives a single square/isotropic integer N (e.g. size 5 for (width, height)), return [N, N].
+6. Only bind a parameter to Step nK if relevant to Step nK itself; NEVER copy unrelated parameters onto teardown steps."""
 
 
 @dataclass
@@ -197,8 +234,26 @@ class SchemaBindResult:
     invoked: bool = False
 
 
+_NUM_WORD_ONES: Dict[str, int] = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_NUM_WORD_TENS: Dict[str, int] = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_NUM_WORD_SCALES: Dict[str, int] = {
+    "hundred": 100,
+    "thousand": 1000,
+    "million": 1000000,
+}
+_CURRENCY_CHARS = "$€£¥"
+
+
 def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
-    """Scan numeric literals in `raw_prompt` without regex, ignoring identifier digits like 'X2'."""
+    """Scan numeric literals (including thousands commas, currency, %, and base-10 numeral words) without regex."""
     s = str(raw_prompt or "")
     n = len(s)
     nums: List[float] = []
@@ -208,8 +263,14 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
         is_unary_sign = (
             ch in ("+", "-")
             and (i == 0 or not (s[i - 1].isalnum() or s[i - 1] == "_"))
-            and i + 1 < n
-            and (s[i + 1].isdigit() or (s[i + 1] == "." and i + 2 < n and s[i + 2].isdigit()))
+            and (
+                (i + 1 < n and (s[i + 1].isdigit() or (s[i + 1] == "." and i + 2 < n and s[i + 2].isdigit())))
+                or (
+                    i + 2 < n
+                    and s[i + 1] in _CURRENCY_CHARS
+                    and (s[i + 2].isdigit() or (s[i + 2] == "." and i + 3 < n and s[i + 3].isdigit()))
+                )
+            )
         )
         is_start_digit = ch.isdigit() or (ch == "." and i + 1 < n and s[i + 1].isdigit())
         if is_start_digit and i > 0 and (s[i - 1].isalpha() or s[i - 1] == "_"):
@@ -224,8 +285,18 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
         start = i
         if is_unary_sign:
             i += 1
+            if i < n and s[i] in _CURRENCY_CHARS:
+                i += 1
         while i < n and s[i].isdigit():
             i += 1
+            # Consume grouped ",ddd" thousands separators cleanly without merging comma lists like "1, 2"
+            while (
+                i + 3 < n
+                and s[i] == ","
+                and s[i + 1 : i + 4].isdigit()
+                and (i + 4 == n or not s[i + 4].isdigit())
+            ):
+                i += 4
         if i < n and s[i] == "." and i + 1 < n and s[i + 1].isdigit():
             i += 1
             while i < n and s[i].isdigit():
@@ -239,13 +310,52 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
                 while i < n and s[i].isdigit():
                     i += 1
 
-        tok = s[start:i]
+        tok = "".join(c for c in s[start:i] if c not in _CURRENCY_CHARS and c != ",")
         try:
             fval = float(tok)
             if math.isfinite(fval):
                 nums.append(fval)
+                if i < n and s[i] == "%":
+                    nums.append(fval / 100.0)
         except ValueError:
             pass
+
+    # Standard base-10 mathematical numeral words (e.g. "two", "twenty-five", "two hundred")
+    raw_words: List[str] = []
+    for chunk in s.lower().split():
+        for part in chunk.split("-"):
+            cleaned = part.strip(".,;:!?()'\"[]{}$€£¥%")
+            if cleaned:
+                raw_words.append(cleaned)
+    active = False
+    total_acc = 0
+    cur_acc = 0
+    for w in raw_words:
+        if w in _NUM_WORD_ONES:
+            cur_acc += _NUM_WORD_ONES[w]
+            active = True
+        elif w in _NUM_WORD_TENS:
+            cur_acc += _NUM_WORD_TENS[w]
+            active = True
+        elif w in _NUM_WORD_SCALES:
+            scale = _NUM_WORD_SCALES[w]
+            if scale >= 1000:
+                total_acc += (cur_acc or 1) * scale
+                cur_acc = 0
+            else:
+                cur_acc = (cur_acc or 1) * scale
+            active = True
+        elif w == "and" and active:
+            continue
+        else:
+            if active:
+                nums.append(float(total_acc + cur_acc))
+                active = False
+                total_acc = 0
+                cur_acc = 0
+    if active:
+        nums.append(float(total_acc + cur_acc))
+
     return nums
 
 
@@ -291,12 +401,96 @@ def _unit_token_in_prompt(prompt_low: str, ut_l: str) -> bool:
         start = idx + 1
 
 
+def _is_syntactically_grounded_identifier(v_str: str, raw_prompt: str) -> bool:
+    """
+    Verify strictly via syntactic cues (zero English word lists) that `v_str` is an explicitly
+    named identifier in `raw_prompt`: quoted/backticked string, `_`/digit-bearing identifier,
+    or exact-case uppercase/camel identifier — rejecting unquoted all-lowercase prose words.
+    """
+    clean = v_str.strip()
+    if not clean or not raw_prompt:
+        return False
+    prompt_low = raw_prompt.lower()
+    v_low = clean.lower()
+    if f'"{v_low}"' in prompt_low or f"'{v_low}'" in prompt_low or f"`{v_low}`" in prompt_low:
+        return True
+    if "_" in clean or any(ch.isdigit() for ch in clean):
+        return _contains_bounded_token(prompt_low, v_low)
+    if any(ch.isupper() for ch in clean):
+        return _contains_bounded_token(raw_prompt, clean)
+    return False
+
+
+def _canonicalize_enum_value(val: Any, enum_values: Iterable[Any]) -> Any:
+    """
+    Delegate enum canonicalization (scalar or sequence of enums) to single-source `schema.validate_enum_slot_value`.
+    """
+    eval_list = [ev for ev in (enum_values or ()) if ev is not None]
+    if not eval_list:
+        return val
+    if isinstance(val, (list, tuple)):
+        return type(val)(_canonicalize_enum_value(item, eval_list) for item in val)
+    ok, canon = validate_enum_slot_value(val, eval_list)
+    return canon if ok else val
+
+
+def _enum_variants_for_grounding(v_str: str, enum_values: Iterable[Any]) -> Set[str]:
+    """Collect schema-driven lowercase variants for matching an enum literal in prompt text."""
+    v_low = v_str.strip().lower()
+    variants: Set[str] = {v_low}
+    v_norm = " ".join(v_low.replace("_", " ").replace("-", " ").split())
+    if v_norm:
+        variants.add(v_norm)
+    canonical = _canonicalize_enum_value(v_str, enum_values)
+    c_low = str(canonical).strip().lower()
+    c_norm = " ".join(c_low.replace("_", " ").replace("-", " ").split())
+    for base in (v_low, v_norm, c_low, c_norm):
+        if not base:
+            continue
+        variants.add(base)
+        variants.add(base.replace(" ", "_"))
+        variants.add(base.replace(" ", "-"))
+        if base.endswith("s") and len(base) > 3:
+            variants.add(base[:-1])
+        elif len(base) >= 3:
+            variants.add(base + "s")
+    return {x for x in variants if x}
+
+
+def _slot_bool_grounded_in_prompt(value: bool, slot_name: str, prompt_low: str) -> bool:
+    """Check whether a boolean slot is grounded by 'true'/'false' or its slot name token in prompt."""
+    if _contains_bounded_token(prompt_low, "true" if value else "false"):
+        return True
+    if not slot_name or not value:
+        return False
+    prompt_words = [
+        "".join(ch for ch in tok if ch.isalnum())
+        for tok in prompt_low.split()
+    ]
+    prompt_words = [w for w in prompt_words if len(w) >= 3]
+    for raw_part in slot_name.lower().split("_"):
+        part = raw_part.strip()
+        if len(part) < 4:
+            continue
+        stems = {part}
+        for suf in ("ed", "es", "d", "s"):
+            if part.endswith(suf) and len(part) - len(suf) >= 4:
+                stems.add(part[: -len(suf)])
+        for pw in prompt_words:
+            if any(pw.startswith(st) or st.startswith(pw) and len(pw) >= 4 for st in stems):
+                return True
+    return False
+
+
 def _is_grounded_in_prompt(
     value: Any,
     raw_prompt: str,
     *,
     unit_algebra: Any = None,
     slot_unit: Optional[str] = None,
+    require_syntactic_identifier: bool = False,
+    slot_name: Optional[str] = None,
+    enum_values: Optional[Iterable[Any]] = None,
     _prompt_nums: Optional[List[float]] = None,
 ) -> bool:
     """Verify strictly without regex that `value` is grounded in `raw_prompt` (exact numeric or unit-quantity match)."""
@@ -304,7 +498,7 @@ def _is_grounded_in_prompt(
         return False
     prompt_low = raw_prompt.lower()
     if isinstance(value, bool):
-        return _contains_bounded_token(prompt_low, "true" if value else "false")
+        return _slot_bool_grounded_in_prompt(value, str(slot_name or ""), prompt_low)
 
     prompt_nums = _prompt_nums if _prompt_nums is not None else _extract_prompt_numbers(raw_prompt)
     if isinstance(value, (int, float)):
@@ -338,10 +532,28 @@ def _is_grounded_in_prompt(
                         if _unit_token_in_prompt(prompt_low, utok.lower()):
                             return True
                     return False
+        if require_syntactic_identifier:
+            return _is_syntactically_grounded_identifier(v_str, raw_prompt)
         v_low = v_str.lower()
         if len(v_low) <= 2 and v_low.isalnum():
             return _contains_bounded_token(prompt_low, v_low)
-        return v_low in prompt_low
+        if v_low in prompt_low:
+            return True
+        if enum_values:
+            for evar in _enum_variants_for_grounding(v_str, enum_values):
+                if len(evar) <= 2 and evar.isalnum():
+                    if _contains_bounded_token(prompt_low, evar):
+                        return True
+                elif evar in prompt_low:
+                    return True
+        if v_str.replace(",", "").replace("-", "").replace(".", "").isdigit():
+            try:
+                f_str = float(v_str)
+                if math.isfinite(f_str) and any(abs(f_str - pn) <= 1e-9 for pn in prompt_nums):
+                    return True
+            except ValueError:
+                pass
+        return False
 
     if isinstance(value, (list, tuple)):
         return bool(value) and all(
@@ -350,6 +562,9 @@ def _is_grounded_in_prompt(
                 raw_prompt,
                 unit_algebra=unit_algebra,
                 slot_unit=slot_unit,
+                require_syntactic_identifier=require_syntactic_identifier,
+                slot_name=slot_name,
+                enum_values=enum_values,
                 _prompt_nums=prompt_nums,
             )
             for item in value
@@ -357,8 +572,18 @@ def _is_grounded_in_prompt(
     return False
 
 
+def _has_valid_file_extension(seg: str) -> bool:
+    """Return True iff `seg` ends with a valid non-numeric file extension (`stem.ext`)."""
+    if "." not in seg or ":" in seg:
+        return False
+    stem, ext = seg.rsplit(".", 1)
+    if not stem or stem.replace(".", "").isdigit():
+        return False
+    return 1 <= len(ext) <= 6 and ext[0].isascii() and ext[0].isalpha() and ext.isalnum()
+
+
 def _is_path_or_uri_shape(s: str) -> bool:
-    """Return True only if `s` has concrete URI, directory-path, or filename.ext shape."""
+    """Return True only if `s` has concrete URI, directory-path, or filename.ext shape (excluding IDs like 2022/AL2562)."""
     if not s or any(ch.isspace() for ch in s):
         return False
     if s.replace(".", "", 1).replace("-", "", 1).isdigit():
@@ -368,17 +593,16 @@ def _is_path_or_uri_shape(s: str) -> bool:
         return bool(scheme) and scheme[0].isascii() and scheme[0].isalpha() and all(
             ch.isalnum() or ch in "+-." for ch in scheme
         )
-    if "/" in s or "\\" in s:
-        return True
     if len(s) >= 3 and s[0].isascii() and s[0].isalpha() and s[1] == ":" and s[2] in ("/", "\\"):
         return True
-    if "." in s and ":" not in s:
-        stem, ext = s.rsplit(".", 1)
-        if not stem or stem.replace(".", "").isdigit():
-            return False
-        if 1 <= len(ext) <= 6 and ext[0].isascii() and ext[0].isalpha() and ext.isalnum():
+    if "/" in s or "\\" in s:
+        if s.startswith(("/", "./", "../", "~/", "\\")):
             return True
-    return False
+        if s.count("/") + s.count("\\") >= 2:
+            return True
+        last_seg = s.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        return _has_valid_file_extension(last_seg)
+    return _has_valid_file_extension(s)
 
 
 def _is_concrete_external_asset(value: Any, raw_prompt: str) -> bool:
@@ -494,7 +718,7 @@ def _normalize_param(
     force_class: Optional[str] = None,
 ) -> TermArg:
     """Normalize raw JSON param/asset while strictly checking prompt grounding (without stripping unit suffixes)."""
-    valid_classes = ("literal", "external_asset", "identifier", "enum")
+    valid_classes = ("literal", "external_asset", "identifier", "enum", "expr")
     valid_provs = ("prompt", "estimated", "default", "missing")
 
     if isinstance(raw_val, dict) and any(k in raw_val for k in ("value", "provenance", "value_class")):
@@ -520,7 +744,7 @@ def _normalize_param(
     if raw_prov == "missing" or val is None:
         return TermArg(value=None, provenance="missing", value_class=v_cls)
 
-    grounded = _is_grounded_in_prompt(val, raw_prompt)
+    grounded = _is_grounded_in_prompt(val, raw_prompt, slot_name=param_key)
     if raw_prov == "prompt" and not grounded:
         warnings.append(f"Downgraded ungrounded parameter '{param_key}'={val!r} from prompt to estimated.")
         prov = "estimated"
@@ -539,6 +763,8 @@ def _sanitize_output_ident(raw_out: str, fallback: str) -> str:
         return fallback
     if cleaned[0].isdigit():
         cleaned = f"v_{cleaned}"
+    if keyword.iskeyword(cleaned) or cleaned in ("True", "False", "None"):
+        return fallback
     return cleaned if cleaned.isidentifier() else fallback
 
 
@@ -554,8 +780,14 @@ def _build_intent_term(
     val_to_key = grounded_val_to_key if grounded_val_to_key is not None else {}
     term_id = str(raw_term.get("id") or f"n{idx_hint}").strip() or f"n{idx_hint}"
     raw_kind = str(raw_term.get("kind") or "call").strip().lower()
-    kind = raw_kind if raw_kind in ("call", "loop", "branch") else "call"
-    intent = str(raw_term.get("intent") or raw_term.get("op") or "").strip()
+    kind = raw_kind if raw_kind in ("call", "loop", "branch", "expr") else "call"
+    expr_raw = raw_term.get("expr")
+    expr_str = str(expr_raw).strip() if isinstance(expr_raw, str) and expr_raw.strip() else None
+    if kind == "expr" and not expr_str:
+        kind = "call"
+    elif kind != "expr":
+        expr_str = None
+    intent = str(raw_term.get("intent") or raw_term.get("op") or (expr_str if kind == "expr" else "") or "").strip()
 
     module_hint_raw = raw_term.get("module_hint") or raw_term.get("domain_hint")
     module_hint = str(module_hint_raw).strip() if isinstance(module_hint_raw, str) and module_hint_raw.strip() else None
@@ -684,46 +916,51 @@ def _build_intent_term(
         outputs=outputs,
         params=params,
         condition=condition,
+        expr=expr_str,
         body=body_terms,
         else_body=else_terms,
     )
 
 
-def _collect_defined_symbols(terms: List[IntentTerm], seed_syms: Set[str]) -> Set[str]:
-    syms = set(seed_syms)
+def _prune_undefined_inputs(
+    terms: List[IntentTerm],
+    initial_defined: Set[str],
+    warnings: List[str],
+) -> List[IntentTerm]:
+    """Causal sequential scope projection: drop undefined/forward-cyclic input refs, auto-wire expr/cond free vars."""
+    cur_defined = set(initial_defined)
+    out: List[IntentTerm] = []
     for term in terms:
-        if term.id:
-            syms.add(term.id)
-        for o in term.outputs:
-            if o:
-                syms.add(o)
+        new_inputs = [inp for inp in term.inputs if inp in cur_defined]
+        if len(new_inputs) != len(term.inputs):
+            dropped = [inp for inp in term.inputs if inp not in cur_defined]
+            warnings.append(f"Dropped undefined SLM input reference(s) {dropped} on term '{term.id}'.")
+        if term.kind == "expr" and term.expr:
+            eres = validate_core_expr(term.expr, cur_defined)
+            for fv in eres.free_vars:
+                if fv in cur_defined and fv not in new_inputs:
+                    new_inputs.append(fv)
+        elif term.kind in ("loop", "branch") and term.condition:
+            eres_c = validate_core_expr(term.condition, cur_defined)
+            for fv in eres_c.free_vars:
+                if fv in cur_defined and fv not in new_inputs:
+                    new_inputs.append(fv)
+        own_syms: Set[str] = ({term.id} if term.id else set()) | {o for o in term.outputs if o}
+        body_scope = cur_defined | own_syms
         if term.kind == "loop":
             lv = infer_loop_var(term)
             if lv:
-                syms.add(lv)
-        if term.body:
-            syms.update(_collect_defined_symbols(term.body, set()))
-        if term.else_body:
-            syms.update(_collect_defined_symbols(term.else_body, set()))
-    return syms
-
-
-def _prune_undefined_inputs(
-    terms: List[IntentTerm],
-    defined_syms: Set[str],
-    warnings: List[str],
-) -> List[IntentTerm]:
-    """Pure scope projection: drop undefined symbolic input references and non-block call conditions."""
-    out: List[IntentTerm] = []
-    for term in terms:
-        new_body = _prune_undefined_inputs(term.body, defined_syms, warnings) if term.body else []
-        new_else = _prune_undefined_inputs(term.else_body, defined_syms, warnings) if term.else_body else []
-        new_inputs = [inp for inp in term.inputs if inp in defined_syms]
-        if len(new_inputs) != len(term.inputs):
-            dropped = [inp for inp in term.inputs if inp not in defined_syms]
-            warnings.append(f"Dropped undefined SLM input reference(s) {dropped} on term '{term.id}'.")
-        new_cond = None if (term.kind == "call" and term.condition is not None) else term.condition
-        if len(new_inputs) != len(term.inputs) or new_cond != term.condition or term.body or term.else_body:
+                body_scope = body_scope | {lv}
+        new_body = _prune_undefined_inputs(term.body, body_scope, warnings) if term.body else []
+        else_scope = cur_defined | ({term.id} if term.id else set())
+        new_else = _prune_undefined_inputs(term.else_body, else_scope, warnings) if term.else_body else []
+        new_cond = None if (term.kind in ("call", "expr") and term.condition is not None) else term.condition
+        if (
+            new_inputs != term.inputs
+            or new_cond != term.condition
+            or term.body
+            or term.else_body
+        ):
             out.append(
                 term.model_copy(
                     update={
@@ -736,10 +973,21 @@ def _prune_undefined_inputs(
             )
         else:
             out.append(term)
+        cur_defined.update(own_syms)
     return out
 
 
-def parse_slm_json_to_program_term(raw_text: str, raw_prompt: str) -> FrontendCompileResult:
+def parse_slm_json_to_program_term(
+    raw_text: str,
+    raw_prompt: str,
+    *,
+    initial_context: Optional[Dict[str, str]] = None,
+    function_name: Optional[str] = None,
+    function_params: Iterable[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    target_var: Optional[str] = None,
+    return_vars: Iterable[str] = (),
+) -> FrontendCompileResult:
     """Parse Stage-1 JSON output into a validated ProgramTerm without heuristic text recovery."""
     warnings: List[str] = []
     data = extract_json_object(str(raw_text or ""))
@@ -773,12 +1021,21 @@ def parse_slm_json_to_program_term(raw_text: str, raw_prompt: str) -> FrontendCo
 
     output_remap: Dict[str, str] = {}
     terms: List[IntentTerm] = []
+    seen_term_ids: Set[str] = set()
     for idx, rt in enumerate(raw_terms, start=1):
         if not isinstance(rt, dict):
             return FrontendCompileResult(ok=False, term=None, error=f"Term entry at index {idx - 1} is not a JSON object.")
         term_obj = _build_intent_term(rt, str(idx), raw_prompt, assets_out, warnings, grounded_val_to_key, output_remap)
         if not term_obj.intent:
             return FrontendCompileResult(ok=False, term=None, error=f"IntentTerm '{term_obj.id}' has empty intent.")
+        if term_obj.id in seen_term_ids:
+            fresh_tid = f"n{idx}"
+            suf = 2
+            while fresh_tid in seen_term_ids:
+                fresh_tid = f"n{idx}_{suf}"
+                suf += 1
+            term_obj = term_obj.model_copy(update={"id": fresh_tid})
+        seen_term_ids.add(term_obj.id)
         terms.append(term_obj)
 
     raw_deliv = data.get("deliverable")
@@ -786,9 +1043,24 @@ def parse_slm_json_to_program_term(raw_text: str, raw_prompt: str) -> FrontendCo
     if deliverable is not None:
         deliverable = output_remap.get(deliverable, deliverable)
 
-    terms, deliverable = _ssa_rename_terms(terms, set(assets_out.keys()), deliverable)
-    all_defined_syms = _collect_defined_symbols(terms, set(assets_out.keys()))
-    terms = _prune_undefined_inputs(terms, all_defined_syms, warnings)
+    init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
+    fn_params = [str(p).strip() for p in function_params if str(p).strip()]
+    fn_defs = dict(function_defaults or {})
+    tgt_var = str(target_var).strip() if isinstance(target_var, str) and target_var.strip() else None
+    caller_ret_vars = [str(r).strip() for r in (return_vars or ()) if str(r).strip()]
+    if caller_ret_vars:
+        ret_vars = caller_ret_vars
+    else:
+        raw_rv = data.get("return_vars") or []
+        ret_vars = (
+            [output_remap.get(str(r).strip(), str(r).strip()) for r in raw_rv if isinstance(r, str) and str(r).strip()]
+            if isinstance(raw_rv, list)
+            else []
+        )
+    pre_bound_syms = set(assets_out.keys()) | set(init_ctx.keys()) | set(fn_params)
+
+    terms, deliverable = _ssa_rename_terms(terms, pre_bound_syms, deliverable)
+    terms = _prune_undefined_inputs(terms, pre_bound_syms, warnings)
 
     raw_amb = data.get("ambiguities") or []
     ambiguities = [str(a).strip() for a in raw_amb if isinstance(a, str) and str(a).strip()] if isinstance(raw_amb, list) else []
@@ -815,6 +1087,12 @@ def parse_slm_json_to_program_term(raw_text: str, raw_prompt: str) -> FrontendCo
             required_modules=req_mods,
             deliverable=deliverable,
             ambiguities=ambiguities,
+            initial_context=init_ctx,
+            function_name=function_name,
+            function_params=fn_params,
+            function_defaults=fn_defs,
+            target_var=tgt_var,
+            return_vars=ret_vars,
         )
     except Exception as exc:
         return FrontendCompileResult(ok=False, term=None, error=f"ProgramTerm schema validation failed: {exc}", warnings=warnings)
@@ -830,6 +1108,15 @@ def compile_neural_program_term(
     prompt: str,
     generate_fn: Callable[..., str],
     loaded_modules: Iterable[str] = (),
+    candidate_signatures: Iterable[str] = (),
+    *,
+    initial_context: Optional[Dict[str, str]] = None,
+    function_name: Optional[str] = None,
+    function_params: Iterable[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    target_var: Optional[str] = None,
+    return_vars: Iterable[str] = (),
+    repair_feedback: Optional[str] = None,
 ) -> FrontendCompileResult:
     """Invoke `generate_fn(prompt, schema, system_prompt)` and compile the response into ProgramTerm."""
     text = str(prompt or "").strip()
@@ -837,7 +1124,42 @@ def compile_neural_program_term(
         return FrontendCompileResult(ok=False, term=None, error="Empty prompt.")
     mods = sorted({str(m).strip() for m in loaded_modules if str(m).strip()})
     mod_str = ", ".join(mods) if mods else "(infer purely from neutral API operations)"
-    sys_prompt = SLM_SYSTEM_PROMPT_TEMPLATE.format(loaded_modules=mod_str)
+    sigs = [str(s).strip() for s in candidate_signatures if str(s).strip()]
+    if sigs:
+        avail_block = (
+            "\nRelevant available operations (reference only; do NOT invent steps not requested by the user):\n"
+            + "\n".join(sigs)
+            + "\n"
+        )
+    else:
+        avail_block = ""
+    init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
+    fn_params = [str(p).strip() for p in function_params if str(p).strip()]
+    ctx_items = [f"{k}: {v}" for k, v in sorted(init_ctx.items())]
+    for fp in fn_params:
+        if fp not in init_ctx:
+            ctx_items.append(f"{fp}: any")
+    if ctx_items:
+        avail_block += (
+            "\nPre-bound context variables (available directly in term inputs; do NOT re-bind as file assets): "
+            + ", ".join(ctx_items)
+            + "\n"
+        )
+    if target_var and str(target_var).strip():
+        avail_block += f"\nTarget output variable: {str(target_var).strip()}\n"
+    if ctx_items or (target_var and str(target_var).strip()):
+        avail_block += (
+            'For inline arithmetic/indexing/slicing over context variables use kind="expr" with "expr"; '
+            'for tuple returns set "return_vars": ["v1", "v2"].\n'
+        )
+    sys_prompt = SLM_SYSTEM_PROMPT_TEMPLATE.format(loaded_modules=mod_str, available_ops_block=avail_block)
+    user_input = text
+    if repair_feedback and str(repair_feedback).strip():
+        user_input = (
+            f"{text}\n\n"
+            "[Static Verification Diagnostic from previous attempt — fix the decomposition using ONLY loaded operations and user-stated parameters]\n"
+            f"{str(repair_feedback).strip()}"
+        )
     accepts_few_shot = False
     try:
         sig = inspect.signature(generate_fn)
@@ -846,14 +1168,25 @@ def compile_neural_program_term(
         )
     except (TypeError, ValueError):
         accepts_few_shot = False
+    active_schema = SLM_PROGRAM_TUPLE_JSON_SCHEMA if (function_name or return_vars) else SLM_PROGRAM_JSON_SCHEMA
     try:
         if accepts_few_shot:
-            raw_resp = generate_fn(text, SLM_PROGRAM_JSON_SCHEMA, sys_prompt, few_shot=list(SLM_FEW_SHOT_MESSAGES))
+            active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
+            raw_resp = generate_fn(user_input, active_schema, sys_prompt, few_shot=active_few_shot)
         else:
-            raw_resp = generate_fn(text, SLM_PROGRAM_JSON_SCHEMA, sys_prompt)
+            raw_resp = generate_fn(user_input, active_schema, sys_prompt)
     except Exception as exc:
         return FrontendCompileResult(ok=False, term=None, error=f"SLM generation failed: {exc}")
-    return parse_slm_json_to_program_term(raw_resp, text)
+    return parse_slm_json_to_program_term(
+        raw_resp,
+        text,
+        initial_context=init_ctx,
+        function_name=function_name,
+        function_params=fn_params,
+        function_defaults=function_defaults,
+        target_var=target_var,
+        return_vars=return_vars,
+    )
 
 
 class IntentDecomposer:
@@ -862,20 +1195,51 @@ class IntentDecomposer:
     def __init__(self, generate_fn: Callable[..., str]) -> None:
         self.generate_fn = generate_fn
 
-    def compile(self, prompt: str, loaded_modules: Iterable[str] = ()) -> FrontendCompileResult:
-        return compile_neural_program_term(prompt, self.generate_fn, loaded_modules=loaded_modules)
+    def compile(
+        self,
+        prompt: str,
+        loaded_modules: Iterable[str] = (),
+        candidate_signatures: Iterable[str] = (),
+        *,
+        initial_context: Optional[Dict[str, str]] = None,
+        function_name: Optional[str] = None,
+        function_params: Iterable[str] = (),
+        function_defaults: Optional[Dict[str, Any]] = None,
+        target_var: Optional[str] = None,
+        return_vars: Iterable[str] = (),
+        repair_feedback: Optional[str] = None,
+    ) -> FrontendCompileResult:
+        return compile_neural_program_term(
+            prompt,
+            self.generate_fn,
+            loaded_modules=loaded_modules,
+            candidate_signatures=candidate_signatures,
+            initial_context=initial_context,
+            function_name=function_name,
+            function_params=function_params,
+            function_defaults=function_defaults,
+            target_var=target_var,
+            return_vars=return_vars,
+            repair_feedback=repair_feedback,
+        )
 
 
 def _slot_to_nullable_json_schema(slot_obj: Any) -> Dict[str, Any]:
     """Convert a domain SlotSpec into a GBNF-compatible nullable JSON Schema allowing explicit null abstention."""
+    car = str(get_attr(slot_obj, "carrier", None) or get_attr(slot_obj, "type_name", "") or "any").strip()
+    base = car.split("[", 1)[0].strip().lower()
     enum_vals = get_attr(slot_obj, "enum_values", None)
     if enum_vals:
+        if base in ("list", "tuple", "sequence", "array"):
+            return {
+                "type": ["array", "null"],
+                "maxItems": 8,
+                "items": {"enum": list(enum_vals)},
+            }
         opts = list(enum_vals)
         if None not in opts:
             opts.append(None)
         return {"enum": opts}
-    car = str(get_attr(slot_obj, "carrier", None) or get_attr(slot_obj, "type_name", "") or "any").strip()
-    base = car.split("[", 1)[0].strip().lower()
     if get_attr(slot_obj, "unit", None) and base in ("int", "integer", "float", "number", "scalar"):
         return {"type": ["number", "string", "null"]}
     if base in ("int", "integer"):
@@ -893,7 +1257,32 @@ def _slot_to_nullable_json_schema(slot_obj: Any) -> Dict[str, Any]:
             "items": {"type": ["string", "number", "integer", "boolean"]},
         }
     if base in ("dict", "mapping"):
+        s_meta = get_attr(slot_obj, "schema_meta", None)
+        sub_props = s_meta.get("properties") if isinstance(s_meta, dict) else None
+        if isinstance(sub_props, dict) and 1 <= len(sub_props) <= 6:
+            json_type_map = {
+                "int": "integer",
+                "integer": "integer",
+                "float": "number",
+                "number": "number",
+                "bool": "boolean",
+                "boolean": "boolean",
+                "str": "string",
+                "string": "string",
+            }
+            prop_schemas = {
+                str(pk): {"type": [json_type_map.get(str(pt).strip().lower(), "string"), "null"]}
+                for pk, pt in sub_props.items()
+            }
+            return {
+                "anyOf": [
+                    {"type": "object", "properties": prop_schemas, "additionalProperties": True},
+                    {"type": "null"},
+                ]
+            }
         return {"type": ["object", "null"]}
+    if base == "axis":
+        return {"type": ["integer", "string", "null"]}
     return {"type": ["string", "number", "integer", "boolean", "null"]}
 
 
@@ -906,6 +1295,13 @@ def _merge_nullable_schemas(s1: Dict[str, Any], s2: Dict[str, Any]) -> Dict[str,
             if x not in merged_enum:
                 merged_enum.append(x)
         return {"enum": merged_enum}
+    if "items" in s1 and "items" in s2 and isinstance(s1["items"], dict) and isinstance(s2["items"], dict):
+        if "enum" in s1["items"] and "enum" in s2["items"]:
+            merged_items_enum = list(s1["items"]["enum"])
+            for x in s2["items"]["enum"]:
+                if x not in merged_items_enum:
+                    merged_items_enum.append(x)
+            return {"type": ["array", "null"], "maxItems": 8, "items": {"enum": merged_items_enum}}
     t1 = s1.get("type")
     t2 = s2.get("type")
     if t1 and t2 and "items" not in s1 and "items" not in s2:
@@ -918,15 +1314,33 @@ def _merge_nullable_schemas(s1: Dict[str, Any], s2: Dict[str, Any]) -> Dict[str,
     return s1
 
 
-def _update_terms_params(terms: List[IntentTerm], updates_by_term: Dict[str, Dict[str, TermArg]]) -> List[IntentTerm]:
+def _update_terms_params(
+    terms: List[IntentTerm],
+    updates_by_term: Dict[str, Dict[str, TermArg]],
+    drops_by_term: Optional[Dict[str, Set[str]]] = None,
+    inputs_adds_by_term: Optional[Dict[str, List[str]]] = None,
+) -> List[IntentTerm]:
+    drops_map = drops_by_term or {}
+    inps_map = inputs_adds_by_term or {}
     out: List[IntentTerm] = []
     for term in terms:
-        upd_body = _update_terms_params(term.body, updates_by_term) if term.body else []
-        upd_else = _update_terms_params(term.else_body, updates_by_term) if term.else_body else []
-        if term.id in updates_by_term:
-            merged_params = dict(term.params)
-            merged_params.update(updates_by_term[term.id])
-            out.append(term.model_copy(update={"params": merged_params, "body": upd_body, "else_body": upd_else}))
+        upd_body = _update_terms_params(term.body, updates_by_term, drops_map, inps_map) if term.body else []
+        upd_else = _update_terms_params(term.else_body, updates_by_term, drops_map, inps_map) if term.else_body else []
+        t_drops = drops_map.get(term.id) or set()
+        t_inps = inps_map.get(term.id) or []
+        if term.id in updates_by_term or t_drops or t_inps:
+            merged_params = {pk: pv for pk, pv in term.params.items() if pk not in t_drops}
+            if term.id in updates_by_term:
+                merged_params.update(updates_by_term[term.id])
+            merged_inputs = list(term.inputs)
+            for sym in t_inps:
+                if sym not in merged_inputs:
+                    merged_inputs.append(sym)
+            out.append(
+                term.model_copy(
+                    update={"params": merged_params, "inputs": merged_inputs, "body": upd_body, "else_body": upd_else}
+                )
+            )
         elif term.body or term.else_body:
             out.append(term.model_copy(update={"body": upd_body, "else_body": upd_else}))
         else:
@@ -947,6 +1361,33 @@ def _contains_grounded_asset_value(val: Any, grounded_asset_vals: Set[str]) -> b
     return False
 
 
+def _numeric_scalar_value(val: Any) -> Optional[float]:
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        fval = float(val)
+        return fval if math.isfinite(fval) else None
+    if isinstance(val, str):
+        s = val.strip().replace(",", "")
+        if not s:
+            return None
+        try:
+            fval = float(s)
+            return fval if math.isfinite(fval) else None
+        except ValueError:
+            return None
+    return None
+
+
+def _slot_name_in_prompt(slot_name: str, prompt_low: str) -> bool:
+    if _contains_bounded_token(prompt_low, slot_name.lower()):
+        return True
+    for part in slot_name.lower().split("_"):
+        if len(part) >= 3 and _contains_bounded_token(prompt_low, part):
+            return True
+    return False
+
+
 class SchemaGroundedBinder:
     """
     Stage 2 closed-loop GBNF parameter binder.
@@ -963,11 +1404,13 @@ class SchemaGroundedBinder:
         top_m: int = 3,
         max_slots_per_term: int = 12,
         max_batch_leaves: int = 36,
+        allow_estimated_scalars: Optional[bool] = None,
     ) -> None:
         self.generate_fn = generate_fn
         self.top_m = max(1, int(top_m))
         self.max_slots_per_term = max(1, int(max_slots_per_term))
         self.max_batch_leaves = max(1, int(max_batch_leaves))
+        self.allow_estimated_scalars = allow_estimated_scalars
 
     @staticmethod
     def _already_prompt_bound_compatible(
@@ -975,10 +1418,15 @@ class SchemaGroundedBinder:
         slot_name: str,
         slot_obj: Any,
         unit_algebra: Any,
+        *,
+        raw_prompt: str = "",
     ) -> bool:
         existing = term.params.get(slot_name)
         if existing is None or existing.provenance != "prompt" or existing.value is None:
             return False
+        if derive_value_class(slot_obj) == "identifier" and raw_prompt:
+            if not _is_grounded_in_prompt(existing.value, raw_prompt, require_syntactic_identifier=True):
+                return False
         try:
             coerced = coerce_literal_for_slot(existing.value, slot_obj, unit_algebra=unit_algebra)
         except ValueError:
@@ -987,8 +1435,10 @@ class SchemaGroundedBinder:
             return False
         if derive_value_class(slot_obj) == "enum":
             enum_vals = get_attr(slot_obj, "enum_values", None) or ()
-            if enum_vals and coerced not in enum_vals and str(coerced) not in {str(ev) for ev in enum_vals}:
-                return False
+            if enum_vals:
+                ok_e, _ = validate_enum_slot_value(coerced, slot_obj)
+                if not ok_e:
+                    return False
         return True
 
     def bind(
@@ -997,10 +1447,17 @@ class SchemaGroundedBinder:
         candidates_by_term: Dict[str, List[Any]],
         *,
         unit_algebra: Any = None,
+        allow_estimated_scalars: Optional[bool] = None,
     ) -> SchemaBindResult:
         if program.source_mode != "slm_compiled" or not program.raw_prompt:
             return SchemaBindResult(program=program, invoked=False)
 
+        if allow_estimated_scalars is not None:
+            eff_est = bool(allow_estimated_scalars)
+        elif self.allow_estimated_scalars is not None:
+            eff_est = bool(self.allow_estimated_scalars)
+        else:
+            eff_est = bool(settings.allow_model_estimated_scalars)
         raw_prompt = program.raw_prompt
         prompt_nums = _extract_prompt_numbers(raw_prompt)
         grounded_asset_vals = {
@@ -1009,17 +1466,32 @@ class SchemaGroundedBinder:
             if v is not None and str(v).strip()
         }
         warnings: List[str] = []
+        drops_by_term: Dict[str, Set[str]] = {}
+        inputs_adds_by_term: Dict[str, List[str]] = {}
+        known_data_symbols: Set[str] = {
+            str(k).strip().lstrip("$")
+            for k in (getattr(program, "initial_context", None) or {}).keys()
+            if str(k).strip()
+        }
 
         # Build per-term ordered candidate slot specifications
         term_specs: List[Tuple[IntentTerm, Dict[str, Dict[str, Any]]]] = []
         for term in program.flatten_terms():
             if term.kind != "call":
+                for out_name in (term.outputs or ()):
+                    if str(out_name).strip():
+                        known_data_symbols.add(str(out_name).strip())
                 continue
             cands = (candidates_by_term.get(term.id) or ())[: self.top_m]
             if not cands:
+                for out_name in (term.outputs or ()):
+                    if str(out_name).strip():
+                        known_data_symbols.add(str(out_name).strip())
                 continue
 
             slot_records: Dict[str, Dict[str, Any]] = {}
+            data_slot_candidates: Set[str] = set()
+            non_data_slot_candidates: Set[str] = set()
             for cand in cands:
                 morph = get_attr(cand, "morphism", cand)
                 raw_dom = get_attr(morph, "domain", {}) or {}
@@ -1028,9 +1500,31 @@ class SchemaGroundedBinder:
                 for sname, s_obj in raw_dom.items():
                     s_key = str(sname)
                     vc = derive_value_class(s_obj)
+                    if vc == "data":
+                        data_slot_candidates.add(s_key)
+                        continue
+                    non_data_slot_candidates.add(s_key)
                     if vc not in ("literal", "enum", "identifier"):
                         continue
-                    if self._already_prompt_bound_compatible(term, s_key, s_obj, unit_algebra):
+                    existing = term.params.get(s_key)
+                    if (
+                        vc == "identifier"
+                        and existing is not None
+                        and existing.provenance == "prompt"
+                        and existing.value is not None
+                        and not _is_grounded_in_prompt(
+                            existing.value, raw_prompt, require_syntactic_identifier=True
+                        )
+                    ):
+                        t_drops = drops_by_term.setdefault(term.id, set())
+                        if s_key not in t_drops:
+                            t_drops.add(s_key)
+                            warnings.append(
+                                f"Stripped ungrounded Stage-1 prose identifier '{term.id}.{s_key}'={existing.value!r}."
+                            )
+                    if self._already_prompt_bound_compatible(
+                        term, s_key, s_obj, unit_algebra, raw_prompt=raw_prompt
+                    ):
                         continue
 
                     sch = _slot_to_nullable_json_schema(s_obj)
@@ -1059,6 +1553,8 @@ class SchemaGroundedBinder:
                     else:
                         rec["schema"] = _merge_nullable_schemas(rec["schema"], sch)
                         rec["required"] = rec["required"] or is_req
+                        if vc == "identifier":
+                            rec["value_class"] = "identifier"
                         if rec["default_value"] is None and def_val is not None:
                             rec["default_value"] = def_val
                         if not rec["unit"] and slot_unit:
@@ -1069,6 +1565,22 @@ class SchemaGroundedBinder:
                             if ev not in rec["enum_values"]:
                                 rec["enum_values"].append(ev)
                         rec["slot_objs"].append(s_obj)
+
+            data_only_slots = data_slot_candidates - non_data_slot_candidates
+            for pk, pv in list(term.params.items()):
+                if pk in data_only_slots and isinstance(pv.value, str):
+                    sym_cand = pv.value.strip().lstrip("$")
+                    if sym_cand in known_data_symbols:
+                        drops_by_term.setdefault(term.id, set()).add(pk)
+                        inps_list = inputs_adds_by_term.setdefault(term.id, [])
+                        if sym_cand not in inps_list:
+                            inps_list.append(sym_cand)
+                        warnings.append(
+                            f"Promoted data symbol '{term.id}.{pk}'={pv.value!r} from params to inputs."
+                        )
+            for out_name in (term.outputs or ()):
+                if str(out_name).strip():
+                    known_data_symbols.add(str(out_name).strip())
 
             if not slot_records:
                 continue
@@ -1083,6 +1595,12 @@ class SchemaGroundedBinder:
             term_specs.append((term, term_slots))
 
         if not term_specs:
+            if drops_by_term or inputs_adds_by_term:
+                updated_terms = _update_terms_params(
+                    program.terms, {}, drops_by_term, inputs_adds_by_term
+                )
+                updated_prog = program.model_copy(update={"terms": updated_terms})
+                return SchemaBindResult(program=updated_prog, warnings=warnings, invoked=False)
             return SchemaBindResult(program=program, warnings=[], invoked=False)
 
         # Partition terms into batched GBNF calls bounded by max_batch_leaves
@@ -1106,6 +1624,7 @@ class SchemaGroundedBinder:
             prompt_sections: List[str] = [f"User request: {raw_prompt}", "", "Target operation steps and slots:"]
 
             for term, term_slots in batch:
+                t_drops = drops_by_term.get(term.id) or set()
                 slot_props = {sk: srec["schema"] for sk, srec in term_slots.items()}
                 batch_props[term.id] = {
                     "type": "object",
@@ -1117,7 +1636,10 @@ class SchemaGroundedBinder:
                 hint_pairs = [
                     f"{pk}={pv.value!r}"
                     for pk, pv in term.params.items()
-                    if pv.provenance == "prompt" and pv.value is not None and pv.value_class != "external_asset"
+                    if pk not in t_drops
+                    and pv.provenance == "prompt"
+                    and pv.value is not None
+                    and pv.value_class != "external_asset"
                 ]
                 hint_str = f" (extracted hints: {', '.join(hint_pairs)})" if hint_pairs else ""
                 prompt_sections.append(f"Step {term.id} ({term.intent}){hint_str}:")
@@ -1138,8 +1660,11 @@ class SchemaGroundedBinder:
                 "required": [term.id for term, _ in batch],
             }
             user_msg = "\n".join(prompt_sections)
+            sys_prompt_stage2 = (
+                _SCHEMA_BINDER_ESTIMATE_SYSTEM_PROMPT if eff_est else _SCHEMA_BINDER_SYSTEM_PROMPT
+            )
             try:
-                raw_out = self.generate_fn(user_msg, batch_schema, _SCHEMA_BINDER_SYSTEM_PROMPT)
+                raw_out = self.generate_fn(user_msg, batch_schema, sys_prompt_stage2)
             except Exception as exc:
                 warnings.append(f"Stage-2 schema binding failed: {exc}")
                 continue
@@ -1154,23 +1679,57 @@ class SchemaGroundedBinder:
                 if not isinstance(t_raw, dict):
                     continue
                 t_updates: Dict[str, TermArg] = {}
+                required_bound_nums: List[float] = []
+                required_bound_strs: Set[str] = set()
+                prompt_low = raw_prompt.lower()
+                for sk_prev, prev_arg in (term.params or {}).items():
+                    if prev_arg is not None and prev_arg.provenance == "prompt" and prev_arg.value_class != "external_asset":
+                        f_prev = _numeric_scalar_value(prev_arg.value)
+                        if f_prev is not None:
+                            required_bound_nums.append(f_prev)
+                        if prev_arg.value is not None and str(prev_arg.value).strip():
+                            required_bound_strs.add(str(prev_arg.value).strip().lower())
                 for sk, srec in term_slots.items():
                     if sk not in t_raw or t_raw[sk] is None:
                         continue
                     val = t_raw[sk]
+                    if srec["enum_values"]:
+                        val = _canonicalize_enum_value(val, srec["enum_values"])
                     if grounded_asset_vals and _contains_grounded_asset_value(val, grounded_asset_vals):
                         warnings.append(
                             f"Rejected Stage-2 asset-channel leakage '{term.id}.{sk}'={val!r} already bound as external asset."
                         )
                         continue
+                    is_req_no_def = bool(srec["required"]) and srec["default_value"] is None
                     slot_unit = srec["unit"]
-                    if not _is_grounded_in_prompt(
+                    is_ident_slot = srec["value_class"] == "identifier"
+                    is_grounded = _is_grounded_in_prompt(
                         val,
                         raw_prompt,
                         unit_algebra=unit_algebra,
                         slot_unit=slot_unit,
+                        require_syntactic_identifier=is_ident_slot,
+                        slot_name=sk,
+                        enum_values=srec["enum_values"],
                         _prompt_nums=prompt_nums,
-                    ):
+                    )
+                    if is_grounded and not is_req_no_def:
+                        f_cur = _numeric_scalar_value(val)
+                        v_cur_s = str(val).strip().lower()
+                        is_dup_num = f_cur is not None and any(abs(f_cur - rf) <= 1e-9 for rf in required_bound_nums)
+                        is_dup_str = bool(v_cur_s) and srec["default_value"] is not None and v_cur_s in required_bound_strs
+                        if (is_dup_num or is_dup_str) and not _slot_name_in_prompt(sk, prompt_low):
+                            warnings.append(
+                                f"Skipped duplicate optional Stage-2 binding '{term.id}.{sk}'={val!r}."
+                            )
+                            continue
+                    can_estimate = (
+                        not is_grounded
+                        and eff_est
+                        and srec["value_class"] != "external_asset"
+                        and is_req_no_def
+                    )
+                    if not is_grounded and not can_estimate:
                         warnings.append(
                             f"Rejected ungrounded Stage-2 binding '{term.id}.{sk}'={val!r} absent from user prompt."
                         )
@@ -1192,10 +1751,20 @@ class SchemaGroundedBinder:
                             continue
                         if not is_value_compatible_with_primitive_carrier(coerced, s_obj):
                             continue
-                        if srec["value_class"] == "enum":
-                            evals = get_attr(s_obj, "enum_values", None) or ()
-                            if evals and coerced not in evals and str(coerced) not in {str(ev) for ev in evals}:
+                        evals = get_attr(s_obj, "enum_values", None) or ()
+                        if srec["value_class"] == "enum" and evals:
+                            ok_e, _ = validate_enum_slot_value(coerced, s_obj)
+                            if not ok_e:
                                 continue
+                        if not is_grounded:
+                            invs = get_attr(s_obj, "invariants", ()) or ()
+                            if invs:
+                                st, _ = RefinementAlgebra.from_invariants(invs).evaluate_literal(
+                                    coerced,
+                                    enum_values=evals or None,
+                                )
+                                if st != REFINEMENT_SAT:
+                                    continue
                         compatible_any = True
                         break
                     if not compatible_any:
@@ -1203,18 +1772,31 @@ class SchemaGroundedBinder:
                             f"Rejected carrier-incompatible Stage-2 binding '{term.id}.{sk}'={val!r}."
                         )
                         continue
+                    prov_str = "prompt" if is_grounded else "estimated"
+                    if not is_grounded:
+                        warnings.append(
+                            f"Accepted model-estimated scalar '{term.id}.{sk}'={val!r} (allow_model_estimated_scalars=True)."
+                        )
+                    if is_grounded and is_req_no_def:
+                        f_bound = _numeric_scalar_value(val)
+                        if f_bound is not None:
+                            required_bound_nums.append(f_bound)
+                        if val is not None and str(val).strip():
+                            required_bound_strs.add(str(val).strip().lower())
                     t_updates[sk] = TermArg(
                         value=val,
-                        provenance="prompt",
+                        provenance=prov_str,
                         value_class=srec["value_class"],
                     )
                 if t_updates:
                     updates_by_term[term.id] = t_updates
 
-        if not updates_by_term:
+        if not updates_by_term and not drops_by_term and not inputs_adds_by_term:
             return SchemaBindResult(program=program, warnings=warnings, invoked=True)
 
-        updated_terms = _update_terms_params(program.terms, updates_by_term)
+        updated_terms = _update_terms_params(
+            program.terms, updates_by_term, drops_by_term, inputs_adds_by_term
+        )
         updated_prog = program.model_copy(update={"terms": updated_terms})
         return SchemaBindResult(program=updated_prog, warnings=warnings, invoked=True)
 
@@ -1225,9 +1807,15 @@ def bind_program_to_schemas(
     generate_fn: Callable[..., str],
     *,
     unit_algebra: Any = None,
+    allow_estimated_scalars: Optional[bool] = None,
 ) -> SchemaBindResult:
     """Functional helper executing Stage 2 closed-loop schema-grounded binding."""
-    return SchemaGroundedBinder(generate_fn).bind(program, candidates_by_term, unit_algebra=unit_algebra)
+    return SchemaGroundedBinder(generate_fn, allow_estimated_scalars=allow_estimated_scalars).bind(
+        program,
+        candidates_by_term,
+        unit_algebra=unit_algebra,
+        allow_estimated_scalars=allow_estimated_scalars,
+    )
 
 
 __all__ = [

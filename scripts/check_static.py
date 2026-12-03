@@ -45,6 +45,7 @@ CLEAN_CORE_MODULES = {
     "src/morphism_retriever.py",
     "src/categorical_planner.py",
     "src/derivation_lowerer.py",
+    "src/bidirectional_elaborator.py",
     "src/profile_adapters.py",
     "src/strata_pipeline.py",
     "src/language_backend.py",

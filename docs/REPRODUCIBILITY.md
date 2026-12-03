@@ -1,24 +1,24 @@
-# STRATA v2 Artifact Evaluation & Reproducibility Guide
+# STRATA (`0.1.0-alpha`) Artifact Evaluation & Reproducibility Guide
 
-This document provides exact instructions for reproducing STRATA v2's static neutrality audits, formal type-theory invariants, unit/integration suite, 7-profile empirical matrix, and comparative cross-model benchmarks.
+This guide provides exact, reproducible commands for verifying STRATA's static neutrality audits, formal soundness invariants, deterministic test suite, local single-GPU verification matrix, and all Phase 6 internal and neutral external evaluations on **\$0 local compute**.
 
 ---
 
 ## 1. Hardware & Environment Profiles
 
-| Tier | Capabilities Tested | Hardware Requirements | Neural Models Required |
+| Tier | Capabilities Verified | Hardware Requirements | Neural Weights Required |
 | :--- | :--- | :--- | :--- |
-| **Core / Profile 0** | Static gates, tree linter/auditor, SQLite v4 compilation, 41 pytest tests, Profile 0 synthesis & sandbox execution | Any Linux/macOS Python 3.10+ CPU (`>= 4 GB` RAM) | **None** |
-| **Local SLM (Profiles A–O)** | 7-profile `test.py --early-stop` (`178` assertions) & `benchmarks/run_local.py --arm strata_v2` | Linux x86_64 with NVIDIA GPU (`>= 4 GB` VRAM) or modern CPU (`>= 8 GB` RAM) | Nano embedder + `0.8B` GGUF SLM (`scripts/download_model.py --tier default`) |
-| **Colab T4 / AI Studio** | Frontier 20B–35B comparative baselines (`Pure`, `SKILL.md`, `SKILL.md+Haystack`) | Google Colab T4 (`16 GB` VRAM) or Google AI Studio API | Auto-downloaded in `benchmarks/colab_eval.py` |
+| **CPU-Only Core (Profile `0`)** | Static neutrality/AST audits, manifest linter & 5-axis auditor, SQLite v`7` compilation, `70` pytest tests, Profile `0` theorem matrix, Rust + HTML5 proof-of-theory | Linux/macOS Python `3.10+` CPU (`>= 4 GB` RAM) | **None** |
+| **Local Single-GPU Primary (`0.8B`)** | Neural Profiles `A, B, E, O` + Phase 8/9 evaluations (`internal_full`, `BFCL v3`, `DS-1000`, `BigCodeBench`, `Ablations`) | Linux x86_64 GPU (`<= 4 GB` VRAM for `0.8B`; tested on RTX 3070 Ti `8 GB` VRAM, `14 GB` host RAM) | `jina-embeddings-v5-text-nano` + `jina-reranker-v3.5` + `qwen3.5-0.8b-instruct` (`scripts/download_model.py --tier default`) |
+| **Local Single-GPU Scale Reference (`1.5B` / `7B`)** | Scale comparison runs (`qwen2.5-coder-1.5b-instruct`, `Qwen2.5-Coder-7B-Instruct-GGUF`) | Same single `8 GB` GPU + `14 GB` host RAM | `1.5B` / `7B` GGUF + cross-encoder reranker under [`models/`](../models/) |
 
-Install base and domain verification dependencies cleanly:
+Install package and verification dependencies:
 
 ```bash
 python3 -m pip install -e ".[dev,domains]"
 ```
 
-For local neural profiles (`A–O`), also install neural dependencies and fetch local weights:
+For neural evaluations, also install neural dependencies and fetch local weights under `models/`:
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -29,87 +29,110 @@ python3 scripts/download_model.py --tier default
 
 ## 2. Deterministic Codebase, Schema & Soundness Verification (CPU-Only)
 
-Every command below runs deterministically in seconds with **zero network access** and **zero neural weights**:
+Every command below runs deterministically with **zero network access** and **zero neural weights**:
 
 ```bash
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy MPLBACKEND=Agg QT_QPA_PLATFORM=offscreen
 
-# 1. Architecture neutrality, zero-re, zero-frozenset, model-token, and tooling-neutrality gates
+# 1. Static neutrality, zero-legacy leaks, and undefined-name AST gates
 python3 scripts/check_static.py
 
-# 2. Strict Pydantic v2 schema, template placeholder & invariant linting (15 trees + 2 blind fixtures)
-python3 scripts/lint_trees.py --include-fixtures
+# 2. Strict Pydantic v2 manifest linter (15 default modules + 3 blind SDK fixtures)
+python3 scripts/lint_modules.py --include-fixtures
 
-# 3. 5-axis port contract & foreign-leak neutrality audit
-python3 scripts/audit_trees.py --strict-five-axis --strict-neutral --include-fixtures
+# 3. Strict 5-axis slot contract, collision & foreign-leak audit (18 modules, 1,072 morphisms, 3,663 slots)
+python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures
 
-# 4. Canonical manifest idempotency check (non-mutating dry run)
-python3 scripts/neutralize_trees.py --check --include-fixtures
+# 4. Canonical manifest idempotency dry-run
+python3 scripts/neutralize_modules.py --check --include-fixtures
 
-# 5. Recompile SQLite v4 database, validate AST/templates, and audit live bridge topology
+# 5. Recompile SQLite v7 universe DB, validate AST/templates, and audit coercion topology
 python3 strata_cli.py compile --clean
 python3 strata_cli.py validate
 python3 strata_cli.py audit
 
-# 6. 8-module deterministic pytest suite (type system, bridge graph, planner, binder, frontends, sandbox, benchmarks)
+# 6. Full deterministic unit/property/regression test suite (70 tests)
 python3 -m pytest tests/ -v
 
-# 7. Pure-symbolic theory matrix (Profile 0 passable & proof-of-theory refusals)
+# 7. Pure-symbolic theory matrix (Profile 0 passable & expected-refusal proofs)
 python3 test.py --profiles 0 --early-stop
 ```
 
 ---
 
-## 3. Full 7-Profile Empirical Matrix (`0, A, B, C, D, E, O`)
+## 3. Single-GPU Neural Verification Matrix (`0, A, B, E, O`)
 
-With local embedder and GGUF SLM weights installed under `models/`:
+With local embedder, cross-encoder reranker, and `qwen3.5-0.8b-instruct` installed under `models/`:
 
 ```bash
-python3 test.py --early-stop
+python3 test.py --profiles 0,A,B,E,O --reranker --early-stop
 ```
-
-This evaluates **178** theoretical expectations (`73` Passable + `105` Expected Refusals) across all 6 test groups (`formal`, `nl_core`, `unseen`, `haystack`, `wrong_domain`, `domain_spec`), halting on any passable failure with full diagnostic traces.
 
 ---
 
-## 4. Controlled Cross-Model Comparative Evaluation (`v2_expanded` / `v2_full` / `BFCL v3`)
+## 4. Reproducing Phase 8/9 Evaluations (`0.8B` Primary + `7B` Scale Reference)
 
-### Local Arms (Including Reranker Ablations, ReAct-3T & Multi-Seed `--seed`)
-
-```bash
-# STRATA v2 Profiles & Reranker Ablations
-python3 benchmarks/run_local.py --arm strata_v2 --profile C --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm strata_v2 --profile D --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm strata_v2 --profile E --no-reranker --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm strata_v2 --profile O --no-reranker --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm strata_v2 --profile O --reranker --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-
-# Matched Pure, SKILL.md, Haystack, and Zero-Oracle 3-Turn ReAct Baselines
-python3 benchmarks/run_local.py --arm pure_gguf --suite v2_expanded --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm skill_md_gguf --suite v2_expanded --n-ctx 8192 --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm skill_md_haystack_gguf --suite v2_expanded --n-ctx 8192 --seed 42 --out-dir test_logs/wave4_v2_expanded
-python3 benchmarks/run_local.py --arm react_skill_md_gguf --suite v2_expanded --n-ctx 8192 --max-turns 3 --seed 42 --out-dir test_logs/wave4_v2_expanded
-```
-
-### External Public Benchmark: BFCL v3 (`N = 120`: 40 Simple, 40 Multiple, 40 Irrelevance)
+### 4.1 Internal Full Suite + 3 Blind SDKs (`internal_full`, `N = 30`, Seeds `42, 43, 44`)
 
 ```bash
-python3 benchmarks/external_bfcl.py --arm strata_v2 --profile C --llm qwen3.5-0.8b-instruct --per-split 40 --seed 42 --out-dir test_logs/wave4_bfcl_v3
-python3 benchmarks/external_bfcl.py --arm strata_v2 --profile O --no-reranker --llm qwen3.5-0.8b-instruct --per-split 40 --seed 42 --out-dir test_logs/wave4_bfcl_v3
-python3 benchmarks/external_bfcl.py --arm skill_md_gguf --llm qwen3.5-0.8b-instruct --per-split 40 --seed 42 --out-dir test_logs/wave4_bfcl_v3
-python3 benchmarks/external_bfcl.py --arm react_skill_md_gguf --llm qwen3.5-0.8b-instruct --per-split 40 --max-turns 3 --seed 42 --out-dir test_logs/wave4_bfcl_v3
+for S in 42 43 44; do
+  # Primary 0.8B (STRATA Profile E [RR] vs. matched 0.8B baselines)
+  python3 benchmarks/run_local.py --arm strata --profile E --reranker --llm qwen3.5-0.8b-instruct --suite internal_full --seed $S --out-dir test_logs/icml_phase8/6.4_internal_full
+  python3 benchmarks/run_local.py --arm rag_skill_md_gguf --llm qwen3.5-0.8b-instruct --suite internal_full --n-ctx 8192 --seed $S --out-dir test_logs/icml_phase8/6.4_internal_full
+  python3 benchmarks/run_local.py --arm skill_md_gguf --llm qwen3.5-0.8b-instruct --suite internal_full --n-ctx 8192 --seed $S --out-dir test_logs/icml_phase8/6.4_internal_full
+  python3 benchmarks/run_local.py --arm react_skill_md_gguf --llm qwen3.5-0.8b-instruct --suite internal_full --n-ctx 8192 --max-turns 3 --seed $S --out-dir test_logs/icml_phase8/6.4_internal_full
+  python3 benchmarks/run_local.py --arm pure_gguf --llm qwen3.5-0.8b-instruct --suite internal_full --seed $S --out-dir test_logs/icml_phase8/6.4_internal_full
+done
+
+# Optional 7B scale reference (pass --llm Qwen2.5-Coder-7B-Instruct-GGUF)
 ```
 
-### Colab T4 & AI Studio Arms
-
-- **Colab T4:** Open [../benchmarks/STRATA_Colab_Benchmark.ipynb](../benchmarks/STRATA_Colab_Benchmark.ipynb) or invoke `benchmarks/colab_eval.py` (with optional `--react-turns 3`).
-- **AI Studio:** Follow [../benchmarks/AI_STUDIO_GEMMA4_GUIDE.md](../benchmarks/AI_STUDIO_GEMMA4_GUIDE.md) and ingest outputs with `benchmarks/ingest_aistudio.py`.
-
-### Aggregation, Multi-Seed Tables & 95% Wilson Confidence Intervals
+### 4.2 External Public Benchmark 1 — BFCL v3 (`N = 80`: `20 simple, 20 multiple, 20 parallel, 20 irrelevance`)
 
 ```bash
-python3 benchmarks/visualize_results.py test_logs/wave4_v2_expanded --out-dir docs/benchmarks --title-prefix "v2_expanded (N=19) — "
-python3 benchmarks/visualize_results.py test_logs/wave4_bfcl_v3 --out-dir docs/benchmarks/bfcl_v3 --title-prefix "BFCL v3 (N=120) — "
+for S in 42 43 44; do
+  python3 benchmarks/external_bfcl.py --arm strata --profile E --reranker --llm qwen3.5-0.8b-instruct --per-split 20 --splits simple multiple parallel irrelevance --seed $S --out-dir test_logs/icml_phase8/6.1_bfcl
+  python3 benchmarks/external_bfcl.py --arm skill_md_gguf --llm qwen3.5-0.8b-instruct --per-split 20 --splits simple multiple parallel irrelevance --seed $S --out-dir test_logs/icml_phase8/6.1_bfcl
+done
+python3 benchmarks/external_bfcl.py --arm react_skill_md_gguf --llm qwen3.5-0.8b-instruct --per-split 20 --splits simple multiple parallel irrelevance --max-turns 3 --seed 42 --out-dir test_logs/icml_phase8/6.1_bfcl
 ```
 
-`benchmarks/visualize_results.py` aggregates multi-seed records `(task_id, seed)` per model, computes 95% Wilson score confidence intervals (`strict_ci_lo/hi`, `acc_ci_lo/hi`) over independent unique tasks alongside per-seed `seed_std_pct` in Markdown/CSV tables, and plots error bars on comparative figures.
+### 4.3 External Public Benchmark 2 — Filtered In-Domain DS-1000 (`N = 40`: `10` per library, Seed `42`)
+
+```bash
+for ARM in strata pure_gguf rag_skill_md_gguf; do
+  python3 benchmarks/external_ds1000.py --arm $ARM --profile E --reranker --llm qwen3.5-0.8b-instruct --filter-mode in_domain --per-lib 10 --libs Numpy Pandas Sklearn Matplotlib --seed 42 --out-dir test_logs/icml_phase8/6.2_ds1000_indomain
+done
+```
+
+### 4.4 External Public Benchmark 3 — Filtered In-Domain BigCodeBench-Instruct (`N = 40`, Seed `42`)
+
+```bash
+for ARM in strata pure_gguf rag_skill_md_gguf; do
+  python3 benchmarks/external_bigcodebench.py --arm $ARM --profile E --reranker --llm qwen3.5-0.8b-instruct --filter-mode in_domain --max-tasks 40 --seed 42 --out-dir test_logs/icml_phase8/6.3_bigcodebench_indomain
+done
+```
+
+### 4.5 Axis-by-Axis Ablation Study
+
+```bash
+python3 benchmarks/run_ablations.py --mode symbolic --out-dir test_logs/icml_phase8/6.5_ablations/symbolic
+python3 benchmarks/run_ablations.py --mode neural --suite v2_expanded --llm qwen3.5-0.8b-instruct --seed 42 --out-dir test_logs/icml_phase8/6.5_ablations/neural_08b
+python3 benchmarks/run_ablations.py --mode neural --suite v2_expanded --llm Qwen2.5-Coder-7B-Instruct-GGUF --seed 42 --out-dir test_logs/icml_phase8/6.5_ablations/neural
+```
+
+### 4.6 Aggregation, Wilson Confidence Intervals & Paired McNemar Tables
+
+```bash
+python3 benchmarks/visualize_results.py test_logs/icml_phase8/6.4_internal_full --out-dir docs/benchmarks/phase8/6.4_internal_full/summary --title-prefix "Phase 8/9 Internal Full — "
+```
+
+---
+
+## 5. Subprocess Safety & OOM Confinement
+
+Generated test scripts in `DS-1000` and `BigCodeBench` execute untrusted array/tensor indexing that can trigger runaway host RAM allocations. Both benchmarks route child execution exclusively through [`run_confined_python_script`](../benchmarks/evaluators.py), which enforces:
+- `RLIMIT_AS = 3072 MB` virtual address-space cap (`mem_limit_mb=3072`) so runaway allocations fail cleanly with `MemoryError`/`SIGKILL` inside the child instead of invoking the host kernel OOM killer;
+- `RLIMIT_CPU` bound to `timeout`, `RLIMIT_FSIZE = 64 MB`, and `RLIMIT_CORE = 0`;
+- Single-thread native BLAS/OpenMP execution (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `MALLOC_ARENA_MAX=2`);
+- `oom_score_adj = 900` inside `preexec_fn`, plus `start_new_session=True` and `os.killpg(..., SIGKILL)` process-group cleanup.

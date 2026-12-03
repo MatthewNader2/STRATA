@@ -42,11 +42,11 @@
             "length": null
           },
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Identifier bound to the defined function object."
+          "description": "Identifier bound to the defined function object.",
+          "slot_role": "source_identifier"
         },
         "arg_names": {
           "carrier": "str",
@@ -62,14 +62,14 @@
             "length": null
           },
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Comma-separated formal parameter list for the function."
+          "description": "Comma-separated formal parameter list for the function.",
+          "slot_role": "source_identifier"
         },
         "body_pipeline": {
-          "carrier": "Callable[..., R]",
+          "carrier": "Callable[..., object]",
           "typestate": "any",
           "accepted_states": [],
           "layout": {
@@ -84,14 +84,15 @@
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
-          "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable body pipeline invoked with bound function arguments."
+          "required": false,
+          "default_value": "lambda x: x",
+          "description": "Callable body pipeline invoked with bound function arguments.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
         "function_handle": {
-          "carrier": "Callable[..., R]",
+          "carrier": "Callable[..., object]",
           "typestate": "any",
           "accepted_states": [],
           "layout": {
@@ -145,8 +146,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Comma-separated parameter names for the anonymous lambda."
+          "description": "Comma-separated parameter names for the anonymous lambda.",
+          "slot_role": "literal_parameter"
         },
         "expression": {
           "carrier": "Callable[..., R]",
@@ -165,8 +166,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable expression evaluated by the lambda closure."
+          "description": "Callable expression evaluated by the lambda closure.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -225,8 +226,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Identifier assigned to the generated class type."
+          "description": "Identifier assigned to the generated class type.",
+          "slot_role": "literal_parameter"
         },
         "init_params": {
           "carrier": "str",
@@ -245,8 +246,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Comma-separated constructor parameter names for __init__."
+          "description": "Comma-separated constructor parameter names for __init__.",
+          "slot_role": "literal_parameter"
         },
         "init_assignments": {
           "carrier": "str",
@@ -265,8 +266,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Attribute initialization statements executed in __init__."
+          "description": "Attribute initialization statements executed in __init__.",
+          "slot_role": "literal_parameter"
         },
         "method_name": {
           "carrier": "str",
@@ -285,8 +286,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Name of the member method defined on the class."
+          "description": "Name of the member method defined on the class.",
+          "slot_role": "literal_parameter"
         },
         "method_params": {
           "carrier": "str",
@@ -305,8 +306,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Comma-separated parameter names after self for the member method."
+          "description": "Comma-separated parameter names after self for the member method.",
+          "slot_role": "literal_parameter"
         },
         "method_body": {
           "carrier": "Callable[..., R]",
@@ -325,8 +326,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable body invoked by the member method."
+          "description": "Callable body invoked by the member method.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -385,8 +386,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Identifier assigned to the recursive fixpoint function."
+          "description": "Identifier assigned to the recursive fixpoint function.",
+          "slot_role": "literal_parameter"
         },
         "base_predicate": {
           "carrier": "Callable[[T], bool]",
@@ -405,8 +406,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Predicate testing whether an input hits the recursion base case."
+          "description": "Predicate testing whether an input hits the recursion base case.",
+          "slot_role": "functional_operator"
         },
         "base_action": {
           "carrier": "Callable[[T], R]",
@@ -425,8 +426,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Base-case transformation evaluated when base_predicate holds."
+          "description": "Base-case transformation evaluated when base_predicate holds.",
+          "slot_role": "functional_operator"
         },
         "step_action": {
           "carrier": "Callable[[T, Callable[[T], R]], R]",
@@ -445,8 +446,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Inductive step combining current state and recursive call handle."
+          "description": "Inductive step combining current state and recursive call handle.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -465,8 +466,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial argument passed to the top-level recursive invocation."
+          "description": "Initial argument passed to the top-level recursive invocation.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -525,8 +526,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Identifier assigned to the divide-and-conquer function."
+          "description": "Identifier assigned to the divide-and-conquer function.",
+          "slot_role": "literal_parameter"
         },
         "base_predicate": {
           "carrier": "Callable[[T], bool]",
@@ -545,8 +546,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Predicate identifying leaf problems solvable without splitting."
+          "description": "Predicate identifying leaf problems solvable without splitting.",
+          "slot_role": "functional_operator"
         },
         "base_action": {
           "carrier": "Callable[[T], R]",
@@ -565,8 +566,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Direct solver evaluated on base-case inputs."
+          "description": "Direct solver evaluated on base-case inputs.",
+          "slot_role": "functional_operator"
         },
         "split_fn": {
           "carrier": "Callable[[T], List[T]]",
@@ -585,8 +586,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Decomposer partitioning an input into smaller subproblems."
+          "description": "Decomposer partitioning an input into smaller subproblems.",
+          "slot_role": "functional_operator"
         },
         "combine_fn": {
           "carrier": "Callable[[T, List[R]], R]",
@@ -605,8 +606,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Aggregator merging solved subproblem results for the node."
+          "description": "Aggregator merging solved subproblem results for the node.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -625,8 +626,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Root problem instance solved recursively."
+          "description": "Root problem instance solved recursively.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -685,8 +686,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Ordered sequence of (predicate, branch_fn) dispatch pairs."
+          "description": "Ordered sequence of (predicate, branch_fn) dispatch pairs.",
+          "slot_role": "functional_operator"
         },
         "default_action": {
           "carrier": "Callable[[T], R]",
@@ -705,8 +706,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Fallback callable invoked when no predicate matches."
+          "description": "Fallback callable invoked when no predicate matches.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -725,8 +726,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input datum tested against predicates and transformed by matching branch."
+          "description": "Input datum tested against predicates and transformed by matching branch.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -785,8 +786,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Outer sequence iterated at top level."
+          "description": "Outer sequence iterated at top level.",
+          "slot_role": "data_input"
         },
         "inner_generator": {
           "carrier": "Callable[[T], List[U]]",
@@ -805,8 +806,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable generating inner items from each outer element."
+          "description": "Callable generating inner items from each outer element.",
+          "slot_role": "functional_operator"
         },
         "body_fn": {
           "carrier": "Callable[[T, U, S], S]",
@@ -825,8 +826,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Ternary state transition (outer, inner, state) -> next_state."
+          "description": "Ternary state transition (outer, inner, state) -> next_state.",
+          "slot_role": "functional_operator"
         },
         "init_state": {
           "carrier": "S",
@@ -845,8 +846,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial accumulator state before nested traversal starts."
+          "description": "Initial accumulator state before nested traversal starts.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -905,8 +906,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input collection from which the largest K elements are extracted."
+          "description": "Input collection from which the largest K elements are extracted.",
+          "slot_role": "data_input"
         },
         "key_fn": {
           "carrier": "Callable[[T], Comparable]",
@@ -925,8 +926,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Comparable scalar key extractor for ranking elements."
+          "description": "Comparable scalar key extractor for ranking elements.",
+          "slot_role": "functional_operator"
         },
         "k": {
           "carrier": "int",
@@ -945,8 +946,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Maximum number of top-ranked elements to retain."
+          "description": "Maximum number of top-ranked elements to retain.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1005,8 +1006,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input collection from which the smallest K elements are extracted."
+          "description": "Input collection from which the smallest K elements are extracted.",
+          "slot_role": "data_input"
         },
         "key_fn": {
           "carrier": "Callable[[T], Comparable]",
@@ -1025,8 +1026,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Comparable scalar key extractor for ranking elements."
+          "description": "Comparable scalar key extractor for ranking elements.",
+          "slot_role": "functional_operator"
         },
         "k": {
           "carrier": "int",
@@ -1045,8 +1046,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Maximum number of bottom-ranked elements to retain."
+          "description": "Maximum number of bottom-ranked elements to retain.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1105,8 +1106,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source list whose elements are mapped."
+          "description": "Source list whose elements are mapped.",
+          "slot_role": "data_input"
         },
         "transform": {
           "carrier": "Callable[[T], U]",
@@ -1125,8 +1126,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Unary element transformation callable T -> U."
+          "description": "Unary element transformation callable T -> U.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -1185,8 +1186,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source list filtered by predicate."
+          "description": "Source list filtered by predicate.",
+          "slot_role": "data_input"
         },
         "predicate": {
           "carrier": "Callable[[T], bool]",
@@ -1205,8 +1206,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean predicate callable retaining matching items."
+          "description": "Boolean predicate callable retaining matching items.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -1265,8 +1266,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source list whose items expand to sub-collections."
+          "description": "Source list whose items expand to sub-collections.",
+          "slot_role": "data_input"
         },
         "transform": {
           "carrier": "Callable[[T], List[U]]",
@@ -1285,8 +1286,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable mapping each element T to a List[U]."
+          "description": "Callable mapping each element T to a List[U].",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -1347,8 +1348,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input list folded sequentially left to right."
+          "description": "Input list folded sequentially left to right.",
+          "slot_role": "data_input"
         },
         "accumulator": {
           "carrier": "Callable[[S, T], S]",
@@ -1367,8 +1368,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Binary fold operator combining (state, element) -> next_state."
+          "description": "Binary fold operator combining (state, element) -> next_state.",
+          "slot_role": "functional_operator"
         },
         "initial": {
           "carrier": "S",
@@ -1387,8 +1388,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial accumulator seed state."
+          "description": "Initial accumulator seed state.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1447,8 +1448,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "First input list aligned positionally."
+          "description": "First input list aligned positionally.",
+          "slot_role": "data_input"
         },
         "collection_b": {
           "carrier": "List[U]",
@@ -1467,8 +1468,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Second input list aligned positionally."
+          "description": "Second input list aligned positionally.",
+          "slot_role": "data_input"
         },
         "zipper": {
           "carrier": "Callable[[T, U], V]",
@@ -1487,8 +1488,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Binary combining callable (a, b) -> c."
+          "description": "Binary combining callable (a, b) -> c.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -1547,8 +1548,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Collection iterated element-by-element."
+          "description": "Collection iterated element-by-element.",
+          "slot_role": "data_input"
         },
         "body_fn": {
           "carrier": "Callable[[T, S], S]",
@@ -1568,8 +1569,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda item, s: s",
-          "slot_role": "functional_operator",
-          "description": "Loop body callable threading state and current element."
+          "description": "Loop body callable threading state and current element.",
+          "slot_role": "functional_operator"
         },
         "init_state": {
           "carrier": "S",
@@ -1588,8 +1589,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial loop state prior to first iteration."
+          "description": "Initial loop state prior to first iteration.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1648,8 +1649,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Inclusive integer range start index."
+          "description": "Inclusive integer range start index.",
+          "slot_role": "literal_parameter"
         },
         "stop": {
           "carrier": "int",
@@ -1668,8 +1669,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Exclusive integer range stop bound."
+          "description": "Exclusive integer range stop bound.",
+          "slot_role": "literal_parameter"
         },
         "step": {
           "carrier": "int",
@@ -1689,8 +1690,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 1,
-          "slot_role": "literal_parameter",
-          "description": "Non-zero integer loop stride."
+          "description": "Non-zero integer loop stride.",
+          "slot_role": "literal_parameter"
         },
         "body_fn": {
           "carrier": "Callable[[int, S], S]",
@@ -1709,8 +1710,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Loop body callable receiving (index, state) -> next_state."
+          "description": "Loop body callable receiving (index, state) -> next_state.",
+          "slot_role": "functional_operator"
         },
         "init_state": {
           "carrier": "S",
@@ -1729,8 +1730,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial state passed into the first range step."
+          "description": "Initial state passed into the first range step.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1789,8 +1790,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source list enumerated alongside sequential integer indices."
+          "description": "Source list enumerated alongside sequential integer indices.",
+          "slot_role": "data_input"
         },
         "transform": {
           "carrier": "Callable[[int, T], U]",
@@ -1809,8 +1810,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Binary callable mapping (index, element) -> output."
+          "description": "Binary callable mapping (index, element) -> output.",
+          "slot_role": "functional_operator"
         },
         "start_index": {
           "carrier": "int",
@@ -1830,8 +1831,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 0,
-          "slot_role": "literal_parameter",
-          "description": "Initial integer index offset for enumeration."
+          "description": "Initial integer index offset for enumeration.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1890,8 +1891,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial state threaded into the while loop."
+          "description": "Initial state threaded into the while loop.",
+          "slot_role": "data_input"
         },
         "cond_fn": {
           "carrier": "Callable[[S], bool]",
@@ -1910,8 +1911,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean continuation predicate evaluated on current state."
+          "description": "Boolean continuation predicate evaluated on current state.",
+          "slot_role": "functional_operator"
         },
         "body_fn": {
           "carrier": "Callable[[S], S]",
@@ -1931,8 +1932,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda s: s",
-          "slot_role": "functional_operator",
-          "description": "State transition body invoked on each loop iteration."
+          "description": "State transition body invoked on each loop iteration.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -1991,8 +1992,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial state before entering the bounded loop."
+          "description": "Initial state before entering the bounded loop.",
+          "slot_role": "data_input"
         },
         "cond_fn": {
           "carrier": "Callable[[S], bool]",
@@ -2011,8 +2012,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Continuation predicate evaluated alongside iteration cap."
+          "description": "Continuation predicate evaluated alongside iteration cap.",
+          "slot_role": "functional_operator"
         },
         "body_fn": {
           "carrier": "Callable[[S], S]",
@@ -2032,8 +2033,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda s: s",
-          "slot_role": "functional_operator",
-          "description": "State update callable run per iteration."
+          "description": "State update callable run per iteration.",
+          "slot_role": "functional_operator"
         },
         "max_iters": {
           "carrier": "int",
@@ -2052,8 +2053,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Strict upper bound on loop iterations preventing divergence."
+          "description": "Strict upper bound on loop iterations preventing divergence.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -2112,8 +2113,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Initial state entering the post-condition loop."
+          "description": "Initial state entering the post-condition loop.",
+          "slot_role": "data_input"
         },
         "body_fn": {
           "carrier": "Callable[[S], S]",
@@ -2133,8 +2134,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda item, s: s",
-          "slot_role": "functional_operator",
-          "description": "Transition callable executed at least once per invocation."
+          "description": "Transition callable executed at least once per invocation.",
+          "slot_role": "functional_operator"
         },
         "until_cond_fn": {
           "carrier": "Callable[[S], bool]",
@@ -2153,8 +2154,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Termination predicate tested after each body evaluation."
+          "description": "Termination predicate tested after each body evaluation.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -2213,8 +2214,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Boolean condition selecting then-branch vs else-branch."
+          "description": "Boolean condition selecting then-branch vs else-branch.",
+          "slot_role": "data_input"
         },
         "on_true": {
           "carrier": "Callable[[T], U]",
@@ -2234,8 +2235,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda d: d",
-          "slot_role": "functional_operator",
-          "description": "Callable branch executed when condition is True."
+          "description": "Callable branch executed when condition is True.",
+          "slot_role": "functional_operator"
         },
         "on_false": {
           "carrier": "Callable[[T], U]",
@@ -2255,8 +2256,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda d: d",
-          "slot_role": "functional_operator",
-          "description": "Callable branch executed when condition is False."
+          "description": "Callable branch executed when condition is False.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -2275,8 +2276,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input value forwarded to the chosen branch."
+          "description": "Input value forwarded to the chosen branch.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -2335,8 +2336,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Primary boolean branch condition."
+          "description": "Primary boolean branch condition.",
+          "slot_role": "data_input"
         },
         "branch_1": {
           "carrier": "Callable[[T], U]",
@@ -2355,8 +2356,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable branch executed if cond_1 is True."
+          "description": "Callable branch executed if cond_1 is True.",
+          "slot_role": "functional_operator"
         },
         "cond_2": {
           "carrier": "bool",
@@ -2375,8 +2376,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Secondary boolean condition tested when cond_1 is False."
+          "description": "Secondary boolean condition tested when cond_1 is False.",
+          "slot_role": "data_input"
         },
         "branch_2": {
           "carrier": "Callable[[T], U]",
@@ -2395,8 +2396,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable branch executed if cond_1 is False and cond_2 is True."
+          "description": "Callable branch executed if cond_1 is False and cond_2 is True.",
+          "slot_role": "functional_operator"
         },
         "default_branch": {
           "carrier": "Callable[[T], U]",
@@ -2415,8 +2416,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Fallback callable invoked when both conditions are False."
+          "description": "Fallback callable invoked when both conditions are False.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -2435,8 +2436,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input datum forwarded into the active branch."
+          "description": "Input datum forwarded into the active branch.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -2495,8 +2496,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Discrete discriminator value matched against case literals."
+          "description": "Discrete discriminator value matched against case literals.",
+          "slot_role": "data_input"
         },
         "case_a_val": {
           "carrier": "str",
@@ -2515,8 +2516,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "First case literal value tested against discriminator."
+          "description": "First case literal value tested against discriminator.",
+          "slot_role": "literal_parameter"
         },
         "action_a": {
           "carrier": "Callable[[T], U]",
@@ -2535,8 +2536,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Handler callable invoked when discriminator matches case_a_val."
+          "description": "Handler callable invoked when discriminator matches case_a_val.",
+          "slot_role": "functional_operator"
         },
         "case_b_val": {
           "carrier": "str",
@@ -2555,8 +2556,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Second case literal value tested against discriminator."
+          "description": "Second case literal value tested against discriminator.",
+          "slot_role": "literal_parameter"
         },
         "action_b": {
           "carrier": "Callable[[T], U]",
@@ -2575,8 +2576,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Handler callable invoked when discriminator matches case_b_val."
+          "description": "Handler callable invoked when discriminator matches case_b_val.",
+          "slot_role": "functional_operator"
         },
         "default_action": {
           "carrier": "Callable[[T], U]",
@@ -2595,8 +2596,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Wildcard fallback handler invoked when no explicit case matches."
+          "description": "Wildcard fallback handler invoked when no explicit case matches.",
+          "slot_role": "functional_operator"
         },
         "data": {
           "carrier": "T",
@@ -2615,8 +2616,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input payload forwarded into the matched case handler."
+          "description": "Input payload forwarded into the matched case handler.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -2676,8 +2677,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda d: d",
-          "slot_role": "functional_operator",
-          "description": "Primary callable evaluated within an exception trap."
+          "description": "Primary callable evaluated within an exception trap.",
+          "slot_role": "functional_operator"
         },
         "fallback": {
           "carrier": "Callable[[Exception, T], U]",
@@ -2697,8 +2698,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda err, d: d",
-          "slot_role": "functional_operator",
-          "description": "Recovery callable receiving (exception, data) when action raises."
+          "description": "Recovery callable receiving (exception, data) when action raises.",
+          "slot_role": "functional_operator"
         },
         "exception_type": {
           "carrier": "str",
@@ -2718,8 +2719,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
-          "slot_role": "literal_parameter",
-          "description": "Exception class name caught by the except clause."
+          "description": "Exception class name caught by the except clause.",
+          "slot_role": "literal_parameter"
         },
         "data": {
           "carrier": "T",
@@ -2738,8 +2739,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input payload passed to action and recovery fallback."
+          "description": "Input payload passed to action and recovery fallback.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -2798,8 +2799,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Primary callable protected by try/except/finally."
+          "description": "Primary callable protected by try/except/finally.",
+          "slot_role": "functional_operator"
         },
         "fallback": {
           "carrier": "Callable[[Exception, T], U]",
@@ -2818,8 +2819,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Exception recovery handler invoked when exception_type triggers."
+          "description": "Exception recovery handler invoked when exception_type triggers.",
+          "slot_role": "functional_operator"
         },
         "finalizer": {
           "carrier": "Callable[[T], None]",
@@ -2838,8 +2839,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Cleanup callable guaranteed to run on normal or exceptional exit."
+          "description": "Cleanup callable guaranteed to run on normal or exceptional exit.",
+          "slot_role": "functional_operator"
         },
         "exception_type": {
           "carrier": "str",
@@ -2859,8 +2860,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
-          "slot_role": "literal_parameter",
-          "description": "Exception class name caught before executing finalizer."
+          "description": "Exception class name caught before executing finalizer.",
+          "slot_role": "literal_parameter"
         },
         "data": {
           "carrier": "T",
@@ -2879,8 +2880,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input datum supplied to action, fallback, and finalizer."
+          "description": "Input datum supplied to action, fallback, and finalizer.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -2939,8 +2940,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Guarded action whose normal completion feeds success_continuation."
+          "description": "Guarded action whose normal completion feeds success_continuation.",
+          "slot_role": "functional_operator"
         },
         "success_continuation": {
           "carrier": "Callable[[U], V]",
@@ -2959,8 +2960,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Continuation evaluated solely when action raises no exception."
+          "description": "Continuation evaluated solely when action raises no exception.",
+          "slot_role": "functional_operator"
         },
         "fallback": {
           "carrier": "Callable[[Exception, T], V]",
@@ -2979,8 +2980,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Recovery callable invoked if action raises exception_type."
+          "description": "Recovery callable invoked if action raises exception_type.",
+          "slot_role": "functional_operator"
         },
         "exception_type": {
           "carrier": "str",
@@ -3000,8 +3001,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
-          "slot_role": "literal_parameter",
-          "description": "Exception class name caught from action."
+          "description": "Exception class name caught from action.",
+          "slot_role": "literal_parameter"
         },
         "data": {
           "carrier": "T",
@@ -3020,8 +3021,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input datum supplied to action or fallback."
+          "description": "Input datum supplied to action or fallback.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -3082,8 +3083,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Transient operation retried across exponential backoff intervals."
+          "description": "Transient operation retried across exponential backoff intervals.",
+          "slot_role": "functional_operator"
         },
         "fallback": {
           "carrier": "Callable[[Exception, T], U]",
@@ -3102,8 +3103,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Fallback handler invoked after max_retries consecutive failures."
+          "description": "Fallback handler invoked after max_retries consecutive failures.",
+          "slot_role": "functional_operator"
         },
         "max_retries": {
           "carrier": "int",
@@ -3123,8 +3124,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 3,
-          "slot_role": "literal_parameter",
-          "description": "Positive maximum number of attempt iterations."
+          "description": "Positive maximum number of attempt iterations.",
+          "slot_role": "literal_parameter"
         },
         "backoff_sec": {
           "carrier": "float",
@@ -3144,8 +3145,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 0.5,
-          "slot_role": "literal_parameter",
-          "description": "Base sleep duration in seconds doubled on each retry."
+          "description": "Base sleep duration in seconds doubled on each retry.",
+          "slot_role": "literal_parameter"
         },
         "data": {
           "carrier": "T",
@@ -3164,8 +3165,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input argument forwarded into each attempt and fallback."
+          "description": "Input argument forwarded into each attempt and fallback.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -3224,8 +3225,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "List scanned sequentially from index 0."
+          "description": "List scanned sequentially from index 0.",
+          "slot_role": "data_input"
         },
         "predicate": {
           "carrier": "Callable[[T], bool]",
@@ -3244,8 +3245,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean test locating the first matching item."
+          "description": "Boolean test locating the first matching item.",
+          "slot_role": "functional_operator"
         },
         "default_val": {
           "carrier": "Optional[T]",
@@ -3264,8 +3265,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": false,
-          "slot_role": "literal_parameter",
-          "description": "Default fallback value returned when no element satisfies predicate."
+          "description": "Default fallback value returned when no element satisfies predicate.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -3324,8 +3325,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "List whose elements are universally quantified."
+          "description": "List whose elements are universally quantified.",
+          "slot_role": "data_input"
         },
         "predicate": {
           "carrier": "Callable[[T], bool]",
@@ -3344,8 +3345,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean predicate required of every element."
+          "description": "Boolean predicate required of every element.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -3404,8 +3405,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "List whose elements are existentially quantified."
+          "description": "List whose elements are existentially quantified.",
+          "slot_role": "data_input"
         },
         "predicate": {
           "carrier": "Callable[[T], bool]",
@@ -3424,8 +3425,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean predicate checked across elements."
+          "description": "Boolean predicate checked across elements.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -3484,8 +3485,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source list partitioned by boolean predicate."
+          "description": "Source list partitioned by boolean predicate.",
+          "slot_role": "data_input"
         },
         "predicate": {
           "carrier": "Callable[[T], bool]",
@@ -3504,8 +3505,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Predicate classifying elements into matching vs non-matching lists."
+          "description": "Predicate classifying elements into matching vs non-matching lists.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {
@@ -3583,8 +3584,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Precondition guard flag controlling execution."
+          "description": "Precondition guard flag controlling execution.",
+          "slot_role": "data_input"
         },
         "action": {
           "carrier": "Callable[[T], U]",
@@ -3603,8 +3604,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Callable invoked only when condition evaluates to True."
+          "description": "Callable invoked only when condition evaluates to True.",
+          "slot_role": "functional_operator"
         },
         "fallback_val": {
           "carrier": "U",
@@ -3623,8 +3624,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Precomputed fallback returned immediately when condition is False."
+          "description": "Precomputed fallback returned immediately when condition is False.",
+          "slot_role": "data_input"
         },
         "data": {
           "carrier": "T",
@@ -3643,8 +3644,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input datum forwarded to action if guard holds."
+          "description": "Input datum forwarded to action if guard holds.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -3703,8 +3704,8 @@
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Context manager resource acquired across the with-block scope."
+          "description": "Context manager resource acquired across the with-block scope.",
+          "slot_role": "data_input"
         },
         "body_fn": {
           "carrier": "Callable[[C], U]",
@@ -3724,8 +3725,8 @@
           "resource_mode": "borrow",
           "required": false,
           "default_value": "lambda ctx: ctx",
-          "slot_role": "functional_operator",
-          "description": "Scoped callable receiving the acquired context handle."
+          "description": "Scoped callable receiving the acquired context handle.",
+          "slot_role": "functional_operator"
         }
       },
       "codomain": {

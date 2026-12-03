@@ -1,0 +1,7 @@
+model,ds1000_matplotlib,ds1000_numpy,ds1000_pandas,ds1000_sklearn
+STRATA Profile E [RR] (qwen3.5-0.8b-instruct),0.0,0.0,0.0,0.0
+STRATA Profile E [RR] (Qwen2.5-Coder-7B-Instruct-GGUF),0.0,0.0,0.0,0.0
+qwen3.5-0.8b-instruct [Pure],40.0,0.0,0.0,0.0
+qwen3.5-0.8b-instruct [RAG-SKILL.md],0.0,0.0,0.0,0.0
+Qwen2.5-Coder-7B-Instruct-GGUF [Pure],70.0,0.0,30.0,10.0
+Qwen2.5-Coder-7B-Instruct-GGUF [RAG-SKILL.md],40.0,50.0,0.0,20.0

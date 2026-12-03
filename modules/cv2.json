@@ -11495,10 +11495,6 @@
       "is_context_manager": false
     }
   ],
-  "aliases": [
-    "opencv",
-    "opencv-python"
-  ],
   "formats": {
     "png": {
       "format_id": "png",
@@ -11574,5 +11570,9 @@
       ],
       "description": "Tagged Image File Format raster image."
     }
-  }
+  },
+  "aliases": [
+    "opencv",
+    "opencv-python"
+  ]
 }

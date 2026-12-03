@@ -453,7 +453,7 @@
     "top",
     "unknown",
     "generic",
-    "⊤"
+    "\u22a4"
   ],
   "typestates": {
     "module": "python_core",
@@ -752,8 +752,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "()",
-          "slot_role": "data_input",
-          "description": "Source iterable of elements to materialize into a list."
+          "description": "Source iterable of elements to materialize into a list.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -776,8 +776,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Newly initialized Python list containing elements of the iterable."
+          "description": "Newly initialized Python list containing elements of the iterable.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -814,8 +814,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "()",
-          "slot_role": "data_input",
-          "description": "Source iterable of hashable elements to collect into a set."
+          "description": "Source iterable of hashable elements to collect into a set.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -838,8 +838,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Newly initialized Python set containing unique elements."
+          "description": "Newly initialized Python set containing unique elements.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -876,8 +876,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "()",
-          "slot_role": "data_input",
-          "description": "Source iterable of elements to freeze into a tuple."
+          "description": "Source iterable of elements to freeze into a tuple.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -900,8 +900,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Newly initialized immutable Python tuple."
+          "description": "Newly initialized immutable Python tuple.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -937,8 +937,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source iterable whose items will be ordered."
+          "description": "Source iterable whose items will be ordered.",
+          "slot_role": "data_input"
         },
         "reverse": {
           "carrier": "bool",
@@ -958,8 +958,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": false,
-          "slot_role": "configuration",
-          "description": "When True, sorts elements in descending order."
+          "description": "When True, sorts elements in descending order.",
+          "slot_role": "configuration"
         }
       },
       "codomain": {
@@ -982,8 +982,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "New sorted list containing all elements from the iterable."
+          "description": "New sorted list containing all elements from the iterable.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1019,8 +1019,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Sized container or collection whose length is queried."
+          "description": "Sized container or collection whose length is queried.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1041,8 +1041,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Non-negative integer count of items in the container."
+          "description": "Non-negative integer count of items in the container.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "obj",
@@ -1077,8 +1077,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 0,
-          "slot_role": "literal_parameter",
-          "description": "Inclusive integer lower bound of the sequence."
+          "description": "Inclusive integer lower bound of the sequence.",
+          "slot_role": "literal_parameter"
         },
         "stop": {
           "carrier": "int",
@@ -1097,8 +1097,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Exclusive integer upper bound of the sequence."
+          "description": "Exclusive integer upper bound of the sequence.",
+          "slot_role": "literal_parameter"
         },
         "step": {
           "carrier": "int",
@@ -1118,8 +1118,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 1,
-          "slot_role": "literal_parameter",
-          "description": "Non-zero integer increment between consecutive elements."
+          "description": "Non-zero integer increment between consecutive elements.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1142,8 +1142,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Arithmetic progression range object."
+          "description": "Arithmetic progression range object.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "stop",
@@ -1179,8 +1179,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source iterable to traverse with positional indices."
+          "description": "Source iterable to traverse with positional indices.",
+          "slot_role": "data_input"
         },
         "start": {
           "carrier": "int",
@@ -1200,8 +1200,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 0,
-          "slot_role": "literal_parameter",
-          "description": "Starting integer counter offset for index pairs."
+          "description": "Starting integer counter offset for index pairs.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1224,8 +1224,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Lazy iterator yielding (index, element) tuples."
+          "description": "Lazy iterator yielding (index, element) tuples.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1261,8 +1261,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "First input iterable paired element-wise."
+          "description": "First input iterable paired element-wise.",
+          "slot_role": "data_input"
         },
         "iter_b": {
           "carrier": "iterable",
@@ -1283,8 +1283,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Second input iterable paired element-wise."
+          "description": "Second input iterable paired element-wise.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1307,8 +1307,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Lazy iterator yielding tuples pairing corresponding items."
+          "description": "Lazy iterator yielding tuples pairing corresponding items.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iter_a",
@@ -1342,8 +1342,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Unary callable transformation applied to each element."
+          "description": "Unary callable transformation applied to each element.",
+          "slot_role": "functional_operator"
         },
         "iterable": {
           "carrier": "iterable",
@@ -1364,8 +1364,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input iterable whose elements are transformed."
+          "description": "Input iterable whose elements are transformed.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1388,8 +1388,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Lazy iterator yielding transformed elements."
+          "description": "Lazy iterator yielding transformed elements.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1423,8 +1423,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "functional_operator",
-          "description": "Boolean predicate callable deciding element retention."
+          "description": "Boolean predicate callable deciding element retention.",
+          "slot_role": "functional_operator"
         },
         "iterable": {
           "carrier": "iterable",
@@ -1445,8 +1445,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Input iterable filtered element-by-element."
+          "description": "Input iterable filtered element-by-element.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1469,8 +1469,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Lazy iterator yielding elements satisfying the predicate."
+          "description": "Lazy iterator yielding elements satisfying the predicate.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1506,8 +1506,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Iterable of numeric values to sum."
+          "description": "Iterable of numeric values to sum.",
+          "slot_role": "data_input"
         },
         "start": {
           "carrier": "float",
@@ -1527,8 +1527,8 @@
           "resource_mode": "value",
           "required": false,
           "default_value": 0,
-          "slot_role": "literal_parameter",
-          "description": "Initial numeric accumulator offset added to the sum."
+          "description": "Initial numeric accumulator offset added to the sum.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1549,8 +1549,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Total accumulated numeric sum."
+          "description": "Total accumulated numeric sum.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1586,8 +1586,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Non-empty iterable of comparable elements."
+          "description": "Non-empty iterable of comparable elements.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1608,8 +1608,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Minimum element ordered within the iterable."
+          "description": "Minimum element ordered within the iterable.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1645,8 +1645,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Non-empty iterable of comparable elements."
+          "description": "Non-empty iterable of comparable elements.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1667,8 +1667,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Maximum element ordered within the iterable."
+          "description": "Maximum element ordered within the iterable.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "iterable",
@@ -1706,8 +1706,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Existing min-heap list modified in place."
+          "description": "Existing min-heap list modified in place.",
+          "slot_role": "data_input"
         },
         "item": {
           "carrier": "object",
@@ -1726,8 +1726,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Comparable item inserted into the min-heap."
+          "description": "Comparable item inserted into the min-heap.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1750,8 +1750,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Updated min-heap list preserving the heap invariant."
+          "description": "Updated min-heap list preserving the heap invariant.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "heap",
@@ -1791,8 +1791,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Non-empty min-heap list from which the smallest item is popped."
+          "description": "Non-empty min-heap list from which the smallest item is popped.",
+          "slot_role": "data_input"
         }
       },
       "codomain": {
@@ -1813,8 +1813,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Smallest item removed from the top of the min-heap."
+          "description": "Smallest item removed from the top of the min-heap.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "heap",
@@ -1854,8 +1854,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Pre-sorted random-access sequence searched via binary search."
+          "description": "Pre-sorted random-access sequence searched via binary search.",
+          "slot_role": "data_input"
         },
         "value": {
           "carrier": "object",
@@ -1874,8 +1874,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Target value whose leftmost insertion index is located."
+          "description": "Target value whose leftmost insertion index is located.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -1896,8 +1896,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "result",
-          "description": "Leftmost insertion index preserving sorted sequence order."
+          "description": "Leftmost insertion index preserving sorted sequence order.",
+          "slot_role": "result"
         }
       },
       "primary_domain_slot": "seq",
@@ -1966,8 +1966,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Source dictionary inspected by key."
+          "description": "Source dictionary inspected by key.",
+          "slot_role": "data_input"
         },
         "key": {
           "carrier": "str",
@@ -1986,8 +1986,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "key",
-          "description": "String key whose associated value is retrieved."
+          "description": "String key whose associated value is retrieved.",
+          "slot_role": "key"
         }
       },
       "codomain": {
@@ -2042,8 +2042,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Target dictionary updated in place with key and value."
+          "description": "Target dictionary updated in place with key and value.",
+          "slot_role": "data_input"
         },
         "key": {
           "carrier": "str",
@@ -2062,8 +2062,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "key",
-          "description": "Dictionary key inserted or overwritten."
+          "description": "Dictionary key inserted or overwritten.",
+          "slot_role": "key"
         },
         "value": {
           "carrier": "object",
@@ -2082,8 +2082,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "assigned_value",
-          "description": "Value stored at the specified dictionary key."
+          "description": "Value stored at the specified dictionary key.",
+          "slot_role": "assigned_value"
         }
       },
       "codomain": {
@@ -2138,8 +2138,8 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "data_input",
-          "description": "Target list appended in place with element."
+          "description": "Target list appended in place with element.",
+          "slot_role": "data_input"
         },
         "element": {
           "carrier": "object",
@@ -2158,8 +2158,8 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "slot_role": "literal_parameter",
-          "description": "Item appended to the tail of the list."
+          "description": "Item appended to the tail of the list.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -2187,6 +2187,713 @@
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_GETITEM",
+      "module_name": "python_core",
+      "docstring": "Index or project an item from a container by key or integer position.",
+      "code_template": "{output_var} = {container}[{key}]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Indexable container or mapping object.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Key, column label, or integer index.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extracted element or projection at key.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_SLICE",
+      "module_name": "python_core",
+      "docstring": "Extract a subsequence slice from a sequence using start, stop, and step bounds.",
+      "code_template": "{output_var} = {container}[{start}:{stop}:{step}]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sliceable sequence or ordered container.",
+          "slot_role": "data_input"
+        },
+        "start": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional inclusive start index.",
+          "slot_role": "literal_parameter"
+        },
+        "stop": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional exclusive stop index.",
+          "slot_role": "literal_parameter"
+        },
+        "step": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional slice stride step.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Subsequence produced by slicing.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_SETITEM",
+      "module_name": "python_core",
+      "docstring": "Return a shallow copy of a mutable container with entry at key updated to value.",
+      "code_template": "{output_var} = {container}.copy()\n{output_var}[{key}] = {value}",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Copyable subscriptable container.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target key or index to assign.",
+          "slot_role": "literal_parameter"
+        },
+        "value": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Value stored at key.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated container copy.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_GETATTR",
+      "module_name": "python_core",
+      "docstring": "Read a named attribute field from an object.",
+      "code_template": "{output_var} = getattr({obj}, {attr})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "obj": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target object exposing named attributes.",
+          "slot_role": "data_input"
+        },
+        "attr": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Attribute field identifier string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Attribute value retrieved from object.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_IS_EMPTY",
+      "module_name": "python_core",
+      "docstring": "Evaluate whether a sized collection contains zero elements.",
+      "code_template": "{output_var} = len({container}) == 0",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "collection",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "composite_record",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sized collection to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean indicator that container is empty.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_COMPARE",
+      "module_name": "python_core",
+      "docstring": "Compare two values using a relational operator and return a boolean result.",
+      "code_template": "{output_var} = ({lhs} == {rhs} if {op} == '==' else ({lhs} != {rhs} if {op} == '!=' else ({lhs} < {rhs} if {op} == '<' else ({lhs} <= {rhs} if {op} == '<=' else ({lhs} > {rhs} if {op} == '>' else {lhs} >= {rhs})))))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "description": "Relational comparison operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_ARITH",
+      "module_name": "python_core",
+      "docstring": "Apply a binary arithmetic operation to two numeric or algebraic values.",
+      "code_template": "{output_var} = ({lhs} + {rhs} if {op} == '+' else ({lhs} - {rhs} if {op} == '-' else ({lhs} * {rhs} if {op} == '*' else ({lhs} / {rhs} if {op} == '/' else ({lhs} // {rhs} if {op} == '//' else ({lhs} % {rhs} if {op} == '%' else {lhs} ** {rhs}))))))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand arithmetic operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "+",
+            "-",
+            "*",
+            "/",
+            "//",
+            "%",
+            "**"
+          ],
+          "description": "Binary arithmetic operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand arithmetic operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Computed arithmetic value.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_BOOL_NOT",
+      "module_name": "python_core",
+      "docstring": "Compute the logical negation of a boolean condition value.",
+      "code_template": "{output_var} = not bool({value})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "value": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean expression to negate.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Negated boolean result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "value",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_BOOL_OP",
+      "module_name": "python_core",
+      "docstring": "Combine two boolean values with logical conjunction or disjunction.",
+      "code_template": "{output_var} = (bool({lhs}) and bool({rhs})) if {op} == 'and' else (bool({lhs}) or bool({rhs}))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand boolean operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "and",
+            "or"
+          ],
+          "description": "Logical combinator operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand boolean operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Combined boolean result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_RAISE_VALUE_ERROR",
+      "module_name": "python_core",
+      "docstring": "Raise a value validation exception with a diagnostic message string.",
+      "code_template": "raise ValueError({message})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "message": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "Invalid input",
+          "description": "Exception message describing invalid input.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "message",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "exception"
+        }
+      ],
+      "mutation_type": "sink",
       "is_context_manager": false
     }
   ],
@@ -2300,8 +3007,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µs",
-        "μs",
+        "\u00b5s",
+        "\u03bcs",
         "usec",
         "microsecond",
         "microseconds"
@@ -2391,8 +3098,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µA",
-        "μA",
+        "\u00b5A",
+        "\u03bcA",
         "microamp",
         "microamps",
         "microampere"
@@ -2429,8 +3136,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µm",
-        "μm",
+        "\u00b5m",
+        "\u03bcm",
         "micrometer",
         "micrometers",
         "micron"

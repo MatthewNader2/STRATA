@@ -3784,6 +3784,63 @@
       "is_context_manager": false
     },
     {
+      "morphism_id": "CRYPTO_READ_RAW_BYTES",
+      "module_name": "cryptography",
+      "docstring": "Read raw file bytes from disk into a binary payload buffer for cryptographic hashing, signing, or encryption.",
+      "code_template": "with open({src_path}, 'rb') as _f:\n    {data} = _f.read()",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "src_path": {
+          "carrier": "File[any]",
+          "typestate": "cryptography::source_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Path to any input file on disk to read as raw bytes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "data": {
+          "carrier": "bytes",
+          "typestate": "cryptography::byte_buffer",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "uint8",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Raw payload bytes read from file.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "src_path",
+      "primary_codomain_slot": "data",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
       "morphism_id": "CRYPTO_COMPARE_DIGEST_RESULT",
       "module_name": "cryptography",
       "docstring": "Evaluates constant-time verification boolean, writing status to output destination.",
@@ -6115,9 +6172,6 @@
       "is_context_manager": false
     }
   ],
-  "aliases": [
-    "crypto"
-  ],
   "formats": {
     "pem_file": {
       "format_id": "pem_file",
@@ -6169,5 +6223,8 @@
       ],
       "description": "Authenticated encrypted ciphertext file."
     }
-  }
+  },
+  "aliases": [
+    "crypto"
+  ]
 }

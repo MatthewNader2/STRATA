@@ -222,6 +222,18 @@ def format_carrier(ct: CarrierType) -> str:
     return f"{head_str}[{', '.join(format_carrier(a) for a in ct.args)}]"
 
 
+def unwrap_unary_functor_carrier(carrier_str: Optional[str]) -> Optional[Tuple[str, str]]:
+    """
+    If `carrier_str` represents a unary parametric container constructor `F[A]`,
+    return `(canonical_F, A)`; otherwise return None.
+    """
+    ct = parse_carrier(carrier_str)
+    if ct.is_var or ct.is_ellipsis or ct.is_arg_list or len(ct.args) != 1 or ct.args[0].is_ellipsis:
+        return None
+    f_head = _CANONICAL_DISPLAY_HEADS.get(ct.head, ct.head)
+    return f_head, format_carrier(ct.args[0])
+
+
 def _normalize_parent_graph(raw: Optional[Dict[str, Any]]) -> Dict[str, Set[str]]:
     out: Dict[str, Set[str]] = {}
     for k, v in (raw or {}).items():
@@ -1946,6 +1958,7 @@ __all__ = [
     "UnificationEnv",
     "parse_carrier",
     "format_carrier",
+    "unwrap_unary_functor_carrier",
     "CarrierLattice",
     "RefinementAlgebra",
     "UnitAlgebra",

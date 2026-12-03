@@ -1,0 +1,136 @@
+{
+  "module": "html_core",
+  "version": "0.1.0-alpha",
+  "description": "Multi-language proof-of-theory declarative HTML5 core document manifest (pure markup emission tracked via AmbientEffectSpec).",
+  "is_core": true,
+  "aliases": ["html", "html5"],
+  "imports": [],
+  "language_spec": {
+    "name": "html",
+    "file_extension": ".html",
+    "ast_backend": "lexical",
+    "runtime": "html5",
+    "assignment_operator": ":=",
+    "statement_terminator": "",
+    "line_comment": "<!--",
+    "dependency_prefixes": [],
+    "declaration_prefixes": [],
+    "attr_separator": ".",
+    "null_literal": "null",
+    "bool_literals": ["true", "false"],
+    "empty_collection_literals": [],
+    "noop_statement": "",
+    "reserved_keywords": ["html", "head", "body", "title", "doctype"],
+    "import_keywords": [],
+    "from_import_keywords": [],
+    "alias_keyword": "as",
+    "literal_formatters": {}
+  },
+  "types": {},
+  "top_types": ["any", "object"],
+  "typestates": {
+    "module": "html_core",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "HTML_DOC_OPEN",
+      "module_name": "html_core",
+      "docstring": "Emit an HTML5 DOCTYPE header, head title element, and open body tag (acquires ambient html::document).",
+      "code_template": "<!DOCTYPE html>\n<html lang={lang}>\n<head><meta charset=\"utf-8\"><title>{title}</title></head>\n<body>",
+      "dependencies": [],
+      "domain": {
+        "title": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["non_empty"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "HTML document title string."
+        },
+        "lang": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "en",
+          "enum_values": ["en", "fr", "ar", "de"],
+          "description": "BCP-47 language code for the root html element."
+        }
+      },
+      "codomain": {},
+      "ambient_effects": [
+        {
+          "capability": "html::document",
+          "mode": "acquire",
+          "description": "Opens the active HTML5 document and body context."
+        }
+      ],
+      "mutation_type": "stateful_allocation"
+    },
+    {
+      "morphism_id": "HTML_HEADING",
+      "module_name": "html_core",
+      "docstring": "Emit an HTML5 heading tag <h{level}> inside an open body context.",
+      "code_template": "<h{level}>{text}</h{level}>",
+      "dependencies": [],
+      "domain": {
+        "level": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["min=1", "max=6"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "HTML heading level in [1, 6]."
+        },
+        "text": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": null,
+          "invariants": ["non_empty"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Heading text content."
+        }
+      },
+      "codomain": {},
+      "ambient_effects": [
+        {
+          "capability": "html::document",
+          "mode": "borrow",
+          "description": "Requires an open HTML5 body context."
+        }
+      ],
+      "mutation_type": "io"
+    },
+    {
+      "morphism_id": "HTML_DOC_CLOSE",
+      "module_name": "html_core",
+      "docstring": "Emit closing body and html tags and release ambient html::document.",
+      "code_template": "</body>\n</html>",
+      "dependencies": [],
+      "domain": {},
+      "codomain": {},
+      "ambient_effects": [
+        {
+          "capability": "html::document",
+          "mode": "release",
+          "description": "Closes the active HTML5 document and releases html::document."
+        }
+      ],
+      "mutation_type": "stateful"
+    }
+  ]
+}

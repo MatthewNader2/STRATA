@@ -1,0 +1,11 @@
+model,aetheris,boundary,core8,cryopulse,helioflux,user_real,v2_domain_spec,v2_haystack,v2_nl_core,v2_unseen,v2_wrong_domain
+STRATA Profile E [RR] (qwen3.5-0.8b-instruct),0.0,0.0,0.0,0.0,33.3,0.0,100.0,100.0,40.0,50.0,100.0
+STRATA Profile E [RR] (Qwen2.5-Coder-7B-Instruct-GGUF),0.0,0.0,0.0,0.0,66.7,0.0,100.0,100.0,70.0,100.0,100.0
+qwen3.5-0.8b-instruct [ReAct-SKILL.md-3T],0.0,0.0,0.0,0.0,33.3,0.0,66.7,0.0,40.0,0.0,100.0
+qwen3.5-0.8b-instruct [SKILL.md],0.0,0.0,0.0,0.0,33.3,0.0,66.7,0.0,30.0,0.0,100.0
+qwen3.5-0.8b-instruct [RAG-SKILL.md],0.0,0.0,25.0,0.0,66.7,0.0,66.7,0.0,10.0,0.0,50.0
+qwen3.5-0.8b-instruct [Pure],0.0,0.0,25.0,0.0,0.0,0.0,33.3,0.0,20.0,0.0,0.0
+Qwen2.5-Coder-7B-Instruct-GGUF [ReAct-SKILL.md-3T],0.0,0.0,50.0,100.0,100.0,0.0,100.0,50.0,60.0,100.0,100.0
+Qwen2.5-Coder-7B-Instruct-GGUF [RAG-SKILL.md],0.0,0.0,25.0,0.0,100.0,0.0,100.0,100.0,60.0,100.0,100.0
+Qwen2.5-Coder-7B-Instruct-GGUF [SKILL.md],0.0,0.0,25.0,100.0,100.0,0.0,100.0,50.0,60.0,100.0,100.0
+Qwen2.5-Coder-7B-Instruct-GGUF [Pure],0.0,0.0,25.0,0.0,0.0,0.0,100.0,0.0,70.0,0.0,50.0

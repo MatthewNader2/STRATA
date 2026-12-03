@@ -281,7 +281,7 @@
           "resource_mode": "value",
           "required": true,
           "description": "Filesystem path to the SQLite database file.",
-          "slot_role": "source_data"
+          "slot_role": "destination"
         }
       },
       "codomain": {
@@ -3960,9 +3960,6 @@
       "is_context_manager": false
     }
   ],
-  "aliases": [
-    "sqlite"
-  ],
   "formats": {
     "sqlite": {
       "format_id": "sqlite",
@@ -3978,5 +3975,8 @@
       ],
       "description": "SQLite embedded relational database file."
     }
-  }
+  },
+  "aliases": [
+    "sqlite"
+  ]
 }

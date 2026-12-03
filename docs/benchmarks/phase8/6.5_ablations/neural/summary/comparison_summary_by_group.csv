@@ -1,0 +1,9 @@
+model,v2_domain_spec,v2_haystack,v2_nl_core,v2_unseen,v2_wrong_domain
+STRATA Ablation: No Coercion Graph (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,100.0,70.0,100.0,100.0
+STRATA Ablation: No Qualified Typestates (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,100.0,70.0,100.0,100.0
+STRATA Ablation: No Refinement Algebra (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,100.0,70.0,100.0,100.0
+STRATA Full STRATA (All Axes ON) (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,100.0,70.0,100.0,100.0
+STRATA Ablation: No H0 OOD Gate (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,100.0,80.0,100.0,0.0
+STRATA Ablation: No Linear/Ambient Resources (Qwen2.5-Coder-7B-Instruct-GGUF),100.0,50.0,70.0,50.0,100.0
+STRATA Ablation: No Reranker (Profile D) (Qwen2.5-Coder-7B-Instruct-GGUF),66.7,100.0,60.0,100.0,100.0
+STRATA Ablation: No Schema Grounding (Profile C) (Qwen2.5-Coder-7B-Instruct-GGUF),66.7,0.0,50.0,0.0,100.0

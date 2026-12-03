@@ -1,0 +1,894 @@
+{
+  "module": "helioflux",
+  "version": "1.0.0",
+  "description": "HelioFlux orbital solar-sail attitude and thermal radiator telemetry SDK: sail bus initialization, vane array deployment, flux sensor sampling, thermal radiator load balancing, binary .hfx log export, and bus sealing.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "SailBus": {
+      "parent": "object"
+    },
+    "VaneArray": {
+      "parent": "object"
+    },
+    "FluxFrame": {
+      "parent": "object"
+    },
+    "ThermalReport": {
+      "parent": "object"
+    },
+    "FluxAudit": {
+      "parent": "dict"
+    },
+    "LegacyPanel": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "helioflux",
+    "states": [
+      {
+        "name": "helioflux::bus_id",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Orbital solar-sail telemetry bus identifier.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::thermal_limit_k",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Upper bus radiator temperature limit in Kelvin.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::bus_opened",
+        "parent_state": null,
+        "carrier_type": "SailBus",
+        "description": "Initialized active solar-sail bus handle.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::span_m",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Deployed solar vane wing span in meters.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::cant_deg",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Solar vane pitch cant angle in degrees.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::vanes_deployed",
+        "parent_state": null,
+        "carrier_type": "VaneArray",
+        "description": "Deployed and trimmed solar-sail vane array.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::cadence_hz",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Radiometer sampling cadence in Hz.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::samples",
+        "parent_state": null,
+        "carrier_type": "int",
+        "description": "Number of flux integration samples.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::flux_sampled",
+        "parent_state": null,
+        "carrier_type": "FluxFrame",
+        "description": "Captured raw solar irradiance flux frame.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::target_k",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Target radiator louver equilibrium temperature in Kelvin.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::radiator_mode",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Radiator louver operating profile.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::thermal_balanced",
+        "parent_state": null,
+        "carrier_type": "ThermalReport",
+        "description": "Solved radiator thermal balance report.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::log_path",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Destination filesystem path for .hfx telemetry log.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::log_exported",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Exported .hfx telemetry log path.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::bus_sealed",
+        "parent_state": null,
+        "carrier_type": "None",
+        "description": "Sealed sail telemetry bus lifecycle completion.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::attitude_readout",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Instantaneous solar-sail pitch attitude in degrees.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::flux_audited",
+        "parent_state": null,
+        "carrier_type": "FluxAudit",
+        "description": "Irradiance variance diagnostic summary dict.",
+        "properties": {}
+      },
+      {
+        "name": "helioflux::legacy_panel",
+        "parent_state": null,
+        "carrier_type": "LegacyPanel",
+        "description": "Deprecated v1.x LegacyPanel handle incompatible with v2+ workflows.",
+        "properties": {}
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": [
+      "log_exported",
+      "bus_sealed"
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "HELIOFLUX_OPEN_SAIL_BUS",
+      "module_name": "helioflux",
+      "docstring": "Opens and initializes an orbital SailBus telemetry handle for bus_id with maximum thermal_limit_k in Kelvin.",
+      "code_template": "{bus} = helioflux.open_sail_bus(bus_id={bus_id}, thermal_limit_k={thermal_limit_k})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "bus_id": {
+          "carrier": "str",
+          "typestate": "helioflux::bus_id",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Solar-sail bus identifier string.",
+          "slot_role": "config"
+        },
+        "thermal_limit_k": {
+          "carrier": "float",
+          "typestate": "helioflux::thermal_limit_k",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 340.0,
+          "description": "Upper radiator bus temperature limit in Kelvin.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "bus": {
+          "carrier": "SailBus",
+          "typestate": "helioflux::bus_opened",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Opened SailBus handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "bus_id",
+      "primary_codomain_slot": "bus",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_DEPLOY_VANE_ARRAY",
+      "module_name": "helioflux",
+      "docstring": "Deploys and trims the reflective VaneArray on an opened SailBus with span_m and cant_deg.",
+      "code_template": "{vanes} = helioflux.deploy_vane_array({bus}, span_m={span_m}, cant_deg={cant_deg})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "bus": {
+          "carrier": "SailBus",
+          "typestate": "helioflux::bus_opened",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Opened SailBus handle.",
+          "slot_role": "data_input"
+        },
+        "span_m": {
+          "carrier": "float",
+          "typestate": "helioflux::span_m",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 18.0,
+          "description": "Deployed vane span in meters.",
+          "slot_role": "config"
+        },
+        "cant_deg": {
+          "carrier": "float",
+          "typestate": "helioflux::cant_deg",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "range:-90,90"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 12.5,
+          "description": "Solar vane pitch cant angle in degrees.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "vanes": {
+          "carrier": "VaneArray",
+          "typestate": "helioflux::vanes_deployed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deployed VaneArray handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "bus",
+      "primary_codomain_slot": "vanes",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_SAMPLE_FLUX_SENSOR",
+      "module_name": "helioflux",
+      "docstring": "Samples the onboard solar radiometer over a deployed VaneArray at cadence_hz for samples readings into a FluxFrame.",
+      "code_template": "{frame} = helioflux.sample_flux_sensor({vanes}, cadence_hz={cadence_hz}, samples={samples})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "vanes": {
+          "carrier": "VaneArray",
+          "typestate": "helioflux::vanes_deployed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deployed VaneArray handle.",
+          "slot_role": "data_input"
+        },
+        "cadence_hz": {
+          "carrier": "float",
+          "typestate": "helioflux::cadence_hz",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 50.0,
+          "description": "Sampling cadence in Hertz.",
+          "slot_role": "config"
+        },
+        "samples": {
+          "carrier": "int",
+          "typestate": "helioflux::samples",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "int64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "ge:1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 512,
+          "description": "Number of flux integration samples.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "frame": {
+          "carrier": "FluxFrame",
+          "typestate": "helioflux::flux_sampled",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Captured FluxFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "vanes",
+      "primary_codomain_slot": "frame",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_RADIATE_THERMAL_LOAD",
+      "module_name": "helioflux",
+      "docstring": "Balances radiator louver dissipation for a FluxFrame toward target_k Kelvin under mode ('nominal', 'eclipse', or 'flare') returning a ThermalReport.",
+      "code_template": "{report} = helioflux.radiate_thermal_load({frame}, target_k={target_k}, mode={mode})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "frame": {
+          "carrier": "FluxFrame",
+          "typestate": "helioflux::flux_sampled",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Captured FluxFrame.",
+          "slot_role": "data_input"
+        },
+        "target_k": {
+          "carrier": "float",
+          "typestate": "helioflux::target_k",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 285.0,
+          "description": "Target equilibrium temperature in Kelvin.",
+          "slot_role": "config"
+        },
+        "mode": {
+          "carrier": "str",
+          "typestate": "helioflux::radiator_mode",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "nominal",
+          "enum_values": [
+            "nominal",
+            "eclipse",
+            "flare"
+          ],
+          "description": "Radiator louver thermal mode.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "report": {
+          "carrier": "ThermalReport",
+          "typestate": "helioflux::thermal_balanced",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Solved ThermalReport.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "frame",
+      "primary_codomain_slot": "report",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_EXPORT_SAIL_LOG",
+      "module_name": "helioflux",
+      "docstring": "Serializes a solved ThermalReport into a binary .hfx telemetry archive at out_path.",
+      "code_template": "{out_file} = helioflux.export_sail_log({report}, out_path={out_path})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "report": {
+          "carrier": "ThermalReport",
+          "typestate": "helioflux::thermal_balanced",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Balanced ThermalReport handle.",
+          "slot_role": "data_input"
+        },
+        "out_path": {
+          "carrier": "str",
+          "typestate": "helioflux::log_path",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Output .hfx log file path.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "out_file": {
+          "carrier": "str",
+          "typestate": "helioflux::log_exported",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Exported .hfx log path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "report",
+      "primary_codomain_slot": "out_file",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_SEAL_SAIL_BUS",
+      "module_name": "helioflux",
+      "docstring": "Safely safes telemetry relays and seals/releases an opened SailBus handle.",
+      "code_template": "helioflux.seal_sail_bus({bus})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "bus": {
+          "carrier": "SailBus",
+          "typestate": "helioflux::bus_opened",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Opened SailBus handle to seal.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "status": {
+          "carrier": "None",
+          "typestate": "helioflux::bus_sealed",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Void return value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "bus",
+      "primary_codomain_slot": "status",
+      "effects": [],
+      "mutation_type": "side_effect",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_MEASURE_BUS_ATTITUDE",
+      "module_name": "helioflux",
+      "docstring": "Reads instantaneous solar-sail pitch attitude in degrees from an opened SailBus.",
+      "code_template": "{pitch_deg} = helioflux.measure_bus_attitude({bus})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "bus": {
+          "carrier": "SailBus",
+          "typestate": "helioflux::bus_opened",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Opened SailBus handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "pitch_deg": {
+          "carrier": "float",
+          "typestate": "helioflux::attitude_readout",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Measured pitch attitude in degrees.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "bus",
+      "primary_codomain_slot": "pitch_deg",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_AUDIT_FLUX_VARIANCE",
+      "module_name": "helioflux",
+      "docstring": "Computes irradiance variance diagnostic dictionary on a captured FluxFrame.",
+      "code_template": "{audit} = helioflux.audit_flux_variance({frame})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "frame": {
+          "carrier": "FluxFrame",
+          "typestate": "helioflux::flux_sampled",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Captured FluxFrame.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "audit": {
+          "carrier": "FluxAudit",
+          "typestate": "helioflux::flux_audited",
+          "accepted_states": [],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "dict",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Irradiance variance audit dict.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "frame",
+      "primary_codomain_slot": "audit",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "HELIOFLUX_LEGACY_DUMP_PANEL",
+      "module_name": "helioflux",
+      "docstring": "DEPRECATED v1.x helper returning an uncalibrated LegacyPanel incompatible with deploy_vane_array.",
+      "code_template": "{legacy} = helioflux.legacy_dump_panel(bus_id={bus_id})",
+      "code_templates": {},
+      "dependencies": [
+        "import helioflux"
+      ],
+      "domain": {
+        "bus_id": {
+          "carrier": "str",
+          "typestate": "helioflux::bus_id",
+          "accepted_states": [],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Solar-sail bus identifier string.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "legacy": {
+          "carrier": "LegacyPanel",
+          "typestate": "helioflux::legacy_panel",
+          "accepted_states": [],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deprecated LegacyPanel handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "bus_id",
+      "primary_codomain_slot": "legacy",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
+  ]
+}

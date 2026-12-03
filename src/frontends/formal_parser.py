@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 try:
     from ..intent_ir import IntentTerm, ProgramTerm, TermArg
@@ -510,7 +510,14 @@ def _parse_statement_block(
     return terms
 
 
-def parse_formal_term(prompt: str) -> FormalParseResult:
+def parse_formal_term(
+    prompt: str,
+    *,
+    initial_context: Optional[Dict[str, str]] = None,
+    function_name: Optional[str] = None,
+    function_params: Iterable[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+) -> FormalParseResult:
     """
     Parse structured pipe (`A(...) |> B(...)`), assignment-DAG (`x = A(...); y = B(in=$x)`),
     and brace-delimited `if`/`else`/`for`/`while` control flow into `ProgramTerm`.
@@ -567,6 +574,9 @@ def parse_formal_term(prompt: str) -> FormalParseResult:
                 return FormalParseResult(ok=False, term=None, error="No valid formal statements found.")
             terms = _parse_statement_block(stmts, assets, set(), [0], set())
 
+        init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
+        fn_params = [str(p).strip() for p in function_params if str(p).strip()]
+        fn_defs = dict(function_defaults or {})
         deliverable = terms[-1].outputs[0] if (terms and terms[-1].outputs) else None
         prog = ProgramTerm(
             source_mode="formal_syntax",
@@ -574,6 +584,10 @@ def parse_formal_term(prompt: str) -> FormalParseResult:
             terms=terms,
             assets=assets,
             deliverable=deliverable,
+            initial_context=init_ctx,
+            function_name=function_name,
+            function_params=fn_params,
+            function_defaults=fn_defs,
         )
         dag_errs = prog.validate_dag()
         if dag_errs:

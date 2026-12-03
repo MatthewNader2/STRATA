@@ -787,18 +787,9 @@
             "length": null
           },
           "invariants": [],
-          "value_class": "enum",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "enum_values": [
-            "tips",
-            "penguins",
-            "titanic",
-            "iris",
-            "flights",
-            "diamonds",
-            "planets"
-          ],
           "description": "Name of the sample dataset to load.",
           "slot_role": "configuration",
           "module": "seaborn"

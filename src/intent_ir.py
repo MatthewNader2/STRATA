@@ -15,7 +15,7 @@ class TermArg(BaseModel):
 
     value: Any = None
     provenance: Literal["prompt", "estimated", "default", "missing"] = "prompt"
-    value_class: Literal["literal", "external_asset", "identifier", "enum"] = "literal"
+    value_class: Literal["literal", "external_asset", "identifier", "enum", "expr"] = "literal"
 
     @model_validator(mode="after")
     def _validate_asset_honesty(self) -> "TermArg":
@@ -30,13 +30,14 @@ class IntentTerm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["call", "loop", "branch"] = "call"
+    kind: Literal["call", "loop", "branch", "expr"] = "call"
     intent: str
     module_hint: Optional[str] = None
     inputs: List[str] = Field(default_factory=list)
     outputs: List[str] = Field(default_factory=list)
     params: Dict[str, TermArg] = Field(default_factory=dict)
     condition: Optional[str] = None
+    expr: Optional[str] = None
     body: List["IntentTerm"] = Field(default_factory=list)
     else_body: List["IntentTerm"] = Field(default_factory=list)
 
@@ -70,6 +71,12 @@ class ProgramTerm(BaseModel):
     required_modules: List[str] = Field(default_factory=list)
     deliverable: Optional[str] = None
     ambiguities: List[str] = Field(default_factory=list)
+    initial_context: Dict[str, str] = Field(default_factory=dict)
+    function_name: Optional[str] = None
+    function_params: List[str] = Field(default_factory=list)
+    function_defaults: Dict[str, Any] = Field(default_factory=dict)
+    target_var: Optional[str] = None
+    return_vars: List[str] = Field(default_factory=list)
 
     def flatten_terms(self) -> List[IntentTerm]:
         """Deterministic pre-order DFS traversal over top-level terms, loop bodies, and branches."""
@@ -106,8 +113,13 @@ class ProgramTerm(BaseModel):
             if av.value_class != "external_asset":
                 errs.append(f"Asset '{ak}' must have value_class='external_asset', got '{av.value_class}'.")
 
+        pre_bound: Set[str] = (
+            set(self.assets.keys())
+            | set(self.initial_context.keys())
+            | set(self.function_params)
+        )
         seen_ids: Set[str] = set()
-        all_defined: Set[str] = set(self.assets.keys())
+        all_defined: Set[str] = set(pre_bound)
         for term in flat:
             if term.id:
                 all_defined.add(term.id)
@@ -129,6 +141,11 @@ class ProgramTerm(BaseModel):
                         errs.append(f"{term.kind} term '{term.id}' requires non-empty condition.")
                     if not term.body:
                         errs.append(f"{term.kind} term '{term.id}' requires non-empty body.")
+                elif term.kind == "expr":
+                    if not (term.expr and term.expr.strip()):
+                        errs.append(f"Expr term '{term.id}' requires non-empty expr.")
+                    if term.body or term.else_body:
+                        errs.append(f"Expr term '{term.id}' cannot contain nested body/else_body blocks.")
                 elif term.body or term.else_body:
                     errs.append(f"Call term '{term.id}' cannot contain nested body/else_body blocks.")
 
@@ -154,7 +171,7 @@ class ProgramTerm(BaseModel):
 
                 defined_symbols.update(own_syms)
 
-        _validate_block(self.terms, set(self.assets.keys()))
+        _validate_block(self.terms, pre_bound)
         return errs
 
 
