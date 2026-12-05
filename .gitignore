@@ -51,6 +51,7 @@ modules/*.bak
 .strata_cache/
 harvests/
 backup/
+data/gnn/
 
 # --- Runtime Logs, Diagnostics & Benchmark Outputs ---
 logs/
