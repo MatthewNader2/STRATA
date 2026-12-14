@@ -6,10 +6,6 @@
   "imports": [
     "python_core"
   ],
-  "trait_instances": [
-    {"carrier": "ndarray", "trait": "TensorLike", "priority": 25},
-    {"carrier": "ndarray", "trait": "NumericLike", "priority": 20}
-  ],
   "types": {
     "Array": {
       "parent": "Modality"
@@ -3114,15 +3110,15 @@
           "module": "numpy"
         }
       },
-      "polymorphic_propagation": {
-        "preserves_dtype": true,
-        "source_slot": "array"
-      },
       "primary_domain_slot": "array",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_dtype": true,
+        "source_slot": "array"
+      }
     },
     {
       "morphism_id": "NUMPY_RAVEL",
@@ -13027,7 +13023,13 @@
             "any"
           ],
           "layout": {
-            "rank_polymorphic": true
+            "rank": null,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -13043,13 +13045,18 @@
             "any"
           ],
           "layout": {
-            "rank": 0
+            "rank": 0,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
-          "default_value": null,
           "description": "Axis along which to flip (None flips all axes).",
           "slot_role": "literal_parameter"
         }
@@ -13868,5 +13875,17 @@
   },
   "aliases": [
     "np"
+  ],
+  "trait_instances": [
+    {
+      "carrier": "ndarray",
+      "trait": "TensorLike",
+      "priority": 25
+    },
+    {
+      "carrier": "ndarray",
+      "trait": "NumericLike",
+      "priority": 20
+    }
   ]
 }

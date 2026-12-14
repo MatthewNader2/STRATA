@@ -4,18 +4,6 @@
   "description": "Standard Python algorithmic morphisms and data structure utilities.",
   "is_core": true,
   "imports": [],
-  "trait_instances": [
-    {"carrier": "list", "trait": "SequenceLike", "priority": 10},
-    {"carrier": "tuple", "trait": "SequenceLike", "priority": 10},
-    {"carrier": "sequence", "trait": "SequenceLike", "priority": 8},
-    {"carrier": "str", "trait": "SequenceLike", "priority": 5},
-    {"carrier": "dict", "trait": "MappingLike", "priority": 10},
-    {"carrier": "mapping", "trait": "MappingLike", "priority": 8},
-    {"carrier": "int", "trait": "NumericLike", "priority": 10},
-    {"carrier": "float", "trait": "NumericLike", "priority": 10},
-    {"carrier": "numeric", "trait": "NumericLike", "priority": 8},
-    {"carrier": "number", "trait": "NumericLike", "priority": 8}
-  ],
   "types": {
     "any": {
       "parent": null,
@@ -2919,7 +2907,9 @@
         "data": {
           "carrier": "str",
           "typestate": "any",
-          "accepted_states": ["any"],
+          "accepted_states": [
+            "any"
+          ],
           "layout": {
             "rank": 0,
             "shape": null,
@@ -2941,7 +2931,9 @@
         "out": {
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
-          "accepted_states": ["python_core::raw_bytes"],
+          "accepted_states": [
+            "python_core::raw_bytes"
+          ],
           "layout": {
             "rank": 0,
             "shape": null,
@@ -2963,14 +2955,16 @@
       "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false,
       "coercion_spec": {
         "is_coercion": true,
-        "delta_axes": ["carrier"],
+        "delta_axes": [
+          "carrier"
+        ],
         "cost_tier": 1.0,
         "lossy": false,
         "requires_intent": false
-      },
-      "is_context_manager": false
+      }
     },
     {
       "morphism_id": "CORE_BYTES_TO_STR",
@@ -2983,7 +2977,9 @@
         "data": {
           "carrier": "bytes",
           "typestate": "any",
-          "accepted_states": ["any"],
+          "accepted_states": [
+            "any"
+          ],
           "layout": {
             "rank": 0,
             "shape": null,
@@ -3005,7 +3001,9 @@
         "out": {
           "carrier": "str",
           "typestate": "any",
-          "accepted_states": ["any"],
+          "accepted_states": [
+            "any"
+          ],
           "layout": {
             "rank": 0,
             "shape": null,
@@ -3027,14 +3025,16 @@
       "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false,
       "coercion_spec": {
         "is_coercion": true,
-        "delta_axes": ["carrier"],
+        "delta_axes": [
+          "carrier"
+        ],
         "cost_tier": 1.0,
         "lossy": false,
         "requires_intent": false
-      },
-      "is_context_manager": false
+      }
     }
   ],
   "formats": {
@@ -3480,13 +3480,6 @@
       "list": "list",
       "tuple": "tuple"
     },
-    "type_aliases": {
-      "integer": "int",
-      "number": "float",
-      "boolean": "bool",
-      "string": "str",
-      "array": "list"
-    },
     "collection_append_templates": {
       "set": "{container}.add({item})",
       "dict": "{container}[{key}] = {item}",
@@ -3578,6 +3571,65 @@
       "type": [
         "+"
       ]
+    },
+    "type_aliases": {
+      "integer": "int",
+      "number": "float",
+      "boolean": "bool",
+      "string": "str",
+      "array": "list"
     }
-  }
+  },
+  "trait_instances": [
+    {
+      "carrier": "list",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "tuple",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "sequence",
+      "trait": "SequenceLike",
+      "priority": 8
+    },
+    {
+      "carrier": "str",
+      "trait": "SequenceLike",
+      "priority": 5
+    },
+    {
+      "carrier": "dict",
+      "trait": "MappingLike",
+      "priority": 10
+    },
+    {
+      "carrier": "mapping",
+      "trait": "MappingLike",
+      "priority": 8
+    },
+    {
+      "carrier": "int",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "float",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "numeric",
+      "trait": "NumericLike",
+      "priority": 8
+    },
+    {
+      "carrier": "number",
+      "trait": "NumericLike",
+      "priority": 8
+    }
+  ]
 }

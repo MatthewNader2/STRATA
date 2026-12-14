@@ -7,11 +7,6 @@
     "numpy",
     "python_core"
   ],
-  "trait_instances": [
-    {"carrier": "DataFrame", "trait": "Tabular", "priority": 25},
-    {"carrier": "Series", "trait": "Tabular", "priority": 20},
-    {"carrier": "Series", "trait": "NumericLike", "priority": 15}
-  ],
   "types": {
     "Engine": {
       "parent": "db_connection",
@@ -16377,14 +16372,16 @@
       "primary_codomain_slot": "result",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false,
       "coercion_spec": {
         "is_coercion": true,
-        "delta_axes": ["carrier"],
+        "delta_axes": [
+          "carrier"
+        ],
         "cost_tier": 1.0,
         "lossy": true,
         "requires_intent": false
-      },
-      "is_context_manager": false
+      }
     },
     {
       "morphism_id": "PD_DF_TO_CSV_STR",
@@ -16437,14 +16434,16 @@
       "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false,
       "coercion_spec": {
         "is_coercion": true,
-        "delta_axes": ["carrier"],
+        "delta_axes": [
+          "carrier"
+        ],
         "cost_tier": 2.0,
         "lossy": true,
         "requires_intent": false
-      },
-      "is_context_manager": false
+      }
     },
     {
       "morphism_id": "PD_SER_NUNIQUE",
@@ -19763,7 +19762,12 @@
           ],
           "layout": {
             "rank": 1,
-            "rank_polymorphic": true
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19796,7 +19800,13 @@
             "any"
           ],
           "layout": {
-            "rank": 2
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19829,7 +19839,13 @@
             "any"
           ],
           "layout": {
-            "rank_polymorphic": true
+            "rank": null,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19846,13 +19862,17 @@
           ],
           "layout": {
             "rank": 1,
-            "rank_polymorphic": true
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
           "required": false,
-          "default_value": null,
           "description": "Optional row index sequence.",
           "slot_role": "data_input"
         },
@@ -19864,13 +19884,17 @@
           ],
           "layout": {
             "rank": 1,
-            "rank_polymorphic": true
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
           "required": false,
-          "default_value": null,
           "description": "Optional column labels sequence.",
           "slot_role": "data_input"
         }
@@ -19883,7 +19907,13 @@
             "any"
           ],
           "layout": {
-            "rank": 2
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19915,7 +19945,12 @@
           "accepted_states": [],
           "layout": {
             "rank": 2,
-            "rank_polymorphic": true
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19931,7 +19966,13 @@
             "any"
           ],
           "layout": {
-            "rank_polymorphic": true
+            "rank": null,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19951,7 +19992,13 @@
             "indexed"
           ],
           "layout": {
-            "rank": 2
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
           },
           "invariants": [],
           "value_class": "data",
@@ -19961,15 +20008,15 @@
           "slot_role": "data_output"
         }
       },
-      "polymorphic_propagation": {
-        "preserves_typestate": true,
-        "source_slot": "df"
-      },
       "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_typestate": true,
+        "source_slot": "df"
+      }
     },
     {
       "morphism_id": "PD_INDEX_GET_LEVEL_VALUES",
@@ -20174,5 +20221,22 @@
   },
   "aliases": [
     "pd"
+  ],
+  "trait_instances": [
+    {
+      "carrier": "DataFrame",
+      "trait": "Tabular",
+      "priority": 25
+    },
+    {
+      "carrier": "Series",
+      "trait": "Tabular",
+      "priority": 20
+    },
+    {
+      "carrier": "Series",
+      "trait": "NumericLike",
+      "priority": 15
+    }
   ]
 }

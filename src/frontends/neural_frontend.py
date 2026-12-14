@@ -871,9 +871,9 @@ def _restore_prompt_surface(val: Any, raw_prompt: str) -> Any:
     return raw_prompt[idx_map[start_n] : idx_map[end_n] + 1]
 
 
-_NEGATOR_TOKENS = frozenset(
-    {"no", "not", "without", "never", "non", "disable", "disabled", "exclude", "excluding", "skip", "omit", "dont", "don't"}
-)
+_NEGATOR_TOKENS: Set[str] = {
+    "no", "not", "without", "never", "non", "disable", "disabled", "exclude", "excluding", "skip", "omit", "dont", "don't",
+}
 
 
 def _bool_polarity_from_prompt(slot_name: str, prompt_low: str) -> Optional[bool]:
@@ -1444,8 +1444,8 @@ def parse_slm_json_to_program_term(
 
 
 @lru_cache(maxsize=1)
-def _extract_few_shot_exemplar_signatures_cached() -> Tuple[Tuple[Tuple[str, frozenset], ...], frozenset]:
-    intent_map: Dict[str, frozenset] = {}
+def _extract_few_shot_exemplar_signatures_cached() -> Tuple[Tuple[Tuple[str, Tuple[str, ...]], ...], Tuple[str, ...]]:
+    intent_map: Dict[str, Tuple[str, ...]] = {}
     placeholders: Set[str] = set()
     for msg in SLM_FEW_SHOT_MESSAGES:
         if msg.get("role") != "assistant":
@@ -1470,19 +1470,19 @@ def _extract_few_shot_exemplar_signatures_cached() -> Tuple[Tuple[Tuple[str, fro
             if not raw_int:
                 continue
             cleaned = "".join(ch if (ch.isalnum() or ch == "_") else " " for ch in raw_int)
-            distinctive = frozenset(tok for tok in cleaned.split() if "_" in tok)
+            distinctive = tuple(sorted({tok for tok in cleaned.split() if "_" in tok}))
             placeholders.update(distinctive)
             intent_map[raw_int] = distinctive
-    return tuple(intent_map.items()), frozenset(placeholders)
+    return tuple(intent_map.items()), tuple(sorted(placeholders))
 
 
-def _extract_few_shot_exemplar_signatures() -> Tuple[Dict[str, frozenset], frozenset]:
+def _extract_few_shot_exemplar_signatures() -> Tuple[Dict[str, Set[str]], Set[str]]:
     """
     Dynamically extract structural exemplar placeholders (module names, module hints,
     and snake_case identifier tokens) from `SLM_FEW_SHOT_MESSAGES` assistant turns.
     """
     items_tup, placeholders = _extract_few_shot_exemplar_signatures_cached()
-    return dict(items_tup), placeholders
+    return {k: set(v) for k, v in items_tup}, set(placeholders)
 
 
 def _has_few_shot_contamination(program: Optional[ProgramTerm], raw_prompt: str) -> bool:

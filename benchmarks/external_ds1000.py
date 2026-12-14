@@ -513,7 +513,7 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
     return env_out
 
 
-_UNSAFE_OR_EXTERNAL_IO_CALLS = frozenset({
+_UNSAFE_OR_EXTERNAL_IO_CALLS: Tuple[str, ...] = (
     "open",
     "read_csv",
     "read_json",
@@ -523,7 +523,7 @@ _UNSAFE_OR_EXTERNAL_IO_CALLS = frozenset({
     "system",
     "popen",
     "urlopen",
-})
+)
 
 
 def extract_ds1000_formal_setup_witness(
