@@ -16,6 +16,7 @@ try:
         DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
         TOP_CARRIERS,
         TOP_STATES,
+        VOID_CARRIERS,
         derive_value_class,
         get_attr,
         get_effect_kind,
@@ -23,6 +24,7 @@ try:
         normalize_typestate,
     )
     from .type_system import (
+        REFINEMENT_SAT,
         CarrierLattice,
         RefinementAlgebra,
         UnificationEnv,
@@ -36,6 +38,7 @@ except (ImportError, ValueError):
         DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
         TOP_CARRIERS,
         TOP_STATES,
+        VOID_CARRIERS,
         derive_value_class,
         get_attr,
         get_effect_kind,
@@ -43,6 +46,7 @@ except (ImportError, ValueError):
         normalize_typestate,
     )
     from type_system import (
+        REFINEMENT_SAT,
         CarrierLattice,
         RefinementAlgebra,
         UnificationEnv,
@@ -316,11 +320,15 @@ def signatures_unify(
 
     p_car_l = prod.carrier.strip().lower()
     c_car_l = cons.carrier.strip().lower()
-    if p_car_l in ("void", "unit", "none", "nonetype"):
-        return c_car_l in ("void", "unit", "none", "nonetype")
+    if p_car_l in VOID_CARRIERS:
+        return c_car_l in VOID_CARRIERS
 
     if prod.is_type_var and cons.resource_mode != "release":
-        if cons.carrier.lower() not in TOP_CARRIERS:
+        prod_ct = parse_carrier(prod.carrier)
+        if prod_ct.bound is not None and cons.carrier.lower() not in TOP_CARRIERS:
+            if not lattice.is_subtype_with_env(prod.carrier, cons.carrier, work):
+                return False
+        elif cons.carrier.lower() not in TOP_CARRIERS:
             lattice.is_subtype_with_env(cons.carrier, cons.carrier, work)
         if uenv is not None:
             uenv.update_from(work)
@@ -476,6 +484,19 @@ def propagate_polymorphic_signature(
         else dst_sig.qualifier_tags
     )
     out_unit = src_sig.unit if (pres_layout and not dst_sig.unit) else dst_sig.unit
+    out_is_tv = bool(
+        dst_sig.is_type_var
+        or (pres_nom and dst_sig.carrier.lower() in TOP_CARRIERS and src_sig.is_type_var)
+    )
+    out_is_dyn = bool(
+        dst_sig.is_dynamic
+        or (pres_nom and dst_sig.carrier.lower() in TOP_CARRIERS and src_sig.is_dynamic)
+    )
+    out_meta = (
+        dict(dst_sig.schema_meta)
+        if dst_sig.schema_meta is not None
+        else (dict(src_sig.schema_meta) if ((pres_sem or pres_nom) and src_sig.schema_meta is not None) else None)
+    )
 
     return ObjectSignature(
         carrier=out_carrier,
@@ -491,8 +512,11 @@ def propagate_polymorphic_signature(
         rank_polymorphic=dst_sig.rank_polymorphic,
         invariants=dst_sig.invariants,
         resource_mode=dst_sig.resource_mode,
+        is_dynamic=out_is_dyn,
+        is_type_var=out_is_tv,
         qualifier_tags=out_quals,
         unit=out_unit,
+        schema_meta=out_meta,
     )
 
 
@@ -521,6 +545,22 @@ def join_object_signatures(
     j_rm = a.resource_mode if a.resource_mode == b.resource_mode else "value"
     j_quals = tuple(sorted(set(a.qualifier_tags) & set(b.qualifier_tags)))
     j_unit = a.unit if a.unit == b.unit else None
+    j_is_tv = bool(
+        (a.is_type_var and b.is_type_var)
+        or (a.is_type_var and a.carrier == j_carrier)
+        or (b.is_type_var and b.carrier == j_carrier)
+    )
+    j_is_dyn = bool(
+        a.is_dynamic
+        or b.is_dynamic
+        or (j_carrier.strip().lower() in TOP_CARRIERS and not j_is_tv)
+    )
+    j_meta: Optional[Dict[str, Any]] = None
+    if isinstance(a.schema_meta, dict) and isinstance(b.schema_meta, dict):
+        shared_meta = {
+            k: v for k, v in a.schema_meta.items() if k in b.schema_meta and b.schema_meta[k] == v
+        }
+        j_meta = shared_meta if shared_meta else None
 
     return ObjectSignature(
         carrier=j_carrier,
@@ -536,8 +576,11 @@ def join_object_signatures(
         rank_polymorphic=j_poly,
         invariants=j_invs,
         resource_mode=j_rm,
+        is_dynamic=j_is_dyn,
+        is_type_var=j_is_tv,
         qualifier_tags=j_quals,
         unit=j_unit,
+        schema_meta=j_meta,
     )
 
 
@@ -641,6 +684,15 @@ class CoercionSubcategory:
         self.edges: Tuple[CoercionEdge, ...] = edges
         self.lattice = lattice
         self._edge_by_id: Dict[str, CoercionEdge] = {e.morphism_id: e for e in edges}
+        self._edges_by_src_head: Dict[str, List[CoercionEdge]] = {}
+        self._wildcard_edges: List[CoercionEdge] = []
+        for edge in edges:
+            src_ct = parse_carrier(edge.src.carrier)
+            src_h = src_ct.head.lower()
+            if edge.src.is_dynamic or src_ct.is_var or src_h in TOP_CARRIERS or src_h in ("union", "optional"):
+                self._wildcard_edges.append(edge)
+            else:
+                self._edges_by_src_head.setdefault(src_h, []).append(edge)
         self._precomputed_paths: Dict[Tuple[str, str, bool], List[Tuple[str, ...]]] = dict(precomputed_paths or {})
         self._find_cache: Dict[Tuple[Any, ...], List[CoercionPath]] = {}
         self._iso_inverse: Dict[str, str] = self._compute_groupoid_core()
@@ -886,17 +938,39 @@ class CoercionSubcategory:
         allow_lossy: bool = True,
         allowed_modules: Optional[Set[str]] = None,
     ) -> List[CoercionPath]:
-        if signatures_unify(src, dst, self.lattice):
+        ref_satisfied = True
+        if dst.invariants:
+            ref_satisfied = (
+                RefinementAlgebra.from_invariants(src.invariants).entails_status(
+                    RefinementAlgebra.from_invariants(dst.invariants),
+                    prod_dtype=src.dtype,
+                )
+                == REFINEMENT_SAT
+            )
+        if ref_satisfied and signatures_unify(src, dst, self.lattice):
             return [CoercionPath(edges=(), total_cost=0.0, lossy=False, deltas=())]
 
-        if src.is_dynamic or src.carrier.strip().lower() in ("void", "unit", "none", "nonetype"):
+        if src.is_dynamic or src.carrier.strip().lower() in VOID_CARRIERS:
             return []
 
         if max_hops <= 0 or max_results <= 0 or not self.edges:
             return []
 
         mod_key = tuple(sorted(allowed_modules)) if allowed_modules is not None else None
-        cache_key = (src.state_key(), dst.state_key(), max_hops, max_results, bool(allow_lossy), mod_key)
+        cache_key = (
+            src.state_key(),
+            src.accepted_states,
+            src.module,
+            bool(src.rank_polymorphic),
+            dst.state_key(),
+            dst.accepted_states,
+            dst.module,
+            bool(dst.rank_polymorphic),
+            max_hops,
+            max_results,
+            bool(allow_lossy),
+            mod_key,
+        )
         cached = self._find_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -938,7 +1012,25 @@ class CoercionSubcategory:
             if cur_hops >= max_hops:
                 continue
 
-            for edge in self.edges:
+            cur_h = parse_carrier(cur_sig.carrier).head.lower()
+            if cur_h in TOP_CARRIERS or cur_h in ("union", "optional") or not hasattr(self.lattice, "type_ancestors"):
+                cand_edges: Iterable[CoercionEdge] = self.edges
+            else:
+                ancs = self.lattice.type_ancestors(cur_h)
+                edge_cands: List[CoercionEdge] = []
+                for ah in ancs:
+                    el = self._edges_by_src_head.get(ah)
+                    if el:
+                        edge_cands.extend(el)
+                if cur_h not in ancs:
+                    el_self = self._edges_by_src_head.get(cur_h)
+                    if el_self:
+                        edge_cands.extend(el_self)
+                if self._wildcard_edges:
+                    edge_cands.extend(self._wildcard_edges)
+                cand_edges = edge_cands
+
+            for edge in cand_edges:
                 if allowed_modules is not None and edge.module and edge.module.lower() not in allowed_modules:
                     continue
                 if edge.morphism_id in cur_mids:
@@ -1064,6 +1156,15 @@ class PrerequisiteGraph:
         self.edges: Tuple[PrerequisiteEdge, ...] = edges
         self.lattice = lattice
         self.unit_edges: Tuple[UnitPrerequisiteEdge, ...] = unit_edges
+        self._edges_by_mod: Dict[str, List[PrerequisiteEdge]] = {}
+        self._wildcard_mod_edges: List[PrerequisiteEdge] = []
+        for pe in edges:
+            pm = (pe.module or "").strip().lower()
+            if pm:
+                self._edges_by_mod.setdefault(pm, []).append(pe)
+            else:
+                self._wildcard_mod_edges.append(pe)
+        self._find_prereq_cache: Dict[Tuple[Any, ...], List[PrerequisitePath]] = {}
 
     @property
     def unit_carrier_heads(self) -> Tuple[str, ...]:
@@ -1245,6 +1346,51 @@ class PrerequisiteGraph:
             return []
         return top_tier[:max_results]
 
+    def find_unit_prerequisite_chain(
+        self,
+        dst: ObjectSignature,
+        *,
+        max_hops: int = 2,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[UnitPrerequisiteEdge, Optional[PrerequisitePath]]]:
+        """Find a unique minimal-cost bounded chain (u: 1 -> A) optionally followed by (f: A -> dst)."""
+        direct = self.find_unit_prerequisites(dst, max_results=1, allowed_modules=allowed_modules)
+        if direct:
+            return (direct[0], None)
+        if max_hops < 2 or dst.resource_mode == "release" or not self.unit_edges or not self.edges:
+            return None
+
+        dst_mod = (dst.module or "").strip().lower()
+        candidates: List[Tuple[float, int, int, UnitPrerequisiteEdge, PrerequisitePath]] = []
+        for ue in self.unit_edges:
+            u_mod = ue.module.lower()
+            if allowed_modules is not None and u_mod and u_mod not in allowed_modules:
+                continue
+            if dst_mod and u_mod and u_mod != dst_mod:
+                continue
+            if signatures_unify(ue.dst, dst, self.lattice):
+                continue
+            paths = self.find_prerequisites(
+                ue.dst,
+                dst,
+                max_hops=max_hops - 1,
+                max_results=1,
+                allowed_modules=allowed_modules,
+            )
+            if not paths:
+                continue
+            pp = paths[0]
+            candidates.append((round(ue.cost + pp.total_cost, 6), pp.hop_count, len(ue.all_codomain_sigs), ue, pp))
+
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3].morphism_id, item[4].morphism_ids))
+        best_tier = (candidates[0][0], candidates[0][1], candidates[0][2])
+        top_tier = [c for c in candidates if (c[0], c[1], c[2]) == best_tier]
+        if len(top_tier) > 1:
+            return None
+        return (candidates[0][3], candidates[0][4])
+
     def find_prerequisites(
         self,
         src: ObjectSignature,
@@ -1265,6 +1411,30 @@ class PrerequisiteGraph:
             return []
         target_mod = dst_mod or src_mod
 
+        mod_key = tuple(sorted(allowed_modules)) if allowed_modules is not None else None
+        cache_key = (
+            src.state_key(),
+            src.accepted_states,
+            src.module,
+            dst.state_key(),
+            dst.accepted_states,
+            dst.module,
+            max_hops,
+            max_results,
+            mod_key,
+        )
+        cached = self._find_prereq_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        if target_mod:
+            cand_edges = self._edges_by_mod.get(target_mod, [])
+        else:
+            cand_edges = self.edges
+        if not cand_edges:
+            self._find_prereq_cache[cache_key] = []
+            return []
+
         results: List[PrerequisitePath] = []
         seen_chains: Set[Tuple[str, ...]] = set()
         best_seen: Dict[Tuple[Any, ...], Tuple[float, int]] = {src.state_key(): (0.0, 0)}
@@ -1279,7 +1449,7 @@ class PrerequisiteGraph:
             if cur_hops >= max_hops:
                 continue
 
-            for edge in self.edges:
+            for edge in cand_edges:
                 edge_mod = edge.module.lower()
                 if allowed_modules is not None and edge_mod and edge_mod not in allowed_modules:
                     continue
@@ -1324,7 +1494,9 @@ class PrerequisiteGraph:
                     )
 
         results.sort(key=lambda r: (r.total_cost, r.hop_count, r.morphism_ids))
-        return results[:max_results]
+        out = results[:max_results]
+        self._find_prereq_cache[cache_key] = out
+        return out
 
 
 def build_carrier_entry_prototypes(

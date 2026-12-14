@@ -18,10 +18,11 @@ import argparse
 import ast
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -71,38 +72,103 @@ def _even_indices(total: int, count: int) -> List[int]:
     return out
 
 
-_DS1000_CALL_CARRIERS: Dict[str, str] = {
-    "DataFrame": "DataFrame",
-    "read_csv": "DataFrame",
-    "read_json": "DataFrame",
-    "read_parquet": "DataFrame",
-    "Series": "Series",
-    "array": "ndarray",
-    "asarray": "ndarray",
-    "zeros": "ndarray",
-    "ones": "ndarray",
-    "empty": "ndarray",
-    "arange": "ndarray",
-    "linspace": "ndarray",
-    "full": "ndarray",
-    "eye": "ndarray",
-    "randn": "ndarray",
-    "rand": "ndarray",
-    "randint": "ndarray",
-    "figure": "Figure",
-    "subplot": "Axes",
-    "gca": "Axes",
-    "LinearSVC": "Estimator",
-    "SVC": "Estimator",
-    "StandardScaler": "Estimator",
-    "MinMaxScaler": "Estimator",
-    "PCA": "Estimator",
-    "KMeans": "Estimator",
-    "LogisticRegression": "Estimator",
-    "RandomForestClassifier": "Estimator",
-    "Ridge": "Estimator",
-    "TfidfVectorizer": "Estimator",
-}
+_UNIVERSE_CALL_CARRIERS_CACHE: Dict[str, Dict[str, str]] = {}
+
+
+def _extract_template_callees(code_template: str) -> List[str]:
+    """Extract top-level RHS call target names from a morphism code_template via AST."""
+    tpl = str(code_template or "").strip()
+    if not tpl:
+        return []
+    masked = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", r"__slot_\1__", tpl)
+    try:
+        tree = ast.parse(masked)
+    except SyntaxError:
+        return []
+    callees: List[str] = []
+    for st in tree.body:
+        root: Optional[ast.AST] = None
+        if isinstance(st, ast.Assign):
+            root = st.value
+        elif isinstance(st, ast.AnnAssign):
+            root = st.value
+        elif isinstance(st, ast.Expr):
+            root = st.value
+        elif isinstance(st, ast.Return):
+            root = st.value
+        if isinstance(root, ast.Call):
+            fn = root.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if name:
+                callees.append(name)
+    return callees
+
+
+def _get_universe_call_carriers(modules_dir: Optional[Path] = None) -> Dict[str, str]:
+    """Derive unambiguous callee -> codomain carrier mappings dynamically from module manifests."""
+    mod_dir = Path(modules_dir) if modules_dir is not None else (ROOT_DIR / "modules")
+    key = str(mod_dir.resolve()) if mod_dir.exists() else str(mod_dir)
+    cached = _UNIVERSE_CALL_CARRIERS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    counts: Dict[str, Dict[str, int]] = {}
+    if mod_dir.is_dir():
+        for path in sorted(mod_dir.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            morphisms = data.get("morphisms") if isinstance(data, dict) else None
+            if not isinstance(morphisms, list):
+                continue
+            for m in morphisms:
+                if not isinstance(m, dict):
+                    continue
+                sig = m.get("signature") if isinstance(m.get("signature"), dict) else m
+                cod = sig.get("codomain") if isinstance(sig, dict) else None
+                if isinstance(cod, dict):
+                    cod_list = list(cod.values())
+                elif isinstance(cod, list):
+                    cod_list = cod
+                else:
+                    continue
+                if not cod_list:
+                    continue
+                cod_carriers = [
+                    str(s.get("carrier") or "").strip()
+                    for s in cod_list
+                    if isinstance(s, dict) and str(s.get("carrier") or "").strip()
+                ]
+                if not cod_carriers:
+                    continue
+                out_carrier = (
+                    cod_carriers[0]
+                    if len(cod_carriers) == 1
+                    else f"tuple[{', '.join(cod_carriers)}]"
+                )
+                if out_carrier.lower() == "any":
+                    continue
+                tpls: List[str] = []
+                main_tpl = str(m.get("code_template") or "").strip()
+                if main_tpl:
+                    tpls.append(main_tpl)
+                alt_tpls = m.get("code_templates")
+                if isinstance(alt_tpls, dict):
+                    for alt_v in alt_tpls.values():
+                        alt_s = str(alt_v or "").strip()
+                        if alt_s and alt_s not in tpls:
+                            tpls.append(alt_s)
+                for tpl in tpls:
+                    for callee in _extract_template_callees(tpl):
+                        bucket = counts.setdefault(callee, {})
+                        bucket[out_carrier] = bucket.get(out_carrier, 0) + 1
+    out: Dict[str, str] = {}
+    for callee, carrier_counts in counts.items():
+        ranked = sorted(carrier_counts.items(), key=lambda kv: -kv[1])
+        if len(ranked) == 1 or ranked[0][1] > ranked[1][1]:
+            out[callee] = ranked[0][0]
+    _UNIVERSE_CALL_CARRIERS_CACHE[key] = out
+    return out
 
 
 def _simplify_type_expr(node: ast.AST) -> Optional[str]:
@@ -123,19 +189,35 @@ def _simplify_type_expr(node: ast.AST) -> Optional[str]:
     return None
 
 
-def _infer_ast_rhs_carrier(node: ast.AST) -> Optional[str]:
+def _infer_ast_rhs_carrier(
+    node: ast.AST,
+    env: Optional[Dict[str, str]] = None,
+    *,
+    call_carriers: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    if isinstance(node, ast.Name) and env is not None:
+        c = env.get(node.id)
+        return c if (c and c != "any") else None
+    if isinstance(node, ast.UnaryOp):
+        return _infer_ast_rhs_carrier(node.operand, env, call_carriers=call_carriers)
+    if isinstance(node, ast.BinOp):
+        lc = _infer_ast_rhs_carrier(node.left, env, call_carriers=call_carriers)
+        rc = _infer_ast_rhs_carrier(node.right, env, call_carriers=call_carriers)
+        if lc and rc and lc != rc:
+            from language_backend import get_active_language_backend
+            backend = get_active_language_backend()
+            if backend._is_numeric_carrier(rc) and not backend._is_numeric_carrier(lc):
+                return lc
+            if backend._is_numeric_carrier(lc) and not backend._is_numeric_carrier(rc):
+                return rc
+        return lc or rc
     if isinstance(node, ast.Constant):
-        v = node.value
-        if isinstance(v, bool):
-            return "bool"
-        if isinstance(v, int):
-            return "int"
-        if isinstance(v, float):
-            return "float"
-        if isinstance(v, str):
-            return "str"
+        from language_backend import get_active_language_backend
+        backend = get_active_language_backend()
+        inferred = backend.infer_value_carrier(node.value)
+        return None if inferred == "any" else inferred
     if isinstance(node, ast.List):
-        elem_cs = {_infer_ast_rhs_carrier(el) for el in node.elts}
+        elem_cs = {_infer_ast_rhs_carrier(el, env, call_carriers=call_carriers) for el in node.elts}
         elem_cs.discard(None)
         if len(elem_cs) == 1:
             return f"list[{next(iter(elem_cs))}]"
@@ -147,13 +229,11 @@ def _infer_ast_rhs_carrier(node: ast.AST) -> Optional[str]:
     if isinstance(node, ast.Call):
         fn = node.func
         callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
-        if callee in _DS1000_CALL_CARRIERS:
-            return _DS1000_CALL_CARRIERS[callee]
-        if callee == "subplots":
-            return "tuple[Figure, Axes]"
-        # Method chain on e.g. np.arange(...).reshape(...)
+        cmap = call_carriers if call_carriers is not None else _get_universe_call_carriers()
+        if callee in cmap:
+            return cmap[callee]
         if isinstance(fn, ast.Attribute):
-            return _infer_ast_rhs_carrier(fn.value)
+            return _infer_ast_rhs_carrier(fn.value, env, call_carriers=call_carriers)
     return None
 
 
@@ -206,7 +286,7 @@ def _parse_snippet_tolerant(src: str) -> Optional[ast.Module]:
 
 def extract_ds1000_function_body_spec(prompt: str) -> Tuple[Optional[str], List[str], Dict[str, Any], bool]:
     """
-    Zero-oracle detector for DS-1000 function-body insertion prompts (e.g. `def f(a = example_a, power = 5):\\n ### BEGIN SOLUTION`).
+    Detector for DS-1000 function-body insertion prompts (e.g. `def f(a = example_a, power = 5):\\n ### BEGIN SOLUTION`).
     Returns `(fn_name, fn_params, fn_defaults, is_body_insert)`.
     """
     for raw in _extract_raw_code_spans_from_prompt(str(prompt or "")):
@@ -290,20 +370,17 @@ def format_ds1000_solution_for_context(code: str, prompt: str) -> str:
 
 def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[str, str]:
     """
-    Zero-oracle AST extractor for DS-1000 pre-bound open-context variables (Gamma_0).
-    Inspects ONLY `prompt` `<code>` blocks (and top-level non-function statements in `code_context`
-    only when `prompt` has no `<code>` blocks); NEVER walks harness functions such as
-    `generate_test_case`, `generate_ans`, `test_execution`, or `reference_code`.
+    AST extractor for DS-1000 pre-bound open-context variables (Gamma_0).
+    Inspects ONLY `prompt` `<code>` blocks; NEVER reads or inspects `code_context`.
     """
+    del code_context
     prompt_blocks = _extract_code_blocks_from_prompt(str(prompt or ""))
-    ctx_src = str(code_context or "").strip()
     sources: List[Tuple[str, bool]] = [(blk, True) for blk in prompt_blocks]
-    if not sources and ctx_src:
-        sources.append((ctx_src, False))
 
     fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
     harness_reserved = {"exec_context", "test_input", "expected_result", "ans"}
     gamma0: Dict[str, str] = {}
+    fn_default_aliases: List[Tuple[str, str]] = []
     for src, allow_solve in sources:
         tree = _parse_snippet_tolerant(src)
         if tree is None:
@@ -314,8 +391,18 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
             if allow_solve and isinstance(node, ast.FunctionDef) and (
                 node.name == "solve" or (is_fn_body and fn_name_body and node.name == fn_name_body)
             ):
-                for arg_n in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                pos_a = list(node.args.posonlyargs) + list(node.args.args)
+                kw_a = list(node.args.kwonlyargs)
+                for arg_n in pos_a + kw_a:
                     extra_fn_params.append(arg_n.arg)
+                n_def = len(node.args.defaults)
+                if n_def > 0:
+                    for arg_n, def_n in zip(pos_a[-n_def:], node.args.defaults):
+                        if isinstance(def_n, ast.Name) and def_n.id not in harness_reserved:
+                            fn_default_aliases.append((arg_n.arg, def_n.id))
+                for arg_n, def_n in zip(kw_a, node.args.kw_defaults):
+                    if isinstance(def_n, ast.Name) and def_n.id not in harness_reserved:
+                        fn_default_aliases.append((arg_n.arg, def_n.id))
                 stmts.extend(node.body)
             elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 stmts.append(node)
@@ -328,11 +415,11 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
                     continue
                 car = _simplify_type_expr(st.annotation)
                 if not car and st.value is not None:
-                    car = _infer_ast_rhs_carrier(st.value)
+                    car = _infer_ast_rhs_carrier(st.value, gamma0)
                 if car:
                     gamma0.setdefault(st.target.id, car)
             elif isinstance(st, ast.Assign) and st.value is not None:
-                inferred = _infer_ast_rhs_carrier(st.value)
+                inferred = _infer_ast_rhs_carrier(st.value, gamma0)
                 for tgt in st.targets:
                     if isinstance(tgt, ast.Name):
                         if tgt.id in harness_reserved:
@@ -362,11 +449,16 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
                     t_car = _simplify_type_expr(st.test.comparators[0])
                     if t_car and lhs_n.args[0].id not in harness_reserved:
                         gamma0[lhs_n.args[0].id] = t_car
+    for param_nm, src_fix_nm in fn_default_aliases:
+        if src_fix_nm in gamma0 and (gamma0.get(param_nm, "any") == "any"):
+            gamma0[param_nm] = gamma0[src_fix_nm]
+        if is_fn_body and src_fix_nm in gamma0 and src_fix_nm != param_nm:
+            gamma0.pop(src_fix_nm, None)
     return gamma0
 
 
 def extract_ds1000_target_var(prompt: str) -> Optional[str]:
-    """Zero-oracle extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
+    """Extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
     for raw_ln in str(prompt or "").splitlines():
         s = raw_ln.strip()
         if "# put solution" in s and "=" in s:
@@ -380,10 +472,8 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
     """Upgrade DS-1000 AST-inferred Gamma_0 carriers with observable 1D vector rank/dtype when explicit."""
     from coercion_graph import ObjectSignature
 
-    gamma0 = extract_ds1000_initial_context(code_context, prompt)
+    gamma0 = extract_ds1000_initial_context("", prompt)
     snippets: List[str] = _extract_code_blocks_from_prompt(str(prompt or ""))
-    if not snippets and str(code_context or "").strip():
-        snippets.append(str(code_context or "").strip())
 
     fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
     rank1_vars = set()
@@ -421,6 +511,120 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
         else:
             env_out[k] = car
     return env_out
+
+
+_UNSAFE_OR_EXTERNAL_IO_CALLS: Tuple[str, ...] = (
+    "open",
+    "read_csv",
+    "read_json",
+    "read_parquet",
+    "read_excel",
+    "load_dataset",
+    "system",
+    "popen",
+    "urlopen",
+)
+
+
+def extract_ds1000_formal_setup_witness(
+    prompt: str,
+    target_var: Optional[str],
+    *,
+    function_name: Optional[str] = None,
+    function_params: Sequence[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    is_function_body: bool = False,
+) -> Optional[Tuple[str, str]]:
+    """
+    Build a formal crash-freedom `(setup_prefix, post_assert)` witness purely from
+    self-contained `<code>...</code>` setup blocks in `prompt` (never `code_context` or prose).
+    Returns `None` when setup relies on external fixtures (e.g. `load_data()`), file/network I/O,
+    or unparsable stubs.
+    """
+    blocks = _extract_code_blocks_from_prompt(str(prompt or ""))
+    if not blocks:
+        return None
+    raw_lines: List[str] = []
+    for blk in blocks:
+        for ln in blk.splitlines():
+            if "# put solution" in ln or "# return the solution" in ln:
+                continue
+            raw_lines.append(ln)
+    setup_src = "\n".join(raw_lines).strip()
+    if not setup_src:
+        return None
+    try:
+        tree = ast.parse(setup_src)
+    except SyntaxError:
+        return None
+
+    kept_stmts: List[ast.stmt] = []
+    defined_names: Set[str] = set(dir(__builtins__)) if isinstance(__builtins__, dict) else set(dir(__builtins__))
+    for st in tree.body:
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and is_function_body and (
+            not function_name or st.name == function_name
+        ):
+            continue
+        for nd in ast.walk(st):
+            if isinstance(nd, ast.Import):
+                for alias in nd.names:
+                    defined_names.add((alias.asname or alias.name.split(".", 1)[0]).strip())
+            elif isinstance(nd, ast.ImportFrom):
+                for alias in nd.names:
+                    defined_names.add((alias.asname or alias.name).strip())
+            elif isinstance(nd, (ast.Assign, ast.AnnAssign)):
+                targets = nd.targets if isinstance(nd, ast.Assign) else [nd.target]
+                for tgt in targets:
+                    for sub in ast.walk(tgt):
+                        if isinstance(sub, ast.Name):
+                            defined_names.add(sub.id)
+            elif isinstance(nd, ast.FunctionDef):
+                defined_names.add(nd.name)
+        kept_stmts.append(st)
+
+    for st in kept_stmts:
+        for nd in ast.walk(st):
+            if isinstance(nd, ast.Call):
+                fn = nd.func
+                if isinstance(fn, ast.Name):
+                    if fn.id in _UNSAFE_OR_EXTERNAL_IO_CALLS or fn.id not in defined_names:
+                        return None
+                elif isinstance(fn, ast.Attribute) and fn.attr in _UNSAFE_OR_EXTERNAL_IO_CALLS:
+                    return None
+
+    setup_lines: List[str] = []
+    if any(tok in setup_src for tok in ("matplotlib", "plt")):
+        setup_lines.append("import matplotlib\nmatplotlib.use('Agg')")
+    if kept_stmts:
+        setup_lines.append("\n".join(ast.unparse(st) for st in kept_stmts))
+    setup_prefix = "\n".join(ln for ln in setup_lines if ln.strip()).strip()
+    if not setup_prefix:
+        return None
+
+    fn_defs = dict(function_defaults or {})
+    if is_function_body and function_name and function_name.isidentifier():
+        if all(p in fn_defs or p in defined_names for p in function_params):
+            call_args: List[str] = []
+            for p in function_params:
+                if p in fn_defs:
+                    call_args.append(f"{p}={repr(fn_defs[p])}")
+                elif p in defined_names:
+                    call_args.append(f"{p}={p}")
+            post_assert = (
+                f"try:\n"
+                f"    _fn_ref = {function_name}\n"
+                f"except NameError:\n"
+                f"    _fn_ref = None\n"
+                f"if callable(_fn_ref):\n"
+                f"    _fn_ref({', '.join(call_args)})"
+            )
+        else:
+            post_assert = "pass"
+    elif target_var and target_var.isidentifier():
+        post_assert = f"assert {target_var} is not None"
+    else:
+        post_assert = "pass"
+    return setup_prefix, post_assert
 
 
 def load_ds1000_tasks(
@@ -639,6 +843,7 @@ def _run_ds1000_strata(
         pipe.retriever._ensure_doc_index()
 
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
     try:
         for idx, task in enumerate(tasks, 1):
             hook.reset()
@@ -649,6 +854,14 @@ def _run_ds1000_strata(
             ds_fn_name, ds_fn_params, ds_fn_defs, ds_is_body = extract_ds1000_function_body_spec(
                 task.get("prompt", "")
             )
+            setup_witness = extract_ds1000_formal_setup_witness(
+                task.get("prompt", ""),
+                target_var,
+                function_name=ds_fn_name,
+                function_params=ds_fn_params,
+                function_defaults=ds_fn_defs or None,
+                is_function_body=ds_is_body,
+            )
             res = pipe.run(
                 task["prompt"],
                 execute=False,
@@ -658,7 +871,8 @@ def _run_ds1000_strata(
                 function_defaults=ds_fn_defs or None,
                 target_var=target_var,
                 is_function_body=ds_is_body,
-                synthesis_mode="elaboration",
+                synthesis_mode="auto",
+                public_spec=setup_witness,
             )
             raw_code = res.code or ""
             code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
@@ -721,6 +935,15 @@ def _run_ds1000_strata(
                     f"[DS-1000:STRATA-{spec.code}{rr_disp}] [{idx:02d}/{len(tasks):02d}] "
                     f"{task['id']:<20} -> {ev['status']:<20} | {wall_ms:6.1f} ms"
                 )
+            if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                fail_fast_hit = records[-1]
+                print(
+                    f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                    f"detail={str(ev.get('detail') or '')[:240]}"
+                )
+                if fail_fast_hit.get("code"):
+                    print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                break
     finally:
         mm.cleanup(release_reranker=True)
 
@@ -755,6 +978,8 @@ def _run_ds1000_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -944,6 +1169,8 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
     args = ap.parse_args()
@@ -962,6 +1189,9 @@ def main() -> None:
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
     )
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[DS-1000] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)} ({args.per_lib} x {args.libs})")
 
     hook = LlamaTelemetry()

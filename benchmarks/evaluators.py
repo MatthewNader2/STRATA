@@ -1203,7 +1203,7 @@ def evaluate_task_response(raw_text: str, code: str, task: Dict[str, Any], timeo
 
 def build_react_feedback(code: str, ev: Dict[str, Any], task: Dict[str, Any]) -> Optional[str]:
     """
-    Build strict zero-oracle execution/compiler feedback for iterative ReAct baselines.
+    Build execution/compiler feedback for iterative ReAct baselines.
 
     Never reveals hidden test assertions (expected literals, required calls, semantic artifact
     validators, or refusal expectations). Only surfaces runtime sandbox crashes or syntax/undefined-name

@@ -1,8 +1,8 @@
 """
-src/introspector.py — Library-agnostic Python API introspection into canonical five-axis STRATA morphisms.
+src/introspector.py — Python API introspection into canonical five-axis STRATA morphisms.
 
 Inspects arbitrary Python modules, submodules, classes, methods, and properties via `importlib`
-and `inspect`, emitting schema-valid `MorphismSpec` entries without hardcoded library tables.
+and `inspect`, emitting schema-valid `MorphismSpec` entries.
 """
 from __future__ import annotations
 

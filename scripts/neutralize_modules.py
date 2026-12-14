@@ -259,6 +259,12 @@ def _canonicalize_slot(
     if raw_quals:
         clean_slot["qualifier_tags"] = raw_quals
 
+    if bool(sv.get("isotropic_scalar_broadcast", False)):
+        clean_slot["isotropic_scalar_broadcast"] = True
+
+    if sv.get("schema_meta") is not None:
+        clean_slot["schema_meta"] = sv["schema_meta"]
+
     return clean_slot
 
 
@@ -475,6 +481,10 @@ def _canonicalize_manifest(data: Dict[str, Any], mod: str, imports_list: List[st
     raw_aliases = [str(x).strip().lower() for x in (data.get("aliases") or ()) if str(x or "").strip()]
     if raw_aliases:
         clean_manifest["aliases"] = list(dict.fromkeys(raw_aliases))
+
+    raw_traits = data.get("trait_instances")
+    if isinstance(raw_traits, list) and raw_traits:
+        clean_manifest["trait_instances"] = list(raw_traits)
 
     ModuleManifest(**clean_manifest)
     return clean_manifest

@@ -63,11 +63,35 @@ def _resolve_module_files(modules_dir: Path, module_filter: Optional[List[str]])
     return files
 
 
+_NON_CARRIER_KIND_LABELS = {
+    "", "any", "object", "top", "bottom", "void", "composite", "primitive",
+    "value", "generic", "meta", "handle", "visual", "modality",
+}
+
+
+def _reachable_in_edges(graph: Dict[str, Set[str]], start: str, target: str) -> bool:
+    if start == target:
+        return True
+    seen: Set[str] = {start}
+    queue = [start]
+    while queue:
+        cur = queue.pop(0)
+        for nxt in graph.get(cur, ()):
+            if nxt == target:
+                return True
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return False
+
+
 def _extract_type_edges(manifest: ModuleManifest) -> List[Tuple[str, str]]:
     entries: List[Tuple[str, str]] = []
+    adj: Dict[str, Set[str]] = {}
     raw_types = manifest.types
     if not isinstance(raw_types, dict):
         return entries
+    kind_candidates: List[Tuple[str, str]] = []
     for name, meta in raw_types.items():
         if isinstance(meta, dict):
             parents = meta.get("parents")
@@ -75,16 +99,28 @@ def _extract_type_edges(manifest: ModuleManifest) -> List[Tuple[str, str]]:
                 for par in parents:
                     if par:
                         entries.append((str(name), str(par)))
+                        adj.setdefault(str(name).strip().lower(), set()).add(str(par).strip().lower())
             else:
                 par = meta.get("parent") or meta.get("parent_type") or ""
                 if par:
                     entries.append((str(name), str(par)))
+                    adj.setdefault(str(name).strip().lower(), set()).add(str(par).strip().lower())
+            kind_raw = str(meta.get("kind") or "").strip().lower()
+            if kind_raw and kind_raw not in _NON_CARRIER_KIND_LABELS and kind_raw != str(name).strip().lower():
+                kind_candidates.append((str(name), kind_raw))
         elif isinstance(meta, list):
             for par in meta:
                 if par:
                     entries.append((str(name), str(par)))
+                    adj.setdefault(str(name).strip().lower(), set()).add(str(par).strip().lower())
         elif meta:
             entries.append((str(name), str(meta)))
+            adj.setdefault(str(name).strip().lower(), set()).add(str(meta).strip().lower())
+    for child, kind_par in kind_candidates:
+        c_l = child.strip().lower()
+        if not _reachable_in_edges(adj, kind_par, c_l) and kind_par not in adj.get(c_l, set()):
+            entries.append((child, kind_par))
+            adj.setdefault(c_l, set()).add(kind_par)
     return entries
 
 
@@ -209,11 +245,12 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
     top_types: List[str] = []
     module_imports: Dict[str, List[str]] = {}
     module_aliases: Dict[str, List[str]] = {}
+    trait_instances: List[Dict[str, Any]] = []
     core_modules: Set[str] = set()
     module_runtime_setups: Dict[str, Dict[str, Any]] = {}
     language_spec_dump: Optional[Dict[str, Any]] = None
-    for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json in cur.execute(
-        "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json "
+    for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json in cur.execute(
+        "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json, trait_instances_json "
         "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
     ).fetchall():
         mod_l = str(mod_name or "").strip().lower()
@@ -227,6 +264,16 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         als = json.loads(aliases_json) if aliases_json else []
         if isinstance(als, list):
             module_aliases[mod_l] = [str(x).strip().lower() for x in als if str(x).strip()]
+        t_insts = json.loads(traits_json) if traits_json else []
+        if isinstance(t_insts, list):
+            for ti in t_insts:
+                if isinstance(ti, dict) and str(ti.get("carrier") or "").strip() and str(ti.get("trait") or "").strip():
+                    trait_instances.append({
+                        "carrier": str(ti["carrier"]).strip(),
+                        "trait": str(ti["trait"]).strip(),
+                        "module_hint": None if bool(is_core_val) else mod_l,
+                        "priority": int(ti.get("priority", 10)),
+                    })
         tts = json.loads(top_json) if top_json else []
         if isinstance(tts, list):
             for tt in tts:
@@ -382,6 +429,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         "units": units_dump,
         "module_imports": module_imports,
         "module_aliases": module_aliases,
+        "trait_instances": trait_instances,
         "core_modules": sorted(core_modules),
         "module_runtime_setups": module_runtime_setups,
         "language_spec": language_spec_dump,
@@ -394,6 +442,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
             "t": tfs_list,
             "l": lens_list,
             "i": ret._idf,
+            "f": ret._df,
             "a": ret._avg_dl,
             "o": ret._oov_idf,
         },
@@ -510,8 +559,8 @@ def compile_database(
             )
             cur.execute(
                 "INSERT OR REPLACE INTO module_metadata "
-                "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json, trait_instances_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     mod,
                     manifest.version,
@@ -521,6 +570,7 @@ def compile_database(
                     rs_json,
                     ls_json,
                     _compact_json(list(manifest.aliases or ())),
+                    _compact_json([ti.model_dump(mode="json") for ti in (manifest.trait_instances or ())]),
                 ),
             )
 

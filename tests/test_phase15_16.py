@@ -22,8 +22,10 @@ from frontends.neural_frontend import (
     _is_path_or_uri_shape,
     parse_slm_json_to_program_term,
 )
+from categorical_planner import CategoricalPlanner
+from coercion_graph import CarrierLattice, CoercionSubcategory, ObjectSignature, PrerequisiteGraph
 from intent_ir import IntentTerm, ProgramTerm, TermArg
-from morphism_retriever import MorphismRetriever
+from morphism_retriever import CandidateMatch, MorphismRetriever
 from schema import MorphismSpec
 from strata_pipeline import StrataPipeline
 
@@ -61,7 +63,9 @@ def test_grounding_numbers_paths_booleans_and_enums() -> None:
     assert _is_path_or_uri_shape("sub/file.bin")
 
     assert _is_grounded_in_prompt(True, "sculpture by artist with detailed description", slot_name="detail")
-    assert not _is_grounded_in_prompt(False, "team rank with detailed stats", slot_name="detailed")
+    assert not _is_grounded_in_prompt(True, "sculpture by artist", slot_name="detail")
+    assert _is_grounded_in_prompt(True, "team rank with detailed stats", slot_name="detailed")
+    assert _is_grounded_in_prompt(False, "team rank with detailed stats", slot_name="detailed")
     assert _is_grounded_in_prompt(False, "set detailed false", slot_name="detailed")
 
     assert _canonicalize_enum_value(["guitar"], ["Guitars", "Drums"]) == ["Guitars"]
@@ -93,7 +97,7 @@ def test_grounding_numbers_paths_booleans_and_enums() -> None:
             "ambiguities": [],
         }
     )
-    prog = parse_slm_json_to_program_term(raw, "find nearby shop for guitar with detailed description").term
+    prog = parse_slm_json_to_program_term(raw, "find nearby shop for guitar with detail description").term
     assert prog is not None
     binder = SchemaGroundedBinder(lambda *_a, **_kw: json.dumps({"n1": {"instruments": ["guitar"], "detail": True}}))
     bres = binder.bind(prog, {"n1": [m]})
@@ -247,7 +251,7 @@ def test_h0_soft_band_and_static_repair_loop() -> None:
         ],
     }
 
-    # Soft band accepts 0.52 when dense >= floor + 0.08
+    # Fixed uncalibrated threshold strictly rejects 0.52 < 0.55; split-conformal calibration adapts cutoff mathematically
     pipe_base = StrataPipeline.from_modules([_core_mod(), sensor_mod])
     retr = MorphismRetriever(
         pipe_base.morphisms,
@@ -271,6 +275,12 @@ def test_h0_soft_band_and_static_repair_loop() -> None:
         ],
         deliverable="res",
     )
+    rr_uncal = retr.retrieve_program_with_diagnostics(prog_soft)
+    assert rr_uncal.ood_terms
+    assert abs(rr_uncal.h0_thresholds["n1"] - 0.55) < 1e-6
+
+    tau = retr.calibrate_conformal([0.52, 0.70, 0.82, 0.91, 0.95], alpha=0.2)
+    assert abs(tau - 0.52) < 1e-6
     rr = retr.retrieve_program_with_diagnostics(prog_soft)
     assert not rr.ood_terms and rr.candidates_by_term["n1"][0].morphism_id == "SENSOR_CALIBRATE"
 
@@ -380,3 +390,449 @@ def test_bcb_return_arity_and_basis_complete_filter() -> None:
         apis,
     )
     assert not bad_cov and "definitely_nonexistent_api_xyz" in miss_bad
+
+
+def test_choice_penalty_does_not_inflate_h0_semantic_nll() -> None:
+    """Within-universe choice disambiguation priors must not trigger false H_0 rejection."""
+    m_dead_end = MorphismSpec.model_validate(
+        {
+            "morphism_id": "OP_DEAD_END",
+            "module_name": "test_mod",
+            "docstring": "Dead-end candidate op.",
+            "code_template": "{out} = dead_end({x})",
+            "domain": {"x": _slot("TargetType")},
+            "codomain": {"out": _slot("WrongOut")},
+            "effects": [],
+        }
+    )
+    m_valid = MorphismSpec.model_validate(
+        {
+            "morphism_id": "OP_VALID",
+            "module_name": "test_mod",
+            "docstring": "Valid candidate op.",
+            "code_template": "{out} = valid({x})",
+            "domain": {"x": _slot("TargetType")},
+            "codomain": {"out": _slot("ValidOut")},
+            "effects": [],
+        }
+    )
+    m_sink = MorphismSpec.model_validate(
+        {
+            "morphism_id": "OP_SINK",
+            "module_name": "test_mod",
+            "docstring": "Sink op consuming ValidOut.",
+            "code_template": "{out} = sink({y})",
+            "domain": {"y": _slot("ValidOut")},
+            "codomain": {"out": _slot("float")},
+            "effects": [],
+        }
+    )
+    lat = CarrierLattice()
+    planner = CategoricalPlanner(
+        coercion_graph=CoercionSubcategory((), lat),
+        lattice=lat,
+        morphisms=[m_dead_end, m_valid, m_sink],
+        choice_scorer_fn=lambda _q, mids: [
+            0.99 if mid == "OP_DEAD_END" else (0.01 if mid == "OP_VALID" else 0.95)
+            for mid in mids
+        ],
+        choice_scorer_weight=0.5,
+    )
+    prog = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="apply valid op on x then sink",
+        initial_context={"x": "TargetType"},
+        terms=[
+            IntentTerm(id="n1", intent="apply valid op", inputs=["x"], outputs=["y"]),
+            IntentTerm(id="n2", intent="apply sink", inputs=["y"], outputs=["r"]),
+        ],
+        deliverable="r",
+    )
+    cands = {
+        "n1": [
+            CandidateMatch(morphism=m_dead_end, morphism_id="OP_DEAD_END", module="test_mod", score=0.90, match_mode="neural_reranked"),
+            CandidateMatch(morphism=m_valid, morphism_id="OP_VALID", module="test_mod", score=0.85, match_mode="neural_reranked"),
+        ],
+        "n2": [
+            CandidateMatch(morphism=m_sink, morphism_id="OP_SINK", module="test_mod", score=0.90, match_mode="neural_reranked"),
+        ],
+    }
+    res = planner.derive(prog, cands, h0_thresholds={"n1": 0.55, "n2": 0.55})
+    assert res.ok and res.chosen_derivation is not None
+    assert [s.morphism_id for s in res.chosen_derivation.steps] == ["OP_VALID", "OP_SINK"]
+    # Without the fix, ch_pen (~2.297) pushed semantic_nll (~2.56) above E_H0 (~1.196).
+    assert res.chosen_derivation.semantic_nll < 1.196
+    assert res.chosen_derivation.mdl_cost > 1.0
+
+
+def test_bounded_unit_prerequisite_chain_and_tie_refusal() -> None:
+    """PrerequisiteGraph composes unique (1 -> A -> B) chains and refuses tied allocators."""
+    m_alloc = MorphismSpec.model_validate(
+        {
+            "morphism_id": "ALLOC_KEY",
+            "module_name": "test_mod",
+            "docstring": "Allocate secret key handle.",
+            "code_template": "{k} = alloc_key()",
+            "domain": {},
+            "codomain": {"k": _slot("KeyCarrier")},
+            "effects": [],
+            "mutation_type": "stateful_allocation",
+        }
+    )
+    m_init = MorphismSpec.model_validate(
+        {
+            "morphism_id": "INIT_CIPHER",
+            "module_name": "test_mod",
+            "docstring": "Initialize cipher from secret key.",
+            "code_template": "{c} = init_cipher({k})",
+            "domain": {"k": _slot("KeyCarrier")},
+            "codomain": {"c": _slot("CipherCarrier")},
+            "effects": [],
+            "mutation_type": "pure",
+        }
+    )
+    m_encrypt = MorphismSpec.model_validate(
+        {
+            "morphism_id": "ENCRYPT_OP",
+            "module_name": "test_mod",
+            "docstring": "Encrypt payload using initialized cipher.",
+            "code_template": "{out} = encrypt({cipher}, {data})",
+            "domain": {"cipher": _slot("CipherCarrier"), "data": _slot("bytes")},
+            "codomain": {"out": _slot("bytes")},
+            "effects": [],
+            "mutation_type": "pure",
+        }
+    )
+    lat = CarrierLattice()
+    pg = PrerequisiteGraph.build([m_alloc, m_init, m_encrypt], lat)
+    dst_cipher = ObjectSignature.from_slot(m_encrypt.domain["cipher"], "test_mod")
+    chain = pg.find_unit_prerequisite_chain(dst_cipher, max_hops=2)
+    assert chain is not None
+    u_edge, tail_pp = chain
+    assert u_edge.morphism_id == "ALLOC_KEY"
+    assert tail_pp is not None and list(tail_pp.morphism_ids) == ["INIT_CIPHER"]
+
+    planner = CategoricalPlanner(
+        coercion_graph=CoercionSubcategory((), lat),
+        lattice=lat,
+        prerequisite_graph=pg,
+        enable_prerequisite_planning=True,
+        max_prerequisite_hops=2,
+        morphisms=[m_alloc, m_init, m_encrypt],
+    )
+    prog = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="encrypt payload bytes",
+        initial_context={"payload": "bytes"},
+        terms=[IntentTerm(id="n1", intent="encrypt payload", inputs=["payload"], outputs=["ct"])],
+        deliverable="ct",
+    )
+    cands = {
+        "n1": [CandidateMatch(morphism=m_encrypt, morphism_id="ENCRYPT_OP", module="test_mod", score=0.92, match_mode="neural_reranked")]
+    }
+    res = planner.derive(prog, cands, h0_thresholds={"n1": 0.55})
+    assert res.ok and res.chosen_derivation is not None, res.reason
+    assert [s.morphism_id for s in res.chosen_derivation.steps] == ["ALLOC_KEY", "INIT_CIPHER", "ENCRYPT_OP"]
+
+    # Two equal-cost/arity allocators reaching CipherCarrier must be refused (never guessed)
+    m_alloc_alt = MorphismSpec.model_validate(
+        {
+            "morphism_id": "ALLOC_KEY_ALT",
+            "module_name": "test_mod",
+            "docstring": "Alternative secret key allocator.",
+            "code_template": "{k} = alloc_key_alt()",
+            "domain": {},
+            "codomain": {"k": _slot("KeyCarrier")},
+            "effects": [],
+            "mutation_type": "stateful_allocation",
+        }
+    )
+    pg_ambig = PrerequisiteGraph.build([m_alloc, m_alloc_alt, m_init, m_encrypt], lat)
+    assert pg_ambig.find_unit_prerequisite_chain(dst_cipher, max_hops=2) is None
+
+
+def test_prune_unentailed_disconnected_terms() -> None:
+    """Disconnected distractor terms are pruned iff >=1 term is entailed, without bypassing OOD refusal."""
+    from strata_pipeline import _prune_unentailed_disconnected_terms
+
+    m_food = MorphismSpec.model_validate(
+        {
+            "morphism_id": "FIND_RESTAURANTS",
+            "module_name": "test_mod",
+            "docstring": "Find restaurants nearby offering specific cuisine.",
+            "code_template": "{out} = find_restaurants()",
+            "domain": {},
+            "codomain": {"out": _slot("list")},
+            "effects": [],
+        }
+    )
+    m_stock = MorphismSpec.model_validate(
+        {
+            "morphism_id": "GET_STOCK_INFO",
+            "module_name": "test_mod",
+            "docstring": "Retrieve stock ticker price details.",
+            "code_template": "{out} = get_stock_info()",
+            "domain": {},
+            "codomain": {"out": _slot("dict")},
+            "effects": [],
+        }
+    )
+
+    class _StubRetriever:
+        def __init__(self, fn, ood_rerank_threshold=0.55):
+            self.rerank_fn = fn
+            self.ood_rerank_threshold = ood_rerank_threshold
+            self._conformal_threshold = None
+
+        def _run_reranker_single(self, query, docs):
+            return self.rerank_fn(query, docs)
+
+    prog = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="find Thai vegan restaurants nearby Manhattan",
+        terms=[
+            IntentTerm(id="n1", intent="find restaurants", inputs=[], outputs=["r1"]),
+            IntentTerm(id="n2", intent="get stock info", inputs=[], outputs=["r2"]),
+        ],
+        deliverable="r2",
+    )
+    cands = {
+        "n1": [CandidateMatch(morphism=m_food, morphism_id="FIND_RESTAURANTS", module="test_mod", score=0.92, match_mode="neural_reranked")],
+        "n2": [CandidateMatch(morphism=m_stock, morphism_id="GET_STOCK_INFO", module="test_mod", score=0.90, match_mode="neural_reranked")],
+    }
+    h0 = {"n1": 0.55, "n2": 0.55}
+
+    # 1. One entailed + one disconnected unentailed distractor -> distractor pruned & deliverable updated
+    r_prune = _StubRetriever(lambda _q, docs: [0.92 if "FIND_RESTAURANTS" in d else 0.04 for d in docs])
+    p1, c1, h1, w1 = _prune_unentailed_disconnected_terms(prog, cands, h0, r_prune)
+    assert [t.id for t in p1.terms] == ["n1"]
+    assert p1.deliverable == "r1"
+    assert set(c1.keys()) == {"n1"} and set(h1.keys()) == {"n1"}
+    assert w1
+
+    # 2. Both entailed -> keep both
+    r_both = _StubRetriever(lambda _q, docs: [0.90 if "FIND_RESTAURANTS" in d else 0.80 for d in docs])
+    p2, c2, _, w2 = _prune_unentailed_disconnected_terms(prog, cands, h0, r_both)
+    assert [t.id for t in p2.terms] == ["n1", "n2"]
+    assert not w2 and len(c2) == 2
+
+    # 3. Both low (OOD/irrelevance) -> prune nothing so OOD refusal still fires
+    r_ood = _StubRetriever(lambda _q, docs: [0.05 if "FIND_RESTAURANTS" in d else 0.03 for d in docs])
+    p3, c3, _, w3 = _prune_unentailed_disconnected_terms(prog, cands, h0, r_ood)
+    assert [t.id for t in p3.terms] == ["n1", "n2"]
+    assert not w3 and len(c3) == 2
+
+    # 4. Mid-band distractor below tau_h0 (0.73 vs 0.41 with tau_h0=0.55) -> distractor pruned
+    r_mid = _StubRetriever(lambda _q, docs: [0.73 if "FIND_RESTAURANTS" in d else 0.41 for d in docs], ood_rerank_threshold=0.55)
+    p4, c4, h4, w4 = _prune_unentailed_disconnected_terms(prog, cands, h0, r_mid)
+    assert [t.id for t in p4.terms] == ["n1"]
+    assert p4.deliverable == "r1"
+    assert set(c4.keys()) == {"n1"} and set(h4.keys()) == {"n1"}
+    assert w4
+
+
+    # 5. Distractor whose intent shares content stems with the prompt is never pruned (irrelevance safety)
+    prog_lex = prog.model_copy(update={"raw_prompt": "find Thai vegan restaurants nearby Manhattan and stock info"})
+    p5, c5, _, w5 = _prune_unentailed_disconnected_terms(prog_lex, cands, h0, r_mid)
+    assert [t.id for t in p5.terms] == ["n1", "n2"]
+    assert not w5 and len(c5) == 2
+
+
+def test_profile_e_entailment_mismatch_triggers_j2_fallback() -> None:
+    """In Profile E, low prompt->morphism entailment rejects J1 with ENTAILMENT_MISMATCH and invokes J2."""
+    mod_arr = {
+        "module": "arr_pkg",
+        "version": "1.0.0",
+        "description": "Array helper ops.",
+        "is_core": False,
+        "imports": ["python_core"],
+        "types": {"Arr": {"parent": "object"}},
+        "typestates": {"module": "arr_pkg", "states": []},
+        "morphisms": [
+            {
+                "morphism_id": "ARR_WRONG_OP",
+                "module_name": "arr_pkg",
+                "docstring": "Reshape array into grid.",
+                "code_template": "{out} = arr_reshape({a})",
+                "dependencies": [],
+                "domain": {"a": _slot("Arr")},
+                "codomain": {"out": _slot("Arr")},
+                "primary_codomain_slot": "out",
+                "effects": [],
+                "mutation_type": "pure",
+            }
+        ],
+    }
+    j2_called: List[bool] = []
+
+    def gen_fn(user_msg, schema, sys_prompt, **_kw):
+        # Stage 1 SLM JSON compiler
+        if schema is not None and "terms" in json.dumps(schema):
+            return json.dumps(
+                {
+                    "assets": {},
+                    "required_modules": [],
+                    "terms": [{"id": "n1", "intent": "reshape matrix", "inputs": ["a"], "outputs": ["res"], "params": {}}],
+                    "deliverable": "res",
+                }
+            )
+        # Semantic entailment GBNF check returns entailed=False
+        if schema is not None and "entailed" in json.dumps(schema):
+            return json.dumps({"entailed": False, "mismatch_reason": "reshape does not return array shape"})
+        # J2 fallback synthesis
+        j2_called.append(True)
+        return "```python\nresult = a.shape\n```"
+
+    def emb_fn(texts, **_kw):
+        return [[1.0, 0.0] if ("reshape" in t.lower() or "arr_wrong_op" in t.lower()) else [0.2, 0.9] for t in texts]
+
+    # Term query ('reshape matrix') scores 0.75 (borderline < 0.82); full user prompt scores 0.30
+    def rr_fn(query, docs):
+        ql = query.lower()
+        return [0.75 if "reshape" in ql else 0.30 for _ in docs]
+
+    pipe_e = StrataPipeline.from_modules(
+        [_core_mod(), mod_arr],
+        has_llm=True,
+        generate_fn=gen_fn,
+        embed_fn=emb_fn,
+        rerank_fn=rr_fn,
+        enable_bidirectional_elaboration=True,
+    )
+    res_e = pipe_e.run(
+        "get dimensions of array a",
+        initial_env={"a": "Arr"},
+        target_var="result",
+        execute=False,
+    )
+    assert res_e.ok and j2_called
+    assert "a.shape" in res_e.code
+
+    # Meanwhile Profile O (without bidirectional elaboration) refuses OUT_OF_UNIVERSE
+    pipe_o = StrataPipeline.from_modules(
+        [_core_mod(), mod_arr],
+        has_llm=True,
+        generate_fn=gen_fn,
+        embed_fn=emb_fn,
+        rerank_fn=rr_fn,
+        enable_bidirectional_elaboration=False,
+    )
+    res_o = pipe_o.run(
+        "get dimensions of array a",
+        initial_env={"a": "Arr"},
+        target_var="result",
+        execute=False,
+    )
+    assert not res_o.ok and res_o.refusal_kind == "OUT_OF_UNIVERSE"
+
+
+def test_bfcl_tuple_items_and_separator_grounding() -> None:
+    from benchmarks.external_bfcl import bfcl_functions_to_strata_module
+    from schema import SlotSpec, coerce_literal_for_slot
+
+    mod = bfcl_functions_to_strata_module(
+        [
+            {
+                "name": "geo.lookup",
+                "description": "Lookup by coordinates.",
+                "parameters": {
+                    "type": "dict",
+                    "properties": {"coordinates": {"type": "tuple", "items": {"type": "float"}, "description": "lat, lon"}},
+                    "required": ["coordinates"],
+                },
+            }
+        ]
+    )
+    slot = mod["morphisms"][0]["domain"]["coordinates"]
+    assert slot["carrier"] == "tuple[float, ...]"
+    assert coerce_literal_for_slot(["46.6", "1.8"], SlotSpec(**slot)) == (46.6, 1.8)
+    assert _is_grounded_in_prompt("ice_age", "how many years ago was the Ice age?")
+    assert not _is_grounded_in_prompt("ice_age", "how many years ago was the bronze era?")
+
+
+def test_surface_restore_and_boolean_polarity() -> None:
+    from frontends.neural_frontend import _bool_polarity_from_prompt, _restore_prompt_surface
+
+    assert _restore_prompt_surface("ice_age", "how many years ago was the Ice age?") == "Ice age"
+    assert _restore_prompt_surface("Manhattan", "restaurants in Manhattan") == "Manhattan"
+    assert _restore_prompt_surface("bronze_era", "the Ice age") == "bronze_era"
+    assert _bool_polarity_from_prompt("detail", "sculpture by plensa with detailed description") is True
+    assert _bool_polarity_from_prompt("detail", "sculpture without detailed description") is False
+    assert _bool_polarity_from_prompt("detail", "set detail to false") is None
+    assert _bool_polarity_from_prompt("detail", "sculpture by plensa") is None
+
+
+def test_unclosed_fence_extraction_and_ambiguity_j2_fallback() -> None:
+    """Unclosed python fences trim trailing prose, and Profile E falls back to J2 on AMBIGUITY."""
+    from bidirectional_elaborator import extract_python_code_block
+
+    raw = "```python\nx = [1, 2]\nresult = sum(x)\nHere is the answer — note the sum."
+    extracted = extract_python_code_block(raw)
+    assert extracted == "x = [1, 2]\nresult = sum(x)"
+
+    mod_ambig = {
+        "module": "ambig_pkg",
+        "version": "1.0.0",
+        "description": "Two tied ops.",
+        "is_core": False,
+        "imports": ["python_core"],
+        "types": {"Arr": {"parent": "object"}},
+        "typestates": {"module": "ambig_pkg", "states": []},
+        "morphisms": [
+            {
+                "morphism_id": "OP_A",
+                "module_name": "ambig_pkg",
+                "docstring": "Compute transform alpha.",
+                "code_template": "{out} = op_a({a})",
+                "dependencies": [],
+                "domain": {"a": _slot("Arr")},
+                "codomain": {"out": _slot("Arr")},
+                "primary_codomain_slot": "out",
+                "effects": [],
+                "mutation_type": "pure",
+            },
+            {
+                "morphism_id": "OP_B",
+                "module_name": "ambig_pkg",
+                "docstring": "Compute transform alpha.",
+                "code_template": "{out} = op_b({a})",
+                "dependencies": [],
+                "domain": {"a": _slot("Arr")},
+                "codomain": {"out": _slot("Arr")},
+                "primary_codomain_slot": "out",
+                "effects": [],
+                "mutation_type": "pure",
+            },
+        ],
+    }
+    j2_called: List[bool] = []
+
+    def gen_fn(_u, schema, _s, **_kw):
+        if schema is not None and "terms" in json.dumps(schema):
+            return json.dumps(
+                {
+                    "assets": {},
+                    "required_modules": [],
+                    "terms": [{"id": "n1", "intent": "transform array", "inputs": ["a"], "outputs": ["res"], "params": {}}],
+                    "deliverable": "res",
+                }
+            )
+        j2_called.append(True)
+        return "```python\nresult = a.copy()\n```"
+
+    pipe_e = StrataPipeline.from_modules(
+        [_core_mod(), mod_ambig],
+        has_llm=True,
+        generate_fn=gen_fn,
+        embed_fn=lambda texts, **_kw: [[1.0, 0.0] for _ in texts],
+        rerank_fn=lambda _q, docs: [0.90 for _ in docs],
+        enable_bidirectional_elaboration=True,
+    )
+    res = pipe_e.run(
+        "transform array a",
+        initial_env={"a": "Arr"},
+        target_var="result",
+        execute=False,
+    )
+    assert res.ok and j2_called
+    assert "a.copy()" in res.code

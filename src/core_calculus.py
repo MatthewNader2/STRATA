@@ -3,8 +3,7 @@ src/core_calculus.py — Closed Core Typed Expression Calculus (CCC lambda / pur
 
 Validates and type-infers pure inline expressions (lambdas, arithmetic, comparisons,
 boolean ops, indexing/slicing, tuples/lists/dicts/sets, comprehensions, safe builtins)
-strictly scoped to live environment variables Gamma and pure whitelisted operations.
-Zero regex. Zero hardcoded domain or library identifiers.
+strictly scoped to live environment variables Gamma and whitelisted pure operations.
 """
 from __future__ import annotations
 
@@ -44,22 +43,18 @@ _SAFE_PURE_BUILTINS: Set[str] = {
 
 _SAFE_VALUE_BUILTINS: Set[str] = {"True", "False", "None"}
 
-_MUTATING_METHOD_NAMES: Set[str] = {
-    "append",
-    "clear",
-    "delattr",
-    "extend",
-    "insert",
-    "pop",
-    "popitem",
-    "remove",
-    "reverse",
-    "setattr",
-    "setdefault",
-    "sort",
-    "update",
-    "write",
-    "writelines",
+_SAFE_PURE_METHODS: Set[str] = {
+    "abs", "all", "any", "argmax", "argmin", "argsort", "astype",
+    "bit_count", "bit_length", "capitalize", "casefold", "clip",
+    "conjugate", "copy", "count", "cumprod", "cumsum", "decode",
+    "difference", "encode", "endswith", "find", "flatten", "get",
+    "imag", "index", "intersection", "isalnum", "isalpha", "isascii",
+    "isdigit", "isdisjoint", "islower", "isspace", "issubset",
+    "issuperset", "isupper", "item", "items", "join", "keys", "lower",
+    "lstrip", "max", "mean", "min", "prod", "ravel", "real", "replace",
+    "reshape", "rfind", "round", "rsplit", "rstrip", "split",
+    "splitlines", "squeeze", "startswith", "std", "strip", "sum",
+    "title", "tolist", "transpose", "union", "upper", "values", "var",
 }
 
 _ALLOWED_EXPR_NODES = (
@@ -195,6 +190,7 @@ def validate_core_expr(
     live_vars: Set[str],
     *,
     backend: Optional[Any] = None,
+    extra_pure_methods: Optional[Set[str]] = None,
 ) -> CoreExprResult:
     """Validate pure core expression `expr` against lexical scope `live_vars` and infer carrier."""
     expr_s = str(expr or "").strip()
@@ -203,28 +199,122 @@ def validate_core_expr(
 
     lang_name = str(getattr(backend, "name", "") or "").strip().lower() if backend is not None else ""
     if lang_name not in ("", "python"):
-        if "__" in expr_s or "import " in expr_s:
+        if ";" in expr_s or "\n" in expr_s or "\r" in expr_s or "__" in expr_s or "import " in expr_s:
             return CoreExprResult(
                 ok=False,
                 expr=expr_s,
                 free_vars=(),
                 inferred_carrier="any",
-                error="Disallowed construct in core expression.",
+                error="Disallowed statement separator or construct in core expression.",
+            )
+        # Reject bare assignment `=` (allowing `==`, `!=`, `<=`, `>=`, `=>`)
+        in_q: Optional[str] = None
+        esc = False
+        bal: list[str] = []
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        for idx, ch in enumerate(expr_s):
+            if in_q is not None:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                continue
+            if ch in pairs:
+                bal.append(pairs[ch])
+            elif ch in pairs.values():
+                if not bal or bal.pop() != ch:
+                    return CoreExprResult(
+                        ok=False,
+                        expr=expr_s,
+                        free_vars=(),
+                        inferred_carrier="any",
+                        error="Unbalanced delimiters in core expression.",
+                    )
+            elif ch == "=":
+                prev_ch = expr_s[idx - 1] if idx > 0 else ""
+                next_ch = expr_s[idx + 1] if idx + 1 < len(expr_s) else ""
+                if prev_ch not in ("=", "!", "<", ">") and next_ch not in ("=", ">"):
+                    return CoreExprResult(
+                        ok=False,
+                        expr=expr_s,
+                        free_vars=(),
+                        inferred_carrier="any",
+                        error="Assignment operator is disallowed in pure core expression.",
+                    )
+        if in_q is not None or bal:
+            return CoreExprResult(
+                ok=False,
+                expr=expr_s,
+                free_vars=(),
+                inferred_carrier="any",
+                error="Unterminated literal or delimiter in core expression.",
             )
         tokens: Set[str] = set()
-        buf: list[str] = []
-        for ch in expr_s:
-            if ch.isalnum() or ch == "_":
-                buf.append(ch)
-            elif buf:
-                tok = "".join(buf)
-                if tok in live_vars:
-                    tokens.add(tok)
-                buf.clear()
-        if buf:
-            tok = "".join(buf)
-            if tok in live_vars:
-                tokens.add(tok)
+        allowed_nonpy = {"true", "false", "null", "none", "and", "or", "not", "in", "is"} | {
+            str(b).strip().lower() for b in _SAFE_PURE_BUILTINS
+        }
+        spec_obj = getattr(backend, "spec", None)
+        if spec_obj is not None:
+            allowed_nonpy.update(
+                str(b).strip().lower() for b in (getattr(spec_obj, "builtin_symbols", ()) or ()) if str(b).strip()
+            )
+        allowed_nonpy_methods = _SAFE_PURE_METHODS if not extra_pure_methods else (_SAFE_PURE_METHODS | extra_pure_methods)
+        i = 0
+        n_e = len(expr_s)
+        in_str: Optional[str] = None
+        esc_s = False
+        while i < n_e:
+            ch = expr_s[i]
+            if in_str is not None:
+                if esc_s:
+                    esc_s = False
+                elif ch == "\\":
+                    esc_s = True
+                elif ch == in_str:
+                    in_str = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_str = ch
+                i += 1
+                continue
+            if ch.isalpha() or ch == "_":
+                j = i + 1
+                while j < n_e and (expr_s[j].isalnum() or expr_s[j] == "_"):
+                    j += 1
+                ident = expr_s[i:j]
+                is_attr = i > 0 and expr_s[i - 1] == "."
+                k = j
+                while k < n_e and expr_s[k].isspace():
+                    k += 1
+                is_call = k < n_e and expr_s[k] == "("
+                if is_attr:
+                    if is_call and ident.lower() not in allowed_nonpy_methods:
+                        return CoreExprResult(
+                            ok=False,
+                            expr=expr_s,
+                            free_vars=(),
+                            inferred_carrier="any",
+                            error=f"Disallowed method call '.{ident}'",
+                        )
+                elif ident in live_vars:
+                    tokens.add(ident)
+                elif ident.lower() not in allowed_nonpy:
+                    return CoreExprResult(
+                        ok=False,
+                        expr=expr_s,
+                        free_vars=(),
+                        inferred_carrier="any",
+                        error=f"Unbound or disallowed symbol '{ident}' in core expression",
+                    )
+                i = j
+                continue
+            i += 1
         return CoreExprResult(ok=True, expr=expr_s, free_vars=tuple(sorted(tokens)), inferred_carrier="any")
 
     try:
@@ -315,7 +405,8 @@ def validate_core_expr(
                     used_live.add(fn_id)
             elif isinstance(fn_node, ast.Attribute):
                 attr_l = str(fn_node.attr or "")
-                if attr_l.startswith("_") or attr_l in _MUTATING_METHOD_NAMES:
+                allowed_methods = _SAFE_PURE_METHODS if not extra_pure_methods else (_SAFE_PURE_METHODS | extra_pure_methods)
+                if attr_l.startswith("_") or attr_l not in allowed_methods:
                     return f"Disallowed method call '.{attr_l}'"
                 err = _check(fn_node.value, bound)
                 if err is not None:

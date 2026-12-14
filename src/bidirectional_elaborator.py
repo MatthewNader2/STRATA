@@ -1,28 +1,44 @@
 """
-src/bidirectional_elaborator.py — Two-Level Categorical Kernel & Bidirectional Typed Elaborator.
+src/bidirectional_elaborator.py — Bidirectional AST Elaborator over Compiled Universe Signatures.
 
-Implements Judgment 2 over compiled universe manifests: verifies and elaborates
-general-purpose candidate ASTs against closed-world five-axis signatures (carrier,
-typestate, linear/ambient resources, unit/format/enum refinements), splices typed
-holes into Judgment 1 synthesis, elaborates Tier-1 coherent coercions & dependencies,
-and enforces return arity/carrier contracts with formal counterexample diagnostics.
+Implements Judgment 2 fallback: checks Python AST imports against loaded modules, tracks
+receiver carriers/typestates and literal enum/unit/refinement constraints against universe
+signatures, elaborates Tier-1 coercions and typed holes, and validates return arity/carriers.
 """
 from __future__ import annotations
 
 import ast
 import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import textwrap
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
-    from .coercion_graph import ObjectSignature
-    from .schema import TOP_CARRIERS, derive_value_class, get_attr, validate_enum_slot_value
+    from .coercion_graph import ObjectSignature, join_object_signatures
+    from .language_backend import get_active_language_backend
+    from .schema import (
+        CORE_STDLIB_MODULES,
+        TOP_CARRIERS,
+        TOP_STATES,
+        VOID_CARRIERS,
+        derive_value_class,
+        get_attr,
+        validate_enum_slot_value,
+    )
     from .security_policy import SecurityPolicy, SecurityViolationError
     from .type_system import REFINEMENT_SAT, RefinementAlgebra, parse_carrier
 except (ImportError, ValueError):
-    from coercion_graph import ObjectSignature
-    from schema import TOP_CARRIERS, derive_value_class, get_attr, validate_enum_slot_value
+    from coercion_graph import ObjectSignature, join_object_signatures
+    from language_backend import get_active_language_backend
+    from schema import (
+        CORE_STDLIB_MODULES,
+        TOP_CARRIERS,
+        TOP_STATES,
+        VOID_CARRIERS,
+        derive_value_class,
+        get_attr,
+        validate_enum_slot_value,
+    )
     from security_policy import SecurityPolicy, SecurityViolationError
     from type_system import REFINEMENT_SAT, RefinementAlgebra, parse_carrier
 
@@ -56,18 +72,9 @@ _CORE_VALUE_METHODS: Set[str] = {
     "fromtimestamp", "date", "time", "timestamp",
 }
 
-_CORE_STDLIB_MODULES: Set[str] = {
-    "abc", "bisect", "collections", "copy", "csv", "dataclasses", "datetime",
-    "decimal", "enum", "fractions", "functools", "heapq", "io", "itertools",
-    "json", "math", "operator", "pprint", "random", "re", "statistics",
-    "string", "textwrap", "time", "types", "typing", "uuid", "warnings",
-}
-
-_VOID_CARRIERS: Set[str] = {"void", "unit", "none", "nonetype", "never", "bottom"}
-
 
 def _mask_template_placeholders(tmpl: str) -> str:
-    """Replace `{placeholder}` spans cleanly with valid AST identifiers without regex."""
+    """Replace `{placeholder}` spans cleanly with valid AST identifiers."""
     out: List[str] = []
     i = 0
     n = len(tmpl)
@@ -152,6 +159,7 @@ class UniverseSignatureIndex:
 
     loaded_modules: Set[str]
     allowed_import_roots: Set[str]
+    core_stdlib_modules: Set[str]
     import_root_to_modules: Dict[str, Set[str]]
     alias_to_module: Dict[str, str]
     alias_to_import_stmt: Dict[str, str]
@@ -167,9 +175,14 @@ class UniverseSignatureIndex:
         loaded_modules: Iterable[str],
         module_aliases: Optional[Dict[str, Iterable[str]]] = None,
         carrier_prototypes: Optional[Dict[str, ObjectSignature]] = None,
+        core_stdlib_modules: Optional[Iterable[str]] = None,
     ) -> "UniverseSignatureIndex":
         loaded_set = {str(m).strip().lower() for m in loaded_modules if str(m).strip()}
-        allowed_roots: Set[str] = set(loaded_set) | set(_CORE_STDLIB_MODULES)
+        if core_stdlib_modules is not None:
+            stdlib_set = {str(m).strip().lower() for m in core_stdlib_modules if str(m).strip()}
+        else:
+            stdlib_set = {m.lower() for m in get_active_language_backend().core_stdlib_modules()} or set(CORE_STDLIB_MODULES)
+        allowed_roots: Set[str] = set(loaded_set) | set(stdlib_set)
         root_to_mods: Dict[str, Set[str]] = {m: {m} for m in loaded_set}
         alias_to_mod: Dict[str, str] = {m: m for m in loaded_set}
         if module_aliases:
@@ -241,7 +254,7 @@ class UniverseSignatureIndex:
                 c_slot = raw_cod.get(prim_c) if (prim_c and prim_c in raw_cod) else next(iter(raw_cod.values()), None)
                 if c_slot is not None:
                     c_car_l = str(get_attr(c_slot, "carrier", None) or "").strip().lower()
-                    if c_car_l in _VOID_CARRIERS:
+                    if c_car_l in VOID_CARRIERS:
                         is_void_morph = True
 
             tmpls: List[str] = []
@@ -280,6 +293,7 @@ class UniverseSignatureIndex:
         return cls(
             loaded_modules=loaded_set,
             allowed_import_roots=allowed_roots,
+            core_stdlib_modules=stdlib_set,
             import_root_to_modules=root_to_mods,
             alias_to_module=alias_to_mod,
             alias_to_import_stmt=alias_to_stmt,
@@ -300,6 +314,183 @@ class UniverseSignatureIndex:
             lines.append(_format_morphism_brief(morph))
         return "\n".join(lines)
 
+    def suggest_for_carrier(
+        self,
+        carrier: str,
+        *,
+        lattice: Any = None,
+        allowed_modules: Optional[Set[str]] = None,
+        top_k: int = 4,
+    ) -> List[Any]:
+        """Return candidate morphisms accepting or producing `carrier` for CEGIS repair."""
+        c_norm = _normalize_carrier_token(carrier).lower()
+        if not c_norm or c_norm in TOP_CARRIERS:
+            return []
+        matches: List[Any] = []
+        seen_ids: Set[str] = set()
+        allowed_l = {str(m).strip().lower() for m in allowed_modules} if allowed_modules is not None else None
+        for morph_list in self.symbol_to_morphisms.values():
+            for morph in morph_list:
+                mid = str(get_attr(morph, "morphism_id", None) or "").strip()
+                if not mid or mid in seen_ids:
+                    continue
+                mod_m = str(get_attr(morph, "module_name", None) or "").strip().lower()
+                if allowed_l is not None and mod_m and mod_m not in allowed_l:
+                    continue
+                matched = False
+                for slot in list((get_attr(morph, "domain", {}) or {}).values()) + list(
+                    (get_attr(morph, "codomain", {}) or {}).values()
+                ):
+                    s_car = _normalize_carrier_token(get_attr(slot, "carrier", None) or "").lower()
+                    if not s_car or s_car in TOP_CARRIERS:
+                        continue
+                    if s_car == c_norm or (
+                        lattice is not None and (lattice.is_subtype(c_norm, s_car) or lattice.is_subtype(s_car, c_norm))
+                    ):
+                        matched = True
+                        break
+                if matched:
+                    seen_ids.add(mid)
+                    matches.append(morph)
+                    if len(matches) >= top_k:
+                        return matches
+        return matches
+
+
+def _is_pure_fixture_rhs(node: ast.expr, protected_inputs: Set[str]) -> bool:
+    """Return True iff `node` is a side-effect-free literal/fixture initializer with zero reads of `protected_inputs`."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Name) and sub.id in protected_inputs:
+            return False
+    allowed_nodes = (
+        ast.Constant,
+        ast.List,
+        ast.Tuple,
+        ast.Set,
+        ast.Dict,
+        ast.UnaryOp,
+        ast.BinOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.ListComp,
+        ast.SetComp,
+        ast.DictComp,
+        ast.GeneratorExp,
+        ast.comprehension,
+        ast.Name,
+        ast.Attribute,
+        ast.Subscript,
+        ast.Slice,
+        ast.Call,
+        ast.keyword,
+        ast.expr_context,
+        ast.operator,
+        ast.unaryop,
+        ast.boolop,
+        ast.cmpop,
+    )
+    return all(isinstance(sub, allowed_nodes) for sub in ast.walk(node))
+
+
+def _strip_pre_read_fixture_clobbers(
+    stmts: List[ast.stmt],
+    protected_inputs: Set[str],
+) -> Tuple[List[ast.stmt], List[str]]:
+    """
+    Open-context Gamma_0 hygiene: eliminate pre-read pure fixture re-assignments to read-only
+    pre-bound variables while preserving genuine read-then-update mutations.
+    """
+    if not protected_inputs or not stmts:
+        return stmts, []
+
+    def _tgt_names(tgt: ast.AST) -> Optional[List[str]]:
+        if isinstance(tgt, ast.Name):
+            return [tgt.id]
+        if isinstance(tgt, (ast.Tuple, ast.List)):
+            out_n: List[str] = []
+            for el in tgt.elts:
+                sub = _tgt_names(el)
+                if sub is None:
+                    return None
+                out_n.extend(sub)
+            return out_n
+        return None
+
+    kept: List[ast.stmt] = []
+    stripped_vars: List[str] = []
+    seen_reads: Set[str] = set()
+    for st in stmts:
+        if isinstance(st, (ast.Import, ast.ImportFrom)):
+            kept.append(st)
+            continue
+        is_pure_clobber = False
+        clob_names: List[str] = []
+        if isinstance(st, ast.Assign):
+            all_tgts: List[str] = []
+            valid_tgt = True
+            for tgt in st.targets:
+                nms = _tgt_names(tgt)
+                if not nms:
+                    valid_tgt = False
+                    break
+                all_tgts.extend(nms)
+            if (
+                valid_tgt
+                and all_tgts
+                and all(nm in protected_inputs and nm not in seen_reads for nm in all_tgts)
+                and _is_pure_fixture_rhs(st.value, protected_inputs - set(stripped_vars))
+            ):
+                is_pure_clobber = True
+                clob_names = all_tgts
+        elif isinstance(st, ast.AnnAssign) and st.value is not None:
+            nms = _tgt_names(st.target)
+            if (
+                nms
+                and all(nm in protected_inputs and nm not in seen_reads for nm in nms)
+                and _is_pure_fixture_rhs(st.value, protected_inputs - set(stripped_vars))
+            ):
+                is_pure_clobber = True
+                clob_names = nms
+
+        if is_pure_clobber:
+            stripped_vars.extend(clob_names)
+            continue
+        kept.append(st)
+        for nd in ast.walk(st):
+            if isinstance(nd, ast.Name) and isinstance(nd.ctx, ast.Load):
+                seen_reads.add(nd.id)
+
+    has_body_stmt = any(not isinstance(s, (ast.Import, ast.ImportFrom)) for s in kept)
+    if not stripped_vars or not has_body_stmt:
+        return stmts, []
+    return kept, list(dict.fromkeys(stripped_vars))
+
+
+def _partition_module_headers(tree: ast.Module) -> None:
+    """Partition module body canonically: [docstring] < [__future__ imports] < [imports] < [body]."""
+    if not tree.body:
+        return
+    docs: List[ast.stmt] = []
+    futures: List[ast.stmt] = []
+    imports: List[ast.stmt] = []
+    rest: List[ast.stmt] = []
+    start_idx = 0
+    if (
+        isinstance(tree.body[0], ast.Expr)
+        and isinstance(tree.body[0].value, ast.Constant)
+        and isinstance(tree.body[0].value.value, str)
+    ):
+        docs.append(tree.body[0])
+        start_idx = 1
+    for st in tree.body[start_idx:]:
+        if isinstance(st, ast.ImportFrom) and st.module == "__future__":
+            futures.append(st)
+        elif isinstance(st, (ast.Import, ast.ImportFrom)):
+            imports.append(st)
+        else:
+            rest.append(st)
+    tree.body = docs + futures + imports + rest
+
 
 @dataclass
 class BidirectionalElaborationResult:
@@ -311,10 +502,11 @@ class BidirectionalElaborationResult:
     coercions_inserted: int = 0
     imports_elaborated: List[str] = field(default_factory=list)
     suggested_morphisms: List[Any] = field(default_factory=list)
+    stripped_fixture_vars: List[str] = field(default_factory=list)
 
 
 def _strip_reasoning_blocks(text: str) -> str:
-    """Strip `<think>...</think>` reasoning spans cleanly without regex."""
+    """Strip `<think>...</think>` reasoning spans cleanly."""
     cur = text
     while True:
         low = cur.lower()
@@ -365,6 +557,12 @@ def extract_python_code_block(raw_text: str) -> str:
             end = body_start.find("```")
             cand = body_start[:end] if end != -1 else body_start
             cleaned = cand.strip("\r\n")
+            if end == -1 and cleaned.strip() and not _has_real_ast_stmt(cleaned):
+                cand_lines = cleaned.splitlines()
+                for k in range(len(cand_lines) - 1, 0, -1):
+                    prefix = "\n".join(cand_lines[:k]).strip("\r\n")
+                    if prefix.strip() and _has_real_ast_stmt(prefix):
+                        return prefix
             if cleaned.strip():
                 return cleaned
     if "<code>" in low:
@@ -392,16 +590,40 @@ def extract_python_code_block(raw_text: str) -> str:
     n_lines = len(lines)
     if 1 <= n_lines <= 80:
         best_span = ""
-        for i in range(n_lines):
+        best_len = 0
+        i = 0
+        while i < n_lines:
             if not lines[i].strip():
+                i += 1
                 continue
-            for j in range(n_lines, i, -1):
-                if j - i <= len(best_span.splitlines()):
-                    break
+            j = n_lines
+            found_valid_j = False
+            while j > i and (j - i) > best_len:
                 cand = "\n".join(lines[i:j]).strip("\r\n")
-                if _has_real_ast_stmt(cand):
+                try:
+                    t = ast.parse(cand)
+                except SyntaxError as se:
+                    err_ln = int(se.lineno or 0)
+                    # Error on line 1 means lines[i] itself is non-Python prose; skip past i
+                    if err_ln <= 1:
+                        break
+                    # Otherwise error starts inside trailing prose at (i + err_ln - 1)
+                    nxt_j = i + err_ln - 1
+                    j = nxt_j if nxt_j < j else j - 1
+                    continue
+                if t.body and any(
+                    not (isinstance(nd, ast.Expr) and isinstance(nd.value, ast.Constant) and isinstance(nd.value.value, str))
+                    for nd in t.body
+                ):
                     best_span = cand
-                    break
+                    best_len = j - i
+                    found_valid_j = True
+                break
+            if found_valid_j:
+                # Longer spans cannot start inside lines[i:j] because extending i only shortens span unless spanning past j
+                i += 1
+            else:
+                i += 1
         if best_span:
             return best_span
     return text
@@ -473,8 +695,8 @@ class BidirectionalElaborator:
             return True
         if actual_sig.is_dynamic or actual_sig.carrier.lower() in TOP_CARRIERS:
             return True
-        if actual_sig.carrier.lower() in _VOID_CARRIERS:
-            return exp_norm.lower() in _VOID_CARRIERS
+        if actual_sig.carrier.lower() in VOID_CARRIERS:
+            return exp_norm.lower() in VOID_CARRIERS
         act_head = parse_carrier(actual_sig.carrier).head.lower()
         exp_head = parse_carrier(exp_norm).head.lower()
         if act_head == exp_head:
@@ -560,6 +782,7 @@ class BidirectionalElaborator:
         expected_return_carriers: Sequence[str] = (),
         allowed_modules: Optional[Set[str]] = None,
         is_function_body: bool = False,
+        strip_pure_fixture_clobbers: bool = False,
     ) -> BidirectionalElaborationResult:
         code_src = extract_python_code_block(raw_code)
         if not code_src:
@@ -615,7 +838,8 @@ class BidirectionalElaborator:
         alias_to_mod: Dict[str, str] = {}
         imported_binds: Set[str] = set()
         existing_imports_text: Set[str] = set()
-        for node in tree.body:
+        top_level_nodes: Set[ast.AST] = set(tree.body)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for al in node.names:
                     root = al.name.split(".", 1)[0].strip().lower()
@@ -625,7 +849,7 @@ class BidirectionalElaborator:
                             f"Import '{al.name}' belongs to unloaded/unavailable module '{root}' (loaded: {sorted(self.index.loaded_modules)}).",
                         )
                         continue
-                    if allowed_l is not None and root not in _CORE_STDLIB_MODULES:
+                    if allowed_l is not None and root not in self.index.core_stdlib_modules:
                         mapped_mods = self.index.import_root_to_modules.get(root, set())
                         if mapped_mods and not (mapped_mods & allowed_l):
                             _add_diag(
@@ -638,11 +862,10 @@ class BidirectionalElaborator:
                     mapped = self.index.alias_to_module.get(bind.lower()) or self.index.alias_to_module.get(root)
                     if mapped:
                         alias_to_mod[bind] = mapped
-                    elif root in _CORE_STDLIB_MODULES:
+                    elif root in self.index.core_stdlib_modules:
                         alias_to_mod[bind] = ""
-                    elif root in _CORE_STDLIB_MODULES:
-                        alias_to_mod[bind] = ""
-                    existing_imports_text.add(ast.unparse(node).strip())
+                    if node in top_level_nodes:
+                        existing_imports_text.add(ast.unparse(node).strip())
             elif isinstance(node, ast.ImportFrom):
                 mod_root = (node.module or "").split(".", 1)[0].strip().lower()
                 if mod_root and mod_root not in self.index.allowed_import_roots:
@@ -651,7 +874,7 @@ class BidirectionalElaborator:
                         f"From-import module '{node.module}' belongs to unloaded/unavailable module '{mod_root}'.",
                     )
                     continue
-                if allowed_l is not None and mod_root and mod_root not in _CORE_STDLIB_MODULES:
+                if allowed_l is not None and mod_root and mod_root not in self.index.core_stdlib_modules:
                     mapped_mods = self.index.import_root_to_modules.get(mod_root, set())
                     if mapped_mods and not (mapped_mods & allowed_l):
                         _add_diag(
@@ -665,9 +888,10 @@ class BidirectionalElaborator:
                     mapped = self.index.alias_to_module.get(mod_root)
                     if mapped:
                         alias_to_mod[bind] = mapped
-                    elif mod_root in _CORE_STDLIB_MODULES:
+                    elif mod_root in self.index.core_stdlib_modules:
                         alias_to_mod[bind] = ""
-                existing_imports_text.add(ast.unparse(node).strip())
+                if node in top_level_nodes:
+                    existing_imports_text.add(ast.unparse(node).strip())
 
         if refusal_kinds and refusal_kinds[0] == "UNAVAILABLE_DOMAIN":
             return BidirectionalElaborationResult(
@@ -874,7 +1098,7 @@ class BidirectionalElaborator:
         def _bind_target_names(target: ast.AST, rhs_sig: ObjectSignature, cur_env: Dict[str, ObjectSignature], rhs_multi: Sequence[ObjectSignature] = ()) -> None:
             if isinstance(target, ast.Name):
                 cur_env[target.id] = rhs_sig
-                if rhs_sig.carrier.lower() in _VOID_CARRIERS:
+                if rhs_sig.carrier.lower() in VOID_CARRIERS:
                     void_vars.add(target.id)
                 else:
                     void_vars.discard(target.id)
@@ -917,6 +1141,9 @@ class BidirectionalElaborator:
             fn_node = call_node.func
             if isinstance(fn_node, ast.Name):
                 callee = fn_node.id
+                if callee in ("locals", "globals", "eval", "exec", "__import__"):
+                    _add_diag("SECURITY_VIOLATION", f"Line {call_node.lineno}: Forbidden built-in '{callee}' is not permitted.")
+                    return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
                 if callee == "strata_hole":
                     return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
                 if callee in _SAFE_LANGUAGE_BUILTINS or callee in local_funcs:
@@ -965,17 +1192,33 @@ class BidirectionalElaborator:
                 if is_module_root and alias_to_mod.get(root_alias or "") == "":
                     # Core stdlib module method (e.g. math.sqrt, collections.Counter)
                     return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
-                if is_module_root and (root_alias or "").lower() in _CORE_STDLIB_MODULES:
+                if is_module_root and (root_alias or "").lower() in self.index.core_stdlib_modules:
                     return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
 
-                if method_name in _CORE_VALUE_METHODS:
-                    cands = self.index.symbol_to_morphisms.get(method_name, [])
-                    if recv_sig is not None and recv_sig.carrier.lower() in (
-                        "list", "dict", "str", "set", "tuple", "int", "float", "bool", "complex", "bytes"
-                    ):
-                        return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
-                    if not is_module_root and not cands:
-                        return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
+                if (
+                    method_name in _CORE_VALUE_METHODS
+                    and not is_module_root
+                    and recv_sig is not None
+                    and (
+                        recv_sig.is_dynamic
+                        or recv_sig.carrier.lower()
+                        in (
+                            "list",
+                            "dict",
+                            "str",
+                            "set",
+                            "tuple",
+                            "int",
+                            "float",
+                            "bool",
+                            "complex",
+                            "bytes",
+                            "any",
+                            "object",
+                        )
+                    )
+                ):
+                    return ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), []
 
                 cands = self.index.symbol_to_morphisms.get(method_name, [])
                 if is_module_root and root_alias in alias_to_mod:
@@ -1013,7 +1256,6 @@ class BidirectionalElaborator:
                 cands_f = [
                     m for m in cands
                     if str(get_attr(m, "module_name", None) or "").strip().lower() in allowed_l
-                    or str(get_attr(m, "module_name", None) or "").strip().lower() in self.index.loaded_modules
                 ]
                 if cands_f:
                     cands = cands_f
@@ -1061,6 +1303,14 @@ class BidirectionalElaborator:
                                 for _, r_slot in recv_slots_by_m if r_slot is not None
                             })
                             if exp_cars:
+                                suggested.extend(
+                                    self.index.suggest_for_carrier(
+                                        recv_sig.carrier,
+                                        lattice=self.lattice,
+                                        allowed_modules=allowed_l,
+                                        top_k=4,
+                                    )
+                                )
                                 _add_diag(
                                     "TYPE_MISMATCH",
                                     f"Line {call_node.lineno}: Method '{sym_name}' expects receiver carrier {exp_cars}, got '{recv_sig.carrier}'.",
@@ -1068,10 +1318,65 @@ class BidirectionalElaborator:
                     if compat_cands:
                         cands = compat_cands
 
+            # Check concrete receiver typestate compatibility on surviving candidates
+            if recv_sig is not None and not recv_sig.is_dynamic and hasattr(self.lattice, "is_state_compatible"):
+                recv_ts = str(recv_sig.typestate or "any").strip().lower()
+                if recv_ts and recv_ts != "any" and not recv_ts.endswith("::any"):
+                    recv_slots_ts = [(m, self._method_receiver_slot_for_symbol(m, sym_name)) for m in cands]
+                    ts_compat_cands: List[Any] = []
+                    has_typed_ts_slot = False
+                    for m, r_slot in recv_slots_ts:
+                        if r_slot is None:
+                            ts_compat_cands.append(m)
+                            continue
+                        mod_m = str(get_attr(m, "module_name", None) or "").strip().lower()
+                        r_ts = str(get_attr(r_slot, "typestate", None) or "any").strip()
+                        r_acc = get_attr(r_slot, "accepted_states", None) or ()
+                        has_typed_ts_slot = True
+                        if self.lattice.is_state_compatible(
+                            recv_sig.typestate,
+                            r_ts,
+                            r_acc,
+                            prod_module=recv_sig.module,
+                            cons_module=mod_m,
+                        ):
+                            ts_compat_cands.append(m)
+                    if has_typed_ts_slot and not ts_compat_cands:
+                        el_ts_done = False
+                        if isinstance(call_node.func, ast.Attribute):
+                            for m, r_slot in recv_slots_ts:
+                                if r_slot is None:
+                                    continue
+                                mod_m = str(get_attr(m, "module_name", None) or "").strip().lower()
+                                c_ast = self._find_tier1_coercion_ast(recv_sig, r_slot, mod_m)
+                                if c_ast is not None:
+                                    call_node.func.value = self._substitute_expr_placeholder(c_ast, call_node.func.value)
+                                    coercions_inserted += 1
+                                    ts_compat_cands = [m]
+                                    el_ts_done = True
+                                    break
+                        if not el_ts_done:
+                            _add_diag(
+                                "TYPESTATE_MISMATCH",
+                                f"Line {call_node.lineno}: Method '{sym_name}' incompatible with receiver typestate '{recv_sig.typestate}'.",
+                            )
+                    if ts_compat_cands:
+                        cands = ts_compat_cands
+
             # Check positional data args compatibility + Tier-1 coercion + constant enums/refinements
             def _enum_matches(val: Any, enum_seq: Iterable[Any]) -> bool:
                 ok_e, _ = validate_enum_slot_value(val, list(enum_seq or ()))
                 return ok_e
+
+            def _check_slot_unit(sv_obj: Any, val_obj: Any, slot_label: str) -> None:
+                slot_unit = get_attr(sv_obj, "unit", None)
+                if slot_unit and self.unit_algebra is not None and isinstance(val_obj, str):
+                    ok_u, _conv, u_err = self.unit_algebra.coerce_value(val_obj, slot_unit)
+                    if not ok_u:
+                        _add_diag(
+                            "UNIT_MISMATCH",
+                            f"Line {call_node.lineno}: Unit mismatch for '{sym_name}.{slot_label}': {u_err}",
+                        )
 
             for m in cands[:1]:
                 raw_dom = get_attr(m, "domain", {}) or {}
@@ -1093,10 +1398,22 @@ class BidirectionalElaborator:
                     if vc == "data" and a_idx < len(arg_sigs):
                         a_sig = arg_sigs[a_idx]
                         if not a_sig.is_dynamic and not self._carriers_compatible(a_sig, s_car):
+                            def _non_recv_slots(cm_obj: Any) -> List[Any]:
+                                cm_dom = get_attr(cm_obj, "domain", {}) or {}
+                                if not isinstance(cm_dom, dict):
+                                    return []
+                                cm_prim = get_attr(cm_obj, "primary_domain_slot", None)
+                                return [
+                                    sv_c
+                                    for sk_c, sv_c in cm_dom.items()
+                                    if not (recv_sig is not None and str(sk_c) == str(cm_prim))
+                                ]
+
                             if all(
-                                not self._carriers_compatible(a_sig, str(get_attr(list((get_attr(cm, "domain", {}) or {}).values())[a_idx], "carrier", "any")))
+                                not self._carriers_compatible(a_sig, str(get_attr(slots_c[a_idx], "carrier", "any")))
                                 for cm in cands
-                                if len(get_attr(cm, "domain", {}) or {}) > a_idx
+                                for slots_c in (_non_recv_slots(cm),)
+                                if len(slots_c) > a_idx
                             ):
                                 c_ast = self._find_tier1_coercion_ast(a_sig, sv, mod_m)
                                 if c_ast is not None:
@@ -1120,6 +1437,8 @@ class BidirectionalElaborator:
                                 )
                                 if st_ref != REFINEMENT_SAT:
                                     _add_diag("REFINEMENT_VIOLATION", f"Line {call_node.lineno}: Value {c_val!r} violates '{sym_name}.{sk}' invariant: {msg_ref}")
+                        if len(cands) == 1:
+                            _check_slot_unit(sv, c_val, sk)
 
                 for kw in call_node.keywords:
                     if not kw.arg or kw.arg not in raw_dom:
@@ -1143,6 +1462,52 @@ class BidirectionalElaborator:
                         ]
                         if vc == "enum" and cand_enums and all(bool(ev) and not _enum_matches(c_val, ev) for ev in cand_enums):
                             _add_diag("INVALID_ENUM_VALUE", f"Line {call_node.lineno}: Invalid enum value {c_val!r} for '{sym_name}.{kw.arg}'.")
+                        if len(cands) == 1:
+                            _check_slot_unit(sv, c_val, kw.arg)
+
+            if any(str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower() == "in_place" for cm_ip in cands):
+                in_place_vars: Set[str] = set()
+                if isinstance(call_node.func, ast.Attribute) and isinstance(call_node.func.value, ast.Name):
+                    if call_node.func.value.id in cur_env:
+                        in_place_vars.add(call_node.func.value.id)
+                for a_node in call_node.args:
+                    if isinstance(a_node, ast.Name) and a_node.id in cur_env:
+                        in_place_vars.add(a_node.id)
+                for kw in call_node.keywords:
+                    if kw.arg and isinstance(kw.value, ast.Name) and kw.value.id in cur_env:
+                        in_place_vars.add(kw.value.id)
+                for ip_var in in_place_vars:
+                    cur_v_sig = cur_env.get(ip_var)
+                    if cur_v_sig is None or cur_v_sig.carrier.lower() in TOP_CARRIERS:
+                        continue
+                    cand_out_sigs: List[ObjectSignature] = []
+                    for cm_ip in cands:
+                        if str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower() != "in_place":
+                            continue
+                        mod_ip = str(get_attr(cm_ip, "module_name", None) or "").strip().lower()
+                        raw_cod_ip = get_attr(cm_ip, "codomain", {}) or {}
+                        if not isinstance(raw_cod_ip, dict):
+                            continue
+                        for cv_ip in raw_cod_ip.values():
+                            c_car_ip = _normalize_carrier_token(get_attr(cv_ip, "carrier", None) or "")
+                            c_ts_ip = str(get_attr(cv_ip, "typestate", None) or "any").strip()
+                            if c_ts_ip.lower() in TOP_STATES or not c_car_ip:
+                                continue
+                            if c_car_ip.lower() == "self" or self._carriers_compatible(cur_v_sig, c_car_ip):
+                                full_ts = c_ts_ip.lower() if ("::" in c_ts_ip or not mod_ip) else f"{mod_ip}::{c_ts_ip.lower()}"
+                                cand_out_sigs.append(
+                                    replace(cur_v_sig, typestate=full_ts, module=(mod_ip or cur_v_sig.module))
+                                )
+                    if cand_out_sigs:
+                        joined_sig = cand_out_sigs[0]
+                        for extra_sig in cand_out_sigs[1:]:
+                            if self.lattice is not None:
+                                joined_sig = join_object_signatures(joined_sig, extra_sig, self.lattice)
+                            elif joined_sig.typestate != extra_sig.typestate:
+                                joined_sig = cur_v_sig
+                                break
+                        if joined_sig.typestate.lower() not in TOP_STATES:
+                            cur_env[ip_var] = joined_sig
 
             # Synthesize codomain signature
             if sym_name in self.index.void_only_symbols:
@@ -1262,7 +1627,11 @@ class BidirectionalElaborator:
             if isinstance(expr, ast.IfExp):
                 _check_expr(expr.test, cur_env)
                 b_sig = _check_expr(expr.body, cur_env)
-                _check_expr(expr.orelse, cur_env)
+                e_sig = _check_expr(expr.orelse, cur_env)
+                if b_sig == e_sig:
+                    return b_sig
+                if self.lattice is not None:
+                    return join_object_signatures(b_sig, e_sig, self.lattice)
                 return b_sig
             if isinstance(expr, ast.Lambda):
                 lam_env = dict(cur_env)
@@ -1319,6 +1688,15 @@ class BidirectionalElaborator:
                 for nd in ast.walk(expr_node)
                 if isinstance(nd, ast.Name) and isinstance(nd.ctx, ast.Load)
             }
+
+        def _block_always_exits(stmts: List[ast.stmt]) -> bool:
+            for st_x in stmts:
+                if isinstance(st_x, (ast.Return, ast.Raise)):
+                    return True
+                if isinstance(st_x, ast.If) and st_x.orelse:
+                    if _block_always_exits(st_x.body) and _block_always_exits(st_x.orelse):
+                        return True
+            return False
 
         def _check_block(
             stmts: List[ast.stmt],
@@ -1411,9 +1789,33 @@ class BidirectionalElaborator:
                         _check_expr(st.msg, cur_env)
                 elif isinstance(st, ast.If):
                     _check_expr(st.test, cur_env)
-                    _check_block(st.body, cur_env, inside_target_fn=inside_target_fn, shadowed_params=shadowed_params)
+                    body_env = dict(cur_env)
+                    else_env = dict(cur_env)
+                    _check_block(st.body, body_env, inside_target_fn=inside_target_fn, shadowed_params=shadowed_params)
                     if st.orelse:
-                        _check_block(st.orelse, cur_env, inside_target_fn=inside_target_fn, shadowed_params=shadowed_params)
+                        _check_block(st.orelse, else_env, inside_target_fn=inside_target_fn, shadowed_params=shadowed_params)
+                    body_exits = _block_always_exits(st.body)
+                    else_exits = bool(st.orelse) and _block_always_exits(st.orelse)
+                    if body_exits and not else_exits:
+                        cur_env.clear()
+                        cur_env.update(else_env)
+                    elif else_exits and not body_exits:
+                        cur_env.clear()
+                        cur_env.update(body_env)
+                    elif not (body_exits and else_exits):
+                        shared_keys = set(body_env) & set(else_env)
+                        merged_env: Dict[str, ObjectSignature] = {}
+                        for vk in shared_keys:
+                            s_b = body_env[vk]
+                            s_e = else_env[vk]
+                            if s_b == s_e:
+                                merged_env[vk] = s_b
+                            elif self.lattice is not None:
+                                merged_env[vk] = join_object_signatures(s_b, s_e, self.lattice)
+                            else:
+                                merged_env[vk] = ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True)
+                        cur_env.clear()
+                        cur_env.update(merged_env)
                 elif isinstance(st, (ast.For, ast.AsyncFor)):
                     _check_expr(st.iter, cur_env)
                     _bind_target_names(st.target, ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True), cur_env)
@@ -1443,11 +1845,16 @@ class BidirectionalElaborator:
                     if st.finalbody:
                         _check_block(st.finalbody, cur_env, inside_target_fn=inside_target_fn, shadowed_params=shadowed_params)
                 elif isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    fn_env = dict(cur_env)
                     fn_param_names = {
                         arg.arg
                         for arg in list(st.args.posonlyargs) + list(st.args.args) + list(st.args.kwonlyargs)
                     }
+                    is_tgt = bool(function_name and st.name == function_name)
+                    if is_tgt and is_function_body and fn_param_names:
+                        base_keys = {k for k in base_env if k not in fn_param_names}
+                        fn_env = {k: v for k, v in cur_env.items() if k not in base_keys}
+                    else:
+                        fn_env = dict(cur_env)
                     for arg in list(st.args.posonlyargs) + list(st.args.args) + list(st.args.kwonlyargs):
                         if arg.arg not in fn_env:
                             if arg.annotation is not None:
@@ -1455,9 +1862,25 @@ class BidirectionalElaborator:
                                 fn_env[arg.arg] = self._sig_for_carrier(a_c)
                             else:
                                 fn_env[arg.arg] = ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True)
-                    is_tgt = bool(function_name and st.name == function_name)
                     nxt_shadowed = set(shadowed_set) if is_tgt else (set(shadowed_set) | fn_param_names)
                     _check_block(st.body, fn_env, inside_target_fn=is_tgt, shadowed_params=nxt_shadowed)
+
+        stripped_fixture_vars: List[str] = []
+        if strip_pure_fixture_clobbers and protected_inputs:
+            if not is_function_body:
+                tree.body, stripped_fixture_vars = _strip_pre_read_fixture_clobbers(tree.body, protected_inputs)
+            for nd in tree.body:
+                if isinstance(nd, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+                    not function_name or nd.name == function_name
+                ):
+                    fn_prot = set(protected_inputs) | {
+                        a.arg
+                        for a in list(nd.args.posonlyargs) + list(nd.args.args) + list(nd.args.kwonlyargs)
+                    }
+                    nd.body, fn_stripped = _strip_pre_read_fixture_clobbers(nd.body, fn_prot)
+                    for sv in fn_stripped:
+                        if sv not in stripped_fixture_vars:
+                            stripped_fixture_vars.append(sv)
 
         _check_block(tree.body, env_top, inside_target_fn=False, shadowed_params=set())
 
@@ -1479,8 +1902,7 @@ class BidirectionalElaborator:
                 else:
                     exp_arity = expected_return_arity or (len(expected_return_carriers) if len(expected_return_carriers) >= 2 else None)
                     for r_line, r_val_node, r_sig, r_elems in return_observations:
-                        is_err_str = isinstance(r_val_node, ast.Constant) and isinstance(r_val_node.value, str)
-                        if exp_arity is not None and not is_err_str:
+                        if exp_arity is not None:
                             if exp_arity <= -2:
                                 min_n = abs(exp_arity)
                                 if not isinstance(r_val_node, ast.Tuple) or len(r_val_node.elts) < min_n:
@@ -1498,7 +1920,7 @@ class BidirectionalElaborator:
                                         f"Line {r_line}: Function '{function_name}' must return a {exp_arity}-tuple, got {got_n} value(s).",
                                     )
                                     continue
-                        if non_none_exp and not is_err_str:
+                        if non_none_exp:
                             for idx_e, exp_c in enumerate(expected_return_carriers):
                                 if str(exp_c).strip().lower() in ("", "none", "nonetype"):
                                     continue
@@ -1510,6 +1932,14 @@ class BidirectionalElaborator:
                                     continue
                                 if not act_s.is_dynamic and act_s.carrier.lower() not in TOP_CARRIERS:
                                     if not self._carriers_compatible(act_s, exp_c):
+                                        suggested.extend(
+                                            self.index.suggest_for_carrier(
+                                                exp_c,
+                                                lattice=self.lattice,
+                                                allowed_modules=allowed_l,
+                                                top_k=4,
+                                            )
+                                        )
                                         _add_diag(
                                             "RETURN_TYPE_MISMATCH",
                                             f"Line {r_line}: Return element {idx_e} has incompatible carrier '{act_s.carrier}', expected '{exp_c}'.",
@@ -1533,6 +1963,7 @@ class BidirectionalElaborator:
                 coercions_inserted=coercions_inserted,
                 imports_elaborated=imports_elaborated,
                 suggested_morphisms=suggested[:6],
+                stripped_fixture_vars=stripped_fixture_vars,
             )
 
         if not is_function_body:
@@ -1573,6 +2004,9 @@ class BidirectionalElaborator:
                 )
                 tree.body.insert(insert_idx, fut_node)
 
+        if not is_function_body:
+            _partition_module_headers(tree)
+
         try:
             ast.fix_missing_locations(tree)
             final_code = ast.unparse(tree)
@@ -1588,6 +2022,7 @@ class BidirectionalElaborator:
             coercions_inserted=coercions_inserted,
             imports_elaborated=imports_elaborated,
             suggested_morphisms=[],
+            stripped_fixture_vars=stripped_fixture_vars,
         )
 
 

@@ -34,6 +34,44 @@ def _morphism_has_external_asset_slot(morphism: Any) -> bool:
     return any(derive_value_class(sv) == "external_asset" for sv in raw_dom.values())
 
 
+def compute_required_slot_coverage(
+    prompt: str,
+    morphism: Any,
+    bound_param_keys: Iterable[str] = (),
+) -> float:
+    """
+    Compute the fraction of required non-data, defaultless slots on `morphism` whose
+    parameter identifiers or descriptions have token support in `prompt` or `bound_param_keys`.
+    Returns 1.0 when a morphism has no required config/enum slots.
+    """
+    raw_dom = get_attr(morphism, "domain", {}) or {}
+    if not isinstance(raw_dom, dict) or not raw_dom:
+        return 1.0
+    bound_l = {str(k or "").strip().lower() for k in bound_param_keys if str(k or "").strip()}
+    q_toks = set(_tokenize_bm25(prompt))
+    req_slots: List[Tuple[str, Any]] = []
+    for sk, sv in raw_dom.items():
+        if not bool(get_attr(sv, "required", True)):
+            continue
+        if get_attr(sv, "default_value", None) is not None:
+            continue
+        if derive_value_class(sv) in ("data", "external_asset"):
+            continue
+        req_slots.append((str(sk), sv))
+    if not req_slots:
+        return 1.0
+    covered = 0
+    for sk, sv in req_slots:
+        if sk.strip().lower() in bound_l:
+            covered += 1
+            continue
+        desc = str(get_attr(sv, "description", None) or "")
+        slot_toks = set(_tokenize_bm25(f"{sk} {desc}"))
+        if slot_toks & q_toks:
+            covered += 1
+    return float(covered) / float(len(req_slots))
+
+
 def _format_slots(raw_slots: Any) -> str:
     if not isinstance(raw_slots, dict) or not raw_slots:
         return "none"
@@ -67,7 +105,7 @@ def build_morphism_document(morphism: Any) -> str:
 
 
 def _split_camel_parts(chunk: str) -> List[str]:
-    """Split a single alphanumeric run on camelCase/acronym transitions without regex."""
+    """Split a single alphanumeric run on camelCase/acronym transitions."""
     n = len(chunk)
     if n <= 1:
         return [chunk] if chunk else []
@@ -87,7 +125,7 @@ def _split_camel_parts(chunk: str) -> List[str]:
 
 
 def _tokenize_bm25(text: str) -> List[str]:
-    """Zero-regex tokenizer emitting lowercased lexical and camelCase sub-tokens for Okapi BM25."""
+    """Tokenizer emitting lowercased lexical and camelCase sub-tokens for Okapi BM25."""
     s = str(text or "")
     if not s:
         return []
@@ -203,6 +241,15 @@ class MorphismRetriever:
             self._morphism_modules.append(mod)
 
         self.embed_fn = embed_fn
+        self._embed_accepts_mode = False
+        if embed_fn is not None:
+            try:
+                sig = inspect.signature(embed_fn)
+                self._embed_accepts_mode = "mode" in sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                )
+            except (TypeError, ValueError):
+                self._embed_accepts_mode = False
         self.rerank_fn = rerank_fn
         self.rerank_batch_fn = rerank_batch_fn
         self.module_hint_bonus = max(0.0, float(module_hint_bonus))
@@ -226,6 +273,8 @@ class MorphismRetriever:
             0.0,
             min(1.0, float(settings.ood_rerank_threshold if ood_rerank_threshold is None else ood_rerank_threshold)),
         )
+        self._conformal_threshold: Optional[float] = None
+        self._conformal_alpha: Optional[float] = None
         self.bm25_weight = max(
             0.0,
             min(1.0, float(settings.retrieval_bm25_weight if bm25_weight is None else bm25_weight)),
@@ -239,19 +288,21 @@ class MorphismRetriever:
         self._doc_tfs: List[Dict[str, int]] = []
         self._doc_lens: List[int] = []
         self._df: Dict[str, int] = {}
+        self._postings: Dict[str, List[Tuple[int, int]]] = {}
 
         if not self._init_from_precomputed_bm25(precomputed_bm25):
             self._docs = [build_morphism_document(m) for m in self._morphisms]
             n_docs = len(self._docs)
-            for doc in self._docs:
+            for d_idx, doc in enumerate(self._docs):
                 toks = _tokenize_bm25(doc)
                 tf: Dict[str, int] = {}
                 for tok in toks:
                     tf[tok] = tf.get(tok, 0) + 1
                 self._doc_tfs.append(tf)
                 self._doc_lens.append(len(toks))
-                for tok in tf:
+                for tok, cnt in tf.items():
                     self._df[tok] = self._df.get(tok, 0) + 1
+                    self._postings.setdefault(tok, []).append((d_idx, cnt))
 
             self._avg_dl = (sum(self._doc_lens) / n_docs) if n_docs > 0 and self._doc_lens else 1.0
             if self._avg_dl <= 0.0:
@@ -281,7 +332,16 @@ class MorphismRetriever:
         self._docs = [str(docs_by_id[mid]) for mid in self._morphism_ids]
         self._doc_tfs = [dict(tfs_by_id[mid]) for mid in self._morphism_ids]
         self._doc_lens = [int(lens_by_id[mid]) for mid in self._morphism_ids]
-        self._df = dict(precomputed.get("df") or {})
+        raw_df = precomputed.get("df")
+        self._df = dict(raw_df) if raw_df else {}
+        postings: Dict[str, List[Tuple[int, int]]] = {}
+        need_df = not self._df
+        for d_idx, tf in enumerate(self._doc_tfs):
+            for tok, cnt in tf.items():
+                postings.setdefault(tok, []).append((d_idx, cnt))
+                if need_df:
+                    self._df[tok] = self._df.get(tok, 0) + 1
+        self._postings = postings
         self._idf = dict(idf_map)
         self._avg_dl = float(precomputed.get("avg_dl") or 1.0)
         if self._avg_dl <= 0.0:
@@ -289,17 +349,89 @@ class MorphismRetriever:
         self._oov_idf = float(precomputed.get("oov_idf") or 1.0)
         return True
 
+    def with_extra_morphisms(
+        self,
+        extra_morphisms: Sequence[Any],
+        *,
+        lattice: Any = None,
+    ) -> "MorphismRetriever":
+        """Create a derived MorphismRetriever sharing base tokenization and appending `extra_morphisms`."""
+        extras: List[Tuple[Any, str, str]] = []
+        for m in extra_morphisms:
+            mid = str(get_attr(m, "morphism_id", "") or "").strip()
+            if mid:
+                extras.append((m, mid, str(get_attr(m, "module_name", None) or "").strip()))
+
+        clone = MorphismRetriever.__new__(MorphismRetriever)
+        clone._morphisms = list(self._morphisms) + [e[0] for e in extras]
+        clone._morphism_ids = list(self._morphism_ids) + [e[1] for e in extras]
+        clone._morphism_modules = list(self._morphism_modules) + [e[2] for e in extras]
+        clone.embed_fn = self.embed_fn
+        clone._embed_accepts_mode = self._embed_accepts_mode
+        clone.rerank_fn = self.rerank_fn
+        clone.rerank_batch_fn = self.rerank_batch_fn
+        clone.module_hint_bonus = self.module_hint_bonus
+        clone.lattice = self.lattice if lattice is None else lattice
+        clone.ood_dense_threshold = self.ood_dense_threshold
+        clone.ood_lex_override_coverage = self.ood_lex_override_coverage
+        clone.ood_rerank_threshold = self.ood_rerank_threshold
+        clone._conformal_threshold = self._conformal_threshold
+        clone._conformal_alpha = self._conformal_alpha
+        clone.bm25_weight = self.bm25_weight
+        clone.rrf_k = self.rrf_k
+        clone._bm25_k1 = self._bm25_k1
+        clone._bm25_b = self._bm25_b
+
+        clone._docs = list(self._docs)
+        clone._doc_tfs = list(self._doc_tfs)
+        clone._doc_lens = list(self._doc_lens)
+        clone._df = dict(self._df)
+        clone._postings = dict(self._postings)
+
+        extra_docs: List[str] = []
+        base_n = len(self._morphisms)
+        for offset, (m_obj, _mid, _mod) in enumerate(extras):
+            doc = build_morphism_document(m_obj)
+            extra_docs.append(doc)
+            clone._docs.append(doc)
+            toks = _tokenize_bm25(doc)
+            tf: Dict[str, int] = {}
+            for tok in toks:
+                tf[tok] = tf.get(tok, 0) + 1
+            clone._doc_tfs.append(tf)
+            clone._doc_lens.append(len(toks))
+            d_idx = base_n + offset
+            for tok, cnt in tf.items():
+                clone._df[tok] = clone._df.get(tok, 0) + 1
+                old_lst = clone._postings.get(tok)
+                if old_lst is None:
+                    clone._postings[tok] = [(d_idx, cnt)]
+                else:
+                    clone._postings[tok] = [*old_lst, (d_idx, cnt)]
+
+        n_docs = len(clone._docs)
+        clone._avg_dl = (sum(clone._doc_lens) / n_docs) if n_docs > 0 and clone._doc_lens else 1.0
+        if clone._avg_dl <= 0.0:
+            clone._avg_dl = 1.0
+        clone._idf = {
+            tok: math.log(1.0 + (n_docs - df_val + 0.5) / (df_val + 0.5))
+            for tok, df_val in clone._df.items()
+        }
+        clone._oov_idf = math.log(1.0 + (n_docs + 0.5) / 0.5) if n_docs > 0 else 1.0
+
+        base_idx = self._doc_index
+        if base_idx is not None and self.embed_fn is not None:
+            extra_vecs = self._invoke_embed(extra_docs, mode="document") if extra_docs else []
+            clone._doc_index = base_idx.extend(extra_vecs)
+        else:
+            clone._doc_index = None
+        return clone
+
     def _invoke_embed(self, texts: List[str], *, mode: str) -> List[List[float]]:
         if self.embed_fn is None or not texts:
             return []
-        try:
-            sig = inspect.signature(self.embed_fn)
-            if "mode" in sig.parameters or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            ):
-                return list(self.embed_fn(texts, mode=mode))
-        except (TypeError, ValueError):
-            pass
+        if self._embed_accepts_mode:
+            return list(self.embed_fn(texts, mode=mode))
         return list(self.embed_fn(texts))
 
     def _ensure_doc_index(self) -> Optional[DenseVectorIndex]:
@@ -309,6 +441,59 @@ class MorphismRetriever:
             raw_vecs = self._invoke_embed(self._docs, mode="document") if self._docs else []
             self._doc_index = DenseVectorIndex(raw_vecs)
         return self._doc_index
+
+    def _score_bm25_batch(
+        self,
+        unique_q_tokens: Sequence[str],
+        total_q_idf: float,
+        permitted_indices: Optional[Iterable[int]] = None,
+    ) -> Dict[int, Tuple[float, float, int]]:
+        """Score all matching documents in one inverted-index pass over `unique_q_tokens`."""
+        if not unique_q_tokens or not self._docs:
+            return {}
+        permitted_set = set(permitted_indices) if permitted_indices is not None else None
+        n_docs = len(self._docs)
+        has_df = bool(self._df)
+        k1 = self._bm25_k1
+        b = self._bm25_b
+        k1_plus_1 = k1 + 1.0
+        avg_dl = self._avg_dl
+        doc_lens = self._doc_lens
+        postings = self._postings
+
+        # Accumulate per-doc: [bm25, matched_idf, informative_matched]
+        accum: Dict[int, List[float]] = {}
+        for tok in unique_q_tokens:
+            plist = postings.get(tok)
+            if not plist:
+                continue
+            idf = self._idf.get(tok, self._oov_idf)
+            is_inf = 1 if (n_docs < 20 or (has_df and (self._df.get(tok, 0) / n_docs) <= 0.10) or (not has_df and idf >= 2.30)) else 0
+            for d_idx, tf in plist:
+                if permitted_set is not None and d_idx not in permitted_set:
+                    continue
+                rec = accum.get(d_idx)
+                if rec is None:
+                    dl = doc_lens[d_idx]
+                    denom_norm = k1 * (1.0 - b + b * (dl / avg_dl))
+                    rec = [0.0, 0.0, 0, denom_norm]
+                    accum[d_idx] = rec
+                else:
+                    denom_norm = rec[3]
+                rec[0] += idf * (tf * k1_plus_1) / (tf + denom_norm)
+                rec[1] += idf
+                rec[2] += is_inf
+
+        out: Dict[int, Tuple[float, float, int]] = {}
+        inv_tot = (1.0 / total_q_idf) if total_q_idf > 1e-12 else 0.0
+        for d_idx, rec in accum.items():
+            cov = rec[1] * inv_tot if inv_tot > 0.0 else 0.0
+            if cov > 1.0:
+                cov = 1.0
+            elif cov < 0.0:
+                cov = 0.0
+            out[d_idx] = (rec[0], cov, int(rec[2]))
+        return out
 
     def _score_bm25_coverage_and_count(
         self, unique_q_tokens: Sequence[str], total_q_idf: float, doc_idx: int
@@ -427,6 +612,7 @@ class MorphismRetriever:
         is_entry_term: bool = False,
         initial_env_carriers: Optional[Sequence[str]] = None,
         unit_prereq_carriers: Optional[Sequence[str]] = None,
+        context_text: str = "",
     ) -> Tuple[Optional[_PreparedTermQuery], Optional[TermRetrievalResult]]:
         """Resolve exact formal matches synchronously or prepare a neural retrieval descriptor."""
         if not self._morphisms or top_k <= 0 or term.kind != "call":
@@ -488,9 +674,11 @@ class MorphismRetriever:
             q_parts.append(f"file format: {' '.join(fmt_tokens)}")
         if term.params:
             q_parts.append(f"params: {', '.join(sorted(term.params.keys()))}")
-        query = " | ".join(p for p in q_parts if p)
-
         unique_q_tokens = list(dict.fromkeys(_tokenize_bm25(term.intent)))
+        if source_mode != "formal_syntax" and len(unique_q_tokens) < 2 and str(context_text or "").strip():
+            # Under-informative intent (< 2 content tokens): condition the dense query on the user request.
+            q_parts.append(f"context: {' '.join(str(context_text).split())[:400]}")
+        query = " | ".join(p for p in q_parts if p)
         total_q_idf = sum(self._idf.get(tok, self._oov_idf) for tok in unique_q_tokens)
 
         return (
@@ -530,10 +718,17 @@ class MorphismRetriever:
             and not self._morphism_accepts_asset_paths(morph, prep.paths_clean)
         ):
             return False
+        if (
+            not prep.paths_clean
+            and bool(prep.initial_env_carriers)
+            and _morphism_has_external_asset_slot(morph)
+        ):
+            return False
         if prep.is_entry_term:
             raw_dom = get_attr(morph, "domain", {}) or {}
             if isinstance(raw_dom, dict) and raw_dom:
                 req_data_cars: List[str] = []
+                env_cars = prep.initial_env_carriers
                 for sval in raw_dom.values():
                     if not bool(get_attr(sval, "required", True)):
                         continue
@@ -541,10 +736,12 @@ class MorphismRetriever:
                         continue
                     if get_attr(sval, "default_value", None) is not None:
                         continue
+                    res_mode = str(get_attr(sval, "resource_mode", "value") or "value").strip().lower()
+                    if res_mode == "release" and not env_cars:
+                        return False
                     car = str(get_attr(sval, "carrier", None) or "any").strip() or "any"
                     req_data_cars.append(car)
                 if req_data_cars:
-                    env_cars = prep.initial_env_carriers
                     unit_heads = {c.lower() for c in prep.unit_prereq_carriers if c}
                     if not env_cars and not unit_heads:
                         return False
@@ -573,45 +770,49 @@ class MorphismRetriever:
         eff_dense_floor = self.ood_dense_threshold
         lex_dense_floor = max(0.30, eff_dense_floor - 0.08)
 
-        def _evaluate_pool(asset_only: bool) -> Tuple[List[Dict[str, Any]], Optional[Tuple[float, float, str]], int]:
-            permitted: List[int] = [
-                idx
-                for idx, (morph, mod) in enumerate(zip(self._morphisms, self._morphism_modules))
-                if self._module_permitted(mod, prep.strict_l, prep.allowed_l)
-                and (not asset_only or _morphism_has_external_asset_slot(morph))
-                and (
-                    not asset_only
-                    or not prep.use_format_filter
-                    or self._morphism_accepts_asset_paths(morph, prep.paths_clean)
-                )
-            ]
-            if not permitted:
-                return [], None, 0
+        permitted_all: List[int] = []
+        asset_ok_by_idx: Set[int] = set()
+        for idx, (morph, mod) in enumerate(zip(self._morphisms, self._morphism_modules)):
+            if not self._module_permitted(mod, prep.strict_l, prep.allowed_l):
+                continue
+            permitted_all.append(idx)
+            if (
+                prep.requires_asset_slot
+                and _morphism_has_external_asset_slot(morph)
+                and (not prep.use_format_filter or self._morphism_accepts_asset_paths(morph, prep.paths_clean))
+            ):
+                asset_ok_by_idx.add(idx)
 
-            raw_rows: List[Dict[str, Any]] = []
-            for idx in permitted:
-                mod = self._morphism_modules[idx]
-                raw_dense = float(dense_scores[idx])
-                bonus = (
-                    self.module_hint_bonus
-                    if (self.module_hint_bonus > 0.0 and prep.hint_mod and mod.lower() == prep.hint_mod)
-                    else 0.0
-                )
-                bm25_sc, lex_cov, matched_cnt = self._score_bm25_coverage_and_count(
-                    prep.unique_q_tokens, prep.total_q_idf, idx
-                )
-                raw_rows.append(
-                    {
-                        "idx": idx,
-                        "mid": self._morphism_ids[idx],
-                        "mod": mod,
-                        "raw_dense": raw_dense,
-                        "rank_dense": raw_dense + bonus,
-                        "bm25": bm25_sc,
-                        "lex_cov": lex_cov,
-                        "matched_cnt": matched_cnt,
-                    }
-                )
+        bm25_map = self._score_bm25_batch(prep.unique_q_tokens, prep.total_q_idf, permitted_all)
+        base_rows_by_idx: Dict[int, Dict[str, Any]] = {}
+        for idx in permitted_all:
+            mod = self._morphism_modules[idx]
+            raw_dense = float(dense_scores[idx])
+            bonus = (
+                self.module_hint_bonus
+                if (self.module_hint_bonus > 0.0 and prep.hint_mod and mod.lower() == prep.hint_mod)
+                else 0.0
+            )
+            bm25_sc, lex_cov, matched_cnt = bm25_map.get(idx, (0.0, 0.0, 0))
+            base_rows_by_idx[idx] = {
+                "idx": idx,
+                "mid": self._morphism_ids[idx],
+                "mod": mod,
+                "raw_dense": raw_dense,
+                "rank_dense": raw_dense + bonus,
+                "bm25": bm25_sc,
+                "lex_cov": lex_cov,
+                "matched_cnt": matched_cnt,
+            }
+
+        def _evaluate_pool(asset_only: bool) -> Tuple[List[Dict[str, Any]], Optional[Tuple[float, float, str]], int]:
+            row_indices = [idx for idx in permitted_all if not asset_only or idx in asset_ok_by_idx]
+            if not row_indices:
+                return [], None, 0
+            raw_rows: List[Dict[str, Any]] = [
+                dict(base_rows_by_idx[idx]) if asset_only else base_rows_by_idx[idx]
+                for idx in row_indices
+            ]
 
             dense_order = sorted(raw_rows, key=lambda r: (-r["rank_dense"], r["mid"]))
             dense_ranks = {r["idx"]: rank for rank, r in enumerate(dense_order, start=1)}
@@ -648,7 +849,7 @@ class MorphismRetriever:
                     if best_rejected is None or cand_rej[0] > best_rejected[0]:
                         best_rejected = cand_rej
 
-            return passing, best_rejected, len(permitted)
+            return passing, best_rejected, len(raw_rows)
 
         pool_k = max(prep.top_k * 3, 24)
         if prep.requires_asset_slot:
@@ -699,6 +900,26 @@ class MorphismRetriever:
         passing_rows.sort(key=lambda r: (-int(r["type_feasible"]), -r["rrf"], -r["rank_dense"], r["mid"]))
         return passing_rows[:pool_k], None
 
+    def calibrate_conformal(self, in_dist_scores: Sequence[float], alpha: float = 0.05) -> float:
+        """
+        Compute finite-sample split-conformal reranker cutoff from held-out in-distribution scores.
+        Nonconformity score s_i = 1 - clip(score_i, 0, 1); takes the ceil((n + 1)(1 - alpha)) / n
+        empirical quantile q_hat and sets tau_alpha = 1 - q_hat.
+        """
+        vals = [max(0.0, min(1.0, float(sc))) for sc in in_dist_scores]
+        if not vals:
+            raise ValueError("in_dist_scores must be non-empty for conformal calibration.")
+        if not (0.0 < float(alpha) < 1.0):
+            raise ValueError(f"alpha must lie strictly in (0, 1), got {alpha!r}.")
+        n = len(vals)
+        nonconf = sorted(1.0 - v for v in vals)
+        rank_idx = min(n, math.ceil((n + 1) * (1.0 - float(alpha)))) - 1
+        q_hat = nonconf[max(0, rank_idx)]
+        tau = max(0.0, min(1.0, 1.0 - q_hat))
+        self._conformal_threshold = tau
+        self._conformal_alpha = float(alpha)
+        return tau
+
     def _finalize_term_from_pool(
         self,
         prep: _PreparedTermQuery,
@@ -708,30 +929,22 @@ class MorphismRetriever:
         """Finalize top-k CandidateMatch list from either reranker scores or Noisy-OR hybrid fusion."""
         if rerank_scores is not None and pool:
             mode_tag = "formal_reranked" if prep.source_mode == "formal_syntax" else "neural_reranked"
+            eff_rerank_floor = (
+                self._conformal_threshold
+                if self._conformal_threshold is not None
+                else self.ood_rerank_threshold
+            )
             reranked_pairs: List[Tuple[bool, CandidateMatch]] = []
             best_rr_fail: Optional[Tuple[float, str]] = None
-            soft_floor = max(0.45, self.ood_rerank_threshold - 0.05) if self.ood_rerank_threshold > 0.0 else 0.0
-            used_soft_band = False
             for row, r_raw in zip(pool, rerank_scores):
                 r_sc = float(r_raw)
                 d_sc = float(row["raw_dense"])
                 l_cov = float(row["lex_cov"])
-                m_cnt = int(row.get("matched_cnt", 0))
                 t_feas = bool(row.get("type_feasible", True))
-                soft_ok = (
-                    r_sc >= soft_floor
-                    and t_feas
-                    and (
-                        d_sc >= self.ood_dense_threshold + 0.08
-                        or (d_sc >= self.ood_dense_threshold and l_cov >= self.ood_lex_override_coverage and m_cnt >= 1)
-                    )
-                )
-                if r_sc < self.ood_rerank_threshold and not soft_ok:
+                if r_sc < eff_rerank_floor:
                     if best_rr_fail is None or r_sc > best_rr_fail[0]:
                         best_rr_fail = (r_sc, row["mid"])
                     continue
-                if r_sc < self.ood_rerank_threshold and soft_ok:
-                    used_soft_band = True
                 idx = row["idx"]
                 reranked_pairs.append(
                     (
@@ -749,20 +962,19 @@ class MorphismRetriever:
                         ),
                     )
                 )
-            eff_h0 = soft_floor if used_soft_band else self.ood_rerank_threshold
             if not reranked_pairs:
                 b_rr, b_mid = best_rr_fail if best_rr_fail is not None else (0.0, "")
                 return TermRetrievalResult(
                     candidates=[],
                     ood_rejected=True,
-                    ood_reason=f"top rerank={b_rr:.3f} < {self.ood_rerank_threshold:.2f} ({b_mid})",
-                    h0_threshold=self.ood_rerank_threshold,
+                    ood_reason=f"top rerank={b_rr:.3f} < {eff_rerank_floor:.2f} ({b_mid})",
+                    h0_threshold=eff_rerank_floor,
                 )
             reranked_pairs.sort(key=lambda pair: (-int(pair[0]), -pair[1].score, pair[1].morphism_id))
             return TermRetrievalResult(
                 candidates=[pair[1] for pair in reranked_pairs[: prep.top_k]],
                 ood_rejected=False,
-                h0_threshold=eff_h0,
+                h0_threshold=eff_rerank_floor,
             )
 
         hybrid_tag = "formal_hybrid" if prep.source_mode == "formal_syntax" else "neural_hybrid"
@@ -772,7 +984,9 @@ class MorphismRetriever:
             lex_cov = float(row["lex_cov"])
             s_h = s_d + self.bm25_weight * lex_cov * (1.0 - s_d)
             eff_score = max(s_h, self.ood_dense_threshold) if row["lex_override"] else s_h
-            scored_rows.append((bool(row.get("type_feasible", True)), eff_score, float(row["rrf"]), row))
+            scored_rows.append(
+                (bool(row.get("type_feasible", True)), eff_score, float(row["rrf"]), row)
+            )
 
         scored_rows.sort(key=lambda item: (-int(item[0]), -item[1], -item[2], item[3]["mid"]))
         hybrid_matches = [
@@ -934,6 +1148,7 @@ class MorphismRetriever:
                 is_entry_term=is_entry,
                 initial_env_carriers=env_carriers,
                 unit_prereq_carriers=unit_prereq_carriers,
+                context_text=str(getattr(program, "raw_prompt", "") or ""),
             )
             if imm is not None:
                 cands_by_term[term.id] = imm.candidates
@@ -1258,5 +1473,6 @@ __all__ = [
     "TermRetrievalResult",
     "ProgramRetrievalResult",
     "build_morphism_document",
+    "compute_required_slot_coverage",
     "MorphismRetriever",
 ]

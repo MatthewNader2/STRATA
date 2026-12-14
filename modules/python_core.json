@@ -2895,6 +2895,146 @@
       ],
       "mutation_type": "sink",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "CORE_STR_TO_BYTES",
+      "module_name": "python_core",
+      "docstring": "Encode a Unicode string to UTF-8 bytes.",
+      "code_template": "{out} = {data}.encode('utf-8')",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "data": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input string to UTF-8 encode.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "bytes",
+          "typestate": "python_core::raw_bytes",
+          "accepted_states": [
+            "python_core::raw_bytes"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "UTF-8 encoded byte sequence.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
+    },
+    {
+      "morphism_id": "CORE_BYTES_TO_STR",
+      "module_name": "python_core",
+      "docstring": "Decode UTF-8 bytes to a Unicode string.",
+      "code_template": "{out} = {data}.decode('utf-8')",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "data": {
+          "carrier": "bytes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "opaque",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input UTF-8 byte sequence.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Decoded Unicode string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
     }
   ],
   "formats": {
@@ -3431,6 +3571,65 @@
       "type": [
         "+"
       ]
+    },
+    "type_aliases": {
+      "integer": "int",
+      "number": "float",
+      "boolean": "bool",
+      "string": "str",
+      "array": "list"
     }
-  }
+  },
+  "trait_instances": [
+    {
+      "carrier": "list",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "tuple",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "sequence",
+      "trait": "SequenceLike",
+      "priority": 8
+    },
+    {
+      "carrier": "str",
+      "trait": "SequenceLike",
+      "priority": 5
+    },
+    {
+      "carrier": "dict",
+      "trait": "MappingLike",
+      "priority": 10
+    },
+    {
+      "carrier": "mapping",
+      "trait": "MappingLike",
+      "priority": 8
+    },
+    {
+      "carrier": "int",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "float",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "numeric",
+      "trait": "NumericLike",
+      "priority": 8
+    },
+    {
+      "carrier": "number",
+      "trait": "NumericLike",
+      "priority": 8
+    }
+  ]
 }

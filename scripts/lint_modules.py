@@ -468,7 +468,7 @@ def lint_module_file(path: str) -> List[str]:
                 c_ast = ast.parse(san)
                 if any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in ast.walk(c_ast)):
                     violations.append(f"[{rel_path}] {mid}: morphism code_template contains inline import (declare imports in 'dependencies')")
-                if not is_combinator and module_low != "control_flow":
+                if not is_combinator:
                     if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(c_ast)):
                         violations.append(f"[{rel_path}] {mid}: library morphism code_template defines inline 'def'")
                     if len(c_ast.body) > 2:

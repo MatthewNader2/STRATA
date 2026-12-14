@@ -2,15 +2,14 @@
 """
 benchmarks/external_bfcl.py - Standardized External Public Benchmark (BFCL v3).
 
-Evaluates STRATA (domain-neutral JSON schema -> ModuleManifest compilation + typed
+Evaluates STRATA (JSON schema -> ModuleManifest compilation + typed
 retrieval/planning/binding) against matched single-shot (`skill_md_gguf`) and
-zero-oracle iterative (`react_skill_md_gguf`) GGUF baselines on a stratified N=120
+iterative (`react_skill_md_gguf`) GGUF baselines on a stratified N=120
 subset of UC Berkeley's Berkeley Function Calling Leaderboard v3
 (`gorilla-llm/Berkeley-Function-Calling-Leaderboard`: 40 simple, 40 multiple,
 40 irrelevance).
 
-Zero hardcoded tool or module names: every BFCL function schema is compiled on the
-fly into a generic STRATA ModuleManifest.
+Every BFCL function schema is compiled on the fly into a generic STRATA ModuleManifest.
 """
 from __future__ import annotations
 
@@ -163,8 +162,7 @@ def bfcl_functions_to_strata_module(
     module_name: str = "bfcl_tools",
 ) -> Dict[str, Any]:
     """
-    Domain-neutrally compile arbitrary BFCL JSON tool schemas into a valid STRATA ModuleManifest dict.
-    Zero hardcoded function names.
+    Compile arbitrary BFCL JSON tool schemas into a STRATA ModuleManifest dict.
     """
     morphisms: List[Dict[str, Any]] = []
     for fn in functions:
@@ -188,11 +186,20 @@ def bfcl_functions_to_strata_module(
             raw_type = str(ps.get("type") or "any").strip().lower()
             carrier = _JSON_TYPE_TO_CARRIER.get(raw_type, "any")
             raw_enum = ps.get("enum")
+            carrier_head = str(carrier).split("[", 1)[0].strip().lower()
+            is_seq_type = raw_type in ("array", "tuple", "list", "set")
             if not (isinstance(raw_enum, list) and len(raw_enum) > 0) and raw_type == "array":
                 items_obj = ps.get("items")
                 if isinstance(items_obj, dict) and isinstance(items_obj.get("enum"), list) and len(items_obj["enum"]) > 0:
                     raw_enum = items_obj["enum"]
             is_enum = isinstance(raw_enum, list) and len(raw_enum) > 0
+            if not is_enum and is_seq_type and isinstance(ps.get("items"), dict):
+                item_t = str(ps["items"].get("type") or "").strip().lower()
+                item_car = _JSON_TYPE_TO_CARRIER.get(item_t)
+                if item_car and item_car != "any":
+                    carrier = (
+                        f"tuple[{item_car}, ...]" if carrier_head == "tuple" else f"{carrier_head or 'list'}[{item_car}]"
+                    )
             has_default = "default" in ps and ps.get("default") is not None
             desc_str = str(ps.get("description") or "")
             s_meta: Optional[Dict[str, Any]] = None
@@ -672,7 +679,7 @@ def evaluate_bfcl_response(raw_text: str, code: str, task: Dict[str, Any]) -> Di
 
 
 def _build_bfcl_react_feedback(code: str, ev: Dict[str, Any], task: Dict[str, Any]) -> Optional[str]:
-    """Zero-oracle syntax/format compiler feedback for BFCL ReAct baselines."""
+    """Syntax/format compiler feedback for BFCL ReAct baselines."""
     if str(task.get("expected") or "synthesize") != "synthesize":
         return None
     if not str(code or "").strip():
@@ -688,6 +695,21 @@ def _build_bfcl_react_feedback(code: str, ev: Dict[str, Any], task: Dict[str, An
     return None
 
 
+def _compute_bfcl_refusal_breakdown(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Summarize exact OUT_OF_UNIVERSE refusal vs. zero-call abstention rates on refuse tasks."""
+    refuse_recs = [r for r in records if str(r.get("expected") or "") == "refuse"]
+    n_refuse = len(refuse_recs)
+    return {
+        "n_refuse": n_refuse,
+        "exact_ood_refusal_rate": (
+            round(sum(1 for r in refuse_recs if r.get("exact_ood_refusal")) / n_refuse, 4) if n_refuse else 0.0
+        ),
+        "zero_call_abstention_rate": (
+            round(sum(1 for r in refuse_recs if r.get("zero_call_abstention")) / n_refuse, 4) if n_refuse else 0.0
+        ),
+    }
+
+
 def _run_bfcl_strata(
     args: argparse.Namespace,
     tasks: List[Dict[str, Any]],
@@ -698,6 +720,7 @@ def _run_bfcl_strata(
     from inference import ModelManager
     from profile_adapters import build_strata_pipeline_from_modules, make_embed_fn
     from reranker import LocalReranker
+    from schema import ModuleManifest
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
@@ -727,7 +750,7 @@ def _run_bfcl_strata(
     model_display = f"STRATA Profile {spec.code}{rr_disp} ({resolved_llm})"
 
     python_core_raw = json.loads((ROOT_DIR / "modules" / "python_core.json").read_text(encoding="utf-8"))
-    python_core_base = {**python_core_raw, "morphisms": []}
+    python_core_base = ModuleManifest(**{**python_core_raw, "morphisms": []})
     embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
     embed_override = None
     if spec.uses_embedder:
@@ -744,6 +767,7 @@ def _run_bfcl_strata(
             embed_override = _cached_embed
 
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
     try:
         for idx, task in enumerate(tasks, 1):
             bfcl_mod = bfcl_functions_to_strata_module(task.get("functions") or ())
@@ -763,14 +787,20 @@ def _run_bfcl_strata(
             res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_mod["morphisms"])))
             code = res.code or ""
 
+            exact_ood_refusal = False
+            zero_call_abstention = False
             if expected == "refuse":
                 if not res.ok:
                     ev = classify_strata_refusal("refuse", res.refusal_kind, res.ok, str(res.error or ""))
-                    if str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS:
+                    exact_ood_refusal = str(res.refusal_kind or "").strip() == "OUT_OF_UNIVERSE"
+                    zero_call_abstention = str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS
+                    if zero_call_abstention:
                         ev["status"] = "REFUSED_OK"
                         ev["acceptable"] = True
+                    ev["exact_refusal_match"] = exact_ood_refusal
                 else:
                     ev = evaluate_bfcl_response("", code, task)
+                    zero_call_abstention = not bool(str(code or "").strip()) and bool(ev.get("acceptable"))
             elif not res.ok:
                 ev = {
                     "status": res.refusal_kind or "FAILED",
@@ -805,6 +835,8 @@ def _run_bfcl_strata(
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
                     "exact_refusal_match": ev.get("exact_refusal_match"),
+                    "exact_ood_refusal": exact_ood_refusal if expected == "refuse" else None,
+                    "zero_call_abstention": zero_call_abstention if expected == "refuse" else None,
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -823,6 +855,15 @@ def _run_bfcl_strata(
                     f"[BFCL:STRATA-{spec.code}{rr_disp}] [{idx:03d}/{len(tasks):03d}] "
                     f"{task['id']:<18} -> {ev['status']:<20} | acc={ev['acceptable']} | {wall_ms:6.1f} ms"
                 )
+                if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                    fail_fast_hit = records[-1]
+                    print(
+                        f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                        f"detail={str(ev.get('detail') or '')[:240]}"
+                    )
+                    if fail_fast_hit.get("code"):
+                        print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                    break
     finally:
         mm.cleanup(release_reranker=True)
 
@@ -850,6 +891,7 @@ def _run_bfcl_strata(
                     "gpu_before": gpu_before,
                     "gpu_after_init": gpu_after_init,
                 },
+                "refusal_breakdown": _compute_bfcl_refusal_breakdown(records),
                 "records": records,
             },
             indent=2,
@@ -857,6 +899,8 @@ def _run_bfcl_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -942,6 +986,8 @@ def _run_bfcl_gguf(
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            expected_task = str(task.get("expected") or "synthesize")
+            is_refuse = expected_task == "refuse"
             records.append(
                 {
                     "arm": arm_tag,
@@ -954,7 +1000,7 @@ def _run_bfcl_gguf(
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
-                    "expected": task.get("expected", "synthesize"),
+                    "expected": expected_task,
                     "seed": args.seed,
                     "react_turns": turns_used,
                     "max_turns": max_turns,
@@ -962,6 +1008,10 @@ def _run_bfcl_gguf(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "exact_ood_refusal": False if is_refuse else None,
+                    "zero_call_abstention": (
+                        (not bool(str(code or "").strip()) and bool(ev.get("acceptable"))) if is_refuse else None
+                    ),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -1009,6 +1059,7 @@ def _run_bfcl_gguf(
                     "gpu_before": gpu_before,
                     "gpu_after_init": gpu_after_init,
                 },
+                "refusal_breakdown": _compute_bfcl_refusal_breakdown(records),
                 "records": records,
             },
             indent=2,
@@ -1039,6 +1090,8 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--cache-dir", default="test_logs/bfcl_cache")
     ap.add_argument("--out-dir", default="test_logs/wave4_bfcl_v3")
     args = ap.parse_args()
@@ -1054,6 +1107,9 @@ def main() -> None:
         splits=tuple(args.splits),
         cache_dir=Path(args.cache_dir),
     )
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[BFCL-v3] Arm={args.arm} | Tasks={len(tasks)} ({args.per_split} x {args.splits})")
 
     hook = LlamaTelemetry()

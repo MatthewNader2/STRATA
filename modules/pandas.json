@@ -10680,10 +10680,10 @@
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
-          "default_value": "0",
+          "default_value": 0,
           "enum_values": [
-            "0",
-            "1"
+            0,
+            1
           ],
           "description": "0 for rows, 1 for columns",
           "module": "pandas"
@@ -10705,10 +10705,10 @@
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
-          "default_value": "True",
+          "default_value": true,
           "enum_values": [
-            "True",
-            "False"
+            true,
+            false
           ],
           "description": "Include only numeric dtypes",
           "module": "pandas"
@@ -16372,7 +16372,78 @@
       "primary_codomain_slot": "result",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": true,
+        "requires_intent": false
+      }
+    },
+    {
+      "morphism_id": "PD_DF_TO_CSV_STR",
+      "module_name": "pandas",
+      "docstring": "Serialize the DataFrame to a CSV string.",
+      "code_template": "{out} = {df}.to_csv(index=False)",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "df": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "string",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "CSV string representation of the DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 2.0,
+        "lossy": true,
+        "requires_intent": false
+      }
     },
     {
       "morphism_id": "PD_SER_NUNIQUE",
@@ -17656,7 +17727,7 @@
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
-          "required": false,
+          "required": true,
           "description": "Parameter to_replace.",
           "slot_role": "literal_parameter"
         },
@@ -19684,32 +19755,26 @@
       ],
       "domain": {
         "data": {
-          "carrier": "DataFrame",
-          "typestate": "any",
-          "accepted_states": [
-            "any"
-          ],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Input DataFrame object.",
-          "slot_role": "data_input"
-        },
-        "data_2": {
           "carrier": "dict",
           "typestate": "any",
           "accepted_states": [
             "any"
           ],
-          "layout": null,
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Parameter data.",
-          "slot_role": "literal_parameter"
+          "description": "Mapping from labels to array-like columns or records.",
+          "slot_role": "data_input"
         },
         "orient": {
           "carrier": "FromDictOrient",
@@ -19723,26 +19788,247 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "columns",
-          "description": "Parameter orient.",
+          "description": "Orientation of dictionary keys (columns, index, or tight).",
           "slot_role": "literal_parameter"
-        },
-        "columns": {
-          "carrier": "Axes",
-          "typestate": "any",
-          "accepted_states": [
-            "any"
-          ],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": false,
-          "description": "Parameter columns.",
-          "slot_role": "data_input"
         }
       },
       "codomain": {
         "result": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::raw",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DATAFRAME_FROM_MAPPING",
+      "module_name": "pandas",
+      "docstring": "Construct a DataFrame from column data with optional row index and column labels.",
+      "code_template": "{output_var} = pd.DataFrame({data}, index={index}, columns={columns})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "data": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Columnar mapping or array-like table data.",
+          "slot_role": "data_input"
+        },
+        "index": {
+          "carrier": "sequence",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional row index sequence.",
+          "slot_role": "data_input"
+        },
+        "columns": {
+          "carrier": "sequence",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional column labels sequence.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::raw",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_ILOC_SELECT",
+      "module_name": "pandas",
+      "docstring": "Select or reorder DataFrame rows positionally using a data indexer, slice, or integer index sequence.",
+      "code_template": "{output_var} = {df}.iloc[{indexer}]",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "indexer": {
+          "carrier": "trait::Sliceable",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": null,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": true,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Positional index sequence or slice selecting DataFrame rows.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::raw",
+          "accepted_states": [
+            "raw",
+            "cleaned",
+            "indexed"
+          ],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": null,
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Subsetted or reordered DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "polymorphic_propagation": {
+        "preserves_typestate": true,
+        "source_slot": "df"
+      }
+    },
+    {
+      "morphism_id": "PD_INDEX_GET_LEVEL_VALUES",
+      "module_name": "pandas",
+      "docstring": "Return an Index of values for the requested level of a DataFrame or MultiIndex.",
+      "code_template": "{out} = {df}.index.get_level_values({level})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
           "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
@@ -19753,12 +20039,114 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Result produced by from_dict.",
+          "description": "Input DataFrame whose index levels are queried.",
+          "slot_role": "data_input"
+        },
+        "level": {
+          "carrier": "Union[int, str]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "any",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Integer position or name of the index level.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "any",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Index values extracted for the specified level.",
           "slot_role": "data_output"
         }
       },
-      "primary_domain_slot": "data",
-      "primary_codomain_slot": "result",
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_IS_NUMERIC_DTYPE",
+      "module_name": "pandas",
+      "docstring": "Check whether the provided array or dtype is of a numeric dtype.",
+      "code_template": "{out} = pd.api.types.is_numeric_dtype({arr_or_dtype})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "arr_or_dtype": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array, Series, or dtype object to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "bool",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean indicating whether the dtype is numeric.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "arr_or_dtype",
+      "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
@@ -19833,5 +20221,22 @@
   },
   "aliases": [
     "pd"
+  ],
+  "trait_instances": [
+    {
+      "carrier": "DataFrame",
+      "trait": "Tabular",
+      "priority": 25
+    },
+    {
+      "carrier": "Series",
+      "trait": "Tabular",
+      "priority": 20
+    },
+    {
+      "carrier": "Series",
+      "trait": "NumericLike",
+      "priority": 15
+    }
   ]
 }
