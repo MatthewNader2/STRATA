@@ -7269,8 +7269,7 @@
           "carrier": "ndarray",
           "typestate": "sklearn::raw_dataset",
           "accepted_states": [
-            "numpy::ndarray_generic",
-            "pandas::dataframe_2d_generic"
+            "numpy::ndarray_generic"
           ],
           "layout": {
             "rank": 1,
@@ -7278,7 +7277,7 @@
               "n_samples"
             ],
             "dtype": "any",
-            "rank_polymorphic": true,
+            "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
             "length": null
@@ -15162,6 +15161,154 @@
       },
       "primary_domain_slot": "threshold",
       "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_ESTIMATOR_SCORE",
+      "module_name": "sklearn",
+      "docstring": "Return the mean accuracy or coefficient of determination R^2 of the fitted estimator on test data and labels.",
+      "code_template": "{out} = {estimator}.score({X}, {y})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "estimator": {
+          "carrier": "Estimator",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Fitted scikit-learn estimator.",
+          "slot_role": "data_input"
+        },
+        "X": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Test feature matrix.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True target values or labels.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 0,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Evaluation score of estimator on X and y.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "estimator",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SKLEARN_INVERSE_TRANSFORM",
+      "module_name": "sklearn",
+      "docstring": "Transform data back to its original representation using a fitted scikit-learn transformer.",
+      "code_template": "{out} = {transformer}.inverse_transform({X})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "transformer": {
+          "carrier": "Estimator",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Fitted scikit-learn transformer supporting inverse_transform.",
+          "slot_role": "data_input"
+        },
+        "X": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Transformed feature array to invert.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 2,
+            "shape": null,
+            "dtype": "float64",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reconstructed data in the original feature space.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "transformer",
+      "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false

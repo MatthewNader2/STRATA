@@ -2537,7 +2537,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,

@@ -19,6 +19,7 @@ try:
     from .intent_ir import IntentTerm, ProgramTerm
     from .language_backend import LexicalLanguageBackend, get_active_language_backend
     from .schema import (
+        VOID_OR_EMPTY_CARRIERS,
         align_term_params_to_domain,
         coerce_literal_for_slot,
         derive_value_class,
@@ -36,6 +37,7 @@ except (ImportError, ValueError):
     from intent_ir import IntentTerm, ProgramTerm
     from language_backend import LexicalLanguageBackend, get_active_language_backend
     from schema import (
+        VOID_OR_EMPTY_CARRIERS,
         align_term_params_to_domain,
         coerce_literal_for_slot,
         derive_value_class,
@@ -76,7 +78,7 @@ def _clean_ir_condition(
     var_remap: Optional[Dict[str, str]] = None,
     reserved_keywords: Optional[Set[str]] = None,
 ) -> str:
-    """Resolve `$ident` references and apply `var_remap` substitution cleanly without regex."""
+    """Resolve `$ident` references and apply `var_remap` substitution cleanly."""
     s = str(raw_cond or "").strip()
     if not s or ("$" not in s and not var_remap):
         return s
@@ -405,11 +407,13 @@ def _deduplicate_pure_value_steps(
     deliverable: Optional[str],
     *,
     allow_estimated: bool = False,
+    backend: Any = None,
 ) -> Tuple[Tuple[DerivationStep, ...], Optional[str]]:
     """
     Pure Value Common Subexpression Elimination (Linear/Non-Linear diagonal contraction):
     Deduplicate identical pure value calls within a block while preserving stateful/IO/control calls.
     """
+    eff_backend = backend or get_active_language_backend()
     allowed_prov = ("prompt", "default", "estimated") if allow_estimated else ("prompt", "default")
     alias_map: Dict[str, str] = {}
 
@@ -458,7 +462,7 @@ def _deduplicate_pure_value_steps(
                 if isinstance(raw_dom_cse, dict) and raw_dom_cse:
                     tmpl_cse = str(get_attr(st.morphism, "code_template", None) or "")
                     dom_to_ph_cse, _ = _align_template_slots(
-                        tmpl_cse, [str(k) for k in raw_dom_cse.keys()], [], LexicalLanguageBackend()
+                        tmpl_cse, [str(k) for k in raw_dom_cse.keys()], [], eff_backend
                     ) if tmpl_cse else ({}, {})
                     term_params_cse = iterm.params if iterm is not None else {}
                     aligned_cse = align_term_params_to_domain(term_params_cse, raw_dom_cse, dom_to_ph_cse)
@@ -627,6 +631,20 @@ def _contract_isomorphism_roundtrips(
         if outer_deliv:
             used_vars.add(_resolve_var(outer_deliv))
 
+        def _extract_expr_idents(expr_txt: str) -> Set[str]:
+            idents: Set[str] = set()
+            buf: List[str] = []
+            for ch in expr_txt:
+                if ch.isalnum() or ch == "_":
+                    buf.append(ch)
+                else:
+                    if buf and (buf[0].isalpha() or buf[0] == "_"):
+                        idents.add("".join(buf))
+                    buf.clear()
+            if buf and (buf[0].isalpha() or buf[0] == "_"):
+                idents.add("".join(buf))
+            return idents
+
         def _collect_refs(seq: Sequence[Optional[DerivationStep]]) -> None:
             for item in seq:
                 if item is None:
@@ -634,8 +652,15 @@ def _contract_isomorphism_roundtrips(
                 for wv in (item.domain_wiring or {}).values():
                     used_vars.add(str(wv))
                 if item.condition:
-                    for tok in item.condition.replace("(", " ").replace(")", " ").split():
-                        used_vars.add(tok)
+                    used_vars.update(_extract_expr_idents(str(item.condition)))
+                c_expr = getattr(item, "core_expr", None)
+                if c_expr:
+                    used_vars.update(_extract_expr_idents(str(c_expr)))
+                s_holes = getattr(item, "synthesized_holes", None)
+                if isinstance(s_holes, dict):
+                    for h_expr in s_holes.values():
+                        if h_expr:
+                            used_vars.update(_extract_expr_idents(str(h_expr)))
                 if item.body_steps:
                     _collect_refs(item.body_steps)
                 if item.else_steps:
@@ -676,6 +701,7 @@ def lower_and_emit(
         terms_by_id,
         program.deliverable,
         allow_estimated=eff_est,
+        backend=backend,
     )
     eff_steps, eff_deliverable = _contract_isomorphism_roundtrips(eff_steps, eff_deliverable)
     grounded_assets = program.grounded_assets()
@@ -847,7 +873,7 @@ def lower_and_emit(
                         bindings[ph_out] = out_vname
 
         if isinstance(raw_dom, dict):
-            if step.is_prerequisite and getattr(step, "prereq_params", None):
+            if getattr(step, "prereq_params", None):
                 term_params = dict(step.prereq_params)
             elif intent_term is not None and not step.is_coercion and not step.is_prerequisite:
                 term_params = intent_term.params
@@ -906,6 +932,15 @@ def lower_and_emit(
                     param_provenance[s_str] = "WIRED"
                     continue
 
+                s_holes = getattr(step, "synthesized_holes", None) or {}
+                if s_str in s_holes:
+                    hole_expr = _clean_ir_condition(str(s_holes[s_str]), var_remap, backend_keywords)
+                    bindings[s_str] = hole_expr
+                    if ph_name:
+                        bindings[ph_name] = hole_expr
+                    param_provenance[s_str] = "SYNTHESIZED_HOLE"
+                    continue
+
                 vc = derive_value_class(s_obj)
                 is_req = bool(get_attr(s_obj, "required", True))
                 raw_def_val = get_attr(s_obj, "default_value", None)
@@ -919,12 +954,27 @@ def lower_and_emit(
 
                 if vc == "external_asset":
                     asset_val: Optional[str] = None
+                    grounded_vals_l = {
+                        str(av).strip().lower(): str(av).strip()
+                        for av in grounded_assets.values()
+                        if av is not None and str(av).strip()
+                    }
                     p_entry = term_params.get(s_str)
                     matched_key: Optional[str] = s_str
                     if p_entry is None and ph_name:
                         p_entry = term_params.get(ph_name)
                         matched_key = ph_name
-                    if p_entry is not None and p_entry.value_class == "external_asset" and p_entry.provenance == "prompt" and p_entry.value is not None:
+                    direct_valid = (
+                        p_entry is not None
+                        and p_entry.provenance == "prompt"
+                        and p_entry.value is not None
+                        and (
+                            p_entry.value_class == "external_asset"
+                            or str(p_entry.value).strip().lower() in grounded_vals_l
+                        )
+                    )
+                    if direct_valid:
+                        assert p_entry is not None
                         asset_val = str(p_entry.value)
                         if matched_key:
                             used_term_assets.add(matched_key)
@@ -976,6 +1026,13 @@ def lower_and_emit(
                                         asset_val = str(grounded_assets[ok_cand])
                                         param_provenance[s_str] = "PROMPT_GROUNDED"
                                         break
+                        if asset_val is None and len(grounded_vals_l) == 1 and len(
+                            [1 for sv in raw_dom.values() if derive_value_class(sv) == "external_asset" and bool(get_attr(sv, "required", True))]
+                        ) == 1:
+                            sole_a = next(iter(grounded_vals_l.values()))
+                            if lattice is None or not carrier or lattice.path_satisfies_file_carrier(sole_a, carrier) is not False:
+                                asset_val = sole_a
+                                param_provenance[s_str] = "PROMPT_GROUNDED"
 
                     if asset_val is None:
                         if raw_def_val is not None and not is_req:
@@ -1110,7 +1167,9 @@ def lower_and_emit(
                     continue
 
                 try:
-                    param_val = coerce_literal_for_slot(param_val, s_obj, unit_algebra=unit_algebra)
+                    param_val = coerce_literal_for_slot(
+                        param_val, s_obj, unit_algebra=unit_algebra, lattice=lattice, backend=backend
+                    )
                 except ValueError as unit_exc:
                     return LowerEmitResult(
                         ok=False,
@@ -1121,7 +1180,7 @@ def lower_and_emit(
                     vc == "data"
                     and param_provenance.get(s_str) != "DECLARED_DEFAULT"
                     and param_val is not None
-                    and not is_value_compatible_with_slot(param_val, s_obj)
+                    and not is_value_compatible_with_slot(param_val, s_obj, lattice=lattice, backend=backend)
                 ):
                     return LowerEmitResult(
                         ok=False,
@@ -1132,7 +1191,9 @@ def lower_and_emit(
                         ),
                         unbound_slots=(f"{mid}.{s_str}",),
                     )
-                if param_val is not None and not is_value_compatible_with_primitive_carrier(param_val, s_obj):
+                if param_val is not None and not is_value_compatible_with_primitive_carrier(
+                    param_val, s_obj, lattice=lattice, backend=backend
+                ):
                     return LowerEmitResult(
                         ok=False,
                         refusal_kind="TYPE_MISMATCH",
@@ -1144,7 +1205,9 @@ def lower_and_emit(
 
                 enum_vals = get_attr(s_obj, "enum_values", None) or ()
                 if vc == "enum" and enum_vals:
-                    ok_enum, canon_enum = validate_enum_slot_value(param_val, s_obj)
+                    ok_enum, canon_enum = validate_enum_slot_value(
+                        param_val, s_obj, lattice=lattice, backend=backend
+                    )
                     if not ok_enum:
                         return LowerEmitResult(
                             ok=False,
@@ -1246,7 +1309,7 @@ def lower_and_emit(
             return False
         if st.output_var.startswith(("_p_rel_", "_amb_rel_")):
             return False
-        if st.codomain_sig is not None and (st.codomain_sig.carrier or "").strip().lower() in ("none", "void"):
+        if st.codomain_sig is not None and (st.codomain_sig.carrier or "").strip().lower() in VOID_OR_EMPTY_CARRIERS:
             return False
         return True
 

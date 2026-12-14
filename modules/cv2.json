@@ -2982,7 +2982,8 @@
           "required": true,
           "description": "Gaussian kernel size (width, height). Both must be positive and odd integers.",
           "slot_role": "configuration",
-          "module": "cv2"
+          "module": "cv2",
+          "isotropic_scalar_broadcast": true
         },
         "sigma_x": {
           "carrier": "float",
@@ -4452,7 +4453,8 @@
           "required": true,
           "description": "Size of the structuring element kernel (width, height).",
           "slot_role": "configuration",
-          "module": "cv2"
+          "module": "cv2",
+          "isotropic_scalar_broadcast": true
         }
       },
       "codomain": {
@@ -7204,7 +7206,8 @@
             8
           ],
           "description": "Size of grid for histogram equalization (columns, rows).",
-          "module": "cv2"
+          "module": "cv2",
+          "isotropic_scalar_broadcast": true
         }
       },
       "codomain": {

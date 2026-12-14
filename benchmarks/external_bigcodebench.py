@@ -132,7 +132,7 @@ def extract_bcb_lambda_signature(
     instruct_prompt: str = "",
 ) -> Tuple[Optional[str], List[str], Dict[str, Any], Dict[str, str]]:
     """
-    Zero-oracle AST extractor for BigCodeBench `def entry_point(...)` signatures.
+    AST extractor for BigCodeBench `def entry_point(...)` signatures.
     Inspects ONLY public `code_prompt` & `instruct_prompt`; NEVER reads `canonical_solution` or `test`.
     Returns `(function_name, function_params, function_defaults, initial_context)`.
     """
@@ -268,7 +268,7 @@ def _normalize_bcb_return_carrier(raw_type: str) -> str:
 
 def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tuple[int, List[str]]:
     """
-    Zero-oracle extractor for BigCodeBench expected return tuple arity and element carriers
+    Extractor for BigCodeBench expected return tuple arity and element carriers
     from public annotations and `Returns:` / `The function should output with:` sections.
     Never reads `canonical_solution` or `test`.
     """
@@ -399,7 +399,7 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
 
 def extract_bcb_return_arity(code_prompt: str, instruct_prompt: str = "") -> int:
     """
-    Zero-oracle extractor for BigCodeBench expected return tuple arity from public docstring `Returns:`.
+    Extractor for BigCodeBench expected return tuple arity from public docstring `Returns:`.
     Never reads `canonical_solution` or `test`.
     """
     arity, _ = extract_bcb_return_spec(code_prompt, instruct_prompt=instruct_prompt)
@@ -528,11 +528,22 @@ def evaluate_bigcodebench_code(
             "detail": f"SyntaxError: {se.msg} (line {se.lineno})",
         }
 
+    future_lines: List[str] = []
+    body_lines_clean: List[str] = []
+    for ln in full_code.splitlines():
+        if ln.lstrip().startswith("from __future__ import "):
+            future_lines.append(ln.strip())
+        else:
+            body_lines_clean.append(ln)
+    future_hdr = ("\n".join(dict.fromkeys(future_lines)) + "\n") if future_lines else ""
+    hoisted_code = "\n".join(body_lines_clean)
+
     runner_src = (
-        "import os, matplotlib\n"
+        future_hdr
+        + "import os, matplotlib\n"
         "os.environ.setdefault('MPLBACKEND', 'Agg')\n"
         "matplotlib.use('Agg')\n"
-        + full_code
+        + hoisted_code
         + "\n\n"
         + str(task.get("test") or "")
         + "\n\nimport unittest\nif __name__ == '__main__':\n    unittest.main()\n"
@@ -636,6 +647,7 @@ def _run_bcb_strata(
         pipe.retriever._ensure_doc_index()
 
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
     try:
         for idx, task in enumerate(tasks, 1):
             hook.reset()
@@ -725,6 +737,15 @@ def _run_bcb_strata(
                     f"[BCB:STRATA-{spec.code}{rr_disp}] [{idx:02d}/{len(tasks):02d}] "
                     f"{task['id']:<20} -> {ev['status']:<20} | {wall_ms:6.1f} ms"
                 )
+            if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                fail_fast_hit = records[-1]
+                print(
+                    f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                    f"detail={str(ev.get('detail') or '')[:240]}"
+                )
+                if fail_fast_hit.get("code"):
+                    print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                break
     finally:
         mm.cleanup(release_reranker=True)
 
@@ -759,6 +780,8 @@ def _run_bcb_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -947,6 +970,8 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--cache-dir", default="test_logs/bcb_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.3_bigcodebench")
     args = ap.parse_args()
@@ -964,6 +989,9 @@ def main() -> None:
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
     )
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[BigCodeBench] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)}")
 
     hook = LlamaTelemetry()

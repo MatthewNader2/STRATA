@@ -984,7 +984,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--react-turns",
         type=_positive_int,
         default=1,
-        help="Max zero-oracle execution/compiler feedback turns per synthesis task (1 = single-shot)",
+        help="Max execution/compiler feedback turns per synthesis task (1 = single-shot)",
     )
     return ap
 

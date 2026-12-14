@@ -44,7 +44,8 @@
           "invariants": [],
           "value_class": "identifier",
           "resource_mode": "value",
-          "required": true,
+          "required": false,
+          "default_value": "process_data",
           "description": "Identifier bound to the defined function object.",
           "slot_role": "source_identifier"
         },
@@ -64,7 +65,8 @@
           "invariants": [],
           "value_class": "identifier",
           "resource_mode": "value",
-          "required": true,
+          "required": false,
+          "default_value": "data",
           "description": "Comma-separated formal parameter list for the function.",
           "slot_role": "source_identifier"
         },

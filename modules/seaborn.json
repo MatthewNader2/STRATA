@@ -787,7 +787,7 @@
             "length": null
           },
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Name of the sample dataset to load.",

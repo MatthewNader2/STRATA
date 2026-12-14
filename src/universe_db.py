@@ -63,6 +63,7 @@ _SLOT_EXACT_DEFAULTS: Dict[str, Any] = {
     "unit": None,
     "qualifier_tags": [],
     "schema_meta": None,
+    "isotropic_scalar_broadcast": False,
 }
 
 _SLOT_VIEW_DEFAULTS: Dict[str, Any] = {**_SLOT_EXACT_DEFAULTS, **_LAYOUT_DEFAULTS}
@@ -392,7 +393,8 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
                 top_types_json     TEXT NOT NULL DEFAULT '[]',
                 runtime_setup_json TEXT,
                 language_spec_json TEXT,
-                aliases_json       TEXT NOT NULL DEFAULT '[]'
+                aliases_json       TEXT NOT NULL DEFAULT '[]',
+                trait_instances_json TEXT NOT NULL DEFAULT '[]'
             )
         """)
         cur.execute("""
@@ -536,25 +538,38 @@ def ensure_universe_compiled(modules_dir: Union[str, Path] = "modules", db_path:
     modules_path = Path(modules_dir)
     target_db = Path(db_path)
 
-    schema_current = target_db.exists() and get_stored_meta(target_db, "compiler_schema") == COMPILER_SCHEMA_VERSION
+    schema_ver_db: Optional[str] = None
+    stored_fp: Optional[str] = None
+    if target_db.exists():
+        try:
+            with contextlib.closing(sqlite3.connect(str(target_db))) as conn:
+                conn.execute("PRAGMA mmap_size = 67108864;")
+                rows = conn.execute(
+                    "SELECT key, value FROM universe_meta WHERE key IN ('compiler_schema', 'modules_fingerprint')"
+                ).fetchall()
+                meta_map = {str(r[0]): r[1] for r in rows}
+                schema_ver_db = meta_map.get("compiler_schema")
+                stored_fp = meta_map.get("modules_fingerprint")
+        except Exception:
+            schema_ver_db = None
+            stored_fp = None
+
+    schema_current = schema_ver_db == COMPILER_SCHEMA_VERSION
 
     if target_db.exists() and schema_current:
         try:
             db_mtime = target_db.stat().st_mtime_ns
             dir_mtime = modules_path.stat().st_mtime_ns
-            if db_mtime >= dir_mtime:
-                stored_fp = get_stored_fingerprint(target_db)
-                if stored_fp is not None:
-                    entries = [e for e in os.scandir(modules_path) if e.is_file() and e.name.endswith(".json")]
-                    if not entries and stored_fp == "EMPTY":
-                        return False
-                    if entries and all(e.stat().st_mtime_ns <= db_mtime for e in entries):
-                        return False
+            if db_mtime >= dir_mtime and stored_fp is not None:
+                entries = [e for e in os.scandir(modules_path) if e.is_file() and e.name.endswith(".json")]
+                if not entries and stored_fp == "EMPTY":
+                    return False
+                if entries and all(e.stat().st_mtime_ns <= db_mtime for e in entries):
+                    return False
         except OSError:
             pass
 
     current_fp = compute_modules_fingerprint(modules_path)
-    stored_fp = get_stored_fingerprint(target_db)
 
     if target_db.exists() and schema_current and stored_fp is not None and stored_fp == current_fp:
         return False
@@ -594,6 +609,7 @@ class CompiledUniverse:
     units: Dict[str, UnitSpec] = field(default_factory=dict)
     module_imports: Dict[str, List[str]] = field(default_factory=dict)
     module_aliases: Dict[str, List[str]] = field(default_factory=dict)
+    trait_instances: List[Dict[str, Any]] = field(default_factory=list)
     core_modules: Set[str] = field(default_factory=set)
     module_runtime_setups: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     language_spec: Optional[LanguageSpec] = None
@@ -670,7 +686,7 @@ def _universe_from_fast_bundle(
                 "tfs_by_id": dict(zip(mids, raw_bm["t"])),
                 "lens_by_id": dict(zip(mids, raw_bm["l"])),
                 "idf": raw_bm.get("i") or {},
-                "df": {},
+                "df": dict(raw_bm.get("f") or {}),
                 "avg_dl": raw_bm.get("a") or 1.0,
                 "oov_idf": raw_bm.get("o") or 1.0,
             }
@@ -686,6 +702,7 @@ def _universe_from_fast_bundle(
         units=units,
         module_imports=dict(bundle.get("module_imports") or {}),
         module_aliases=dict(bundle.get("module_aliases") or {}),
+        trait_instances=list(bundle.get("trait_instances") or ()),
         core_modules=set(bundle.get("core_modules") or ()),
         module_runtime_setups=dict(bundle.get("module_runtime_setups") or {}),
         language_spec=language_spec,
@@ -765,6 +782,7 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         units: Dict[str, UnitSpec] = {}
         module_imports: Dict[str, List[str]] = {}
         module_aliases: Dict[str, List[str]] = {}
+        trait_instances: List[Dict[str, Any]] = []
         core_modules: Set[str] = set()
         module_runtime_setups: Dict[str, Dict[str, Any]] = {}
         language_spec: Optional[LanguageSpec] = None
@@ -860,12 +878,14 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         if "module_metadata" in tables:
             mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
             has_aliases_col = "aliases_json" in mm_cols
+            has_traits_col = "trait_instances_json" in mm_cols
+            aliases_expr = "aliases_json" if has_aliases_col else "'[]'"
+            traits_expr = "trait_instances_json" if has_traits_col else "'[]'"
             mm_sql = (
-                "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json "
-                if has_aliases_col
-                else "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, '[]' "
-            ) + "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
-            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json in cur.execute(mm_sql).fetchall():
+                f"SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, {aliases_expr}, {traits_expr} "
+                "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
+            )
+            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json in cur.execute(mm_sql).fetchall():
                 mod_l = str(mod_name or "").strip().lower()
                 if not mod_l:
                     continue
@@ -877,6 +897,16 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
                 als = _load_json_safe(aliases_json, [])
                 if isinstance(als, list):
                     module_aliases[mod_l] = [str(x).strip().lower() for x in als if str(x).strip()]
+                t_insts = _load_json_safe(traits_json, [])
+                if isinstance(t_insts, list):
+                    for ti in t_insts:
+                        if isinstance(ti, dict) and str(ti.get("carrier") or "").strip() and str(ti.get("trait") or "").strip():
+                            trait_instances.append({
+                                "carrier": str(ti["carrier"]).strip(),
+                                "trait": str(ti["trait"]).strip(),
+                                "module_hint": None if bool(is_core_val) else mod_l,
+                                "priority": int(ti.get("priority", 10)),
+                            })
                 tts = _load_json_safe(top_json, [])
                 if isinstance(tts, list):
                     for tt in tts:
@@ -953,6 +983,7 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         units=units,
         module_imports=module_imports,
         module_aliases=module_aliases,
+        trait_instances=trait_instances,
         core_modules=core_modules,
         module_runtime_setups=module_runtime_setups,
         language_spec=language_spec,

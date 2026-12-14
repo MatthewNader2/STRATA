@@ -1,0 +1,665 @@
+{
+  "manifest_id": "core_algebra",
+  "version": "2.0.0",
+  "description": "Domain-neutral parametric algebraic schemes, traits, and core-language typed-hole combinators.",
+  "traits": {
+    "HasShape": {
+      "name": "HasShape",
+      "description": "Objects exposing static or runtime dimensional shape tuples.",
+      "super_traits": []
+    },
+    "Indexable": {
+      "name": "Indexable",
+      "description": "Containers supporting keyed or positional element lookup.",
+      "super_traits": []
+    },
+    "Sliceable": {
+      "name": "Sliceable",
+      "description": "Ordered containers supporting contiguous start/stop/step slicing.",
+      "super_traits": ["Indexable"]
+    },
+    "SequenceLike": {
+      "name": "SequenceLike",
+      "description": "Finite ordered iterable sequences.",
+      "super_traits": ["Sliceable"]
+    },
+    "MappingLike": {
+      "name": "MappingLike",
+      "description": "Key-value associative mappings.",
+      "super_traits": ["Indexable"]
+    },
+    "NumericLike": {
+      "name": "NumericLike",
+      "description": "Scalars and numeric structures supporting algebraic arithmetic.",
+      "super_traits": []
+    },
+    "TensorLike": {
+      "name": "TensorLike",
+      "description": "Multi-dimensional dense numeric arrays supporting shape, slicing, and rank reductions.",
+      "super_traits": ["Sliceable", "HasShape"]
+    },
+    "Tabular": {
+      "name": "Tabular",
+      "description": "Indexed relational tables and column vectors with row/column axes.",
+      "super_traits": ["Indexable", "HasShape"]
+    }
+  },
+  "trait_instances": [],
+  "schemes": [
+    {
+      "scheme_id": "ALG_SHAPE_OF",
+      "algebra_family": "tensor_algebra",
+      "docstring": "Get the dimensions or shape tuple of a shaped container.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "HasShape"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true,
+          "description": "Shaped object."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Tuple[int, ...]",
+          "layout": {"rank": 1, "dtype": "int64"},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "HasShape",
+          "language": "python",
+          "code_template": "{out} = {obj}.shape",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_LEN_OF",
+      "algebra_family": "index_algebra",
+      "docstring": "Return the number of top-level items in an indexable container or sequence.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "Indexable"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true,
+          "description": "Indexable object."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "int",
+          "layout": {"rank": 0, "dtype": "int64"},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "Indexable",
+          "language": "python",
+          "code_template": "{out} = len({obj})",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_INDEX_SELECT",
+      "algebra_family": "index_algebra",
+      "docstring": "Index or lookup elements by position, key, or index sequence.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "Indexable"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true,
+          "description": "Indexable container."
+        },
+        "key": {
+          "carrier": "Union[int, str, slice, list, ndarray]",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true,
+          "description": "Index, key, or positional indexer."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "Indexable",
+          "language": "python",
+          "code_template": "{out} = {obj}[{key}]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_SLICE_STEP",
+      "algebra_family": "index_algebra",
+      "docstring": "Slice an ordered sequence or array along its leading axis with optional start, stop, and step bounds.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "Sliceable"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "start": {
+          "carrier": "int",
+          "value_class": "literal",
+          "required": false,
+          "default_value": null
+        },
+        "stop": {
+          "carrier": "int",
+          "value_class": "literal",
+          "required": false,
+          "default_value": null
+        },
+        "step": {
+          "carrier": "int",
+          "value_class": "literal",
+          "required": false,
+          "default_value": null
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "polymorphic_propagation": {
+        "preserves_layout": false,
+        "preserves_dtype": true,
+        "preserves_typestate": false,
+        "preserves_nominal": true,
+        "source_slot": "obj"
+      },
+      "realizations": [
+        {
+          "target_trait": "Sliceable",
+          "language": "python",
+          "code_template": "{out} = {obj}[slice({start}, {stop}, {step})]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_REVERSE_ORDER",
+      "algebra_family": "index_algebra",
+      "docstring": "Reverse element ordering along the leading axis.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "Sliceable"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_dtype": true,
+        "preserves_nominal": true,
+        "source_slot": "obj"
+      },
+      "realizations": [
+        {
+          "target_trait": "Sliceable",
+          "language": "python",
+          "code_template": "{out} = {obj}[::-1]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_BOOL_MASK",
+      "algebra_family": "relational_algebra",
+      "docstring": "Filter elements or entries of a container using a boolean mask or selector.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "Indexable"},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "mask": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "polymorphic_propagation": {
+        "preserves_nominal": true,
+        "preserves_dtype": true,
+        "source_slot": "obj"
+      },
+      "realizations": [
+        {
+          "target_trait": "Indexable",
+          "language": "python",
+          "code_template": "{out} = {obj}[{mask}]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_POWER",
+      "algebra_family": "arithmetic_algebra",
+      "docstring": "Raise a numeric value or elementwise numeric structure to an exponent power.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "NumericLike"},
+      "domain": {
+        "base": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "exponent": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_nominal": true,
+        "source_slot": "base"
+      },
+      "realizations": [
+        {
+          "target_trait": "NumericLike",
+          "language": "python",
+          "code_template": "{out} = {base} ** {exponent}",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_BINARY_ARITH",
+      "algebra_family": "arithmetic_algebra",
+      "docstring": "Apply an elementwise binary arithmetic operator (add, sub, mul, truediv, floordiv, mod) to two numeric operands.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "NumericLike"},
+      "domain": {
+        "lhs": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "rhs": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "op": {
+          "carrier": "str",
+          "value_class": "enum",
+          "enum_values": ["add", "sub", "mul", "truediv", "floordiv", "mod"],
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "polymorphic_propagation": {
+        "preserves_layout": true,
+        "preserves_nominal": true,
+        "source_slot": "lhs"
+      },
+      "realizations": [
+        {
+          "target_trait": "NumericLike",
+          "language": "python",
+          "code_template": "{out} = getattr(operator, {op})({lhs}, {rhs})",
+          "dependencies": ["import operator"],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_COMPARE_PRED",
+      "algebra_family": "arithmetic_algebra",
+      "docstring": "Compare two numeric operands using eq, ne, lt, le, gt, or ge comparison operator.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "NumericLike"},
+      "domain": {
+        "lhs": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "rhs": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "op": {
+          "carrier": "str",
+          "value_class": "enum",
+          "enum_values": ["eq", "ne", "lt", "le", "gt", "ge"],
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "NumericLike",
+          "language": "python",
+          "code_template": "{out} = getattr(operator, {op})({lhs}, {rhs})",
+          "dependencies": ["import operator"],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_MAP_COMP",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Transform each element x of a sequence via a typed pure element expression into a list.",
+      "type_params": ["A", "B"],
+      "trait_constraints": {"A": "SequenceLike"},
+      "domain": {
+        "seq": {
+          "carrier": "A",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "elem_expr": {
+          "carrier": "any",
+          "value_class": "literal",
+          "required": false,
+          "slot_role": "functional_operator",
+          "description": "Pure expression over bound element variable x."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "list",
+          "layout": {"rank": 1},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "holes": {
+        "elem_expr": {
+          "slot_name": "elem_expr",
+          "bound_vars": ["x"],
+          "expected_carrier": "any",
+          "pure": true,
+          "description": "Transform element x into target output element."
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "SequenceLike",
+          "language": "python",
+          "code_template": "{out} = [{elem_expr} for x in {seq}]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_FILTER_COMP",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Filter elements x of a sequence satisfying a typed boolean predicate expression.",
+      "type_params": ["A"],
+      "trait_constraints": {"A": "SequenceLike"},
+      "domain": {
+        "seq": {
+          "carrier": "A",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "pred_expr": {
+          "carrier": "bool",
+          "value_class": "literal",
+          "required": false,
+          "slot_role": "functional_operator",
+          "description": "Pure boolean predicate over bound element variable x."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "list",
+          "layout": {"rank": 1},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "holes": {
+        "pred_expr": {
+          "slot_name": "pred_expr",
+          "bound_vars": ["x"],
+          "expected_carrier": "bool",
+          "pure": true,
+          "description": "Boolean predicate deciding whether element x is kept."
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "SequenceLike",
+          "language": "python",
+          "code_template": "{out} = [x for x in {seq} if {pred_expr}]",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_DICT_BUILD",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Construct a dictionary mapping each key k (at position i) of a sequence to a value expression.",
+      "type_params": ["K", "V"],
+      "trait_constraints": {"K": "SequenceLike"},
+      "domain": {
+        "keys": {
+          "carrier": "K",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "val_expr": {
+          "carrier": "any",
+          "value_class": "literal",
+          "required": false,
+          "slot_role": "functional_operator",
+          "description": "Pure value expression over loop index i and key k."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "dict",
+          "layout": {"rank": 1},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "holes": {
+        "val_expr": {
+          "slot_name": "val_expr",
+          "bound_vars": ["i", "k"],
+          "expected_carrier": "any",
+          "pure": true,
+          "description": "Value mapped for key k at index i."
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "SequenceLike",
+          "language": "python",
+          "code_template": "{out} = dict(zip({keys}, [{val_expr} for i, k in enumerate({keys})]))",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_TUPLE_PAIR",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Pair two computed values into a 2-tuple product object.",
+      "type_params": ["A", "B"],
+      "trait_constraints": {},
+      "domain": {
+        "first": {
+          "carrier": "A",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "second": {
+          "carrier": "B",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "tuple",
+          "layout": {"rank": 1, "length": 2},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "Any",
+          "language": "python",
+          "code_template": "{out} = ({first}, {second})",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 10
+        }
+      ]
+    },
+    {
+      "scheme_id": "ALG_ATTR_PROJ",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Project a named attribute property from a structured object.",
+      "type_params": ["T"],
+      "trait_constraints": {},
+      "domain": {
+        "obj": {
+          "carrier": "T",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        },
+        "attr_name": {
+          "carrier": "str",
+          "value_class": "identifier",
+          "slot_role": "source_identifier",
+          "required": true,
+          "description": "Attribute identifier to project from obj."
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "layout": {"rank_polymorphic": true},
+          "value_class": "data",
+          "required": true
+        }
+      },
+      "realizations": [
+        {
+          "target_trait": "Any",
+          "language": "python",
+          "code_template": "{out} = {obj}.{attr_name}",
+          "dependencies": [],
+          "required_modules": [],
+          "priority": 5
+        }
+      ]
+    }
+  ]
+}

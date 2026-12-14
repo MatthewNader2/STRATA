@@ -1,5 +1,5 @@
 """
-src/gevr_sandbox.py — Hardened, domain-agnostic sandboxed execution environment.
+src/gevr_sandbox.py — Hardened sandboxed execution environment.
 
 Enforces AST security inspection (SecurityPolicy), POSIX RLIMIT_AS/DATA/CPU bounds,
 network socket isolation, ephemeral filesystem confinement, declarative domain
@@ -132,9 +132,24 @@ def _create_confined_open(
                 return True
         return False
 
+    stdlib_root = Path(os.__file__).resolve().parent
+    site_packages_root = stdlib_root / "site-packages"
+
     def _confined_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
         if isinstance(file, int):
-            raise SecurityViolationError("Opening raw file descriptors is prohibited in the sandbox.")
+            in_stdlib = False
+            try:
+                caller_file = str(sys._getframe(1).f_code.co_filename or "")
+                if caller_file and caller_file != "<sandbox>":
+                    c_path = Path(caller_file).resolve()
+                    in_stdlib = _is_under(c_path, {str(stdlib_root)}) and not _is_under(
+                        c_path, {str(site_packages_root)}
+                    )
+            except Exception:
+                in_stdlib = False
+            if not in_stdlib:
+                raise SecurityViolationError("Opening raw file descriptors is prohibited in the sandbox.")
+            return real_open(file, mode, *args, **kwargs)
         raw_str = os.fspath(file)
         if isinstance(raw_str, bytes):
             raw_str = raw_str.decode("utf-8", errors="replace")

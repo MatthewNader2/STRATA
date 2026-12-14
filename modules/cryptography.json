@@ -532,7 +532,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -549,7 +549,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -569,7 +569,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -648,7 +648,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -670,7 +670,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -727,7 +727,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -749,7 +749,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -806,7 +806,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -848,7 +848,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -905,7 +905,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -984,7 +984,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1046,7 +1046,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1164,7 +1164,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1186,7 +1186,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1433,7 +1433,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1573,7 +1573,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1610,7 +1610,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1669,7 +1669,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1728,7 +1728,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1750,7 +1750,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1787,7 +1787,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1809,7 +1809,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1850,7 +1850,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -1949,7 +1949,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2030,7 +2030,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2089,7 +2089,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2126,7 +2126,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2146,7 +2146,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2228,7 +2228,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2245,7 +2245,7 @@
       "primary_domain_slot": "n_bytes",
       "primary_codomain_slot": "random_bytes",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -2384,7 +2384,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2503,7 +2503,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2525,7 +2525,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2582,7 +2582,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2602,7 +2602,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2662,7 +2662,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2702,7 +2702,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2781,7 +2781,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2803,7 +2803,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2860,7 +2860,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2880,7 +2880,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2939,7 +2939,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2961,7 +2961,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -2998,7 +2998,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3020,7 +3020,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3057,7 +3057,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3079,7 +3079,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3116,7 +3116,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3138,7 +3138,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3195,7 +3195,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3230,7 +3230,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3311,7 +3311,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3348,7 +3348,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3368,7 +3368,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3490,7 +3490,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3525,7 +3525,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3624,7 +3624,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3664,7 +3664,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3763,7 +3763,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3915,7 +3915,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -3932,7 +3932,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -3952,7 +3952,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4033,7 +4033,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4053,7 +4053,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4073,7 +4073,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4096,7 +4096,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4155,7 +4155,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4175,7 +4175,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4195,7 +4195,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4218,7 +4218,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4256,7 +4256,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4273,7 +4273,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -4293,7 +4293,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4374,7 +4374,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4394,7 +4394,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4414,7 +4414,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4437,7 +4437,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4496,7 +4496,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4516,7 +4516,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4536,7 +4536,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4559,7 +4559,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4735,7 +4735,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4757,7 +4757,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4815,7 +4815,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4837,7 +4837,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4895,7 +4895,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4917,7 +4917,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4975,7 +4975,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -4995,7 +4995,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5076,7 +5076,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5135,7 +5135,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5172,7 +5172,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5231,7 +5231,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5407,7 +5407,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5429,7 +5429,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5486,7 +5486,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5506,7 +5506,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5587,7 +5587,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5646,7 +5646,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5683,7 +5683,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5742,7 +5742,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5940,7 +5940,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -5975,7 +5975,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,
@@ -6052,7 +6052,7 @@
           "layout": {
             "rank": 0,
             "shape": null,
-            "dtype": "float64",
+            "dtype": "opaque",
             "rank_polymorphic": false,
             "channel_count": null,
             "channel_axis": null,

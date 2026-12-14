@@ -150,27 +150,32 @@ def _parse_dep_roots(deps: List[Any]) -> Set[str]:
 def _build_dynamic_alias_map(parsed_manifests: List[Tuple[Path, Dict[str, Any]]]) -> Dict[str, str]:
     """Infer peer package aliases strictly from loaded module names and dependency roots."""
     known_modules: Set[str] = set()
+    core_mods: Set[str] = set()
     mod_dep_counts: Dict[str, Dict[str, int]] = {}
     for p, raw in parsed_manifests:
         mod = str(raw.get("module") or p.stem).strip().lower()
         if not mod:
             continue
         known_modules.add(mod)
+        morphs = [m for m in (raw.get("morphisms") or ()) if isinstance(m, dict)]
+        is_combinator_only = bool(morphs) and all(
+            str(m.get("mutation_type") or "").strip().lower() == "combinator" for m in morphs
+        )
+        if bool(raw.get("is_core", False)) or is_combinator_only:
+            core_mods.add(mod)
         counts: Dict[str, int] = {}
-        for m in raw.get("morphisms") or ():
-            if isinstance(m, dict):
-                for root in _parse_dep_roots(m.get("dependencies") or ()):
-                    counts[root] = counts.get(root, 0) + 1
+        for m in morphs:
+            for root in _parse_dep_roots(m.get("dependencies") or ()):
+                counts[root] = counts.get(root, 0) + 1
         mod_dep_counts[mod] = counts
 
     alias_to_mod: Dict[str, str] = {}
-    core_exempt = {"python_core", "control_flow"}
     for mod in known_modules:
-        if mod not in core_exempt:
+        if mod not in core_mods:
             alias_to_mod[mod] = mod
 
     for mod, counts in mod_dep_counts.items():
-        if mod in core_exempt or not counts:
+        if mod in core_mods or not counts:
             continue
         foreign_only = {r: cnt for r, cnt in counts.items() if r not in known_modules}
         if foreign_only:

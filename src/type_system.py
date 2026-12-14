@@ -9,19 +9,19 @@ Implements the formal 4-component graded slot type T = <carrier, layout, (typest
   - `RefinementAlgebra`: decidable real-interval and side-predicate refinement algebra with entailment,
     lattice join, and literal refinement checking.
   - `unify_shapes` / `join_shapes`: symbolic and concrete dimensional shape unification.
-
-Zero external dependencies, zero regex, zero module/library hardcodes.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
+from functools import lru_cache
 import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 try:
-    from .schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
+    from .schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, VOID_CARRIERS, get_attr, normalize_typestate
 except (ImportError, ValueError):
-    from schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
+    from schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, VOID_CARRIERS, get_attr, normalize_typestate
 
 
 _CANONICAL_DISPLAY_HEADS: Dict[str, str] = {
@@ -81,6 +81,16 @@ class UnificationEnv:
         self.rank_vars.update(other.rank_vars)
         self.dtype_vars.clear()
         self.dtype_vars.update(other.dtype_vars)
+
+    def seed_trait_constraints(self, trait_constraints: Dict[str, str]) -> None:
+        """Seed upper bounds in `carrier_hi` from scheme `trait_constraints`."""
+        for var_name, trait_name in (trait_constraints or {}).items():
+            vkey = str(var_name or "").strip().lower()
+            t_clean = str(trait_name or "").strip().lower()
+            if not vkey or not t_clean or t_clean == "any":
+                continue
+            if vkey not in self.carrier_hi:
+                self.carrier_hi[vkey] = parse_carrier(f"trait::{t_clean}")
 
     def substitute_carrier(
         self,
@@ -169,15 +179,42 @@ class CarrierType:
     is_var: bool = False
     is_ellipsis: bool = False
     is_arg_list: bool = False
+    bound: Optional["CarrierType"] = None
 
 
-def parse_carrier(raw: Optional[str]) -> CarrierType:
-    """Parse a carrier type string into a normalized `CarrierType` AST without regex."""
-    s = str(raw or "").strip()
+def _find_top_level_bound_op(text: str) -> int:
+    """Return index of first top-level `<:` operator at bracket depth 0, or -1."""
+    depth = 0
+    n = len(text)
+    for i in range(n - 1):
+        ch = text[i]
+        if ch in ("[", "("):
+            depth += 1
+        elif ch in ("]", ")") and depth > 0:
+            depth -= 1
+        elif depth == 0 and ch == "<" and text[i + 1] == ":":
+            return i
+    return -1
+
+
+@lru_cache(maxsize=4096)
+def _parse_carrier_cached(s: str) -> CarrierType:
     if not s:
         return CarrierType(head="any")
     if s == "...":
         return CarrierType(head="...", is_ellipsis=True)
+
+    bound_idx = _find_top_level_bound_op(s)
+    if bound_idx > 0:
+        lhs_str = s[:bound_idx].strip()
+        rhs_str = s[bound_idx + 2 :].strip()
+        lhs_ct = parse_carrier(lhs_str)
+        if lhs_ct.is_var and rhs_str:
+            return CarrierType(
+                head=lhs_ct.head,
+                is_var=True,
+                bound=parse_carrier(rhs_str),
+            )
 
     if s.startswith("[") and s.endswith("]"):
         inner = s[1:-1].strip()
@@ -205,9 +242,18 @@ def parse_carrier(raw: Optional[str]) -> CarrierType:
                 args=tuple(parse_carrier(a) for a in arg_strs),
             )
 
+    return _parse_non_bracket_carrier(s)
+
+
+def _parse_non_bracket_carrier(s: str) -> CarrierType:
     low = s.lower()
     is_var = len(s) == 1 and s.isalpha() and s.isupper()
     return CarrierType(head=low, is_var=is_var)
+
+
+def parse_carrier(raw: Optional[str]) -> CarrierType:
+    """Parse a carrier type string into a normalized `CarrierType` AST."""
+    return _parse_carrier_cached(str(raw or "").strip())
 
 
 def format_carrier(ct: CarrierType) -> str:
@@ -217,6 +263,8 @@ def format_carrier(ct: CarrierType) -> str:
     if ct.is_arg_list:
         return "[" + ", ".join(format_carrier(a) for a in ct.args) + "]"
     head_str = _CANONICAL_DISPLAY_HEADS.get(ct.head, ct.head.upper() if ct.is_var and len(ct.head) == 1 else ct.head)
+    if ct.is_var and ct.bound is not None:
+        return f"{head_str}<:{format_carrier(ct.bound)}"
     if not ct.args:
         return head_str
     return f"{head_str}[{', '.join(format_carrier(a) for a in ct.args)}]"
@@ -293,7 +341,13 @@ class CarrierLattice:
         precomputed_type_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
         precomputed_state_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
         precomputed_type_lubs: Optional[Dict[Tuple[str, str], str]] = None,
+        type_aliases: Optional[Dict[str, str]] = None,
     ) -> None:
+        self.type_aliases: Dict[str, str] = {
+            str(k or "").strip().lower(): str(v or "").strip().lower()
+            for k, v in (type_aliases or {}).items()
+            if str(k or "").strip() and str(v or "").strip()
+        }
         self.type_parents: Dict[str, Set[str]] = _normalize_parent_graph(type_parents)
         self.state_parents: Dict[str, Set[str]] = {}
         for k, v in (state_parents or {}).items():
@@ -380,7 +434,7 @@ class CarrierLattice:
         return "="
 
     def resolve_path_formats(self, path_str: str) -> List[Any]:
-        """Resolve matching Format Ontology entries from a file path or URI extension without regex."""
+        """Resolve matching Format Ontology entries from a file path or URI extension."""
         raw = str(path_str or "").strip().lower()
         if not raw:
             return []
@@ -418,9 +472,18 @@ class CarrierLattice:
             + _detect_graph_cycles(self.state_parents, "typestate")
         )
 
+    def canonical_head(self, head_or_type: str) -> str:
+        """Resolve declared language type aliases to their canonical lattice head."""
+        h = str(head_or_type or "").strip().lower()
+        seen: Set[str] = set()
+        while h in self.type_aliases and h not in seen:
+            seen.add(h)
+            h = self.type_aliases[h]
+        return h
+
     def type_ancestors(self, head_or_type: str) -> Dict[str, int]:
         """Return `{ancestor_head: shortest_hop_distance}` via BFS over `type_parents`."""
-        start = str(head_or_type or "").strip().lower()
+        start = self.canonical_head(head_or_type)
         if not start:
             return {}
         cached = self._type_ancestors_cache.get(start)
@@ -466,8 +529,8 @@ class CarrierLattice:
         return dists
 
     def _is_head_subtype(self, sub_head: str, sup_head: str) -> bool:
-        s_l = str(sub_head or "").strip().lower()
-        p_l = str(sup_head or "").strip().lower()
+        s_l = self.canonical_head(sub_head)
+        p_l = self.canonical_head(sup_head)
         cache_key = (s_l, p_l)
         cached = self._head_subtype_cache.get(cache_key)
         if cached is not None:
@@ -597,11 +660,21 @@ class CarrierLattice:
         if p.head in self.top_types:
             return True
         if p.is_var:
-            return True if lo_bounds is None or hi_bounds is None else self._bind_var_lower(p.head, s, lo_bounds, hi_bounds)
+            if lo_bounds is None or hi_bounds is None:
+                return True if p.bound is None else self._is_carrier_subtype(s, p.bound)
+            if p.bound is not None:
+                if not self._bind_var_upper(p.head, p.bound, lo_bounds, hi_bounds):
+                    return False
+            return self._bind_var_lower(p.head, s, lo_bounds, hi_bounds)
         if s.head in UNIVERSAL_BOTTOM_SYMBOLS:
             return True
         if s.is_var:
-            return True if lo_bounds is None or hi_bounds is None else self._bind_var_upper(s.head, p, lo_bounds, hi_bounds)
+            if lo_bounds is None or hi_bounds is None:
+                return True if s.bound is None else self._is_carrier_subtype(s.bound, p)
+            if s.bound is not None:
+                if not self._bind_var_upper(s.head, s.bound, lo_bounds, hi_bounds):
+                    return False
+            return self._bind_var_upper(s.head, p, lo_bounds, hi_bounds)
         if s.head in self.top_types:
             return False
 
@@ -621,7 +694,7 @@ class CarrierLattice:
             return False
 
         if p.head == "optional" and len(p.args) == 1:
-            if s.head in ("none", "nonetype", "null", "nil"):
+            if s.head in VOID_CARRIERS or s.head in ("null", "nil"):
                 return True
             if s.head == "optional" and len(s.args) == 1:
                 return self._is_carrier_subtype(s.args[0], p.args[0], lo_bounds, hi_bounds)
@@ -793,11 +866,17 @@ class CarrierLattice:
 
     def is_subtype(self, sub: str, sup: str) -> bool:
         """Decide `sub <= sup` over multi-parent carrier DAG, declarative variance, and variable bounds."""
-        cache_key = (str(sub or ""), str(sup or ""))
+        sub_s = str(sub or "").strip()
+        sup_s = str(sup or "").strip()
+        if sub_s == sup_s and sub_s:
+            return True
+        if not sup_s or sup_s.lower() in self.top_types or sup_s.lower() in TOP_CARRIERS:
+            return True
+        cache_key = (sub_s, sup_s)
         cached = self._is_subtype_cache.get(cache_key)
         if cached is not None:
             return cached
-        res = self._is_carrier_subtype(parse_carrier(sub), parse_carrier(sup), {}, {})
+        res = self._is_carrier_subtype(parse_carrier(sub_s), parse_carrier(sup_s), {}, {})
         self._is_subtype_cache[cache_key] = res
         return res
 
@@ -1164,6 +1243,14 @@ class RefinementAlgebra:
 
     @classmethod
     def from_invariants(cls, raw_invs: Optional[Iterable[str]]) -> "RefinementAlgebra":
+        if not raw_invs:
+            return cls._from_invariants_tuple(())
+        inv_key = tuple(str(r or "").strip() for r in raw_invs if str(r or "").strip())
+        return cls._from_invariants_tuple(inv_key)
+
+    @staticmethod
+    @lru_cache(maxsize=2048)
+    def _from_invariants_tuple(raw_invs: Tuple[str, ...]) -> "RefinementAlgebra":
         lo: Optional[float] = None
         lo_strict = False
         hi: Optional[float] = None
@@ -1190,7 +1277,7 @@ class RefinementAlgebra:
             if hi is None or num < hi or (num == hi and strict and not hi_strict):
                 hi, hi_strict = num, strict
 
-        for raw in (raw_invs or ()):
+        for raw in raw_invs:
             s = str(raw or "").strip()
             if not s:
                 continue
@@ -1375,7 +1462,7 @@ class RefinementAlgebra:
                     if not found_int:
                         unsat_reasons.append("bounded integer domain has no satisfying solution")
 
-        return cls(
+        return RefinementAlgebra(
             lo=lo,
             lo_strict=lo_strict,
             hi=hi,
@@ -1681,7 +1768,7 @@ class RefinementAlgebra:
 
 
 class UnitAlgebra:
-    """Declarative dimensional and affine physical/domain unit conversion algebra (zero regex)."""
+    """Declarative dimensional and affine physical/domain unit conversion algebra."""
 
     def __init__(self, units: Optional[Dict[str, Any]] = None) -> None:
         self.units: Dict[str, Any] = {}
@@ -1724,7 +1811,7 @@ class UnitAlgebra:
 
     @staticmethod
     def parse_quantity(raw: Any) -> Optional[Tuple[float, Optional[str]]]:
-        """Parse int/float or `'15 mK'` string into `(numeric_value, unit_token_or_None)` without regex."""
+        """Parse int/float or `'15 mK'` string into `(numeric_value, unit_token_or_None)`."""
         if isinstance(raw, bool):
             return None
         if isinstance(raw, (int, float)):
@@ -1812,6 +1899,125 @@ class UnitAlgebra:
         if src_unit is None:
             return True, raw, None
         return self.convert(num, src_unit, target_unit)
+
+    def coerce_contextual_quantity(
+        self,
+        raw: Any,
+        slot_name: str,
+        slot_desc: str = "",
+    ) -> Any:
+        """
+        Convert a quantity string (e.g. `'65.0 pm'`) to its numeric magnitude when its unit
+        matches identifiers declared in `slot_name`/`slot_desc` or via `resolve_unit`.
+        """
+        if not isinstance(raw, str):
+            return raw
+        parsed = self.parse_quantity(raw)
+        if parsed is None:
+            return raw
+        num, src_unit = parsed
+        if not src_unit:
+            return raw
+        slot_toks: Set[str] = set()
+        for piece in (slot_name, slot_desc):
+            cleaned = "".join(ch if ch.isalnum() else " " for ch in str(piece or "").lower())
+            for tok in cleaned.split():
+                if not tok:
+                    continue
+                slot_toks.add(tok)
+                if len(tok) > 3 and tok.endswith("s") and not tok.endswith(("ss", "us", "is")):
+                    slot_toks.add(tok[:-1])
+        if not slot_toks:
+            return raw
+        unit_toks: Set[str] = {src_unit.strip().lower()}
+        u_spec = self.resolve_unit(src_unit)
+        if u_spec is not None:
+            sym = str(get_attr(u_spec, "symbol", "") or "").strip().lower()
+            if sym:
+                unit_toks.add(sym)
+            for al in (get_attr(u_spec, "aliases", None) or ()):
+                al_l = str(al or "").strip().lower()
+                if al_l:
+                    unit_toks.add(al_l)
+                    if len(al_l) > 3 and al_l.endswith("s") and not al_l.endswith(("ss", "us", "is")):
+                        unit_toks.add(al_l[:-1])
+        if not (unit_toks & slot_toks):
+            return raw
+        return num
+
+
+class TemporalAlgebra:
+    """Domain-agnostic calendar date normalization and grounding verifier via stdlib datetime."""
+
+    _DATE_FORMATS: Tuple[str, ...] = (
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%m/%d/%Y",
+        "%d/%m/%Y",
+        "%m-%d-%Y",
+        "%d-%m-%Y",
+        "%B %d %Y",
+        "%b %d %Y",
+        "%d %B %Y",
+        "%d %b %Y",
+        "%B %d, %Y",
+        "%b %d, %Y",
+        "%Y %B %d",
+        "%Y %b %d",
+    )
+
+    @classmethod
+    def _clean_ordinal_tokens(cls, text: str) -> str:
+        out: List[str] = []
+        for raw_tok in str(text or "").split():
+            core = raw_tok.strip(",.;:!?()[]{}")
+            low = core.lower()
+            if len(low) >= 3 and low[:-2].isdigit() and low[-2:] in ("st", "nd", "rd", "th"):
+                out.append(low[:-2])
+            else:
+                out.append(core)
+        return " ".join(out)
+
+    @classmethod
+    def parse_calendar_date(cls, text: str) -> Optional[Tuple[int, int, int]]:
+        """Parse an isolated date expression into canonical `(year, month, day)`."""
+        s = cls._clean_ordinal_tokens(str(text or "").strip())
+        if not s or len(s) > 48:
+            return None
+        for fmt in cls._DATE_FORMATS:
+            try:
+                dt = datetime.strptime(s, fmt)
+                return (dt.year, dt.month, dt.day)
+            except ValueError:
+                continue
+        return None
+
+    @classmethod
+    def extract_prompt_dates(cls, prompt: str) -> Set[Tuple[int, int, int]]:
+        """Extract all normalized `(year, month, day)` tuples appearing across token windows in `prompt`."""
+        dates: Set[Tuple[int, int, int]] = set()
+        raw = str(prompt or "")
+        for tok in raw.split():
+            core = tok.strip(",.;:!?()[]{}'\"")
+            parsed = cls.parse_calendar_date(core)
+            if parsed is not None:
+                dates.add(parsed)
+        words = cls._clean_ordinal_tokens(raw).split()
+        for win in (2, 3, 4):
+            for i in range(max(0, len(words) - win + 1)):
+                cand = " ".join(words[i : i + win])
+                parsed = cls.parse_calendar_date(cand)
+                if parsed is not None:
+                    dates.add(parsed)
+        return dates
+
+    @classmethod
+    def is_date_grounded_in_prompt(cls, value: str, prompt: str) -> bool:
+        """Return True iff `value` parses as a calendar date equivalent to one explicitly stated in `prompt`."""
+        target = cls.parse_calendar_date(value)
+        if target is None:
+            return False
+        return target in cls.extract_prompt_dates(prompt)
 
 
 _SHAPE_WILDCARDS: Tuple[str, ...] = ("", "*", "?", "any", "none", "_")
@@ -1962,6 +2168,7 @@ __all__ = [
     "CarrierLattice",
     "RefinementAlgebra",
     "UnitAlgebra",
+    "TemporalAlgebra",
     "unify_shapes",
     "join_shapes",
 ]

@@ -16,16 +16,25 @@ from .graph_builder import (
     hash_features,
     load_lattice,
 )
-from .model import (
-    BipartiteAStarGNN,
-    GraphTensors,
-    build_graph_tensors,
-    resolve_device,
-)
-from .strata_adapter import (
-    GNNChoiceScorer,
-    build_gnn_pipeline,
-)
+from importlib import import_module
+from typing import Any
+
+_TORCH_EXPORTS = {
+    "BipartiteAStarGNN": ".model",
+    "GraphTensors": ".model",
+    "build_graph_tensors": ".model",
+    "resolve_device": ".model",
+    "GNNChoiceScorer": ".strata_adapter",
+    "build_gnn_pipeline": ".strata_adapter",
+}
+
+
+def __getattr__(name: str) -> Any:
+    mod_rel = _TORCH_EXPORTS.get(name)
+    if mod_rel is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod = import_module(mod_rel, __name__)
+    return getattr(mod, name)
 
 __all__ = [
     "BipartiteAStarGNN",

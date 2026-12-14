@@ -1,8 +1,8 @@
 """
 src/reranker.py — Pluggable neural cross-encoder / listwise reranker for STRATA Layer 1.
 
-Ranks neutral API documentation strings cleanly via batched FP16/BF16 inference
-with principled score calibration, VRAM-aware GPU residency, and zero model-specific magic constants.
+Ranks API documentation strings cleanly via batched FP16/BF16 inference
+with score calibration and VRAM-aware GPU residency.
 """
 from __future__ import annotations
 
@@ -177,6 +177,7 @@ class LocalReranker:
         self._force_cpu_offload = bool(os.environ.get("STRATA_RERANKER_CPU_OFFLOAD") == "1")
         self._tokenizer: Any = None
         self._is_cross_encoder = False
+        self._cached_param_bytes: Optional[int] = None
         if not _ensure_reranker_imports():
             logger.warning("[RERANKER] torch/transformers unavailable; neural reranking disabled.")
             self.device = "cpu"
@@ -194,6 +195,8 @@ class LocalReranker:
         self._supports_max_query_len = False
         self._lock = threading.Lock()
         self._load_model()
+        self._cached_param_bytes = None
+        self._model_param_bytes()
 
     def _resolve_default_model(self) -> str:
         if settings.reranker_model:
@@ -287,17 +290,44 @@ class LocalReranker:
         import contextlib
         return contextlib.nullcontext()
 
+    def _model_param_bytes(self) -> int:
+        if self._cached_param_bytes is not None:
+            return self._cached_param_bytes
+        if getattr(self, "model", None) is None:
+            return 0
+        total = 0
+        try:
+            for p in self.model.parameters():
+                total += int(p.numel()) * int(p.element_size())
+        except Exception:
+            total = 0
+        self._cached_param_bytes = total
+        return total
+
     def _should_offload_after_batch(self) -> bool:
         if self._force_cpu_offload:
             return True
         if torch is None or self.device != "cuda" or not torch.cuda.is_available():
             return False
         headroom_bytes = int(getattr(settings, "reranker_vram_headroom_mb", 1600) or 1600) * 1024 * 1024
+        keep_bytes = min(headroom_bytes, 512 * 1024 * 1024)
         try:
             free_b, _ = torch.cuda.mem_get_info()
-            return free_b < headroom_bytes
+            return free_b < keep_bytes
         except Exception:
             return False
+
+    def _has_gpu_promotion_headroom(self) -> bool:
+        if torch is None or self.device != "cuda" or not torch.cuda.is_available():
+            return False
+        headroom_bytes = int(getattr(settings, "reranker_vram_headroom_mb", 1600) or 1600) * 1024 * 1024
+        keep_bytes = min(headroom_bytes, 512 * 1024 * 1024)
+        min_bytes = self._model_param_bytes() + keep_bytes + 256 * 1024 * 1024
+        try:
+            free_b, _ = torch.cuda.mem_get_info()
+            return free_b >= min_bytes
+        except Exception:
+            return True
 
     def _infer_cross_encoder_batch(
         self,
@@ -370,14 +400,17 @@ class LocalReranker:
     ) -> List[Optional[List[Tuple[int, float]]]]:
         if not items:
             return []
-        moved_to_gpu = False
         active_dev = self._model_device_type()
         try:
-            if self.device == "cuda" and not self._force_cpu_offload and active_dev != "cuda":
+            if (
+                self.device == "cuda"
+                and not self._force_cpu_offload
+                and active_dev != "cuda"
+                and self._has_gpu_promotion_headroom()
+            ):
                 try:
                     self.model.to("cuda")
                     active_dev = "cuda"
-                    moved_to_gpu = True
                 except Exception as move_err:
                     logger.debug("[RERANKER] GPU promotion skipped, running on '%s': %s", active_dev, move_err)
                     active_dev = self._model_device_type()
@@ -438,7 +471,7 @@ class LocalReranker:
             logger.error("[RERANKER] Batched execution failed: %s", e)
             return [None for _ in items]
         finally:
-            if (moved_to_gpu or active_dev == "cuda") and self.model is not None and self._should_offload_after_batch():
+            if active_dev == "cuda" and self.model is not None and self._should_offload_after_batch():
                 try:
                     self.model.to("cpu")
                     if torch is not None and torch.cuda.is_available():

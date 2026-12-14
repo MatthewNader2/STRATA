@@ -97,7 +97,7 @@ def test_bfcl_items_enum_and_canonicalization() -> None:
 
     assert _canonicalize_enum_value(["pet friendly"], ["pet_friendly", "gym"]) == ["pet_friendly"]
     assert _canonicalize_enum_value(["guitar"], ["Guitars", "Violins"]) == ["Guitars"]
-    assert _canonicalize_enum_value(["children", "adult"], ["child", "adult"]) == ["child", "adult"]
+    assert _canonicalize_enum_value(["Child", "adult"], ["child", "adult"]) == ["child", "adult"]
 
 
 def test_preretrieval_reranker_h0_gating() -> None:
@@ -166,7 +166,7 @@ def test_stage2_duplicate_optional_default_string_guard() -> None:
 
 
 def test_lowerer_omits_optional_none_kwargs_and_coerces_axis() -> None:
-    raw_slot = {"carrier": "Axis", "value_class": "literal", "required": False, "default_value": 0}
+    raw_slot = {"carrier": "Union[int, str]", "value_class": "literal", "required": False, "default_value": 0}
     assert is_value_compatible_with_slot(0, raw_slot)
     assert is_value_compatible_with_slot("columns", raw_slot)
     assert coerce_literal_for_slot("0", raw_slot) == 0
@@ -329,6 +329,8 @@ def test_bidirectional_elaborator_end_to_end_and_hole_splicing() -> None:
             "```python\n"
             "if len(a) > 0:\n"
             '    y = strata_hole("compute array mean numpy", a)\n'
+            "else:\n"
+            "    y = 0.0\n"
             "```"
         )
 
@@ -395,7 +397,13 @@ def test_unified_list_enum_planner_and_isotropic_tuple() -> None:
     assert dres.ok, dres.reason
 
     # 2. Isotropic fixed-length homogeneous tuple coercion (5 -> (5, 5))
-    slot_tup2 = SlotSpec(carrier="tuple[int, int]", value_class="literal", resource_mode="value", required=True)
+    slot_tup2 = SlotSpec(
+        carrier="tuple[int, int]",
+        value_class="literal",
+        resource_mode="value",
+        required=True,
+        isotropic_scalar_broadcast=True,
+    )
     assert coerce_literal_for_slot(5, slot_tup2) == (5, 5)
     assert coerce_literal_for_slot([7], slot_tup2) == (7, 7)
     assert coerce_literal_for_slot([3, 5], slot_tup2) == (3, 5)

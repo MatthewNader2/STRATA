@@ -7,8 +7,8 @@ Supports apples-to-apples local benchmarking across six arms:
   - pure_gguf             : Local GGUF model, prompt-only (zero SKILL.md docs)
   - skill_md_gguf         : Local GGUF model with module-scoped SKILL.md loaded in system prompt
   - skill_md_haystack_gguf: Local GGUF model with 15-module catalog noise + target SDK docs
-  - react_pure_gguf       : Zero-oracle multi-turn execution-feedback ReAct loop (pure)
-  - react_skill_md_gguf   : Zero-oracle multi-turn execution-feedback ReAct loop (SKILL.md)
+  - react_pure_gguf       : Multi-turn execution-feedback ReAct loop (pure)
+  - react_skill_md_gguf   : Multi-turn execution-feedback ReAct loop (SKILL.md)
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -247,6 +247,7 @@ def _run_strata_arm(
     pipe_cache: Dict[str, Any] = {}
     embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
 
     try:
         for task in tasks:
@@ -328,6 +329,15 @@ def _run_strata_arm(
                 f"[STRATA-{spec.code}{rr_disp}] {task['id']:<30} -> {ev['status']:<18} "
                 f"| acc={str(ev['acceptable']):<5} | {wall_ms:7.1f} ms | calls={hook.calls}"
             )
+            if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                fail_fast_hit = records[-1]
+                print(
+                    f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                    f"detail={str(ev.get('detail') or '')[:240]}"
+                )
+                if fail_fast_hit.get("code"):
+                    print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                break
     finally:
         mm.cleanup(release_reranker=True)
 
@@ -361,6 +371,8 @@ def _run_strata_arm(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -600,11 +612,13 @@ def main() -> None:
     ap.add_argument("--full-haystack", action="store_true", help="Include every morphism across all loaded modules without truncation")
     ap.add_argument("--n-ctx", type=int, default=None, help="Override GGUF context length")
     ap.add_argument("--max-tokens", type=int, default=2048, help="Max completion tokens for GGUF baseline arms")
-    ap.add_argument("--max-turns", type=int, default=3, help="Max zero-oracle repair turns for react_*_gguf arms")
+    ap.add_argument("--max-turns", type=int, default=3, help="Max repair turns for react_*_gguf arms")
     ap.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature for GGUF baseline arms")
     ap.add_argument("--timeout", type=float, default=45.0, help="Sandbox timeout seconds")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed forwarded to GGUF completions & recorded")
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--out-dir", default="test_logs/local_bench")
     args = ap.parse_args()
 
@@ -620,6 +634,9 @@ def main() -> None:
     hook.install()
 
     tasks = get_suite_tasks(args.suite)
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[LOCAL] Arm={args.arm} | Suite='{args.suite}' ({len(tasks)} tasks)")
 
     if args.arm == "strata":

@@ -746,7 +746,14 @@
       "primary_codomain_slot": "events",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "ambient_effects": [
+        {
+          "capability": "pygame::runtime",
+          "mode": "borrow",
+          "description": "Requires initialized Pygame runtime subsystem."
+        }
+      ]
     },
     {
       "morphism_id": "PYGAME_EVENT_POLL",
@@ -784,7 +791,14 @@
       "primary_codomain_slot": "event",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "ambient_effects": [
+        {
+          "capability": "pygame::runtime",
+          "mode": "borrow",
+          "description": "Requires initialized Pygame runtime subsystem."
+        }
+      ]
     },
     {
       "morphism_id": "PYGAME_KEY_GET_PRESSED",
@@ -822,7 +836,14 @@
       "primary_codomain_slot": "keys",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "ambient_effects": [
+        {
+          "capability": "pygame::runtime",
+          "mode": "borrow",
+          "description": "Requires initialized Pygame runtime subsystem."
+        }
+      ]
     },
     {
       "morphism_id": "PYGAME_MOUSE_GET_POS",

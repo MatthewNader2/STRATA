@@ -1,5 +1,5 @@
 """
-src/config.py — Centralized, zero-hardcode configuration for STRATA
+src/config.py — Centralized configuration for STRATA
 (Symbolic Topological Routing Architecture for Typed Automata).
 """
 from __future__ import annotations
@@ -240,13 +240,19 @@ class StrataSettings(BaseSettings):
     )
     enable_stage1_preretrieval: bool = Field(
         default=False,
-        description="Opt-in global Stage-1 pre-retrieval (micro-universes and open-context coding enable it automatically).",
+        description="Opt-in global Stage-1 pre-retrieval (open-context coding enables it automatically).",
+    )
+    stage1_complete_catalog_max_ops: int = Field(
+        default=16,
+        ge=0,
+        le=64,
+        description="Maximum non-core universe size for passing compact complete operation headers to Stage 1 on closed-context tasks.",
     )
     max_repair_turns: int = Field(
         default=1,
         ge=0,
         le=5,
-        description="Maximum zero-oracle static type/schema verification repair turns for neural decomposition.",
+        description="Maximum static type/schema verification repair turns for neural decomposition.",
     )
     enable_bidirectional_elaboration: bool = Field(
         default=True,
@@ -275,6 +281,51 @@ class StrataSettings(BaseSettings):
             "identifier values when omitted from the prompt (provenance='estimated'). Never permits "
             "fabricating external_asset paths."
         ),
+    )
+    enable_gnn_scorer: bool = Field(
+        default=False,
+        description="Enable optional learned BipartiteAStarGNN choice_scorer_fn when checkpoint exists.",
+    )
+    gnn_checkpoint_path: str = Field(
+        default="models/gnn/bipartite_astar_gnn.pt",
+        description="Default filesystem path for trained BipartiteAStarGNN weights.",
+    )
+    gnn_scorer_temperature: float = Field(
+        default=1.0,
+        gt=0.0,
+        description="Softmax temperature scaling for BipartiteAStarGNN candidate logits.",
+    )
+    gnn_scorer_weight: float = Field(
+        default=0.35,
+        ge=0.0,
+        le=5.0,
+        description="Prior blending weight for optional GNN choice probabilities in CategoricalPlanner.",
+    )
+    enable_witness_cegis: bool = Field(
+        default=True,
+        description="Enable dependent public-prompt witness execution inside bidirectional CEGIS elaboration.",
+    )
+    enable_algebraic_schemes: bool = Field(
+        default=True,
+        description="Enable separate trait-projected Algebraic Schemes DB (schemes/schemes.db) inside Judgment 1.",
+    )
+    schemes_db_path: str = Field(
+        default="schemes/schemes.db",
+        description="Path to compiled algebraic schemes SQLite database.",
+    )
+    prefer_judgment1_over_elaboration: bool = Field(
+        default=True,
+        description="Run Judgment 1 (with algebraic schemes & typed holes) before Judgment 2 fallback in auto mode.",
+    )
+    elaboration_best_of_k: int = Field(
+        default=1,
+        ge=1,
+        le=8,
+        description="Number of diverse candidate samples ranked by formal and witness checks in elaboration mode.",
+    )
+    enable_semantic_entailment_gate: bool = Field(
+        default=True,
+        description="Enable GBNF binary semantic entailment verification on borderline H_0 derivations.",
     )
 
     def model_post_init(self, __context: Any) -> None:

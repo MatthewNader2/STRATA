@@ -2,8 +2,8 @@
 src/inference.py — STRATA Unified Multi-Profile Inference Runtime.
 
 Manages lazy neural model discovery and execution (SentenceTransformer embedders,
-GGUF Llama models, and first-token logprob choice scoring) driven strictly by
-ProfileSpec and StrataSettings, with zero hardcoded model names or legacy profile classes.
+GGUF Llama models, and first-token logprob choice scoring) driven by
+`ProfileSpec` and `StrataSettings`.
 """
 from __future__ import annotations
 
@@ -218,6 +218,13 @@ def _validate_json_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: in
             for vk, vv in val.items():
                 if vk not in declared and not _validate_json_schema(vv, add_p, _depth + 1):
                     return False
+    elif isinstance(val, (int, float)) and not isinstance(val, bool):
+        min_v = schema.get("minimum")
+        if isinstance(min_v, (int, float)) and not isinstance(min_v, bool) and float(val) < float(min_v):
+            return False
+        max_v = schema.get("maximum")
+        if isinstance(max_v, (int, float)) and not isinstance(max_v, bool) and float(val) > float(max_v):
+            return False
     elif isinstance(val, list):
         min_items = schema.get("minItems")
         if min_items is not None and len(val) < int(min_items):
@@ -272,50 +279,143 @@ def _render_schema_skeleton(schema: Any, depth: int = 0) -> str:
     return "any"
 
 
+def _normalize_item_to_schema(elem: Any, item_sch: Dict[str, Any], idx: int, depth: int) -> Any:
+    if isinstance(elem, dict):
+        props = item_sch.get("properties")
+        req = set(item_sch.get("required") or ())
+        if isinstance(props, dict):
+            patched = dict(elem)
+            if "id" in req and (not isinstance(patched.get("id"), str) or not str(patched.get("id")).strip()):
+                patched["id"] = f"n{idx + 1}"
+            if "intent" in req and (not isinstance(patched.get("intent"), str) or not str(patched.get("intent")).strip()):
+                for alt_k in ("operation", "op", "action", "name", "tool", "function", "description"):
+                    alt_v = patched.get(alt_k)
+                    if isinstance(alt_v, str) and alt_v.strip():
+                        patched["intent"] = alt_v.strip()
+                        break
+            elem = patched
+    return _normalize_json_to_schema(elem, item_sch, depth + 1)
+
+
 def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: int = 0) -> Any:
     """Losslessly coerce minor wrapper shape mismatches to satisfy JSON schema."""
     if not isinstance(schema, dict) or _depth > 8:
         return val
+    any_of = schema.get("anyOf")
+    if isinstance(any_of, list) and isinstance(val, list):
+        for branch in any_of:
+            if isinstance(branch, dict) and branch.get("type") == "array":
+                max_items = branch.get("maxItems")
+                if max_items is not None and len(val) > int(max_items):
+                    val = val[: int(max_items)]
+                b_items = branch.get("items")
+                if isinstance(b_items, dict):
+                    return [_normalize_json_to_schema(el, b_items, _depth + 1) for el in val]
+                return val
     expected_t = schema.get("type")
     t_list = [expected_t] if isinstance(expected_t, str) else (list(expected_t) if isinstance(expected_t, list) else [])
     allows_null = "null" in t_list
     primary_t = next((x for x in t_list if x != "null"), None)
+    if "enum" in schema and val is None:
+        enum_opts = schema.get("enum") or ()
+        if None not in enum_opts and enum_opts:
+            return "call" if "call" in enum_opts else enum_opts[0]
     if primary_t == "string":
         if val is None and not allows_null:
             return ""
+        if isinstance(val, (int, float, bool)) and not any(x in t_list for x in ("number", "integer", "boolean")):
+            return str(val)
         if isinstance(val, (list, tuple)) and val and all(isinstance(x, (str, int, float, bool)) for x in val):
             return str(val[0]) if len(val) == 1 else ", ".join(str(x) for x in val)
+        if isinstance(val, dict) and val:
+            scalars = [str(v) for v in val.values() if isinstance(v, (str, int, float, bool))]
+            if scalars:
+                return scalars[0]
         return val
     if primary_t == "array" or ("items" in schema and primary_t is None):
+        item_sch = schema.get("items")
         if val is None and not allows_null:
             val = []
+        elif isinstance(val, str):
+            val = [val] if val.strip() else []
+        elif isinstance(val, dict) and isinstance(item_sch, dict) and item_sch.get("type") == "object":
+            val = [val]
         if isinstance(val, list):
-            item_sch = schema.get("items")
+            if isinstance(item_sch, dict) and item_sch.get("type") == "object":
+                val = [el for el in val if isinstance(el, dict)]
+            max_items = schema.get("maxItems")
+            if max_items is not None and len(val) > int(max_items):
+                val = val[: int(max_items)]
             if isinstance(item_sch, dict):
-                return [_normalize_json_to_schema(elem, item_sch, _depth + 1) for elem in val]
+                return [_normalize_item_to_schema(elem, item_sch, idx, _depth) for idx, elem in enumerate(val)]
         return val
     if primary_t == "object" or ("properties" in schema and primary_t is None):
         if val is None and not allows_null:
             val = {}
+        elif isinstance(val, list) and not val:
+            val = {}
         if isinstance(val, dict):
             props = schema.get("properties")
             add_p = schema.get("additionalProperties")
+            req_set = set(schema.get("required") or ())
             out = dict(val)
             if isinstance(props, dict):
+                for req_k in req_set:
+                    if req_k not in out and isinstance(props.get(req_k), dict):
+                        rp = props[req_k]
+                        rp_items = rp.get("items") if isinstance(rp, dict) else None
+                        if (
+                            rp.get("type") == "array"
+                            and isinstance(rp_items, dict)
+                            and rp_items.get("type") == "object"
+                            and isinstance(rp_items.get("properties"), dict)
+                            and (set(out.keys()) & set(rp_items["properties"].keys()))
+                        ):
+                            out = {req_k: [out]}
+                            break
                 for pk, p_sch in props.items():
-                    if pk in out:
-                        out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
+                    if pk not in out:
+                        continue
+                    if out[pk] is None and pk not in req_set and isinstance(p_sch, dict):
+                        pt = p_sch.get("type")
+                        pt_list = [pt] if isinstance(pt, str) else (list(pt) if isinstance(pt, list) else [])
+                        if "null" not in pt_list and None not in (p_sch.get("enum") or ()):
+                            del out[pk]
+                            continue
+                    if (
+                        isinstance(p_sch, dict)
+                        and isinstance(p_sch.get("enum"), list)
+                        and out[pk] not in p_sch["enum"]
+                        and "call" in p_sch["enum"]
+                    ):
+                        out[pk] = "call"
+                    out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
+                if add_p is False:
+                    for extra_k in [k for k in out.keys() if k not in props]:
+                        del out[extra_k]
             if isinstance(add_p, dict):
                 declared = set(props.keys()) if isinstance(props, dict) else set()
                 for vk in list(out.keys()):
                     if vk not in declared:
-                        out[vk] = _normalize_json_to_schema(out[vk], add_p, _depth + 1)
+                        norm_v = _normalize_json_to_schema(out[vk], add_p, _depth + 1)
+                        if _validate_json_schema(norm_v, add_p, _depth + 1):
+                            out[vk] = norm_v
+                        else:
+                            del out[vk]
+            max_props = schema.get("maxProperties")
+            if max_props is not None and len(out) > int(max_props):
+                limit = int(max_props)
+                kept: Dict[str, Any] = {}
+                for k in list(req_set) + list(out.keys()):
+                    if k in out and k not in kept and len(kept) < limit:
+                        kept[k] = out[k]
+                out = kept
             return out
     return val
 
 
 def _strip_thinking_blocks(text: str) -> str:
-    """Strip <think>...</think> reasoning traces without regex."""
+    """Strip <think>...</think> reasoning traces."""
     if not text:
         return ""
     s = str(text)
@@ -674,11 +774,13 @@ def _generate_llama_with_optional_schema(
             return validated
         raise ValueError("Structured LLM output failed JSON schema validation.")
 
+    eff_max_tok = min(int(kwargs.get("max_tokens", 1536) or 1536), 1536)
     try:
         fast_kwargs = dict(kwargs)
         fast_kwargs["messages"] = [dict(m) for m in hinted_msgs]
         fast_kwargs["temperature"] = 0.0
         fast_kwargs["repeat_penalty"] = 1.0
+        fast_kwargs["max_tokens"] = eff_max_tok
         fast_resp = _call_llama_chat_no_think(llm, lock, fast_kwargs)
         _record_chat_usage(fast_resp, usage_out)
         fast_raw = (fast_resp["choices"][0]["message"]["content"] or "").strip()
@@ -686,12 +788,36 @@ def _generate_llama_with_optional_schema(
         if validated_fast is not None:
             return validated_fast
     except Exception as exc:
-        logger.debug("[INFERENCE] Fast JSON path fell back to GBNF schema: %s", exc)
+        logger.debug("[INFERENCE] Fast JSON path fell back to plain retry/GBNF schema: %s", exc)
+
+    try:
+        retry_msgs = [dict(m) for m in hinted_msgs] + [
+            {
+                "role": "user",
+                "content": "Output ONLY one valid minified JSON object matching the required schema keys; do not include prose or markdown.",
+            }
+        ]
+        plain_retry_kwargs = dict(kwargs)
+        plain_retry_kwargs["messages"] = retry_msgs
+        plain_retry_kwargs["temperature"] = 0.0
+        plain_retry_kwargs["repeat_penalty"] = 1.0
+        plain_retry_kwargs["max_tokens"] = eff_max_tok
+        plain_retry_kwargs.pop("grammar", None)
+        plain_retry_kwargs.pop("response_format", None)
+        retry_resp = _call_llama_chat_no_think(llm, lock, plain_retry_kwargs)
+        _record_chat_usage(retry_resp, usage_out)
+        retry_raw = (retry_resp["choices"][0]["message"]["content"] or "").strip()
+        validated_retry = _parse_and_validate_schema_output(retry_raw, schema)
+        if validated_retry is not None:
+            return validated_retry
+    except Exception as exc:
+        logger.debug("[INFERENCE] Plain JSON retry fell back to GBNF schema: %s", exc)
 
     gbnf_kwargs = dict(kwargs)
     gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
     gbnf_kwargs["temperature"] = 0.0
     gbnf_kwargs["repeat_penalty"] = 1.0
+    gbnf_kwargs["max_tokens"] = min(eff_max_tok, 1280)
     _apply_schema_grammar(llm, gbnf_kwargs, schema)
     response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs)
     _record_chat_usage(response, usage_out)
@@ -771,7 +897,7 @@ def select_optimal_embedder(requested_name: str = "") -> str:
 
 
 def select_optimal_llm(requested_name: str = "") -> str:
-    """Resolve a local GGUF LLM from MODELS_DIR/llms cleanly without hardcoded model names."""
+    """Resolve a local GGUF LLM from MODELS_DIR/llms via explicit preference or discovery order."""
     llm_base_dir = os.path.join(MODELS_DIR, "llms")
     if not os.path.exists(llm_base_dir):
         raise FileNotFoundError(f"LLM directory does not exist: {llm_base_dir}")

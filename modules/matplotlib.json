@@ -9379,7 +9379,7 @@
       ],
       "domain": {
         "x": {
-          "carrier": "any",
+          "carrier": "ndarray",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -9393,7 +9393,7 @@
           "slot_role": "data_input"
         },
         "y": {
-          "carrier": "any",
+          "carrier": "ndarray",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -9679,18 +9679,18 @@
       ],
       "domain": {
         "data": {
-          "carrier": "any",
+          "carrier": "int",
           "typestate": "any",
           "accepted_states": [
             "any"
           ],
           "layout": null,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Parameter data.",
-          "slot_role": "data_input"
+          "description": "Three-digit subplot grid specification integer.",
+          "slot_role": "config"
         }
       },
       "codomain": {

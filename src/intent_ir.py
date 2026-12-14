@@ -30,7 +30,7 @@ class IntentTerm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["call", "loop", "branch", "expr"] = "call"
+    kind: Literal["call", "loop", "branch", "expr", "bind"] = "call"
     intent: str
     module_hint: Optional[str] = None
     inputs: List[str] = Field(default_factory=list)
@@ -147,7 +147,7 @@ class ProgramTerm(BaseModel):
                     if term.body or term.else_body:
                         errs.append(f"Expr term '{term.id}' cannot contain nested body/else_body blocks.")
                 elif term.body or term.else_body:
-                    errs.append(f"Call term '{term.id}' cannot contain nested body/else_body blocks.")
+                    errs.append(f"{term.kind.capitalize()} term '{term.id}' cannot contain nested body/else_body blocks.")
 
                 own_syms: Set[str] = {term.id} | {s for s in term.outputs if s}
                 for inp in term.inputs:

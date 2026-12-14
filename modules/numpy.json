@@ -6,6 +6,10 @@
   "imports": [
     "python_core"
   ],
+  "trait_instances": [
+    {"carrier": "ndarray", "trait": "TensorLike", "priority": 25},
+    {"carrier": "ndarray", "trait": "NumericLike", "priority": 20}
+  ],
   "types": {
     "Array": {
       "parent": "Modality"
@@ -3043,12 +3047,12 @@
       "code_template": "{output_var} = np.reshape({array}, {new_shape})",
       "code_templates": {},
       "dependencies": [
-        "numpy as np"
+        "import numpy as np"
       ],
       "domain": {
         "array": {
           "carrier": "ndarray",
-          "typestate": "numpy::ndarray_generic",
+          "typestate": "any",
           "accepted_states": [],
           "layout": {
             "rank": null,
@@ -3071,10 +3075,10 @@
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "layout": {
-            "rank": 2,
+            "rank": 1,
             "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
+            "dtype": "int64",
+            "rank_polymorphic": true,
             "channel_count": null,
             "channel_axis": null,
             "length": null
@@ -3094,10 +3098,10 @@
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "layout": {
-            "rank": 2,
+            "rank": null,
             "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
+            "dtype": null,
+            "rank_polymorphic": true,
             "channel_count": null,
             "channel_axis": null,
             "length": null
@@ -3109,6 +3113,10 @@
           "description": "Array with new shape",
           "module": "numpy"
         }
+      },
+      "polymorphic_propagation": {
+        "preserves_dtype": true,
+        "source_slot": "array"
       },
       "primary_domain_slot": "array",
       "primary_codomain_slot": "output_var",
@@ -11354,7 +11362,7 @@
           "slot_role": "data_input"
         },
         "axis": {
-          "carrier": "any",
+          "carrier": "int",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12876,7 +12884,7 @@
           "slot_role": "data_input"
         },
         "axis": {
-          "carrier": "any",
+          "carrier": "int",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13013,31 +13021,36 @@
       ],
       "domain": {
         "m": {
-          "carrier": "any",
+          "carrier": "ndarray",
           "typestate": "any",
           "accepted_states": [
             "any"
           ],
-          "layout": null,
+          "layout": {
+            "rank_polymorphic": true
+          },
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Parameter m.",
+          "description": "Input array to reverse.",
           "slot_role": "data_input"
         },
         "axis": {
-          "carrier": "any",
+          "carrier": "int",
           "typestate": "any",
           "accepted_states": [
             "any"
           ],
-          "layout": null,
+          "layout": {
+            "rank": 0
+          },
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
-          "description": "Parameter axis.",
+          "default_value": null,
+          "description": "Axis along which to flip (None flips all axes).",
           "slot_role": "literal_parameter"
         }
       },
@@ -13753,6 +13766,75 @@
       },
       "primary_domain_slot": "array",
       "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_SETDIFF1D",
+      "module_name": "numpy",
+      "docstring": "Find the set difference of two arrays; return unique values in ar1 that are not in ar2.",
+      "code_template": "{out} = np.setdiff1d({ar1}, {ar2})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "ar1": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First input array.",
+          "slot_role": "data_input"
+        },
+        "ar2": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": null,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Comparison array whose elements are removed from ar1.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "layout": {
+            "rank": 1,
+            "shape": null,
+            "dtype": "any",
+            "rank_polymorphic": false,
+            "channel_count": null,
+            "channel_axis": null,
+            "length": null
+          },
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sorted 1D array of values in ar1 that are not in ar2.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ar1",
+      "primary_codomain_slot": "out",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
