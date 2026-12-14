@@ -27,7 +27,7 @@ from frontends.neural_frontend import (  # noqa: E402
 from hole_synthesizer import synthesize_typed_hole  # noqa: E402
 from intent_ir import IntentTerm, ProgramTerm, TermArg  # noqa: E402
 from morphism_retriever import CandidateMatch  # noqa: E402
-from scheme_db import compile_schemes_db, load_compiled_schemes  # noqa: E402
+from scheme_db import compile_schemes_db, ensure_schemes_compiled, load_compiled_schemes  # noqa: E402
 from schema import MorphismSpec, SlotSpec, coerce_literal_for_slot, is_value_compatible_with_slot  # noqa: E402
 from strata_pipeline import (  # noqa: E402
     StrataPipeline,
@@ -306,6 +306,7 @@ def test_judgment1_primary_and_judgment2_fallback_routing() -> None:
         for i in range(25)
     ]
     lattice = CarrierLattice(type_parents={"list": {"object"}, "int": {"scalar"}})
+    ensure_schemes_compiled("schemes", "schemes/schemes.db")
     schemes = load_compiled_schemes("schemes/schemes.db").with_trait_instances([
         {"carrier": "list", "trait": "SequenceLike", "priority": 10},
         {"carrier": "int", "trait": "NumericLike", "priority": 10},

@@ -730,6 +730,8 @@ def compile_schemes_db(
 def load_compiled_schemes(db_path: Union[str, os.PathLike[str]]) -> CompiledSchemeUniverse:
     """Load CompiledSchemeUniverse from compiled SQLite DB (`scheme_v1`)."""
     d_path = Path(db_path)
+    if (not d_path.exists() or d_path.stat().st_size == 0) and d_path.parent.is_dir():
+        ensure_schemes_compiled(schemes_dir=d_path.parent, db_path=d_path)
     with contextlib.closing(sqlite3.connect(str(d_path))) as conn:
         meta = dict(conn.execute("SELECT key, value FROM scheme_meta").fetchall())
         ver = meta.get("schema_version", "")
