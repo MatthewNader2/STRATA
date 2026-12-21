@@ -13,6 +13,7 @@ import torch
 import torch.nn.functional as F
 
 from .dataset import HELD_OUT, SplitOracle
+from .features import FeatureEncoder, build_feature_encoder
 from .graph_builder import BipartiteGraph, LatticeData, build_bipartite, load_lattice
 from .model import (
     BipartiteAStarGNN,
@@ -51,11 +52,14 @@ def prepare_trajectories(
     bip: BipartiteGraph,
     gt: GraphTensors,
     feat_dim: int = 256,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> List[PreparedTraj]:
     """Converts JSONL records into inductive trajectory tensors using advance_clause_idx only."""
     trajs: List[PreparedTraj] = []
     for rec in records:
-        c_vecs = encode_prompt_clauses(rec.get("prompt_text", ""), feat_dim=feat_dim, device=gt.device)
+        c_vecs = encode_prompt_clauses(
+            rec.get("prompt_text", ""), feat_dim=feat_dim, device=gt.device, encoder=encoder
+        )
         n_clauses = int(c_vecs.shape[0])
         end_idx = bip.fn_to_idx[rec["end"]]
         end_x = gt.fn_x[end_idx]
@@ -241,6 +245,7 @@ def _collect_dagger_trajectories(
     seed: int,
     max_rollouts: int = 600,
     max_recovery_steps: int = 1500,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> List[PreparedTraj]:
     """Rolls out greedy GNN on train queries and labels off-path recovery states with SplitOracle."""
     model.eval()
@@ -267,6 +272,7 @@ def _collect_dagger_trajectories(
             alpha_h=0.25,
             max_steps=8,
             h_cache=(h_fn, h_ts),
+            encoder=encoder,
         )
         if pred_path == rec["path"]:
             continue
@@ -344,7 +350,9 @@ def _collect_dagger_trajectories(
             )
             collected_steps += len(rec_steps)
 
-    return prepare_trajectories(dagger_recs, bip, gt, feat_dim=model.feat_dim)
+    return prepare_trajectories(
+        dagger_recs, bip, gt, feat_dim=model.feat_dim, encoder=encoder
+    )
 
 
 def train_model(
@@ -360,6 +368,12 @@ def train_model(
     seed: int = 0,
     ablation: Optional[str] = None,
     device: str = "auto",
+    encoder: Optional[FeatureEncoder] = None,
+    encoder_type: str = "hash",
+    embedder_model: Optional[str] = None,
+    cache_db_path: Optional[str] = None,
+    hash_dim: int = 256,
+    dense_weight: float = 0.75,
 ) -> dict:
     """Trains BipartiteAStarGNN (or no_gnn ablation) and saves the best validation checkpoint."""
     t_start = time.perf_counter()
@@ -367,9 +381,20 @@ def train_model(
     rng = random.Random(seed)
     dev = resolve_device(device)
 
+    enc: FeatureEncoder = encoder if encoder is not None else build_feature_encoder(
+        encoder_type=encoder_type,
+        feat_dim=256,
+        embedder_model=embedder_model,
+        device=device,
+        cache_db_path=cache_db_path,
+        hash_dim=hash_dim,
+        dense_weight=dense_weight,
+    )
+    feat_dim = int(enc.dim)
+
     data: LatticeData = load_lattice(db_path=db_path, modules_dir=modules_dir, trees_dir=trees_dir)
     train_domains = set(data.fn_domain.values()) - HELD_OUT
-    train_bip = build_bipartite(data, domains=train_domains)
+    train_bip = build_bipartite(data, domains=train_domains, feat_dim=feat_dim, encoder=enc)
     gt = build_graph_tensors(train_bip, top_k=16, device=dev)
 
     train_records = load_jsonl(os.path.join(data_dir, "train.jsonl"))
@@ -380,15 +405,15 @@ def train_model(
     top_k = None if ablation == "no_gnn" else 16
 
     model = BipartiteAStarGNN(
-        feat_dim=256,
+        feat_dim=feat_dim,
         d_model=128,
         n_enc_layers=n_enc,
         n_prop_hops=n_prop,
         top_k=top_k,
     ).to(dev)
 
-    train_trajs = prepare_trajectories(train_records, train_bip, gt, feat_dim=256)
-    val_trajs = prepare_trajectories(val_records, train_bip, gt, feat_dim=256)
+    train_trajs = prepare_trajectories(train_records, train_bip, gt, feat_dim=feat_dim, encoder=enc)
+    val_trajs = prepare_trajectories(val_records, train_bip, gt, feat_dim=feat_dim, encoder=enc)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     best_val_acc = -1.0
@@ -396,8 +421,9 @@ def train_model(
     history: List[dict] = []
 
     print(
-        f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, enc={n_enc}, prop={n_prop}, "
-        f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)})"
+        f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, encoder={enc.encoder_type}, "
+        f"feat_dim={feat_dim}, enc={n_enc}, prop={n_prop}, "
+        f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)}, device={dev})"
     )
 
     for epoch in range(1, epochs + 1):
@@ -448,7 +474,7 @@ def train_model(
     if dagger_epochs > 0 and ablation != "no_gnn":
         train_oracle = SplitOracle(train_bip.fn_adj)
         dagger_trajs = _collect_dagger_trajectories(
-            model, gt, train_bip, train_oracle, train_records, seed=seed
+            model, gt, train_bip, train_oracle, train_records, seed=seed, encoder=enc
         )
         print(f"  [DAgger] collected {len(dagger_trajs)} recovery trajectories")
         if dagger_trajs:
@@ -464,7 +490,7 @@ def train_model(
                     p, _ = gnn_beam_search(
                         model, gt, train_bip, rec["start"], rec["end"],
                         rec.get("prompt_text", ""), beam_width=4, alpha_h=0.25,
-                        h_cache=(h_fn, h_ts),
+                        h_cache=(h_fn, h_ts), encoder=enc,
                     )
                     if p[-1] == rec["end"] and len(p) == len(rec["path"]):
                         pos = -1
@@ -524,16 +550,18 @@ def train_model(
 
     total_sec = time.perf_counter() - t_start
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    cfg_meta = {
+        "feat_dim": feat_dim,
+        "d_model": 128,
+        "n_enc_layers": n_enc,
+        "n_prop_hops": n_prop,
+        "top_k": top_k,
+        "ablation": ablation or "none",
+    }
+    cfg_meta.update(enc.metadata())
     payload = {
         "model_state_dict": best_state,
-        "config": {
-            "feat_dim": 256,
-            "d_model": 128,
-            "n_enc_layers": n_enc,
-            "n_prop_hops": n_prop,
-            "top_k": top_k,
-            "ablation": ablation or "none",
-        },
+        "config": cfg_meta,
         "summary": {
             "best_val_step_acc": best_val_acc,
             "total_sec": total_sec,

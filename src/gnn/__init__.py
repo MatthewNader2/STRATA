@@ -6,6 +6,13 @@ from .dataset import (
     generate_dataset,
     write_jsonl,
 )
+from .features import (
+    DenseFeatureEncoder,
+    FeatureEncoder,
+    HashFeatureEncoder,
+    HybridFeatureEncoder,
+    build_feature_encoder,
+)
 from .graph_builder import (
     BipartiteGraph,
     LatticeData,
@@ -30,12 +37,17 @@ from .strata_adapter import (
 __all__ = [
     "BipartiteAStarGNN",
     "BipartiteGraph",
+    "DenseFeatureEncoder",
+    "FeatureEncoder",
     "GNNChoiceScorer",
     "GraphTensors",
     "HELD_OUT",
+    "HashFeatureEncoder",
+    "HybridFeatureEncoder",
     "LatticeData",
     "SplitOracle",
     "build_bipartite",
+    "build_feature_encoder",
     "build_gnn_pipeline",
     "build_graph_tensors",
     "build_lattice_from_morphisms",

@@ -18,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.gnn.dataset import HELD_OUT
+from src.gnn.features import FeatureEncoder, build_feature_encoder
 from src.gnn.graph_builder import BipartiteGraph, load_lattice, build_bipartite
 from src.gnn.model import (
     BipartiteAStarGNN,
@@ -63,11 +64,17 @@ def _is_plan_valid(rec: dict, pred_path: List[str], bip: BipartiteGraph) -> bool
     return True
 
 
-def _eval_cosine_teacher_forced(records: Sequence[dict], bip: BipartiteGraph) -> float:
+def _eval_cosine_teacher_forced(
+    records: Sequence[dict],
+    bip: BipartiteGraph,
+    encoder: Optional[FeatureEncoder] = None,
+) -> float:
     correct = 0
     total = 0
     for rec in records:
-        c_vecs = encode_prompt_clauses(rec.get("prompt_text", ""), feat_dim=bip.fn_features.shape[1]).numpy()
+        c_vecs = encode_prompt_clauses(
+            rec.get("prompt_text", ""), feat_dim=bip.fn_features.shape[1], encoder=encoder
+        ).numpy()
         n_clauses = len(c_vecs)
         end_vec = bip.fn_features[bip.fn_to_idx[rec["end"]]]
         c_idx = 0
@@ -122,13 +129,15 @@ def evaluate_split(
     gt: GraphTensors,
     full_model: BipartiteAStarGNN,
     no_gnn_model: Optional[BipartiteAStarGNN],
+    encoder: Optional[FeatureEncoder] = None,
 ) -> Dict[str, dict]:
     """Evaluates all 6 methods on both Overall and multi_hop_bridge slices."""
     bridge_mask = [len(r["path"]) - 2 > len(r["required"]) for r in records]
     bridge_recs = [r for r, m in zip(records, bridge_mask) if m]
 
-    all_trajs = prepare_trajectories(records, bip, gt, feat_dim=256)
-    bridge_trajs = prepare_trajectories(bridge_recs, bip, gt, feat_dim=256)
+    eff_dim = int(full_model.feat_dim)
+    all_trajs = prepare_trajectories(records, bip, gt, feat_dim=eff_dim, encoder=encoder)
+    bridge_trajs = prepare_trajectories(bridge_recs, bip, gt, feat_dim=eff_dim, encoder=encoder)
 
     methods: List[Tuple[str, str, int, float, Optional[int]]] = [
         ("greedy_cosine", "cosine", 1, 0.0, -1),
@@ -148,8 +157,8 @@ def evaluate_split(
             continue
 
         if kind == "cosine":
-            tf_acc_all = _eval_cosine_teacher_forced(records, bip)
-            tf_acc_br = _eval_cosine_teacher_forced(bridge_recs, bip)
+            tf_acc_all = _eval_cosine_teacher_forced(records, bip, encoder=encoder)
+            tf_acc_br = _eval_cosine_teacher_forced(bridge_recs, bip, encoder=encoder)
             mae_all, mae_br = None, None
         else:
             mdl = no_gnn_model if kind == "no_gnn" else full_model
@@ -165,7 +174,7 @@ def evaluate_split(
         for rec in records:
             if kind == "cosine":
                 pred_path, exp = greedy_cosine_rollout(
-                    bip, rec["start"], rec["end"], rec.get("prompt_text", "")
+                    bip, rec["start"], rec["end"], rec.get("prompt_text", ""), encoder=encoder
                 )
             else:
                 mdl = no_gnn_model if kind == "no_gnn" else full_model
@@ -181,6 +190,7 @@ def evaluate_split(
                     alpha_h=alpha_h,
                     h_cache=hc,
                     top_k_override=tk_ovr,
+                    encoder=encoder,
                 )
             ok = _is_plan_valid(rec, pred_path, bip)
             succ_flags.append(ok)
@@ -239,27 +249,42 @@ def main() -> None:
     parser.add_argument("--ckpt", type=str, default="models/gnn/bipartite_astar_gnn.pt")
     parser.add_argument("--no-gnn-ckpt", type=str, default="models/gnn/ablation_no_gnn.pt")
     parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    parser.add_argument("--encoder", type=str, default=None, choices=[None, "hash", "dense", "hybrid"])
+    parser.add_argument("--embedder-model", type=str, default=None)
+    parser.add_argument("--cache-db", type=str, default=None)
     parser.add_argument("--out", type=str, default="reports/gnn_eval.json")
     args = parser.parse_args()
 
     dev = resolve_device(args.device)
-    full_model, _ = _load_checkpoint(args.ckpt, dev)
+    full_model, full_cfg = _load_checkpoint(args.ckpt, dev)
     no_gnn_model = _load_checkpoint(args.no_gnn_ckpt, dev)[0] if os.path.exists(args.no_gnn_ckpt) else None
+
+    enc_type = args.encoder or full_cfg.get("encoder_type", "hash")
+    emb_model = args.embedder_model or full_cfg.get("embedder_model")
+    enc = build_feature_encoder(
+        encoder_type=enc_type,
+        feat_dim=int(full_cfg["feat_dim"]),
+        embedder_model=emb_model,
+        device=args.device,
+        cache_db_path=args.cache_db,
+        hash_dim=int(full_cfg.get("hash_dim", 256)),
+        dense_weight=float(full_cfg.get("dense_weight", 0.75)),
+    )
 
     mod_dir = args.trees_dir if args.trees_dir is not None else args.modules_dir
     data = load_lattice(db_path=args.db, modules_dir=mod_dir)
     train_domains = set(data.fn_domain.values()) - HELD_OUT
 
-    val_bip = build_bipartite(data, domains=train_domains)
+    val_bip = build_bipartite(data, domains=train_domains, feat_dim=enc.dim, encoder=enc)
     val_gt = build_graph_tensors(val_bip, top_k=16, device=dev)
     val_recs = load_jsonl(os.path.join(args.data_dir, "val.jsonl"))
 
-    test_bip = build_bipartite(data, domains=None)
+    test_bip = build_bipartite(data, domains=None, feat_dim=enc.dim, encoder=enc)
     test_gt = build_graph_tensors(test_bip, top_k=16, device=dev)
     test_recs = load_jsonl(os.path.join(args.data_dir, "test_heldout.jsonl"))
 
-    val_res = evaluate_split("val", val_recs, val_bip, val_gt, full_model, no_gnn_model)
-    test_res = evaluate_split("test_heldout", test_recs, test_bip, test_gt, full_model, no_gnn_model)
+    val_res = evaluate_split("val", val_recs, val_bip, val_gt, full_model, no_gnn_model, encoder=enc)
+    test_res = evaluate_split("test_heldout", test_recs, test_bip, test_gt, full_model, no_gnn_model, encoder=enc)
 
     _print_table("VAL (In-Domain, 12 domains)", "overall", val_res)
     _print_table("VAL (In-Domain, 12 domains)", "multi_hop_bridge", val_res)

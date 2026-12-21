@@ -25,6 +25,11 @@ def main() -> None:
     parser.add_argument("--batch-trajs", type=int, default=40)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    parser.add_argument("--encoder", type=str, default="hash", choices=["hash", "dense", "hybrid"])
+    parser.add_argument("--embedder-model", type=str, default=None)
+    parser.add_argument("--cache-db", type=str, default=None)
+    parser.add_argument("--hash-dim", type=int, default=256)
+    parser.add_argument("--dense-weight", type=float, default=0.75)
     parser.add_argument("--ablation", type=str, default=None, choices=[None, "no_gnn"])
     parser.add_argument("--out", type=str, default=None)
     args = parser.parse_args()
@@ -47,6 +52,11 @@ def main() -> None:
         seed=args.seed,
         ablation=args.ablation,
         device=args.device,
+        encoder_type=args.encoder,
+        embedder_model=args.embedder_model,
+        cache_db_path=args.cache_db,
+        hash_dim=args.hash_dim,
+        dense_weight=args.dense_weight,
     )
 
 

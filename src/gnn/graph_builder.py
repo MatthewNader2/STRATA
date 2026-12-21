@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -23,65 +22,12 @@ from schema import TOP_CARRIERS, TOP_STATES, derive_value_class, get_attr, norma
 from type_system import CarrierLattice
 from universe_db import ensure_universe_compiled, load_compiled_universe
 
+from .features import FeatureEncoder, HashFeatureEncoder, _tokenize_identifier, hash_features
+
 TypeStateKey = Tuple[str, str]
 _VOID_CARRIERS: Set[str] = {"void", "unit", "none", "nonetype", ""}
 _TOP_CARRIERS_LOWER: Set[str] = {str(c).strip().lower() for c in TOP_CARRIERS if str(c or "").strip()}
 _TOP_STATES_LOWER: Set[str] = {"", "any"} | {str(s).strip().lower() for s in TOP_STATES if str(s or "").strip()}
-
-
-def _tokenize_identifier(text: str) -> List[str]:
-    """Splits camelCase, snake_case, and punctuated text into lowercase alphanumeric tokens."""
-    tokens: List[str] = []
-    buf: List[str] = []
-    n = len(text or "")
-    for i, ch in enumerate(text or ""):
-        if not ch.isalnum():
-            if buf:
-                tokens.append("".join(buf).lower())
-                buf.clear()
-            continue
-        if buf:
-            prev = buf[-1]
-            if (
-                (prev.islower() and ch.isupper())
-                or (prev.isupper() and ch.isupper() and i + 1 < n and text[i + 1].islower())
-                or (prev.isalpha() and ch.isdigit())
-                or (prev.isdigit() and ch.isalpha())
-            ):
-                tokens.append("".join(buf).lower())
-                buf = [ch]
-                continue
-        buf.append(ch)
-    if buf:
-        tokens.append("".join(buf).lower())
-    return tokens
-
-
-def hash_features(text: str, dim: int = 256) -> np.ndarray:
-    """Deterministic L2-normalized blake2b feature hashing over tokens and character trigrams."""
-    vec = np.zeros(dim, dtype=np.float32)
-    tokens = _tokenize_identifier(text or "")
-    if not tokens:
-        return vec
-
-    features: List[Tuple[str, float]] = []
-    for tok in tokens:
-        features.append((f"tok:{tok}", 1.0))
-        if len(tok) >= 3:
-            for i in range(len(tok) - 2):
-                features.append((f"tri:{tok[i:i + 3]}", 0.35))
-
-    for feat, weight in features:
-        digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
-        val = int.from_bytes(digest, "little", signed=False)
-        idx = val % dim
-        sign = 1.0 if ((val >> 63) & 1) == 0 else -1.0
-        vec[idx] += sign * weight
-
-    norm = float(np.linalg.norm(vec))
-    if norm > 0.0:
-        vec /= norm
-    return vec
 
 
 def _slot_ts_key(slot: Any, mod: str) -> TypeStateKey:
@@ -361,6 +307,7 @@ def build_bipartite(
     data: LatticeData,
     domains: Optional[Set[str]] = None,
     feat_dim: int = 256,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> BipartiteGraph:
     """Constructs the inductive bipartite function-typestate graph for the given modules."""
     domain_filter = {d.strip().lower() for d in domains} if domains is not None else None
@@ -462,24 +409,25 @@ def build_bipartite(
         for cid in fn_nodes
     }
 
+    enc: FeatureEncoder = encoder if encoder is not None else HashFeatureEncoder(dim=feat_dim)
+    eff_dim = int(enc.dim)
+
     fn_features = (
-        np.stack([hash_features(data.fn_text[cid], dim=feat_dim) for cid in fn_nodes]).astype(np.float32)
+        enc.encode_batch([data.fn_text[cid] for cid in fn_nodes], mode="document").astype(np.float32)
         if fn_nodes
-        else np.zeros((0, feat_dim), dtype=np.float32)
+        else np.zeros((0, eff_dim), dtype=np.float32)
     )
+    ts_texts = [
+        f"base:{t} state:{s} "
+        + " ".join(_tokenize_identifier(t))
+        + " "
+        + " ".join(_tokenize_identifier(s))
+        for t, s in ts_nodes
+    ]
     ts_features = (
-        np.stack([
-            hash_features(
-                f"base:{t} state:{s} "
-                + " ".join(_tokenize_identifier(t))
-                + " "
-                + " ".join(_tokenize_identifier(s)),
-                dim=feat_dim,
-            )
-            for t, s in ts_nodes
-        ]).astype(np.float32)
+        enc.encode_batch(ts_texts, mode="document").astype(np.float32)
         if ts_nodes
-        else np.zeros((0, feat_dim), dtype=np.float32)
+        else np.zeros((0, eff_dim), dtype=np.float32)
     )
 
     return BipartiteGraph(
