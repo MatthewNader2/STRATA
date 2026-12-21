@@ -218,5 +218,47 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 | `bipartite_gnn_no_topk (B=6)` | **94.7%** | 90.8% | **89.4%** | **95.0%** | **94.0%** | 91.9% | 52.56 |
 | `bipartite_gnn_full (B=6)` | 94.5% | 90.6% | **89.4%** | **95.0%** | **94.0%** | **92.6%** | 54.14 |
 
+---
+
+## 8. Milestone 4: Pluggable Encoders, Fast Option E Adapter, Blind SDKs, & Live `CategoricalPlanner` Eval
+
+* **Code Added:**
+  * Pluggable encoders (`hash`, `dense` with STRATA's SQLite float16 `PersistentEmbeddingCache`, `hybrid`): [`src/gnn/features.py`](../src/gnn/features.py)
+  * Fast static (`mode="fast"`) & trajectory-aware (`score_step`, `observe_selection`, `reset`) Option E adapter: [`src/gnn/strata_adapter.py`](../src/gnn/strata_adapter.py)
+  * Blind-SDK + live `CategoricalPlanner` evaluation CLI: [`tools/eval_gnn_strata.py`](../tools/eval_gnn_strata.py) (`reports/gnn_strata_eval.json`)
+  * Single-command Colab GPU encoder & `10k`-node `Top-K` scaling suite: [`tools/run_gnn_colab_suite.py`](../tools/run_gnn_colab_suite.py)
+
+### Part A: Zero-Shot Unseen Blind-SDK Pathfinding (`seed=0`, exhaustive paths len 3–6, no retraining)
+| SDK | Morphs | Tasks (Bridge) | `greedy_cosine` PlanSucc / ExactOpt | `ablation_no_gnn (B=6)` PlanSucc / ExactOpt | `bipartite_gnn_no_h (B=6)` PlanSucc / ExactOpt | `bipartite_gnn_full (B=6)` PlanSucc / ExactOpt |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `aetheris` | 15 | 85 (40) | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| `cryopulse` | 11 | 58 (27) | 100.0% / 96.6% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| `helioflux` | 9 | 16 (8) | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| **Aggregate** | **35** | **159 (75)** | **100.0% / 98.7%** (`0.11 ms/q`) | **100.0% / 100.0%** (`2.05 ms/q`) | **100.0% / 100.0%** (`1.76 ms/q`) | **100.0% / 100.0%** (`2.88 ms/q`) |
+
+*Note: the three fixture SDKs are compact (`9–15` morphisms, `7–14` edges), so this confirms zero-shot schema/graph portability rather than stress-testing carrier hubs.*
+
+### Part B: Live STRATA v2.0 `CategoricalPlanner` Option E Disambiguation (`N=30` docstring-only workflows, hash retriever)
+| Arm | DerivOK | Ambiguity Refusals | ExactMid (Accepted) | AST-Valid Emitted | Scorer Calls | Mean Scorer ms/call | Mean Planner ms/q |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `retriever_only` | 13.3% | 2 | 9.6% | 6.7% | 0 | 0.00 | 2.02 |
+| `retriever_gnn_fast` | **20.0%** | **0** | **15.1%** | **13.3%** | 32 | **0.28** | **2.28** |
+| `retriever_gnn_full` | **20.0%** | **0** | **15.1%** | **13.3%** | 32 | 1.53 | 3.65 |
+
+*Honest refusal breakdown for `retriever_gnn_fast`/`full`: `UNCOMPOSABLE_TYPES: 17`, `UNDER_SPECIFIED: 6`, `MISSING_EXTERNAL_ASSET: 1` (upstream hash retrieval / ungrounded literal config parameters; `AMBIGUITY` dropped from `2` to `0`). `mode="fast"` scores **5.4× faster** than `mode="full"` (`0.28 ms/call` vs. `1.53 ms/call`, adding only `0.26 ms/query` total planner latency).*
+
+### Colab GPU Next Step (`hash` vs. `dense` vs. `hybrid` + `10k`-node `Top-K` Scaling)
+Open [`benchmarks/STRATA_GNN_Colab_Benchmark.ipynb`](../benchmarks/STRATA_GNN_Colab_Benchmark.ipynb) in Google Colab (T4 / L4 / A100 GPU), or run the CLI directly:
+
+```bash
+python tools/run_gnn_colab_suite.py \
+  --device cuda \
+  --encoders hash dense hybrid \
+  --embedder-model BAAI/bge-small-en-v1.5 \
+  --epochs 12 --dagger-epochs 4 --seed 0 \
+  --scale-test --scale-nodes 10000 \
+  --out reports/gnn_colab_suite.json
+```
+
 
 

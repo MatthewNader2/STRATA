@@ -8,6 +8,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from .features import FeatureEncoder
 from .graph_builder import BipartiteGraph
 from .model import (
     BipartiteAStarGNN,
@@ -23,9 +24,12 @@ def greedy_cosine_rollout(
     end: str,
     prompt_text: str,
     max_steps: int = 10,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> Tuple[List[str], int]:
     """Parameter-free local cosine baseline over valid fn_adj edges."""
-    clause_vecs = encode_prompt_clauses(prompt_text, feat_dim=bip.fn_features.shape[1]).numpy()
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=bip.fn_features.shape[1], encoder=encoder
+    ).numpy()
     n_clauses = len(clause_vecs)
     end_vec = bip.fn_features[bip.fn_to_idx[end]]
 
@@ -69,6 +73,7 @@ def gnn_beam_search(
     max_steps: int = 10,
     h_cache: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
     top_k_override: Optional[int] = -1,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> Tuple[List[str], int]:
     """
     Beam / A* search guided by BipartiteAStarGNN over STRATA's symbolic fn_adj gate.
@@ -78,7 +83,9 @@ def gnn_beam_search(
     device = gt.device
     h_fn, h_ts = h_cache if h_cache is not None else model.encode_graph(gt)
 
-    clause_vecs = encode_prompt_clauses(prompt_text, feat_dim=model.feat_dim, device=device)
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=model.feat_dim, device=device, encoder=encoder
+    )
     n_clauses = int(clause_vecs.shape[0])
     end_idx = bip.fn_to_idx[end]
     start_idx = bip.fn_to_idx[start]

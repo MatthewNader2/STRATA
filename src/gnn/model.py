@@ -11,7 +11,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .graph_builder import BipartiteGraph, hash_features
+from .features import FeatureEncoder, HashFeatureEncoder
+from .graph_builder import BipartiteGraph
 
 
 def resolve_device(device: str = "auto") -> torch.device:
@@ -131,16 +132,19 @@ def encode_prompt_clauses(
     prompt_text: str,
     feat_dim: int = 256,
     device: str | torch.device = "cpu",
+    encoder: Optional[FeatureEncoder] = None,
 ) -> torch.Tensor:
-    """Splits prompt_text on ', then ' and encodes each clause with hash_features."""
+    """Splits prompt_text on ', then ' and encodes each clause with the active FeatureEncoder."""
     dev = torch.device(device)
+    enc: FeatureEncoder = encoder if encoder is not None else HashFeatureEncoder(dim=feat_dim)
+    eff_dim = int(enc.dim)
     stripped = (prompt_text or "").strip()
     if not stripped:
-        return torch.zeros((0, feat_dim), dtype=torch.float32, device=dev)
+        return torch.zeros((0, eff_dim), dtype=torch.float32, device=dev)
     clauses = [c.strip() for c in stripped.split(", then ") if c.strip()]
     if not clauses:
-        return torch.zeros((0, feat_dim), dtype=torch.float32, device=dev)
-    arr = np.stack([hash_features(c, dim=feat_dim) for c in clauses]).astype(np.float32)
+        return torch.zeros((0, eff_dim), dtype=torch.float32, device=dev)
+    arr = enc.encode_batch(clauses, mode="query").astype(np.float32)
     return torch.from_numpy(arr).to(device=dev, dtype=torch.float32)
 
 
