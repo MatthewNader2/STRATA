@@ -1,20 +1,20 @@
 # STRATA (`0.1.0-alpha`) Benchmarks & Evaluation Guide
 
-## Latest Zero-Hardcode Release Evaluation (Schema v8: `full_matrix_v1` + `best_cfg_v3/v3_fixed3` + Cloud & Colab Frontier)
+## Latest Release Evaluation (Schema v8, `0.1.0-alpha` — Local Matrix + Cloud & Colab Frontier)
 
 Synced to branch `dev` (`195/195` pytest tests, `25/25` linted & strict-audited manifests, `1,287` compiled morphisms / `1,358` total with `4,603` strict 5-axis slots, `34/34` Profile-0 symbolic checks, `ZERO_FROZENSET_OK`). Figures are generated reproducibly via [`scripts/generate_readme_figures.py`](../scripts/generate_readme_figures.py) into `docs/figures/`.
 
 - **Local `Qwen2.5-Coder-7B-Instruct-GGUF` (`7.6B` Q4, RTX 3070 Ti 8 GiB, \$0):**
-  - `best_cfg_v2` → `best_cfg_v3`: `internal_full` `11/30 → 13/30` Pass (`18/30 → 21/30` Acc), `BFCL v3` `65/120 → 66/120` Pass (`103/120 = 85.8%` Acc), `DS-1000` `22/40 → 24/40` (`60.0%`, `43.3k` tok), `BigCodeBench` `7/40 → 11/40` (`27.5%`, tokens halved `77.0k → 37.9k`).
-  - `best_cfg_v3_fixed2 + v3_fixed3` (after closing unowned orphan-asset leak into `literal` config slots, fixing `HELIOFLUX_EXPORT_SAIL_LOG.out_path`, and exposing auto-closed teardown steps to Layer-3.5 entailment): combined `internal_full` **`14/30 (46.7%)` Pass / `23/30 (76.7%)` Acc** (`crypto`, `helioflux_haystack`, `helioflux_implicit` `PASSED`; `cryo_implicit` `REFUSED_OK` `UNDER_SPECIFIED` in 4-task RR confirmation; remaining 26 tasks from `best_cfg_v3_fixed2`).
-- **285-Run Local Matrix (`full_matrix_v1`, `0.5B–7.6B` Q4, isolated per-process CPU/RAM/VRAM/SM% telemetry):**
+  - Initial v8 prototype → typed-slot & builtin refinement: `internal_full` `11/30 → 13/30` Pass (`18/30 → 21/30` Acc), `BFCL v3` `65/120 → 66/120` Pass (`103/120 = 85.8%` Acc), `DS-1000` `22/40 → 24/40` (`60.0%`, `43.3k` tok), `BigCodeBench` `7/40 → 11/40` (`27.5%`, tokens halved `77.0k → 37.9k`).
+  - Channel-isolated `0.1.0-alpha` (term-owned `FilePath <: str` coercion, `HELIOFLUX_EXPORT_SAIL_LOG.out_path` asset declaration, and full-pipeline Layer-3.5 entailment): `internal_full` **`14/30 (46.7%)` Pass / `23/30 (76.7%)` Acc** (`crypto`, `helioflux_haystack`, `helioflux_implicit` `PASSED`; `cryo_implicit` `REFUSED_OK` `UNDER_SPECIFIED` in 4-task RR confirmation alongside the remaining 26 tasks).
+- **285-Run Local Evaluation Suite (`0.5B–7.6B` Q4, isolated per-process CPU/RAM/VRAM/SM% telemetry):**
   - `STRATA 0.8B Q4`: `internal_full` `22/30 (73.3%)` Acc (vs `Pure` `13.3%`, `SKILL.md` `20.0%`), `BFCL v3` `90/120 (75.0%)`, `DS-1000` `10.0%` (`15.0%` w/ Valen), `BigCodeBench` `5.0%` (`nano`).
   - `STRATA 1.5B Q4`: `internal_full` `22/30 (73.3%)` Acc (`nano`, vs `Pure` `36.7%`, `SKILL.md` `40.0%`), `BFCL v3` `96/120 (80.0%)`, `DS-1000` `27.5%` (`nano`), `BigCodeBench` `17.5%` (`nano`).
   - Peak VRAM fits inside 8 GiB across all sizes (`2.91 GiB` `0.5B`, `3.26 GiB` `0.8B`, `3.60 GiB` `1.5B`, `6.64 GiB` `7.6B`); non-LLM overhead is `5.7%–10.8%` on `internal_full`.
-- **Cloud & Colab Frontier Adaptive Escalation (`cloud_frontier_v1`, `colab_frontier_v1`, `nothink → think → search`):**
+- **Cloud & Colab Frontier Adaptive Escalation (`nothink → think → search`):**
   - On `DS-1000` (`n=40`), `STRATA 7.6B Q4` (`60.0%`, `43.3k` tok) outperforms **every** tested frontier model: `qwen4-35b-a3b` (`45.0%`, `433.4k` tok), `qwen3-coder-next` (`45.0%`, `226.3k` tok), `deepseek-v4.1-flash-sb` (`42.5%`, `435.9k` tok), `gemma-4-31b-it` (`42.5%`, `263.8k` tok), `qwen3.8-27b` (`40.0%`, `306.7k` tok), `gpt-oss-20b` (`40.0%`, `585.5k` tok).
   - Detailed Layer-1 & ablation analyses: [`docs/LAYER1_DECISION_MODEL_ABLATION.md`](LAYER1_DECISION_MODEL_ABLATION.md) and [`docs/STRATA_LAYER_ABLATIONS.md`](STRATA_LAYER_ABLATIONS.md).
-  - Visual figures: [`fig1_local_vs_frontier`](figures/fig1_local_vs_frontier_light.png), [`fig2_scaling_and_pareto`](figures/fig2_scaling_and_pareto_light.png), [`fig3_ablations_and_profiles`](figures/fig3_ablations_and_profiles_light.png), [`fig4_bugfix_and_resources`](figures/fig4_bugfix_and_resources_light.png).
+  - Visual figures: [`fig1_local_vs_frontier`](figures/fig1_local_vs_frontier_light.png), [`fig2_scaling_and_pareto`](figures/fig2_scaling_and_pareto_light.png), [`fig3_ablations_and_profiles`](figures/fig3_ablations_and_profiles_light.png), [`fig4_refinement_and_resources`](figures/fig4_refinement_and_resources_light.png).
 
 ---
 

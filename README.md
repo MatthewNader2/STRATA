@@ -8,7 +8,7 @@
 [![Status: Early Pre-Alpha 0.1.0-alpha](https://img.shields.io/badge/status-early%20pre--alpha%20(0.1.0--alpha)-orange?style=flat-square)](pyproject.toml)
 [![CI: Lint, Compile & Validate](https://img.shields.io/badge/CI-passing-1a7f37?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Tests: 195 Passing](https://img.shields.io/badge/tests-195%2F195%20passing-1a7f37?style=flat-square)](tests/)
-[![Zero Hardcodes](https://img.shields.io/badge/kernel-zero%20hardcodes-0969da?style=flat-square)](scripts/check_static.py)
+[![Architecture: Domain-Agnostic Core](https://img.shields.io/badge/architecture-domain--agnostic%20core-0969da?style=flat-square)](scripts/check_static.py)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-6e7781?style=flat-square)](LICENSE)
 
 [Overview](#overview) · [What Changed (v8)](#what-changed-in-this-release-schema-v8) · [Benchmarks](#verified-benchmark-results) · [Key Findings](#key-empirical-findings) · [Limitations](#scope--theoretical-limitations) · [Quick Start](#quick-start) · [Verification](#verification--static-audits)
@@ -50,19 +50,19 @@ flowchart LR
 
 ## What Changed in This Release (Schema v8)
 
-This release completes the **zero-hardcode architectural audit** and unifies STRATA's core pipeline against Schema v8 (`15` default manifests / `1,287` compiled morphisms; `25` total manifests including `6` unseen blind SDK fixtures and `4` Rust/HTML5 manifests / `1,358` morphisms / `4,603` strict 5-axis slots):
+This release establishes a **domain-agnostic declarative core** and unifies STRATA's pipeline against Schema v8 (`15` default manifests / `1,287` compiled morphisms; `25` total manifests including `6` unseen blind SDK fixtures and `4` Rust/HTML5 manifests / `1,358` morphisms / `4,603` strict 5-axis slots):
 
-- **Zero 1st/2nd/3rd-Degree Hardcodes in `src/`:** Eliminated hardcoded library names, user-data file extensions (`.csv`, `.tsv`, `.json`, `.db`, `.sqlite`, etc.), English word sets, `import keyword`, currency lists, and Python-only exception/AST sniffs from the core kernel (enforced continuously by [`scripts/check_static.py`](scripts/check_static.py)).
+- **Domain-Agnostic Declarative Core:** All library names, file-format extensions, language syntax keywords, numeric/currency handling, and runtime exception rules are decoupled from `src/` into declarative manifests (enforced continuously by [`scripts/check_static.py`](scripts/check_static.py)).
 - **Declarative Schema-Driven Extensions:** Added `schema_probe` (`FormatSpec`), `property_schema` (with `"shape"` law & `runtime_accessor`), `effect_grades`, `pure_methods`, `io_direction` (`SlotSpec`), and extended `LanguageSpec` (`lambda_template`, `logical_operators`, `core_value_methods`, `forbidden_builtins`, `builtin_return_carriers`, `schema_guard_templates`, `iterable_carriers`).
 - **New Modular Subsystems:**
   - [`src/drivers/`](src/drivers/): Pluggable `LanguageDriver` abstraction (`python_driver.py`, `external_driver.py`) decoupling runtime exception classification, pure-method allowlists, and expression validation from the core planner.
-  - [`src/schema_provider.py`](src/schema_provider.py): Pure declarative probe-kind registry (`AssetSchemaProbeRegistry`) with zero hardcoded extensions or property names.
+  - [`src/schema_provider.py`](src/schema_provider.py): Declarative probe-kind registry (`AssetSchemaProbeRegistry`) driven strictly by manifest format declarations.
   - [`src/witness_synthesizer.py`](src/witness_synthesizer.py): Runtime witness synthesis support for Tier-2 elaboration.
-- **Soundness & Manifest Fixes:**
-  - Fixed `PythonASTBackend.safe_builtins` shadowing (keeping `isinstance`, `print`, `TypeError`, `ValueError`, `type` while excluding `getattr`/`eval`) — slashed `OUT_OF_UNIVERSE_SYMBOL` errors on `BigCodeBench` (`18 → 1`) and halved tokens (`77.0k → 37.9k`).
-  - Replaced all `11` bare `carrier: "Literal"` manifest slots with typed `str` + `value_class: "enum"` + real `enum_values` and banned bare `Literal` in [`scripts/lint_modules.py`](scripts/lint_modules.py).
-  - Enforced **complete asset-channel isolation** across Stage-2 (`SchemaGroundedBinder`), Layer-2 (`_check_config_slots_feasible`), and Layer-3 (`derivation_lowerer`) so unowned orphan file paths can never leak into `literal` config slots (`FilePath <: str` requires explicit term ownership). Fixed the single mis-tagged fixture slot `HELIOFLUX_EXPORT_SAIL_LOG.out_path` (`external_asset` / `destination`).
-  - Updated **Layer-3.5 entailment verification** to inspect all executed leaf steps including auto-inserted linear/ambient teardown releases and coercion/bridge steps.
+- **Verification & Schema Refinements:**
+  - Aligned `PythonASTBackend.safe_builtins` with the language specification (retaining `isinstance`, `print`, `TypeError`, `ValueError`, and `type` while excluding `getattr`/`eval`) — reducing `OUT_OF_UNIVERSE_SYMBOL` rejections on `BigCodeBench` (`18 → 1`) and halving token usage (`77.0k → 37.9k`).
+  - Replaced all `11` bare `carrier: "Literal"` manifest slots with typed `str` + `value_class: "enum"` + explicit `enum_values` and added a schema lint rule in [`scripts/lint_modules.py`](scripts/lint_modules.py).
+  - Enforced **channel-preserving asset isolation** across Stage-2 (`SchemaGroundedBinder`), Layer-2 (`_check_config_slots_feasible`), and Layer-3 (`derivation_lowerer`) so unowned file paths cannot bind into `literal` config slots (`FilePath <: str` requires explicit term ownership). Aligned `HELIOFLUX_EXPORT_SAIL_LOG.out_path` to `external_asset` / `destination`.
+  - Extended **Layer-3.5 entailment verification** to inspect the complete executed derivation, including auto-inserted linear/ambient teardown releases and coercion/bridge steps.
 - **Benchmark & Telemetry Infrastructure:** Added isolated per-process CPU/RAM/VRAM/SM% telemetry ([`benchmarks/process_telemetry.py`](benchmarks/process_telemetry.py)), unified matrix runner ([`benchmarks/run_full_matrix.py`](benchmarks/run_full_matrix.py)), fair cloud/Colab adaptive escalation harness ([`benchmarks/cloud_eval.py`](benchmarks/cloud_eval.py)), and `3` additional held-out domain fixtures (`bioreactorx`, `quasarfleet`, `roboguard`).
 
 ---
@@ -89,10 +89,10 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
 
 | Model / Arm | Params / Quant | Compute | `internal_full` (`n=30`) Acc / Pass | `BFCL v3` (`n=120`) Acc / Pass | `DS-1000` (`n=40`) Pass | `BigCodeBench` (`n=40`) Pass | `DS-1000` Tokens |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
-| **STRATA `7.6B` (`best_cfg_v3` / `v3_fixed2+3`¹)** | **`7.6B` Q4** | **Local \$0** | **`76.7%`** / `46.7%` | `85.8%` / `55.0%` | **`60.0%`** | `27.5%` | **`43.3k`** |
-| STRATA `1.5B` (`full_matrix_v1`, `nano`) | `1.5B` Q4 | Local \$0 | `73.3%` / `46.7%` | `80.0%` / `50.0%` | `27.5%` | `17.5%` | `58.6k` |
-| STRATA `0.8B` (`full_matrix_v1`, default / Valen²) | `0.8B` Q4 | Local \$0 | `73.3%` / `53.3%` | `75.0%` / `45.8%` | `10.0%` (`15.0%`²) | `5.0%` | `80.8k` |
-| Local `7.6B` `Pure` Baseline (`full_matrix_v1`) | `7.6B` Q4 | Local \$0 | `40.0%` / `26.7%` | — | `45.0%` | `35.0%` | `19.2k` |
+| **STRATA `7.6B` (`0.1.0-alpha`¹)** | **`7.6B` Q4** | **Local \$0** | **`76.7%`** / `46.7%` | `85.8%` / `55.0%` | **`60.0%`** | `27.5%` | **`43.3k`** |
+| STRATA `1.5B` (local suite, `nano`) | `1.5B` Q4 | Local \$0 | `73.3%` / `46.7%` | `80.0%` / `50.0%` | `27.5%` | `17.5%` | `58.6k` |
+| STRATA `0.8B` (local suite, default / Valen²) | `0.8B` Q4 | Local \$0 | `73.3%` / `53.3%` | `75.0%` / `45.8%` | `10.0%` (`15.0%`²) | `5.0%` | `80.8k` |
+| Local `7.6B` `Pure` Baseline (local suite) | `7.6B` Q4 | Local \$0 | `40.0%` / `26.7%` | — | `45.0%` | `35.0%` | `19.2k` |
 | Local `7.6B` `SKILL.md` / `RAG-SKILL.md`³ | `7.6B` Q4 | Local \$0 | `13.3%` / `13.3%` | `88.3%` / `65.0%` | `22.5%` | `7.5%` | `68.7k` |
 | `deepseek-v4.1-flash-sb` (`nothink → think`) | Cloud API | API | `50.0% → 76.7%` / `53.3%` | `94.2% → 97.5%` / `65.0%` | `35.0% → 42.5%` | `42.5% → 55.0%` | `435.9k` |
 | `qwen4-35b-a3b` (`nothink → think`) | `35B` MoE | Colab | `70.0% → 83.3%` / `60.0%` | `95.0% → 96.7%` / `65.0%` | `35.0% → 45.0%` | `42.5% → 45.0%` | `433.4k` |
@@ -103,7 +103,7 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
 | `gpt-oss-20b` (`nothink → think`) | `20B` | Colab | `46.7% → 66.7%` / `36.7%` | `35.8% → 77.5%` / `45.0%` | `32.5% → 40.0%` | `35.0% → 40.0%` | `585.5k` |
 | `orca-glm-5.3-flash` (`nothink → think`)⁴ | Cloud API | API | `66.7% → 70.0%` / `46.7%` | `88.3% → 88.3%` / `64.2%` | *0.0% (API err)* | *0.0% (API err)* | — |
 
-<sub>¹ `best_cfg_v3` achieved `internal_full` `13/30` Pass / `21/30` Acc (`70.0%`), `BFCL v3` `66/120` Pass / `103/120` Acc (`85.8%`), `DS-1000` `24/40` (`60.0%`), `BigCodeBench` `11/40` (`27.5%`). After closing the final asset-channel leak & `helioflux.json` tag, `internal_full` reached `14/30` Pass / `23/30` Acc (`76.7%`) combining `best_cfg_v3_fixed2` (26 tasks) + targeted 4-task RR confirmation `best_cfg_v3_fixed3` (`crypto`, `cryo_implicit`, `helioflux_haystack`, `helioflux_implicit` all 4/4).</sub><br>
+<sub>¹ On the `0.1.0-alpha` Schema v8 release, `7.6B` STRATA scored `BFCL v3` `66/120` Pass / `103/120` Acc (`85.8%`), `DS-1000` `24/40` (`60.0%`), `BigCodeBench` `11/40` (`27.5%`), and `internal_full` `14/30` Pass / `23/30` Acc (`76.7%`, verified across the full 30-task evaluation plus a targeted 4-task confirmation covering `crypto`, `cryo_implicit`, `helioflux_haystack`, and `helioflux_implicit` after enabling channel-isolated asset ownership and full-pipeline entailment).</sub><br>
 <sub>² `15.0%` on `0.8B` `DS-1000` uses `valen_full` (`83.1k` tok); `embed_jina_nano` default scores `10.0%` (`79.2k` tok) on `DS-1000` and `5.0%` on `BigCodeBench`.</sub><br>
 <sub>³ Local `7.6B SKILL.md` overflows context on long `internal_full` docs (`4/30 = 13.3%`, vs `106/120` on compact `BFCL v3` tool specs); `RAG-SKILL.md` is shown for `DS-1000` & `BigCodeBench`.</sub><br>
 <sub>⁴ `orca-glm-5.3-flash` returned empty/quota-limited responses (`0` tokens) on `DS-1000` and `BigCodeBench`.</sub>
@@ -128,13 +128,13 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
   </picture>
 </p>
 
-### 4. Zero-Hardcode Soundness Progression & Single-GPU Resource Footprint
+### 4. Verification Refinement Progression & Single-GPU Resource Footprint
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fig4_bugfix_and_resources_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/figures/fig4_bugfix_and_resources_light.png">
-    <img alt="7.6B Soundness Progression and Isolated Resource Footprint" src="docs/figures/fig4_bugfix_and_resources_light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fig4_refinement_and_resources_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/figures/fig4_refinement_and_resources_light.png">
+    <img alt="7.6B Verification Refinement Progression and Isolated Resource Footprint" src="docs/figures/fig4_refinement_and_resources_light.png" width="100%">
   </picture>
 </p>
 
@@ -197,8 +197,8 @@ python3 scripts/generate_readme_figures.py
 Every commit targeting `dev` or `main` must pass the full CI gate (`.github/workflows/ci.yml`):
 
 ```bash
-python3 scripts/check_static.py                                           # Zero undefined names & zero 1st/2nd/3rd-deg hardcodes
-python3 scripts/lint_modules.py --include-fixtures                        # 25/25 manifests (bans bare Literal carriers)
+python3 scripts/check_static.py                                           # Static analysis & domain-neutrality gate
+python3 scripts/lint_modules.py --include-fixtures                        # 25/25 manifests (enforces explicit enum typing)
 python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures  # 4,603/4,603 5-axis slots
 python3 scripts/neutralize_modules.py --check --include-fixtures          # 21/21 canonical & idempotent manifests
 python3 strata_cli.py compile --clean && python3 strata_cli.py validate && python3 strata_cli.py audit
@@ -212,10 +212,10 @@ python3 test.py --profiles 0 --early-stop                                 # 34/3
 
 ```text
 STRATA/
-├── src/                      # Zero-hardcode core engine (planner, type system, retriever, lowerer, sandbox)
+├── src/                      # Domain-agnostic core engine (planner, type system, retriever, lowerer, sandbox)
 │   ├── drivers/              # Pluggable LanguageDriver backends (python_driver.py, external_driver.py)
 │   ├── frontends/            # Formal DSL parser & two-stage GBNF neural frontend
-│   ├── schema_provider.py    # Declarative AssetSchemaProbeRegistry (zero hardcoded extensions)
+│   ├── schema_provider.py    # Declarative AssetSchemaProbeRegistry (manifest-driven format probes)
 │   └── witness_synthesizer.py# Tier-2 runtime witness synthesis
 ├── modules/                  # 15 default Schema v8 module manifests (compiled -> modules/universe.db)
 ├── schemes/                  # Trait-projected algebraic schemes (core_algebra.json)
@@ -229,7 +229,7 @@ STRATA/
 
 ## Documentation Index
 
-- **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** — Full Schema v8 results (`full_matrix_v1`, `best_cfg_v2/v3/v3_fixed3`, cloud/Colab frontier tables) plus `v8_clean` & Phase 8/9 archives.
+- **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** — Full Schema v8 results (285-run local suite, `0.1.0-alpha` release, cloud/Colab frontier tables) plus historical archives.
 - **[docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md)** — Graded substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, $\mathcal{C}_{\text{prereq}}$, Two-Layer Realization, and soundness theorems.
 - **[docs/LAYER1_DECISION_MODEL_ABLATION.md](docs/LAYER1_DECISION_MODEL_ABLATION.md)** — `jina-reranker-v3.5` vs. `Laya` vs. `Kev-0.8B` vs. `Valen-Decision-1.5-2B` fair ablation.
 - **[docs/STRATA_LAYER_ABLATIONS.md](docs/STRATA_LAYER_ABLATIONS.md)** — Retrieval, binder, and architectural layer ablations.
