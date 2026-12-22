@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
     from .categorical_planner import CandidateDerivation, DerivationStep
-    from .config import settings
+    from .config import effective_allow_estimated_scalars
     from .core_calculus import resolve_slot_core_expression
     from .intent_ir import IntentTerm, ProgramTerm
     from .language_backend import LexicalLanguageBackend, get_active_language_backend
@@ -32,7 +32,7 @@ try:
     from .type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra
 except (ImportError, ValueError):
     from categorical_planner import CandidateDerivation, DerivationStep
-    from config import settings
+    from config import effective_allow_estimated_scalars
     from core_calculus import resolve_slot_core_expression
     from intent_ir import IntentTerm, ProgramTerm
     from language_backend import LexicalLanguageBackend, get_active_language_backend
@@ -689,11 +689,7 @@ def lower_and_emit(
 ) -> LowerEmitResult:
     """Lower derivation steps with verified ProgramTerm params, emit code via LanguageBackend, and validate syntax."""
     backend = language_backend or get_active_language_backend()
-    eff_est = (
-        bool(settings.allow_model_estimated_scalars)
-        if allow_model_estimated_scalars is None
-        else bool(allow_model_estimated_scalars)
-    )
+    eff_est = effective_allow_estimated_scalars(allow_model_estimated_scalars)
     flat_terms = list(program.flatten_terms())
     terms_by_id: Dict[str, IntentTerm] = {t.id: t for t in flat_terms}
     eff_steps, eff_deliverable = _deduplicate_pure_value_steps(
@@ -903,6 +899,8 @@ def lower_and_emit(
             used_term_assets: Set[str] = set()
             used_global_assets: Set[str] = set()
             omitted_null_phs: Set[str] = set()
+            bound_literal_vals: Dict[str, Any] = {}
+            slot_inv_map: Dict[str, Sequence[str]] = {}
 
             for sname, s_obj in raw_dom.items():
                 s_str = str(sname)
@@ -1114,16 +1112,6 @@ def lower_and_emit(
                             if len(rem_global) == 1:
                                 used_global_assets.add(rem_global[0])
                                 coerced_asset = str(grounded_assets[rem_global[0]])
-                            else:
-                                rem_orphans = [
-                                    ok for ok in orphan_asset_keys
-                                    if ok not in used_program_orphans
-                                    and ok in grounded_assets
-                                    and grounded_assets[ok] is not None
-                                ]
-                                if len(rem_orphans) == 1:
-                                    used_program_orphans.add(rem_orphans[0])
-                                    coerced_asset = str(grounded_assets[rem_orphans[0]])
                         if coerced_asset is not None:
                             param_val = coerced_asset
                             has_param = True
@@ -1217,8 +1205,10 @@ def lower_and_emit(
                     param_val = canon_enum
 
                 if param_val is not None:
+                    bound_literal_vals[s_str] = param_val
                     ref_invs = get_attr(s_obj, "invariants", ()) or ()
                     if ref_invs:
+                        slot_inv_map[s_str] = ref_invs
                         eval_status, ref_err = RefinementAlgebra.from_invariants(ref_invs).evaluate_literal(
                             param_val,
                             enum_values=enum_vals or None,
@@ -1231,6 +1221,15 @@ def lower_and_emit(
                             )
 
                 _bind_slot_and_ph(_format_scalar_binding(param_val, s_obj, vc, backend))
+
+            if slot_inv_map and bound_literal_vals:
+                rel_status, rel_err = RefinementAlgebra.evaluate_relational_invariants(slot_inv_map, bound_literal_vals)
+                if rel_status != REFINEMENT_SAT:
+                    return LowerEmitResult(
+                        ok=False,
+                        refusal_kind="REFINEMENT_VIOLATION",
+                        error=f"Relational invariant violation on '{mid}': {rel_err or rel_status}",
+                    )
 
         else:
             omitted_null_phs = set()
@@ -1390,8 +1389,43 @@ def lower_and_emit(
     )
 
 
+def render_gradual_schema_guard(
+    var_name: str,
+    required_props: Dict[str, Any],
+    backend: Any,
+    *,
+    property_schema: Optional[Dict[str, Any]] = None,
+) -> List[str]:
+    """Emit fail-closed runtime schema guard statements for gradual `Dynamic -> Verified` casts."""
+    if not var_name or not required_props or backend is None:
+        return []
+    guard_fn = getattr(backend, "render_schema_guard", None)
+    if not callable(guard_fn):
+        return []
+    ps_map = {str(k).strip().lower(): v for k, v in (property_schema or {}).items()}
+    lines: List[str] = []
+    for prop_name, req_val in required_props.items():
+        if isinstance(req_val, (list, tuple, set)) and req_val:
+            spec = ps_map.get(str(prop_name).strip().lower())
+            accessor: Optional[str] = None
+            if spec is not None:
+                raw_acc = spec.get("runtime_accessor") if isinstance(spec, dict) else getattr(spec, "runtime_accessor", None)
+                if raw_acc:
+                    accessor = str(raw_acc).strip()
+            stmt = guard_fn(
+                var_name,
+                str(prop_name),
+                [str(x) for x in req_val if str(x)],
+                accessor_template=accessor,
+            )
+            if stmt:
+                lines.append(stmt)
+    return lines
+
+
 __all__ = [
     "LoweredStep",
     "LowerEmitResult",
     "lower_and_emit",
+    "render_gradual_schema_guard",
 ]

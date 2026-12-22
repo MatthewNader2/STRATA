@@ -1,0 +1,510 @@
+"""
+src/drivers/base.py — Abstract Target-Language Driver Protocol for STRATA.
+
+Decouples syntax validation, fenced block extraction, literal/dependency rendering,
+witness harness synthesis, Tier-2 static elaboration, and confined execution from
+STRATA's core planning and verification engine.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+
+try:
+    from ..language_backend import LexicalLanguageBackend, get_language_backend
+    from ..schema import TOP_CARRIERS
+    from ..type_system import parse_carrier
+except (ImportError, ValueError):
+    from language_backend import LexicalLanguageBackend, get_language_backend
+    from schema import TOP_CARRIERS
+    from type_system import parse_carrier
+
+
+@dataclass
+class ElaborationOutcome:
+    """Language-agnostic Tier-2 verification and repair outcome."""
+
+    ok: bool
+    code: str = ""
+    refusal_kind: Optional[str] = None
+    diagnostics: List[str] = field(default_factory=list)
+    holes_filled: int = 0
+    coercions_inserted: int = 0
+    imports_elaborated: List[str] = field(default_factory=list)
+    suggested_morphisms: List[Any] = field(default_factory=list)
+    stripped_fixture_vars: List[str] = field(default_factory=list)
+
+
+def strip_reasoning_spans(text: str) -> str:
+    """Strip `<think>...</think>` reasoning spans cleanly."""
+    cur = text
+    while True:
+        low = cur.lower()
+        t_start = low.find("<think>")
+        if t_start == -1:
+            break
+        t_end = low.find("</think>", t_start + 7)
+        if t_end != -1:
+            cur = (cur[:t_start] + "\n" + cur[t_end + 8 :]).strip()
+        else:
+            fence_pos = low.find("```", t_start + 7)
+            before = cur[:t_start].strip()
+            if fence_pos != -1:
+                cur = cur[fence_pos:].strip() if not before else (before + "\n" + cur[fence_pos:]).strip()
+            else:
+                cur = before
+            break
+    return cur
+
+
+class LanguageDriver:
+    """Target-language-agnostic driver interface configured solely by `LanguageSpec`."""
+
+    def __init__(self, spec: Optional[Any] = None) -> None:
+        self.spec = spec
+        self.backend = get_language_backend(spec) if spec is not None else LexicalLanguageBackend(None)
+
+    @property
+    def name(self) -> str:
+        if self.spec is not None and getattr(self.spec, "name", None):
+            return str(self.spec.name).strip().lower()
+        return "target"
+
+    @property
+    def is_python(self) -> bool:
+        return False
+
+    @property
+    def fence_aliases(self) -> Tuple[str, ...]:
+        raw: List[str] = []
+        if self.spec is not None:
+            for al in (getattr(self.spec, "fence_aliases", None) or ()):
+                s = str(al or "").strip().lower()
+                if s and s not in raw:
+                    raw.append(s)
+            nm = str(getattr(self.spec, "name", None) or "").strip().lower()
+            if nm and nm not in raw:
+                raw.append(nm)
+        return tuple(raw)
+
+    @property
+    def primary_fence(self) -> str:
+        aliases = self.fence_aliases
+        return f"```{aliases[0]}" if aliases else "```"
+
+    @property
+    def line_comment(self) -> str:
+        if self.spec is not None and getattr(self.spec, "line_comment", None):
+            return str(self.spec.line_comment)
+        return "#"
+
+    @property
+    def function_keyword(self) -> str:
+        if self.spec is not None and getattr(self.spec, "function_keyword", None):
+            return str(self.spec.function_keyword).strip()
+        return "fn"
+
+    @property
+    def null_literal(self) -> str:
+        if self.spec is not None and getattr(self.spec, "null_literal", None) is not None:
+            return str(self.spec.null_literal)
+        return "null"
+
+    @property
+    def bool_literals(self) -> Tuple[str, str]:
+        if self.spec is not None:
+            bl = list(getattr(self.spec, "bool_literals", None) or ())
+            if len(bl) >= 2:
+                return str(bl[0]), str(bl[1])
+        return ("true", "false")
+
+    def is_lambda_expression(self, expr: str) -> bool:
+        """Return True when `expr` uses active target-language or generic closure syntax."""
+        s = str(expr or "").strip()
+        if not s:
+            return False
+        tmpl = str(getattr(self.backend, "lambda_template", "") or "").strip()
+        if "{params}" in tmpl:
+            prefix = tmpl.split("{params}", 1)[0].strip()
+            if prefix and prefix != "(" and s.startswith(prefix):
+                return True
+        return ("=>" in s) or s.startswith("|") or s.startswith("fn(")
+
+    def classify_witness_failure(
+        self,
+        w_res: Any,
+        *,
+        is_synthetic_witness: bool = False,
+    ) -> Tuple[bool, str]:
+        """Classify a failed witness execution as `(inapplicable, diagnostic)` without language-specific names."""
+        del is_synthetic_witness
+        err_m = (
+            str(w_res.get("error") or w_res.get("stderr") or "Public witness execution failed")
+            if isinstance(w_res, dict)
+            else "Public witness execution returned invalid payload"
+        )
+        is_extrinsic = isinstance(w_res, dict) and bool(w_res.get("extrinsic", False))
+        is_confinement = isinstance(w_res, dict) and bool(w_res.get("confinement", False))
+        if is_extrinsic or is_confinement:
+            return True, "WITNESS_INAPPLICABLE"
+        return False, err_m[:320]
+
+    def validate_core_expression(
+        self,
+        expr: str,
+        live_vars: Set[str],
+        *,
+        extra_pure_methods: Optional[Set[str]] = None,
+    ) -> Tuple[bool, Tuple[str, ...], str, Optional[str]]:
+        """Lexically validate a target-agnostic pure expression against `live_vars`."""
+        expr_s = str(expr or "").strip()
+        if not expr_s:
+            return False, (), "any", "Empty core expression."
+        if ";" in expr_s or "\n" in expr_s or "\r" in expr_s or "__" in expr_s:
+            return False, (), "any", "Disallowed statement separator or construct in core expression."
+        if self.spec is not None:
+            for bad in (getattr(self.spec, "forbidden_constructs", None) or ()):
+                if bad and bad in expr_s:
+                    return False, (), "any", f"Disallowed construct '{bad}' in core expression."
+
+        in_q: Optional[str] = None
+        esc = False
+        bal: List[str] = []
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        for idx, ch in enumerate(expr_s):
+            if in_q is not None:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                continue
+            if ch in pairs:
+                bal.append(pairs[ch])
+            elif ch in pairs.values():
+                if not bal or bal.pop() != ch:
+                    return False, (), "any", "Unbalanced delimiters in core expression."
+            elif ch == "=":
+                prev_ch = expr_s[idx - 1] if idx > 0 else ""
+                next_ch = expr_s[idx + 1] if idx + 1 < len(expr_s) else ""
+                if prev_ch not in ("=", "!", "<", ">") and next_ch not in ("=", ">"):
+                    return False, (), "any", "Assignment operator is disallowed in pure core expression."
+        if in_q is not None or bal:
+            return False, (), "any", "Unterminated literal or delimiter in core expression."
+
+        tokens: Set[str] = set()
+        allowed_syms: Set[str] = set()
+        for bl in self.bool_literals:
+            allowed_syms.add(str(bl).strip().lower())
+        if self.null_literal:
+            allowed_syms.add(str(self.null_literal).strip().lower())
+        log_ops = getattr(self.backend, "logical_operators", None) or set()
+        if log_ops:
+            allowed_syms.update(str(op).strip().lower() for op in log_ops if str(op).strip())
+        elif self.spec is None:
+            allowed_syms.update(("and", "or", "not"))
+        if self.spec is not None:
+            for b_field in ("permitted_builtins", "builtin_symbols"):
+                allowed_syms.update(
+                    str(b).strip().lower()
+                    for b in (getattr(self.spec, b_field, ()) or ())
+                    if str(b).strip()
+                )
+        allowed_methods: Set[str] = {
+            str(m).strip().lower()
+            for m in (getattr(self.backend, "core_value_methods", None) or ())
+            if str(m).strip()
+        }
+        if extra_pure_methods:
+            allowed_methods.update(str(m).strip().lower() for m in extra_pure_methods if str(m).strip())
+
+        i = 0
+        n_e = len(expr_s)
+        in_str: Optional[str] = None
+        esc_s = False
+        while i < n_e:
+            ch = expr_s[i]
+            if in_str is not None:
+                if esc_s:
+                    esc_s = False
+                elif ch == "\\":
+                    esc_s = True
+                elif ch == in_str:
+                    in_str = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_str = ch
+                i += 1
+                continue
+            if ch.isalpha() or ch == "_":
+                j = i + 1
+                while j < n_e and (expr_s[j].isalnum() or expr_s[j] == "_"):
+                    j += 1
+                ident = expr_s[i:j]
+                is_attr = i > 0 and expr_s[i - 1] == "."
+                k = j
+                while k < n_e and expr_s[k].isspace():
+                    k += 1
+                is_call = k < n_e and expr_s[k] == "("
+                if is_attr:
+                    if is_call and (ident.startswith("_") or ident.lower() not in allowed_methods):
+                        return False, (), "any", f"Disallowed method call '.{ident}'"
+                elif ident in live_vars:
+                    tokens.add(ident)
+                elif ident.lower() not in allowed_syms:
+                    return False, (), "any", f"Unbound or disallowed symbol '{ident}' in core expression"
+                i = j
+                continue
+            i += 1
+        return True, tuple(sorted(tokens)), "any", None
+
+    def enumerate_hole_candidates(
+        self,
+        *,
+        primary_vars: Sequence[str],
+        env_keys: Sequence[str],
+        int_vars: Sequence[str],
+        scalar_terms: Sequence[str],
+        is_bool: bool,
+    ) -> List[str]:
+        """Generate universal typed-hole expression candidates agnostic of target language."""
+        del env_keys, int_vars
+        cands: List[str] = []
+        if is_bool:
+            for v in primary_vars:
+                for st in scalar_terms[:4]:
+                    if st != v:
+                        cands.extend((f"{v} > {st}", f"{v} >= {st}", f"{v} < {st}", f"{v} == {st}", f"{v} != {st}"))
+                for rhs in primary_vars:
+                    if rhs != v:
+                        cands.append(f"{v} == {rhs}")
+        else:
+            for v in primary_vars:
+                cands.append(v)
+            for v in primary_vars[:4]:
+                cands.append(f"-{v}")
+                for st in scalar_terms[:3]:
+                    if st != v and not st.startswith("-"):
+                        cands.extend((f"{v} + {st}", f"{v} - {st}", f"{v} * {st}"))
+            for i_idx, v1 in enumerate(primary_vars[:3]):
+                for v2 in primary_vars[i_idx + 1 : 4]:
+                    cands.extend((f"{v1} + {v2}", f"{v1} - {v2}", f"{v1} * {v2}"))
+        return cands
+
+    def extract_code_block(self, raw_text: str) -> str:
+        """Extract code cleanly from manifest-declared markdown fences or `<code>` tags."""
+        text = strip_reasoning_spans(str(raw_text or "").strip())
+        if not text:
+            return ""
+        low = text.lower()
+        fences = [f"```{al}" for al in self.fence_aliases] + ["```"]
+        for fence in fences:
+            start = low.find(fence)
+            if start == -1:
+                continue
+            after = text[start + len(fence) :]
+            nl = after.find("\n")
+            body_start = after[nl + 1 :] if nl != -1 else after
+            end = body_start.find("```")
+            cand = body_start[:end] if end != -1 else body_start
+            cleaned = cand.strip("\r\n")
+            if end == -1 and cleaned.strip():
+                ok_full, _ = self.check_syntax(cleaned)
+                if not ok_full:
+                    cand_lines = cleaned.splitlines()
+                    for k in range(len(cand_lines) - 1, 0, -1):
+                        prefix = "\n".join(cand_lines[:k]).strip("\r\n")
+                        if prefix.strip():
+                            ok_pref, _ = self.check_syntax(prefix)
+                            if ok_pref:
+                                return prefix
+            if cleaned.strip():
+                return cleaned
+        if "<code>" in low:
+            pos = 0
+            best_code = ""
+            while True:
+                s_i = low.find("<code>", pos)
+                if s_i == -1:
+                    break
+                e_i = low.find("</code>", s_i + 6)
+                chunk = text[s_i + 6 : e_i] if e_i != -1 else text[s_i + 6 :]
+                chunk = chunk.strip("\r\n")
+                if chunk.strip():
+                    best_code = chunk
+                if e_i == -1:
+                    break
+                pos = e_i + 7
+            if best_code:
+                return best_code
+        return text
+
+    def check_syntax(self, code: str) -> Tuple[bool, Optional[str]]:
+        return self.backend.validate_syntax(code, allow_placeholders=False)
+
+    def check_return_contract(
+        self,
+        code: str,
+        *,
+        function_name: str,
+        expected_return_arity: Optional[int],
+        expected_return_carriers: Sequence[str],
+    ) -> Optional[str]:
+        return None
+
+    def format_dependency(self, dep: str) -> str:
+        d = str(dep or "").strip()
+        if not d:
+            return ""
+        imp_tpl = str(getattr(self.spec, "import_template", "") or "") if self.spec is not None else ""
+        if imp_tpl and "{dep}" in imp_tpl:
+            if not any(d.startswith(pref) for pref in (getattr(self.spec, "dependency_prefixes", ()) or ())):
+                return imp_tpl.format(dep=d)
+            return d
+        return self.backend.format_dependency_statement(d)
+
+    def format_literal(self, raw_val: Any, carrier: str = "", *, is_enum: bool = False) -> str:
+        if raw_val is None:
+            return self.null_literal
+        t_lit, f_lit = self.bool_literals
+        if isinstance(raw_val, bool):
+            return t_lit if raw_val else f_lit
+        if isinstance(raw_val, (int, float)):
+            return str(raw_val)
+        s = str(raw_val).strip()
+        if is_enum or parse_carrier(carrier).head.lower() in ("str", "string"):
+            if (s.startswith("'") and s.endswith("'")) or (s.startswith('"') and s.endswith('"')):
+                return s
+            escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+            return f'"{escaped}"'
+        return s
+
+    def sample_literal_for_carrier(
+        self,
+        carrier: str,
+        *,
+        lattice: Any = None,
+        depth: int = 0,
+    ) -> Optional[str]:
+        c_clean = str(carrier or "").strip()
+        if not c_clean:
+            return None
+        lits = dict(getattr(self.spec, "sample_literals", None) or {}) if self.spec is not None else {}
+        ct = parse_carrier(c_clean)
+        head = ct.head.lower()
+        if head in TOP_CARRIERS:
+            return lits.get("top")
+        if head in lits:
+            return lits[head]
+        if lattice is not None:
+            for base_k, expr_v in lits.items():
+                if base_k != "top" and lattice.is_subtype(c_clean, base_k):
+                    return expr_v
+        return None
+
+    def build_witness_assertions(
+        self,
+        *,
+        fn: str,
+        call_args: Sequence[str],
+        expected_return_arity: Optional[int] = None,
+    ) -> List[str]:
+        return []
+
+    def extract_public_smoke_witness(
+        self,
+        prompt: str,
+        function_name: Optional[str],
+        function_params: Sequence[str],
+        target_var: Optional[str],
+        *,
+        function_defaults: Optional[Dict[str, Any]] = None,
+        is_function_body: bool = False,
+    ) -> Optional[Tuple[str, str]]:
+        return None
+
+    def build_elaboration_system_prompt(
+        self,
+        *,
+        loaded_modules_str: str,
+        goal_lines: Sequence[str],
+        api_card: str,
+        api_header: str,
+    ) -> str:
+        lang_title = self.name.upper() if self.name else "Target"
+        return (
+            f"Synthesize clean, verified {lang_title} code using STRATA's closed module universe.\n"
+            f"Loaded modules: {loaded_modules_str}\n"
+            + ("\n".join(goal_lines) + "\n" if goal_lines else "")
+            + (f"\n{api_header}{api_card}\n" if api_card else "")
+            + "\nRules:\n"
+            + f"1. Emit ONLY one {self.primary_fence} ... ``` block containing valid, complete executable {lang_title} code.\n"
+            + "2. Use ONLY loaded/core modules and valid signatures; never invent APIs or overwrite pre-bound inputs/params.\n"
+            + "3. Keep dependencies clean and well-scoped at top level."
+        )
+
+    def build_signature_index(
+        self,
+        morphisms: Sequence[Any],
+        loaded_modules: Sequence[str],
+        *,
+        module_aliases: Optional[Dict[str, Sequence[str]]] = None,
+        carrier_prototypes: Optional[Dict[str, Any]] = None,
+        core_stdlib_modules: Optional[Sequence[str]] = None,
+    ) -> Any:
+        raise NotImplementedError
+
+    def elaborate_code(
+        self,
+        raw_text: str,
+        *,
+        universe_index: Any,
+        coercion_graph: Any,
+        lattice: Any,
+        unit_algebra: Any = None,
+        retriever: Any = None,
+        hole_solver_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        initial_env: Optional[Dict[str, Any]] = None,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        function_defaults: Optional[Dict[str, Any]] = None,
+        target_var: Optional[str] = None,
+        expected_return_arity: Optional[int] = None,
+        expected_return_carriers: Sequence[str] = (),
+        is_function_body: bool = False,
+        strip_pure_fixture_clobbers: bool = False,
+        allow_external_open_world: bool = False,
+    ) -> ElaborationOutcome:
+        raise NotImplementedError
+
+    def execute_confined(
+        self,
+        code: str,
+        *,
+        sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        timeout: float = 4.0,
+        input_assets: Sequence[str] = (),
+        egress_paths: Sequence[str] = (),
+        runtime_setups: Sequence[Any] = (),
+    ) -> Dict[str, Any]:
+        if sandbox_exec_fn is not None:
+            return sandbox_exec_fn(
+                code,
+                runtime_setups=list(runtime_setups),
+                input_assets=list(input_assets),
+                egress_paths=list(egress_paths),
+            )
+        ok, err = self.check_syntax(code)
+        return {
+            "success": ok,
+            "error": err or ("" if ok else "Syntax/validation error"),
+            "extrinsic": False,
+        }
+
+
+__all__ = ["ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]

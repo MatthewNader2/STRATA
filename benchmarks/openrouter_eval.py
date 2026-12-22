@@ -38,8 +38,10 @@ sys.path.insert(0, str(ROOT_DIR / "src"))
 sys.path.insert(0, str(ROOT_DIR))
 
 from benchmarks.evaluators import (  # noqa: E402
+    MEDIA_FIXTURES_DIR,
     evaluate_task_response,
     extract_code_clean,
+    provision_sandbox_fixtures,
     read_cpu_times,
     read_proc_mem_mb,
 )
@@ -190,8 +192,29 @@ PRIORITY_CELLS_ORDER: List[Tuple[float, bool, Optional[int]]] = [
 MODE_DISPLAY_TAGS: Dict[str, str] = {
     "pure": "Pure",
     "skill_md": "SKILL.md",
+    "full_skill_md": "Full SKILL.md",
+    "rag_skill_md": "RAG SKILL.md",
     "skill_md_haystack": "SKILL.md+Haystack",
 }
+
+
+def _load_dotenv() -> None:
+    env_path = ROOT_DIR / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1]
+        if k and v and k not in os.environ:
+            os.environ[k] = v
 
 TRANSIENT_INCOMPLETE_STATUSES = {"TIMEOUT", "API_ERROR", "RATE_LIMITED"}
 
@@ -274,6 +297,8 @@ def build_openrouter_payload(
     thinking: bool = True,
     max_tokens: Optional[int] = 4096,
     thinking_style: str = "openrouter_reasoning",
+    search: bool = False,
+    provider: str = "openrouter",
 ) -> Dict[str, Any]:
     """Build OpenAI-compatible Chat Completions payload with gateway-specific thinking toggle."""
     payload: Dict[str, Any] = {
@@ -290,6 +315,8 @@ def build_openrouter_payload(
         payload["reasoning"] = {"enabled": bool(thinking)}
     if max_tokens is not None:
         payload["max_tokens"] = int(max_tokens)
+    if search and provider == "openrouter":
+        payload["plugins"] = [{"id": "web"}]
     return payload
 
 
@@ -321,6 +348,7 @@ def parse_openrouter_response(data: Dict[str, Any]) -> Dict[str, Any]:
         "finish_reason": str(choice.get("finish_reason") or ""),
         "prompt_tokens": prompt_tok,
         "thoughts_tokens": thoughts_tok,
+        "answer_tokens": max(0, completion_tok - thoughts_tok) if completion_tok >= thoughts_tok else 0,
         "completion_tokens": completion_tok,
         "total_tokens": total_tok,
     }
@@ -572,6 +600,9 @@ def run_cell(
     consecutive_failures = 0
     last_call_ts = 0.0
 
+    provision_sandbox_fixtures(MEDIA_FIXTURES_DIR)
+    eff_haystack_chars = None if context_mode == "full_skill_md" else haystack_chars
+    eff_full_haystack = bool(full_haystack or context_mode == "full_skill_md")
     for idx, task in enumerate(tasks, 1):
         tid = task["id"]
         if tid in records_by_id:
@@ -580,8 +611,8 @@ def run_cell(
         messages, ctx_meta = build_messages_for_arm(
             task,
             context_mode=context_mode,
-            max_distractor_chars=haystack_chars,
-            full_haystack=full_haystack,
+            max_distractor_chars=eff_haystack_chars,
+            full_haystack=eff_full_haystack,
         )
         if last_call_ts > 0.0:
             elapsed = time.time() - last_call_ts
@@ -766,26 +797,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional override env var holding gateway API key (defaults per model provider)",
     )
-    ap.add_argument("--suite", default="v2_expanded", help="Suite name from benchmarks/suites.py")
+    ap.add_argument("--suite", default="internal_full", help="Suite name from benchmarks/suites.py")
     ap.add_argument(
         "--context-modes",
         nargs="+",
         choices=list(VALID_CONTEXT_MODES),
-        default=["skill_md", "pure"],
+        default=["full_skill_md", "pure"],
         help="Context arms to evaluate sequentially",
     )
-    ap.add_argument("--temperatures", nargs="+", type=float, default=[0.0, 1.0], help="Temperatures to sweep")
+    ap.add_argument("--temperatures", nargs="+", type=float, default=[0.0], help="Temperatures to sweep")
     ap.add_argument(
         "--thinking-modes",
         nargs="+",
         choices=["on", "off"],
-        default=["on", "off"],
+        default=["off", "on"],
         help="Reasoning enabled vs disabled",
     )
     ap.add_argument(
         "--token-limits",
         nargs="+",
-        default=["4096", "unlimited"],
+        default=["unlimited"],
         help="Max completion tokens (int or 'unlimited')",
     )
     ap.add_argument(
@@ -812,6 +843,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    _load_dotenv()
     ap = build_arg_parser()
     args = ap.parse_args()
 

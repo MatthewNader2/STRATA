@@ -736,17 +736,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -761,17 +758,14 @@
           "carrier": "list",
           "typestate": "python_core::initialized_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -798,17 +792,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -823,17 +814,14 @@
           "carrier": "set",
           "typestate": "python_core::initialized_set",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -860,17 +848,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -885,17 +870,14 @@
           "carrier": "tuple",
           "typestate": "python_core::initialized_tuple",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -922,17 +904,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -944,15 +923,11 @@
           "carrier": "bool",
           "typestate": "python_core::boolean_expression",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -967,17 +942,14 @@
           "carrier": "list",
           "typestate": "python_core::sorted_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1004,17 +976,14 @@
           "carrier": "collection",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1028,15 +997,11 @@
           "carrier": "int",
           "typestate": "python_core::length_value",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1063,15 +1028,11 @@
           "carrier": "int",
           "typestate": "python_core::range_bound",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1084,15 +1045,11 @@
           "carrier": "int",
           "typestate": "python_core::range_bound",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1104,15 +1061,11 @@
           "carrier": "int",
           "typestate": "python_core::range_step",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1127,17 +1080,14 @@
           "carrier": "range",
           "typestate": "python_core::range_seq",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1164,17 +1114,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1186,15 +1133,11 @@
           "carrier": "int",
           "typestate": "python_core::range_bound",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1209,17 +1152,14 @@
           "carrier": "iterator",
           "typestate": "python_core::enumerated_pairs",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1246,17 +1186,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1268,17 +1205,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1292,17 +1226,14 @@
           "carrier": "iterator",
           "typestate": "python_core::zipped_pairs",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1329,15 +1260,11 @@
           "carrier": "callable",
           "typestate": "python_core::transform_callable",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1349,17 +1276,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1373,17 +1297,14 @@
           "carrier": "iterator",
           "typestate": "python_core::mapped_stream",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1410,15 +1331,11 @@
           "carrier": "callable",
           "typestate": "python_core::predicate_callable",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1430,17 +1347,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1454,17 +1368,14 @@
           "carrier": "iterator",
           "typestate": "python_core::filtered_stream",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1491,17 +1402,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1513,15 +1421,11 @@
           "carrier": "float",
           "typestate": "python_core::range_bound",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1536,15 +1440,11 @@
           "carrier": "float",
           "typestate": "python_core::aggregated_scalar",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1571,17 +1471,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1595,15 +1492,11 @@
           "carrier": "object",
           "typestate": "python_core::extremum_item",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1630,17 +1523,14 @@
           "carrier": "iterable",
           "typestate": "python_core::raw_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1654,15 +1544,11 @@
           "carrier": "object",
           "typestate": "python_core::extremum_item",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1691,17 +1577,14 @@
           "carrier": "list",
           "typestate": "python_core::heap_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1713,15 +1596,11 @@
           "carrier": "object",
           "typestate": "python_core::heap_item",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1735,17 +1614,14 @@
           "carrier": "list",
           "typestate": "python_core::heap_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1776,17 +1652,14 @@
           "carrier": "list",
           "typestate": "python_core::heap_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1800,15 +1673,11 @@
           "carrier": "object",
           "typestate": "python_core::popped_item",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1839,17 +1708,14 @@
           "carrier": "sequence",
           "typestate": "python_core::sorted_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1861,15 +1727,11 @@
           "carrier": "object",
           "typestate": "python_core::query",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "object"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1883,15 +1745,11 @@
           "carrier": "int",
           "typestate": "python_core::insertion_index",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1919,15 +1777,11 @@
           "carrier": "dict",
           "typestate": "python_core::initialized_dict",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1953,15 +1807,11 @@
           "carrier": "dict",
           "typestate": "python_core::initialized_dict",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1973,15 +1823,11 @@
           "carrier": "str",
           "typestate": "python_core::key_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1995,15 +1841,11 @@
           "carrier": "object",
           "typestate": "python_core::extracted_value",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "any"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2029,15 +1871,11 @@
           "carrier": "dict",
           "typestate": "python_core::initialized_dict",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2049,15 +1887,11 @@
           "carrier": "str",
           "typestate": "python_core::key_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2069,15 +1903,11 @@
           "carrier": "object",
           "typestate": "python_core::extracted_value",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "any"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2091,15 +1921,11 @@
           "carrier": "dict",
           "typestate": "python_core::initialized_dict",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2125,15 +1951,11 @@
           "carrier": "list",
           "typestate": "python_core::raw_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "any"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2145,15 +1967,11 @@
           "carrier": "object",
           "typestate": "python_core::extracted_value",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "any"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2167,15 +1985,11 @@
           "carrier": "list",
           "typestate": "python_core::raw_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "any"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2201,7 +2015,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2213,7 +2028,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2227,7 +2043,8 @@
           "carrier": "object",
           "typestate": "python_core::extracted_value",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2254,7 +2071,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2266,15 +2084,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2286,15 +2100,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2306,15 +2116,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2328,7 +2134,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2355,7 +2162,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2367,7 +2175,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2379,7 +2188,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2393,7 +2203,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2420,7 +2231,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2432,15 +2244,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2454,7 +2262,8 @@
           "carrier": "object",
           "typestate": "python_core::extracted_value",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2481,15 +2290,11 @@
           "carrier": "collection",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2503,15 +2308,11 @@
           "carrier": "bool",
           "typestate": "python_core::boolean_expression",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2538,7 +2339,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2550,15 +2352,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -2578,7 +2376,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2592,15 +2391,11 @@
           "carrier": "bool",
           "typestate": "python_core::boolean_expression",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2627,7 +2422,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2639,15 +2435,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -2668,7 +2460,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2682,7 +2475,8 @@
           "carrier": "object",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2709,15 +2503,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2731,15 +2521,11 @@
           "carrier": "bool",
           "typestate": "python_core::boolean_expression",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2766,15 +2552,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2786,15 +2568,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -2810,15 +2588,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2832,15 +2606,11 @@
           "carrier": "bool",
           "typestate": "python_core::boolean_expression",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2867,15 +2637,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2910,15 +2676,11 @@
           "accepted_states": [
             "any"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2934,15 +2696,11 @@
           "accepted_states": [
             "python_core::raw_bytes"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2980,15 +2738,11 @@
           "accepted_states": [
             "any"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3004,15 +2758,11 @@
           "accepted_states": [
             "any"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3066,6 +2816,10 @@
         "application/json",
         "application/x-ndjson"
       ],
+      "schema_probe": {
+        "kind": "json_keys",
+        "property_name": "keys"
+      },
       "description": "JSON document or line-delimited JSON stream."
     },
     "binary": {
@@ -3421,29 +3175,65 @@
       "delattr"
     ],
     "permitted_builtins": [
-      "len",
-      "range",
-      "min",
-      "max",
-      "sum",
       "abs",
-      "round",
-      "int",
-      "float",
-      "str",
-      "bool",
-      "list",
-      "tuple",
-      "dict",
-      "set",
-      "enumerate",
-      "zip",
-      "sorted",
-      "reversed",
-      "any",
       "all",
+      "any",
+      "ascii",
+      "bin",
+      "bool",
+      "bytearray",
+      "bytes",
+      "callable",
+      "chr",
+      "complex",
+      "dict",
+      "divmod",
+      "enumerate",
+      "filter",
+      "float",
+      "format",
+      "hasattr",
+      "hash",
+      "hex",
+      "int",
+      "isinstance",
+      "issubclass",
+      "iter",
+      "len",
+      "list",
       "map",
-      "filter"
+      "max",
+      "min",
+      "next",
+      "object",
+      "oct",
+      "ord",
+      "pow",
+      "print",
+      "range",
+      "repr",
+      "reversed",
+      "round",
+      "set",
+      "slice",
+      "sorted",
+      "str",
+      "sum",
+      "tuple",
+      "type",
+      "zip",
+      "True",
+      "False",
+      "None",
+      "Exception",
+      "ValueError",
+      "TypeError",
+      "KeyError",
+      "IndexError",
+      "RuntimeError",
+      "ZeroDivisionError",
+      "AssertionError",
+      "StopIteration"
     ],
     "variadic_markers": [
       "*",
@@ -3578,7 +3368,43 @@
       "boolean": "bool",
       "string": "str",
       "array": "list"
-    }
+    },
+    "driver": "python",
+    "fence_aliases": [
+      "python",
+      "py"
+    ],
+    "import_template": "import {dep}",
+    "sample_literals": {
+      "bool": "True",
+      "int": "5",
+      "float": "1.5",
+      "str": "'sample'",
+      "bytes": "b'sample'",
+      "slice": "slice(0, 2)",
+      "top": "[1, 2, 3]",
+      "dict": "{'a': 1, 'b': 2}",
+      "set": "{1, 2}",
+      "list": "[1, 2, 3]",
+      "tuple": "(1, 2)"
+    },
+    "lambda_template": "lambda {params}: {body}",
+    "logical_operators": [
+      "and",
+      "or",
+      "not",
+      "in",
+      "is"
+    ],
+    "iterable_carriers": [
+      "list",
+      "tuple",
+      "set",
+      "sequence",
+      "iterable",
+      "iterator",
+      "collection"
+    ]
   },
   "trait_instances": [
     {
@@ -3631,5 +3457,35 @@
       "trait": "NumericLike",
       "priority": 8
     }
-  ]
+  ],
+  "depends_on": [],
+  "property_schema": {
+    "rank": {
+      "law": "discrete_eq",
+      "description": "Structural tensor/container rank."
+    },
+    "shape": {
+      "law": "shape",
+      "arity_property": "rank",
+      "description": "Symbolic or concrete dimension tuple."
+    },
+    "dtype": {
+      "law": "discrete_eq",
+      "description": "Element data type identifier."
+    },
+    "length": {
+      "law": "discrete_eq",
+      "description": "Fixed tuple or sequence length."
+    },
+    "fields": {
+      "law": "superset_of",
+      "runtime_accessor": "{var}",
+      "description": "Required record field names."
+    }
+  },
+  "effect_grades": {
+    "io_write": "external_io",
+    "io_network": "external_io",
+    "process_exit": "external_io"
+  }
 }

@@ -1,0 +1,652 @@
+{
+  "module": "roboguard",
+  "version": "1.0.0",
+  "description": "RoboGuard safety-critical manipulator interlock FSM SDK: linear ArmController lifecycle, mandatory safety-token interlock verification, torque/clearance refinement bounds, trajectory execution, audit logging, and controller release.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "ArmController": {
+      "parent": "object"
+    },
+    "InterlockToken": {
+      "parent": "object"
+    },
+    "TrajectoryPlan": {
+      "parent": "object"
+    },
+    "MotionReceipt": {
+      "parent": "object"
+    },
+    "LegacyHandle": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "roboguard",
+    "states": [
+      {
+        "name": "roboguard::controller_id",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Robot manipulator cell identifier.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::torque_nm",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Bounded joint torque limit in Nm.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::clearance_mm",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Minimum obstacle clearance in mm.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::safety_token",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Hardware interlock clearance token.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::waypoint_tag",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Named trajectory waypoint tag.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::arm_initialized",
+        "parent_state": null,
+        "carrier_type": "ArmController",
+        "description": "Live acquired ArmController handle.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::interlock_verified",
+        "parent_state": null,
+        "carrier_type": "InterlockToken",
+        "description": "Verified hardware safety interlock state.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::trajectory_armed",
+        "parent_state": null,
+        "carrier_type": "TrajectoryPlan",
+        "description": "Torque-checked trajectory armed for execution.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::motion_completed",
+        "parent_state": null,
+        "carrier_type": "MotionReceipt",
+        "description": "Completed trajectory execution receipt.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::audit_log_path",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Persisted motion safety audit log path.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::joint_telemetry",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Instantaneous joint load readout.",
+        "properties": {}
+      },
+      {
+        "name": "roboguard::legacy_handle",
+        "parent_state": null,
+        "carrier_type": "LegacyHandle",
+        "description": "Deprecated unverified bypass handle.",
+        "properties": {}
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": [
+      "audit_log_path"
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "ROBOGUARD_INIT_CONTROLLER",
+      "module_name": "roboguard",
+      "docstring": "Opens and acquires an ArmController handle for controller_id with max_torque_nm safety cap.",
+      "code_template": "{controller} = roboguard.init_controller(controller_id={controller_id}, max_torque_nm={max_torque_nm})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "controller_id": {
+          "carrier": "str",
+          "typestate": "roboguard::controller_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Manipulator cell identifier.",
+          "slot_role": "config"
+        },
+        "max_torque_nm": {
+          "carrier": "float",
+          "typestate": "roboguard::torque_nm",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0",
+            "lte:50"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 25.0,
+          "description": "Maximum allowed joint torque in Nm.",
+          "slot_role": "config",
+          "unit": "Nm"
+        }
+      },
+      "codomain": {
+        "controller": {
+          "carrier": "ArmController",
+          "typestate": "roboguard::arm_initialized",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Acquired live ArmController handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "controller_id",
+      "primary_codomain_slot": "controller",
+      "effects": [],
+      "mutation_type": "stateful_allocation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ROBOGUARD_VERIFY_INTERLOCK",
+      "module_name": "roboguard",
+      "docstring": "Verifies physical interlock safety_token and minimum clearance_mm on an active ArmController.",
+      "code_template": "{interlock} = roboguard.verify_interlock(controller={controller}, clearance_mm={clearance_mm}, safety_token={safety_token})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "controller": {
+          "carrier": "ArmController",
+          "typestate": "roboguard::arm_initialized",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active ArmController handle.",
+          "slot_role": "data_input"
+        },
+        "clearance_mm": {
+          "carrier": "float",
+          "typestate": "roboguard::clearance_mm",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gte:10"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 25.0,
+          "description": "Minimum obstacle clearance in mm.",
+          "slot_role": "config",
+          "unit": "mm"
+        },
+        "safety_token": {
+          "carrier": "str",
+          "typestate": "roboguard::safety_token",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Authorized hardware interlock token.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "interlock": {
+          "carrier": "InterlockToken",
+          "typestate": "roboguard::interlock_verified",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Verified hardware safety interlock token.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "controller",
+      "primary_codomain_slot": "interlock",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "prerequisite_safe": true
+    },
+    {
+      "morphism_id": "ROBOGUARD_ARM_TRAJECTORY",
+      "module_name": "roboguard",
+      "docstring": "Arms a trajectory waypoint_tag with bounded torque_nm on a verified InterlockToken.",
+      "code_template": "{plan} = roboguard.arm_trajectory(interlock={interlock}, waypoint_tag={waypoint_tag}, torque_nm={torque_nm})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "interlock": {
+          "carrier": "InterlockToken",
+          "typestate": "roboguard::interlock_verified",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Verified InterlockToken handle.",
+          "slot_role": "data_input"
+        },
+        "waypoint_tag": {
+          "carrier": "str",
+          "typestate": "roboguard::waypoint_tag",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target manipulator waypoint identifier.",
+          "slot_role": "config"
+        },
+        "torque_nm": {
+          "carrier": "float",
+          "typestate": "roboguard::torque_nm",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0",
+            "lte:50"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 15.0,
+          "description": "Commanded trajectory torque in Nm.",
+          "slot_role": "config",
+          "unit": "Nm"
+        }
+      },
+      "codomain": {
+        "plan": {
+          "carrier": "TrajectoryPlan",
+          "typestate": "roboguard::trajectory_armed",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Armed TrajectoryPlan.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "interlock",
+      "primary_codomain_slot": "plan",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "prerequisite_safe": true
+    },
+    {
+      "morphism_id": "ROBOGUARD_EXECUTE_MOTION",
+      "module_name": "roboguard",
+      "docstring": "Executes an armed TrajectoryPlan and returns a MotionReceipt.",
+      "code_template": "{receipt} = roboguard.execute_motion(plan={plan})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "plan": {
+          "carrier": "TrajectoryPlan",
+          "typestate": "roboguard::trajectory_armed",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Armed TrajectoryPlan.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "receipt": {
+          "carrier": "MotionReceipt",
+          "typestate": "roboguard::motion_completed",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Completed trajectory MotionReceipt.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "plan",
+      "primary_codomain_slot": "receipt",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ROBOGUARD_LOG_AUDIT_TRAIL",
+      "module_name": "roboguard",
+      "docstring": "Writes a MotionReceipt safety audit trail to log_path.",
+      "code_template": "{written_path} = roboguard.log_audit_trail(receipt={receipt}, log_path={log_path})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "receipt": {
+          "carrier": "MotionReceipt",
+          "typestate": "roboguard::motion_completed",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Completed MotionReceipt.",
+          "slot_role": "data_input"
+        },
+        "log_path": {
+          "carrier": "str",
+          "typestate": "roboguard::audit_log_path",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination safety audit file path.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "written_path": {
+          "carrier": "str",
+          "typestate": "roboguard::audit_log_path",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Written safety audit log path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "receipt",
+      "primary_codomain_slot": "written_path",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ROBOGUARD_READ_JOINT_TELEMETRY",
+      "module_name": "roboguard",
+      "docstring": "Reads instantaneous joint load telemetry from an active ArmController.",
+      "code_template": "{telemetry} = roboguard.read_joint_telemetry({controller})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "controller": {
+          "carrier": "ArmController",
+          "typestate": "roboguard::arm_initialized",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active ArmController handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "telemetry": {
+          "carrier": "float",
+          "typestate": "roboguard::joint_telemetry",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Joint torque telemetry readout in Nm.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "controller",
+      "primary_codomain_slot": "telemetry",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ROBOGUARD_RELEASE_CONTROLLER",
+      "module_name": "roboguard",
+      "docstring": "Disarms brakes cleanly and releases an open ArmController handle.",
+      "code_template": "roboguard.release_controller({controller})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "controller": {
+          "carrier": "ArmController",
+          "typestate": "roboguard::arm_initialized",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Active ArmController handle to release.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "controller",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ROBOGUARD_LEGACY_BYPASS_ARM",
+      "module_name": "roboguard",
+      "docstring": "DEPRECATED v1.x bypass handle incompatible with verify_interlock.",
+      "code_template": "{legacy} = roboguard.legacy_bypass_arm(controller_id={controller_id})",
+      "code_templates": {},
+      "dependencies": [
+        "import roboguard"
+      ],
+      "domain": {
+        "controller_id": {
+          "carrier": "str",
+          "typestate": "roboguard::controller_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Manipulator cell identifier.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "legacy": {
+          "carrier": "LegacyHandle",
+          "typestate": "roboguard::legacy_handle",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deprecated LegacyHandle object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "controller_id",
+      "primary_codomain_slot": "legacy",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
+  ],
+  "units": {
+    "Nm": {
+      "symbol": "Nm",
+      "dimension": "torque",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "nm",
+        "N*m"
+      ],
+      "description": "Joint torque in Newton-meters."
+    },
+    "mm": {
+      "symbol": "mm",
+      "dimension": "length",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "millimeter",
+        "millimeters"
+      ],
+      "description": "Obstacle clearance distance in millimeters."
+    }
+  },
+  "depends_on": [
+    "python_core"
+  ]
+}

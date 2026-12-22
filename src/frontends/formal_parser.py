@@ -20,6 +20,7 @@ _ASSIGN_RE = re.compile(
     r"^\s*(?P<lhs>[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*=\s*(?P<call>.+?)\s*$",
     re.DOTALL,
 )
+_RETURN_RE = re.compile(r"^\s*return\s+\$(?P<var>[A-Za-z_][A-Za-z0-9_]*)\s*$", re.IGNORECASE)
 _CALL_RE = re.compile(
     r"^\s*(?:(?P<module>[A-Za-z_][A-Za-z0-9_]*)::)?(?:(?P<quote>[\"'])(?P<quoted_op>.+?)(?P=quote)|(?P<op>[A-Za-z_][A-Za-z0-9_.]*))\s*\((?P<args>.*)\)\s*$",
     re.DOTALL,
@@ -531,6 +532,7 @@ def parse_formal_term(
         pipe_segments = [s.strip() for s in _split_top_level(text, "|>")]
         terms: List[IntentTerm] = []
         assets: Dict[str, TermArg] = {}
+        deliverable_override: Optional[str] = None
 
         if len(pipe_segments) > 1:
             if any(not seg for seg in pipe_segments):
@@ -572,12 +574,32 @@ def parse_formal_term(
             stmts = _split_statements(text)
             if not stmts:
                 return FormalParseResult(ok=False, term=None, error="No valid formal statements found.")
+            if len(stmts) >= 2:
+                m_ret = _RETURN_RE.match(stmts[-1])
+                if m_ret:
+                    deliverable_override = m_ret.group("var").strip()
+                    stmts = stmts[:-1]
             terms = _parse_statement_block(stmts, assets, set(), [0], set())
 
         init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
         fn_params = [str(p).strip() for p in function_params if str(p).strip()]
         fn_defs = dict(function_defaults or {})
-        deliverable = terms[-1].outputs[0] if (terms and terms[-1].outputs) else None
+        if deliverable_override is not None:
+            defined_vars = {
+                str(ov).strip()
+                for t in terms
+                for ov in (t.outputs or ())
+                if str(ov).strip()
+            } | set(init_ctx.keys()) | set(fn_params)
+            if deliverable_override not in defined_vars:
+                return FormalParseResult(
+                    ok=False,
+                    term=None,
+                    error=f"Return target '${deliverable_override}' is not defined in formal program.",
+                )
+            deliverable = deliverable_override
+        else:
+            deliverable = terms[-1].outputs[0] if (terms and terms[-1].outputs) else None
         prog = ProgramTerm(
             source_mode="formal_syntax",
             raw_prompt=prompt,

@@ -227,15 +227,11 @@
           "carrier": "str",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -249,15 +245,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -287,15 +279,11 @@
           "carrier": "dir_path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -325,15 +313,11 @@
           "carrier": "dir_path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -362,15 +346,11 @@
           "carrier": "str",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -384,15 +364,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -421,15 +397,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -441,15 +413,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -463,15 +431,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -500,15 +464,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -520,15 +480,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -542,15 +498,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -579,15 +531,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -599,15 +547,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -622,15 +566,11 @@
           "carrier": "path",
           "typestate": "pathlib::absolute_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -659,15 +599,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -681,15 +617,11 @@
           "carrier": "dir_path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -718,15 +650,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -740,17 +668,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -779,15 +704,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -801,15 +722,11 @@
           "carrier": "Tuple[str]",
           "typestate": "pathlib::string_parts",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -838,15 +755,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -858,15 +771,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -880,15 +789,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -917,15 +822,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -937,15 +838,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_extension",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -959,15 +856,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -996,15 +889,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1016,15 +905,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1038,15 +923,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1075,15 +956,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1095,15 +972,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1117,15 +990,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1154,15 +1023,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1174,15 +1039,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1196,15 +1057,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1233,15 +1090,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1255,15 +1108,11 @@
           "carrier": "path",
           "typestate": "pathlib::absolute_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1292,15 +1141,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1314,15 +1159,11 @@
           "carrier": "str",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1351,15 +1192,11 @@
           "carrier": "path",
           "typestate": "pathlib::absolute_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1373,15 +1210,11 @@
           "carrier": "str",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1410,15 +1243,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1432,15 +1261,11 @@
           "carrier": "str",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1469,15 +1294,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1491,15 +1312,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1528,15 +1345,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1550,15 +1363,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1587,15 +1396,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1609,15 +1414,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1646,15 +1447,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1668,15 +1465,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1705,15 +1498,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1727,15 +1516,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1764,15 +1549,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1786,15 +1567,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1823,15 +1600,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1845,15 +1618,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1882,15 +1651,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1904,15 +1669,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1941,15 +1702,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1963,15 +1720,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2000,15 +1753,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2022,15 +1771,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2059,15 +1804,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2081,15 +1822,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2118,15 +1855,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2140,15 +1873,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_extension",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2177,15 +1906,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2199,17 +1924,14 @@
           "carrier": "List[str]",
           "typestate": "pathlib::string_parts",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2238,15 +1960,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2260,15 +1978,11 @@
           "carrier": "stat_result",
           "typestate": "pathlib::stat_metadata",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2297,15 +2011,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2319,15 +2029,11 @@
           "carrier": "int",
           "typestate": "pathlib::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2356,15 +2062,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2378,15 +2080,11 @@
           "carrier": "float",
           "typestate": "pathlib::stat_metadata",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2415,15 +2113,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2437,15 +2131,11 @@
           "carrier": "float",
           "typestate": "pathlib::stat_metadata",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2474,15 +2164,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2494,15 +2180,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2516,15 +2198,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2553,15 +2231,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2573,15 +2247,11 @@
           "carrier": "str",
           "typestate": "pathlib::glob_pattern",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2595,15 +2265,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2632,15 +2298,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2652,15 +2314,11 @@
           "carrier": "str",
           "typestate": "pathlib::glob_pattern",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2674,17 +2332,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2713,15 +2368,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2733,15 +2384,11 @@
           "carrier": "str",
           "typestate": "pathlib::glob_pattern",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2755,17 +2402,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2794,15 +2438,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2816,17 +2456,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2855,17 +2492,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2877,15 +2511,11 @@
           "carrier": "str",
           "typestate": "pathlib::string_extension",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2899,17 +2529,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2938,17 +2565,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -2962,17 +2586,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::file_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3001,17 +2622,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3025,17 +2643,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::dir_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3064,17 +2679,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3088,17 +2700,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3127,17 +2736,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3149,15 +2755,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3172,17 +2774,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3211,17 +2810,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3233,15 +2829,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3256,17 +2848,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::paths_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3295,17 +2884,14 @@
           "carrier": "List[path]",
           "typestate": "pathlib::file_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3317,7 +2903,8 @@
           "carrier": "Callable[[path], Any]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3331,15 +2918,11 @@
           "carrier": "int",
           "typestate": "pathlib::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3368,15 +2951,11 @@
           "carrier": "path",
           "typestate": "pathlib::symlink",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3390,15 +2969,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3427,15 +3002,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3447,15 +3018,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3470,15 +3037,11 @@
           "carrier": "file_content_text",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3507,15 +3070,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3529,15 +3088,11 @@
           "carrier": "file_content_bytes",
           "typestate": "pathlib::binary_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3566,15 +3121,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3586,15 +3137,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3609,17 +3156,14 @@
           "carrier": "List[str]",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3648,15 +3192,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3668,15 +3208,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3689,15 +3225,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3712,15 +3244,11 @@
           "carrier": "dir_path",
           "typestate": "pathlib::directory_created",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3749,15 +3277,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3771,15 +3295,11 @@
           "carrier": "path",
           "typestate": "pathlib::directory_deleted",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3808,15 +3328,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3828,15 +3344,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3851,15 +3363,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_deleted",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3888,15 +3396,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3908,15 +3412,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3930,15 +3430,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_renamed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3967,15 +3463,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3987,15 +3479,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4009,15 +3497,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_renamed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4046,15 +3530,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4066,15 +3546,11 @@
           "carrier": "bool",
           "typestate": "pathlib::boolean_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4089,15 +3565,11 @@
           "carrier": "file_path",
           "typestate": "pathlib::file_created",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4126,15 +3598,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4146,15 +3614,11 @@
           "carrier": "int",
           "typestate": "pathlib::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4168,15 +3632,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4205,15 +3665,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4225,15 +3681,11 @@
           "carrier": "path",
           "typestate": "pathlib::existing_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4247,15 +3699,11 @@
           "carrier": "path",
           "typestate": "pathlib::symlink",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4284,15 +3732,11 @@
           "carrier": "path",
           "typestate": "pathlib::unresolved_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4304,15 +3748,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4326,15 +3766,11 @@
           "carrier": "path",
           "typestate": "pathlib::hardlink",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4363,15 +3799,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_created",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4383,15 +3815,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4403,15 +3831,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4426,15 +3850,11 @@
           "carrier": "int",
           "typestate": "pathlib::char_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4463,15 +3883,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_created",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4483,15 +3899,11 @@
           "carrier": "file_content_bytes",
           "typestate": "pathlib::binary_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4505,15 +3917,11 @@
           "carrier": "int",
           "typestate": "pathlib::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4542,15 +3950,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4562,15 +3966,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4582,15 +3982,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4605,15 +4001,11 @@
           "carrier": "int",
           "typestate": "pathlib::char_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4642,15 +4034,11 @@
           "carrier": "path",
           "typestate": "pathlib::file_created",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4662,17 +4050,14 @@
           "carrier": "List[str]",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4684,15 +4069,11 @@
           "carrier": "str",
           "typestate": "pathlib::text_payload",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4707,15 +4088,11 @@
           "carrier": "path",
           "typestate": "pathlib::file",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -4733,5 +4110,8 @@
   ],
   "aliases": [
     "path"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

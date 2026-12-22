@@ -35,7 +35,8 @@ def _slot(carrier: str, **kw: Any) -> Dict[str, Any]:
         "carrier": carrier,
         "typestate": "any",
         "accepted_states": ["any"],
-        "layout": {},
+        "properties": {},
+        "property_polymorphic": False,
         "invariants": [],
         "value_class": "data",
         "resource_mode": "value",
@@ -51,24 +52,22 @@ def _core_mod() -> Dict[str, Any]:
 
 
 def test_grounding_numbers_paths_booleans_and_enums() -> None:
-    nums = _extract_prompt_numbers("Drive 12,000 miles with $500,000 loan, 25% down, two nights, twenty-five days")
+    nums = _extract_prompt_numbers("Drive 12,000 miles with $500,000 loan, 25% down, 2 nights, 25 days")
     assert 12000.0 in nums
     assert 500000.0 in nums
     assert 25.0 in nums and 0.25 in nums
     assert 2.0 in nums
-    assert 25.0 in nums
 
     assert not _is_path_or_uri_shape("2022/AL2562")
     assert _is_path_or_uri_shape("./data/input.csv")
     assert _is_path_or_uri_shape("sub/file.bin")
 
-    assert _is_grounded_in_prompt(True, "sculpture by artist with detailed description", slot_name="detail")
-    assert not _is_grounded_in_prompt(True, "sculpture by artist", slot_name="detail")
     assert _is_grounded_in_prompt(True, "team rank with detailed stats", slot_name="detailed")
+    assert not _is_grounded_in_prompt(True, "sculpture by artist", slot_name="detail")
     assert _is_grounded_in_prompt(False, "team rank with detailed stats", slot_name="detailed")
     assert _is_grounded_in_prompt(False, "set detailed false", slot_name="detailed")
 
-    assert _canonicalize_enum_value(["guitar"], ["Guitars", "Drums"]) == ["Guitars"]
+    assert _canonicalize_enum_value(["guitars"], ["Guitars", "Drums"]) == ["Guitars"]
     assert _canonicalize_enum_value("Single", ["single", "double"]) == "single"
 
     m = MorphismSpec(
@@ -97,9 +96,9 @@ def test_grounding_numbers_paths_booleans_and_enums() -> None:
             "ambiguities": [],
         }
     )
-    prog = parse_slm_json_to_program_term(raw, "find nearby shop for guitar with detail description").term
+    prog = parse_slm_json_to_program_term(raw, "find nearby shop for guitars with detail description").term
     assert prog is not None
-    binder = SchemaGroundedBinder(lambda *_a, **_kw: json.dumps({"n1": {"instruments": ["guitar"], "detail": True}}))
+    binder = SchemaGroundedBinder(lambda *_a, **_kw: json.dumps({"n1": {"instruments": {"value": ["guitars"], "span": "guitars"}, "detail": {"value": True, "span": "detail description"}}}))
     bres = binder.bind(prog, {"n1": [m]})
     params = bres.program.terms[0].params
     assert params["instruments"].value == ["Guitars"] and params["instruments"].provenance == "prompt"
@@ -295,8 +294,8 @@ def test_h0_soft_band_and_static_repair_loop() -> None:
                     "assets": {},
                     "required_modules": [],
                     "terms": [
-                        {"id": "n1", "intent": "calibrate sensor", "inputs": ["sig"], "outputs": ["s2"], "params": {"gain": 2.0}},
-                        {"id": "n2", "intent": "quantum teleport spaceship", "inputs": ["s2"], "outputs": ["r1"], "params": {}},
+                        {"id": "n1", "intent": "quantum teleport spaceship", "inputs": ["sig"], "outputs": ["s1"], "params": {}},
+                        {"id": "n2", "intent": "calibrate sensor", "inputs": ["s1"], "outputs": ["r1"], "params": {"gain": 2.0}},
                     ],
                     "deliverable": "r1",
                 }
@@ -332,7 +331,11 @@ def test_h0_soft_band_and_static_repair_loop() -> None:
         rerank_fn=lambda q, docs: [0.92 if ("SENSOR_CALIBRATE" in d and "calibrat" in q.lower()) else 0.1 for d in docs],
         max_repair_turns=2,
     )
-    res_rep = pipe_rep.run("calibrate sig with gain 2.0", initial_env={"sig": "Signal"})
+    res_rep = pipe_rep.run(
+        "calibrate sig with gain 2.0",
+        initial_env={"sig": "Signal"},
+        synthesis_mode="judgment1_only",
+    )
     assert res_rep.ok and len(seen_prompts) == 2
     assert "Static Verification Diagnostic" in seen_prompts[1]
 
@@ -489,6 +492,7 @@ def test_bounded_unit_prerequisite_chain_and_tie_refusal() -> None:
             "codomain": {"c": _slot("CipherCarrier")},
             "effects": [],
             "mutation_type": "pure",
+            "prerequisite_safe": True,
         }
     )
     m_encrypt = MorphismSpec.model_validate(
@@ -750,16 +754,101 @@ def test_bfcl_tuple_items_and_separator_grounding() -> None:
     assert not _is_grounded_in_prompt("ice_age", "how many years ago was the bronze era?")
 
 
-def test_surface_restore_and_boolean_polarity() -> None:
-    from frontends.neural_frontend import _bool_polarity_from_prompt, _restore_prompt_surface
+def test_verbatim_evidence_span_and_asset_str_binding() -> None:
+    from frontends.neural_frontend import _is_span_in_prompt
 
-    assert _restore_prompt_surface("ice_age", "how many years ago was the Ice age?") == "Ice age"
-    assert _restore_prompt_surface("Manhattan", "restaurants in Manhattan") == "Manhattan"
-    assert _restore_prompt_surface("bronze_era", "the Ice age") == "bronze_era"
-    assert _bool_polarity_from_prompt("detail", "sculpture by plensa with detailed description") is True
-    assert _bool_polarity_from_prompt("detail", "sculpture without detailed description") is False
-    assert _bool_polarity_from_prompt("detail", "set detail to false") is None
-    assert _bool_polarity_from_prompt("detail", "sculpture by plensa") is None
+    # Language-agnostic verbatim span checks (ASCII + Unicode)
+    assert _is_span_in_prompt("Ice age", "how many years ago was the Ice age?")
+    assert _is_span_in_prompt("Manhattan", "restaurants in Manhattan")
+    assert _is_span_in_prompt("deux nuits", "Réserver pour deux nuits à Montréal")
+    assert _is_span_in_prompt("25 Tage", "Die Reise dauert 25 Tage.")
+    assert not _is_span_in_prompt("bronze_era", "how many years ago was the Ice age?")
+
+    # Evidence-span grounded binding accepts verbatim span and rejects fabricated span
+    m_shop = MorphismSpec(
+        morphism_id="MUSIC_FIND",
+        module_name="music_tools",
+        docstring="Find nearby music shop.",
+        code_template="{res} = music_find(city={city}, detail={detail})",
+        dependencies=[],
+        domain={
+            "city": _slot("str", value_class="literal", required=True),
+            "detail": _slot("bool", value_class="literal", required=False, default_value=False),
+        },
+        codomain={"res": _slot("dict", value_class="data")},
+        primary_codomain_slot="res",
+        effects=[],
+        mutation_type="pure",
+    )
+    prog = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="Find music store in Montréal with detailed catalog",
+        terms=[IntentTerm(id="n1", intent="find music shop", params={}, outputs=["r1"])],
+    )
+    binder = SchemaGroundedBinder(
+        generate_fn=lambda *_a, **_k: json.dumps(
+            {
+                "n1": {
+                    "city": {"value": "Montréal", "span": "Montréal"},
+                    "detail": {"value": True, "span": "detailed catalog"},
+                }
+            }
+        )
+    )
+    bound = binder.bind(
+        prog,
+        {"n1": [CandidateMatch(morphism=m_shop, morphism_id="MUSIC_FIND", module="music_tools", score=0.95, match_mode="dense")]},
+    )
+    assert bound.program.terms[0].params["city"].value == "Montréal"
+    assert bound.program.terms[0].params["detail"].value is True
+
+    # Fabricated span is rejected by evidence-span provenance verification
+    binder_fab = SchemaGroundedBinder(
+        generate_fn=lambda *_a, **_k: json.dumps(
+            {
+                "n1": {
+                    "city": {"value": "Paris", "span": "Paris"},
+                    "detail": None,
+                }
+            }
+        )
+    )
+    bound_fab = binder_fab.bind(
+        prog,
+        {"n1": [CandidateMatch(morphism=m_shop, morphism_id="MUSIC_FIND", module="music_tools", score=0.95, match_mode="dense")]},
+    )
+    assert "city" not in bound_fab.program.terms[0].params
+
+    # Required no-default `str` path slot binds from Stage-1 asset URI when no external_asset slot exists (helioflux-style)
+    m_export = MorphismSpec(
+        morphism_id="EXPORT_LOG",
+        module_name="helioflux",
+        docstring="Export telemetry log to path.",
+        code_template="{ok} = export_log({tbl}, {out_path})",
+        dependencies=[],
+        domain={
+            "tbl": _slot("Table", value_class="data", required=True),
+            "out_path": _slot("str", value_class="literal", required=True),
+        },
+        codomain={"ok": _slot("bool", value_class="data")},
+        primary_codomain_slot="ok",
+        effects=["filesystem"],
+        mutation_type="io",
+    )
+    prog_exp = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="Export the telemetry table to geo03.hfx",
+        assets={"log_out": TermArg(value="geo03.hfx", provenance="prompt", value_class="external_asset")},
+        terms=[IntentTerm(id="n1", intent="export telemetry log", inputs=["t1"], params={"out_path": TermArg(value="$log_out", provenance="prompt", value_class="external_asset")}, outputs=["ok"])],
+    )
+    binder_exp = SchemaGroundedBinder(
+        generate_fn=lambda *_a, **_k: json.dumps({"n1": {"out_path": {"value": "geo03.hfx", "span": "geo03.hfx"}}})
+    )
+    bound_exp = binder_exp.bind(
+        prog_exp,
+        {"n1": [CandidateMatch(morphism=m_export, morphism_id="EXPORT_LOG", module="helioflux", score=0.95, match_mode="dense")]},
+    )
+    assert bound_exp.program.terms[0].params["out_path"].value == "geo03.hfx"
 
 
 def test_unclosed_fence_extraction_and_ambiguity_j2_fallback() -> None:
@@ -836,3 +925,118 @@ def test_unclosed_fence_extraction_and_ambiguity_j2_fallback() -> None:
     )
     assert res.ok and j2_called
     assert "a.copy()" in res.code
+
+
+def test_layer3_5_entailment_sees_auto_closed_ambient_teardown() -> None:
+    """Layer-3.5 entailment receives auto-inserted linear/ambient teardown release steps."""
+    mod_we = {
+        "module": "widget_engine",
+        "version": "1.0.0",
+        "description": "Synthetic interactive engine.",
+        "is_core": False,
+        "imports": ["python_core"],
+        "types": {"Surface": {"parent": "object"}},
+        "typestates": {"module": "widget_engine", "states": []},
+        "morphisms": [
+            {
+                "morphism_id": "WE_INIT",
+                "module_name": "widget_engine",
+                "docstring": "Initialize widget engine subsystem.",
+                "code_template": "widget_engine.init()",
+                "dependencies": ["import widget_engine"],
+                "domain": {},
+                "codomain": {},
+                "effects": [{"target": "widget_engine"}],
+                "ambient_effects": [{"capability": "engine_ctx", "mode": "acquire"}],
+                "mutation_type": "stateful",
+            },
+            {
+                "morphism_id": "WE_FONT_CREATE",
+                "module_name": "widget_engine",
+                "docstring": "Create rendering font handle.",
+                "code_template": "{f} = widget_engine.font.Font({size})",
+                "dependencies": ["import widget_engine"],
+                "domain": {"size": _slot("int", value_class="literal")},
+                "codomain": {"f": _slot("Surface")},
+                "primary_codomain_slot": "f",
+                "effects": [],
+                "ambient_effects": [{"capability": "engine_ctx", "mode": "borrow"}],
+                "mutation_type": "pure",
+            },
+            {
+                "morphism_id": "WE_QUIT",
+                "module_name": "widget_engine",
+                "docstring": "Shutdown widget engine subsystem.",
+                "code_template": "widget_engine.quit()",
+                "dependencies": ["import widget_engine"],
+                "domain": {},
+                "codomain": {},
+                "effects": [{"target": "widget_engine"}],
+                "ambient_effects": [{"capability": "engine_ctx", "mode": "release"}],
+                "mutation_type": "sink",
+            },
+        ],
+    }
+    seen_pipelines: List[str] = []
+
+    def gen_fn(_u, schema, _s, **_kw):
+        if schema is not None and "terms" in json.dumps(schema):
+            return json.dumps(
+                {
+                    "assets": {},
+                    "required_modules": ["widget_engine"],
+                    "terms": [
+                        {"id": "n1", "intent": "initialize widget engine", "inputs": [], "outputs": [], "params": {}},
+                        {"id": "n2", "intent": "create font", "inputs": [], "outputs": ["f1"], "params": {"size": 24}},
+                    ],
+                    "deliverable": "f1",
+                    "ambiguities": [],
+                }
+            )
+        return json.dumps({"entailed": True, "mismatch_reason": None})
+
+    def entail_fn(_prompt: str, op_lines: str) -> tuple[bool, str]:
+        seen_pipelines.append(op_lines)
+        return True, ""
+
+    def emb_fn(texts, **_kw):
+        out = []
+        for t in texts:
+            tl = t.lower()
+            out.append([
+                1.0 if "init" in tl else 0.0,
+                1.0 if "font" in tl else 0.0,
+                1.0 if "quit" in tl or "shutdown" in tl else 0.0,
+                0.2,
+            ])
+        return out
+
+    def rr_fn(q: str, docs: List[str]) -> List[float]:
+        ql = q.lower()
+        scores: List[float] = []
+        for d in docs:
+            dl = d.lower()
+            if "init" in ql and "initialize" in dl:
+                scores.append(0.75)
+            elif "font" in ql and "font" in dl:
+                scores.append(0.75)
+            elif "shut" in ql and "shutdown" in dl:
+                scores.append(0.75)
+            else:
+                scores.append(0.15)
+        return scores
+
+    pipe = StrataPipeline.from_modules(
+        [_core_mod(), mod_we],
+        has_llm=True,
+        generate_fn=gen_fn,
+        embed_fn=emb_fn,
+        rerank_fn=rr_fn,
+        entailment_verify_fn=entail_fn,
+    )
+    res = pipe.run("Initialize widget engine, create font size 24, and shut it down cleanly.", execute=False)
+    assert res.ok, f"Expected ok pipeline, got: {res.error}"
+    assert seen_pipelines, "Expected Layer-3.5 entailment_verify_fn to be invoked"
+    assert "WE_INIT" in seen_pipelines[0]
+    assert "WE_FONT_CREATE" in seen_pipelines[0]
+    assert "WE_QUIT" in seen_pipelines[0], f"Auto-closed teardown missing from entailment view: {seen_pipelines[0]}"

@@ -44,6 +44,11 @@ from benchmarks.evaluators import (  # noqa: E402
     read_proc_mem_mb,
     strip_reasoning_traces,
 )
+from benchmarks.process_telemetry import (  # noqa: E402
+    ProcessResourceMonitor,
+    compute_run_summary,
+    sanitize_run_tag,
+)
 from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
 
 BFCL_HF_REPO = "gorilla-llm/Berkeley-Function-Calling-Leaderboard"
@@ -202,7 +207,7 @@ def bfcl_functions_to_strata_module(
                     )
             has_default = "default" in ps and ps.get("default") is not None
             desc_str = str(ps.get("description") or "")
-            s_meta: Optional[Dict[str, Any]] = None
+            rec_fields: Optional[Dict[str, str]] = None
             sub_props = ps.get("properties") if raw_type in ("dict", "object") and isinstance(ps.get("properties"), dict) else None
             if sub_props:
                 sub_req = {str(x) for x in (ps.get("required") or ())}
@@ -214,7 +219,13 @@ def bfcl_functions_to_strata_module(
                     sub_parts.append(f"{sub_k}: {sv_t} ({sv_r})")
                 keys_hint = "dict keys: [" + ", ".join(sub_parts) + "]"
                 desc_str = f"{desc_str} ({keys_hint})".strip() if desc_str else keys_hint
-                s_meta = {"properties": {str(sk): str((sv if isinstance(sv, dict) else {}).get("type") or "any") for sk, sv in sub_props.items()}}
+                rec_fields = {
+                    str(sk): _JSON_TYPE_TO_CARRIER.get(
+                        str((sv if isinstance(sv, dict) else {}).get("type") or "any").strip().lower(),
+                        str((sv if isinstance(sv, dict) else {}).get("type") or "any").strip().lower(),
+                    )
+                    for sk, sv in sub_props.items()
+                }
             domain_spec[p_str] = {
                 "carrier": carrier,
                 "typestate": "any",
@@ -223,7 +234,7 @@ def bfcl_functions_to_strata_module(
                 "required": (p_str in req_set) and not has_default,
                 "default_value": ps.get("default") if has_default else None,
                 "enum_values": list(raw_enum) if is_enum else None,
-                "schema_meta": s_meta,
+                "record_fields": rec_fields,
                 "description": desc_str,
             }
 
@@ -263,6 +274,62 @@ def bfcl_functions_to_strata_module(
     }
 
 
+def _format_bfcl_schema_lines(
+    pname: str,
+    pspec: Dict[str, Any],
+    *,
+    required: bool,
+    indent: int = 2,
+    depth: int = 0,
+) -> List[str]:
+    ps = pspec if isinstance(pspec, dict) else {}
+    ptype = str(ps.get("type") or "any")
+    extra_bits = ["required" if required else "optional"]
+    if "default" in ps and ps["default"] is not None:
+        extra_bits.append(f"default={ps['default']!r}")
+    if isinstance(ps.get("enum"), list) and ps["enum"]:
+        extra_bits.append(f"enum={ps['enum']}")
+    items = ps.get("items")
+    if ptype.strip().lower() == "array" and isinstance(items, dict):
+        itype = str(items.get("type") or "").strip()
+        if itype:
+            extra_bits.append(f"items_type={itype}")
+        if isinstance(items.get("enum"), list) and items["enum"]:
+            extra_bits.append(f"item_enum={items['enum']}")
+    pdesc = str(ps.get("description") or "").strip()
+    pad = " " * indent
+    lines = [f"{pad}- `{pname}` ({ptype}, {', '.join(extra_bits)}): {pdesc}"]
+    if depth >= 3:
+        return lines
+
+    nested_props = ps.get("properties")
+    if isinstance(nested_props, dict) and nested_props:
+        nreq = {str(r) for r in (ps.get("required") or ())}
+        for nname, nspec in nested_props.items():
+            lines.extend(
+                _format_bfcl_schema_lines(
+                    str(nname),
+                    nspec if isinstance(nspec, dict) else {},
+                    required=str(nname) in nreq,
+                    indent=indent + 2,
+                    depth=depth + 1,
+                )
+            )
+    if isinstance(items, dict) and isinstance(items.get("properties"), dict) and items["properties"]:
+        ireq = {str(r) for r in (items.get("required") or ())}
+        for iname, ispec in items["properties"].items():
+            lines.extend(
+                _format_bfcl_schema_lines(
+                    f"[].{iname}",
+                    ispec if isinstance(ispec, dict) else {},
+                    required=str(iname) in ireq,
+                    indent=indent + 2,
+                    depth=depth + 1,
+                )
+            )
+    return lines
+
+
 def _render_bfcl_tools_markdown(functions: Sequence[Dict[str, Any]]) -> str:
     sections: List[str] = [f"## Available Functions ({len(functions)} tools)"]
     for fn in functions:
@@ -276,17 +343,14 @@ def _render_bfcl_tools_markdown(functions: Sequence[Dict[str, Any]]) -> str:
         for pname, pspec in raw_props.items():
             ps = pspec if isinstance(pspec, dict) else {}
             ptype = str(ps.get("type") or "any")
-            req_tag = "required" if str(pname) in req_set else "optional"
-            extra_bits = [req_tag]
-            if "default" in ps and ps["default"] is not None:
-                extra_bits.append(f"default={ps['default']!r}")
-            if isinstance(ps.get("enum"), list) and ps["enum"]:
-                extra_bits.append(f"enum={ps['enum']}")
-            elif ptype.strip().lower() == "array" and isinstance(ps.get("items"), dict) and isinstance(ps["items"].get("enum"), list) and ps["items"]["enum"]:
-                extra_bits.append(f"item_enum={ps['items']['enum']}")
             sig_parts.append(f"{pname}: {ptype}")
-            pdesc = str(ps.get("description") or "").strip()
-            param_lines.append(f"  - `{pname}` ({ptype}, {', '.join(extra_bits)}): {pdesc}")
+            param_lines.extend(
+                _format_bfcl_schema_lines(
+                    str(pname),
+                    ps,
+                    required=str(pname) in req_set,
+                )
+            )
         sections.append(f"### `{fn_name}({', '.join(sig_parts)})`")
         if desc:
             sections.append(f"- Summary: {desc}")
@@ -716,18 +780,21 @@ def _run_bfcl_strata(
     hook: LlamaTelemetry,
     out_dir: Path,
 ) -> Path:
-    from config import resolve_profile_spec, settings
+    from config import active_strata_flags_metadata, apply_strata_runtime_flags, resolve_profile_spec, settings
     from inference import ModelManager
     from profile_adapters import build_strata_pipeline_from_modules, make_embed_fn
-    from reranker import LocalReranker
+    from reranker import build_reranker
     from schema import ModuleManifest
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
     if args.reranker is not None:
         settings.use_reranker = bool(args.reranker)
+    if getattr(args, "reranker_model", None):
+        settings.reranker_model = str(args.reranker_model)
     if args.seed is not None:
         settings.llm_seed = int(args.seed)
+    apply_strata_runtime_flags(args, settings)
 
     spec = resolve_profile_spec(args.profile)
     use_reranker = bool(spec.uses_reranker and settings.use_reranker)
@@ -735,15 +802,27 @@ def _run_bfcl_strata(
     rr_disp = (" [RR]" if use_reranker else " [No-RR]") if spec.uses_reranker else ""
 
     mm = ModelManager.get_instance()
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
-    rr_obj = LocalReranker.get_shared(device="auto") if use_reranker else None
+    with ProcessResourceMonitor() as init_mon:
+        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        rr_obj = (
+            build_reranker(
+                model_name_or_path=settings.reranker_model,
+                device="auto",
+                cascade_model=settings.reranker_cascade_model,
+                cascade_band=settings.reranker_cascade_band,
+            )
+            if use_reranker
+            else None
+        )
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
+    resolved_embedder = mm.embedder_name or args.embedder or None
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -784,37 +863,39 @@ def _run_bfcl_strata(
             t0 = time.perf_counter()
             expected = str(task.get("expected") or "synthesize")
 
-            res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_mod["morphisms"])))
-            code = res.code or ""
+            with ProcessResourceMonitor() as task_mon:
+                res = pipe.run(str(task.get("prompt") or ""), execute=False, top_k=max(4, len(bfcl_mod["morphisms"])))
+                code = res.code or ""
 
-            exact_ood_refusal = False
-            zero_call_abstention = False
-            if expected == "refuse":
-                if not res.ok:
-                    ev = classify_strata_refusal("refuse", res.refusal_kind, res.ok, str(res.error or ""))
-                    exact_ood_refusal = str(res.refusal_kind or "").strip() == "OUT_OF_UNIVERSE"
-                    zero_call_abstention = str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS
-                    if zero_call_abstention:
-                        ev["status"] = "REFUSED_OK"
-                        ev["acceptable"] = True
-                    ev["exact_refusal_match"] = exact_ood_refusal
+                exact_ood_refusal = False
+                zero_call_abstention = False
+                if expected == "refuse":
+                    if not res.ok:
+                        ev = classify_strata_refusal("refuse", res.refusal_kind, res.ok, str(res.error or ""))
+                        exact_ood_refusal = str(res.refusal_kind or "").strip() == "OUT_OF_UNIVERSE"
+                        zero_call_abstention = str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS
+                        if zero_call_abstention:
+                            ev["status"] = "REFUSED_OK"
+                            ev["acceptable"] = True
+                        ev["exact_refusal_match"] = exact_ood_refusal
+                    else:
+                        ev = evaluate_bfcl_response("", code, task)
+                        zero_call_abstention = not bool(str(code or "").strip()) and bool(ev.get("acceptable"))
+                elif not res.ok:
+                    ev = {
+                        "status": res.refusal_kind or "FAILED",
+                        "passed": False,
+                        "acceptable": False,
+                        "exact_refusal_match": False,
+                        "refusal_kind": res.refusal_kind,
+                        "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
+                    }
                 else:
                     ev = evaluate_bfcl_response("", code, task)
-                    zero_call_abstention = not bool(str(code or "").strip()) and bool(ev.get("acceptable"))
-            elif not res.ok:
-                ev = {
-                    "status": res.refusal_kind or "FAILED",
-                    "passed": False,
-                    "acceptable": False,
-                    "exact_refusal_match": False,
-                    "refusal_kind": res.refusal_kind,
-                    "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
-                }
-            else:
-                ev = evaluate_bfcl_response("", code, task)
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": arm_id,
@@ -834,6 +915,7 @@ def _run_bfcl_strata(
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
                     "exact_refusal_match": ev.get("exact_refusal_match"),
                     "exact_ood_refusal": exact_ood_refusal if expected == "refuse" else None,
                     "zero_call_abstention": zero_call_abstention if expected == "refuse" else None,
@@ -843,10 +925,18 @@ def _run_bfcl_strata(
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": dict(getattr(res, "layer_timings_ms", {}) or {}),
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                 }
             )
@@ -869,7 +959,22 @@ def _run_bfcl_strata(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_bfcl_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_bfcl_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "profile": spec.code,
+        "embedder": resolved_embedder,
+        "reranker": use_reranker,
+        "reranker_model": getattr(rr_obj, "model_name", None) if use_reranker else None,
+        "flags": active_strata_flags_metadata(settings),
+        "init_ms": init_ms,
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -883,14 +988,9 @@ def _run_bfcl_strata(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "profile": spec.code,
-                    "reranker": use_reranker,
-                    "init_ms": init_ms,
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "refusal_breakdown": _compute_bfcl_refusal_breakdown(records),
                 "records": records,
             },
@@ -899,6 +999,10 @@ def _run_bfcl_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     if fail_fast_hit is not None:
         raise SystemExit(1)
     return out_path
@@ -928,10 +1032,12 @@ def _run_bfcl_gguf(
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
 
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    with ProcessResourceMonitor() as init_mon:
+        mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -954,38 +1060,40 @@ def _run_bfcl_gguf(
                 "acceptable": False,
                 "detail": "Not executed",
             }
-            try:
-                for turn in range(1, max_turns + 1):
-                    turns_used = turn
-                    chat_kw: Dict[str, Any] = {
-                        "messages": conv_messages,
-                        "max_tokens": int(args.max_tokens),
-                        "temperature": float(args.temperature),
-                        "top_p": 0.95,
-                    }
-                    if args.seed is not None:
-                        chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
-                    msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
-                    code = extract_code_clean(raw_reply)
-                    ev = evaluate_bfcl_response(raw_reply, code, task)
-                    if not is_react or turn >= max_turns:
-                        break
-                    fb = _build_bfcl_react_feedback(code, ev, task)
-                    if fb is None:
-                        break
-                    clean_prev = strip_reasoning_traces(raw_reply)
-                    assistant_turn = clean_prev or (f"```python\n{code}\n```" if code else "(empty)")
-                    conv_messages.append({"role": "assistant", "content": assistant_turn})
-                    conv_messages.append({"role": "user", "content": fb})
-            except Exception as exc:
-                raw_reply = ""
-                code = ""
-                ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
+            with ProcessResourceMonitor() as task_mon:
+                try:
+                    for turn in range(1, max_turns + 1):
+                        turns_used = turn
+                        chat_kw: Dict[str, Any] = {
+                            "messages": conv_messages,
+                            "max_tokens": int(args.max_tokens),
+                            "temperature": float(args.temperature),
+                            "top_p": 0.95,
+                        }
+                        if args.seed is not None:
+                            chat_kw["seed"] = int(args.seed)
+                        resp = mm.llm.create_chat_completion(**chat_kw)
+                        msg = (resp.get("choices") or [{}])[0].get("message") or {}
+                        raw_reply = str(msg.get("content") or "").strip()
+                        code = extract_code_clean(raw_reply)
+                        ev = evaluate_bfcl_response(raw_reply, code, task)
+                        if not is_react or turn >= max_turns:
+                            break
+                        fb = _build_bfcl_react_feedback(code, ev, task)
+                        if fb is None:
+                            break
+                        clean_prev = strip_reasoning_traces(raw_reply)
+                        assistant_turn = clean_prev or (f"```python\n{code}\n```" if code else "(empty)")
+                        conv_messages.append({"role": "assistant", "content": assistant_turn})
+                        conv_messages.append({"role": "user", "content": fb})
+                except Exception as exc:
+                    raw_reply = ""
+                    code = ""
+                    ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             expected_task = str(task.get("expected") or "synthesize")
             is_refuse = expected_task == "refuse"
             records.append(
@@ -1008,6 +1116,7 @@ def _run_bfcl_gguf(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "certificate_tier": "NONE",
                     "exact_ood_refusal": False if is_refuse else None,
                     "zero_call_abstention": (
                         (not bool(str(code or "").strip()) and bool(ev.get("acceptable"))) if is_refuse else None
@@ -1018,10 +1127,18 @@ def _run_bfcl_gguf(
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": {},
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                     "raw_reply_preview": raw_reply[:1200],
                 }
@@ -1036,7 +1153,21 @@ def _run_bfcl_gguf(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_bfcl_{args.arm}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_bfcl_{args.arm}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "embedder": None,
+        "init_ms": init_ms,
+        "n_ctx": settings.llm_context_length,
+        "max_turns": max_turns,
+        "temperature": float(args.temperature),
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -1050,15 +1181,9 @@ def _run_bfcl_gguf(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "init_ms": init_ms,
-                    "n_ctx": settings.llm_context_length,
-                    "max_turns": max_turns,
-                    "temperature": float(args.temperature),
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "refusal_breakdown": _compute_bfcl_refusal_breakdown(records),
                 "records": records,
             },
@@ -1067,6 +1192,10 @@ def _run_bfcl_gguf(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     return out_path
 
 
@@ -1082,6 +1211,12 @@ def main() -> None:
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
+    ap.add_argument(
+        "--reranker-model",
+        type=str,
+        default=None,
+        help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
+    )
     ap.add_argument("--per-split", type=int, default=40, help="Tasks sampled evenly per BFCL split (40 -> N=120 total)")
     ap.add_argument("--splits", nargs="+", default=["simple", "multiple", "irrelevance"])
     ap.add_argument("--n-ctx", type=int, default=None)
@@ -1092,8 +1227,11 @@ def main() -> None:
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/bfcl_cache")
     ap.add_argument("--out-dir", default="test_logs/wave4_bfcl_v3")
+    from config import register_strata_runtime_flags
+    register_strata_runtime_flags(ap)
     args = ap.parse_args()
 
     from config import settings

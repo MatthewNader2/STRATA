@@ -12,12 +12,12 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
-    from .core_calculus import CoreExprResult, validate_core_expr
+    from .core_calculus import CoreExprResult, _resolve_driver, validate_core_expr
     from .language_backend import get_active_language_backend
     from .schema import TOP_CARRIERS
     from .utils import extract_json_object
 except (ImportError, ValueError):
-    from core_calculus import CoreExprResult, validate_core_expr
+    from core_calculus import CoreExprResult, _resolve_driver, validate_core_expr
     from language_backend import get_active_language_backend
     from schema import TOP_CARRIERS
     from utils import extract_json_object
@@ -110,45 +110,15 @@ def _enumerative_hole_candidates(
     ]
     small_ints = _extract_prompt_small_ints(prompt)
     scalar_terms: List[str] = list(dict.fromkeys(int_vars + [str(n) for n in small_ints] + ["0", "1", "2"]))
-    backend_name = str(getattr(backend, "name", "") or "").strip().lower()
-    is_python = backend_name in ("", "python")
-
-    raw_cands: List[str] = []
-    if (backend or get_active_language_backend())._is_bool_carrier(exp_low, lattice):
-        for v in primary_vars:
-            if is_python:
-                raw_cands.append(f"bool({v})")
-            for st in scalar_terms[:4]:
-                if st == v:
-                    continue
-                raw_cands.extend((f"{v} > {st}", f"{v} >= {st}", f"{v} < {st}", f"{v} == {st}", f"{v} != {st}"))
-            for rhs in env_keys:
-                if rhs != v:
-                    raw_cands.append(f"{v} == {rhs}")
-                    if is_python:
-                        raw_cands.append(f"{v} in {rhs}")
-    else:
-        for v in primary_vars:
-            raw_cands.append(v)
-        for v in primary_vars[:4]:
-            raw_cands.append(f"-{v}")
-            if is_python:
-                raw_cands.extend((f"len({v})", f"{v}[::-1]"))
-                for k_ref in int_vars[:2]:
-                    if k_ref != v:
-                        raw_cands.extend((f"{v}[:{k_ref}]", f"{v}[{k_ref}:]", f"{v}[{k_ref}]"))
-                for st in scalar_terms[:3]:
-                    if st != v and not st.startswith("-"):
-                        raw_cands.extend((f"{v}[{st}]", f"{v}[:{st}]", f"{v} ** {st}", f"{v} + {st}", f"{v} - {st}", f"{v} * {st}"))
-            else:
-                for st in scalar_terms[:3]:
-                    if st != v and not st.startswith("-"):
-                        raw_cands.extend((f"{v} + {st}", f"{v} - {st}", f"{v} * {st}"))
-        for i_idx, v1 in enumerate(primary_vars[:3]):
-            for v2 in primary_vars[i_idx + 1 : 4]:
-                raw_cands.extend((f"{v1} + {v2}", f"{v1} - {v2}", f"{v1} * {v2}"))
-                if is_python:
-                    raw_cands.append(f"({v1}, {v2})")
+    eff_backend = backend or get_active_language_backend()
+    drv = _resolve_driver(eff_backend)
+    raw_cands = drv.enumerate_hole_candidates(
+        primary_vars=primary_vars,
+        env_keys=env_keys,
+        int_vars=int_vars,
+        scalar_terms=scalar_terms,
+        is_bool=eff_backend._is_bool_carrier(exp_low, lattice),
+    )
 
     dedup: List[str] = []
     seen_s: Set[str] = set()
@@ -174,16 +144,15 @@ def _score_hole_candidate(
     bound_vars: Sequence[str],
     env_carriers: Dict[str, str],
     expected_carrier: str,
-) -> float:
-    """Type-theoretic fit + scope coverage + brevity score (higher is better)."""
+) -> Tuple[int, int, int, int, int]:
+    """Lexicographic type-fit, scope coverage, and AST/textual brevity preference."""
     exp_low = str(expected_carrier or "any").strip().lower()
     inf_low = str(cres.inferred_carrier or "any").strip().lower()
-    exact_fit = 3.0 if (exp_low not in TOP_CARRIERS and inf_low == exp_low) else (
-        1.5 if (exp_low not in TOP_CARRIERS and inf_low not in TOP_CARRIERS) else 0.0
-    )
+    exact_fit = 1 if (exp_low not in TOP_CARRIERS and inf_low == exp_low) else 0
+    non_top_fit = 1 if (exp_low not in TOP_CARRIERS and inf_low not in TOP_CARRIERS) else 0
     used_bound = sum(1 for bv in bound_vars if bv in cres.free_vars or bv == cres.expr.strip())
     used_env = sum(1 for ev in env_carriers if ev in cres.free_vars)
-    return exact_fit + 1.0 * used_bound + 0.5 * used_env - 0.03 * len(cres.expr)
+    return (exact_fit, non_top_fit, used_bound, used_env, -len(cres.expr))
 
 
 def synthesize_typed_hole(
@@ -216,11 +185,11 @@ def synthesize_typed_hole(
         lattice=lattice,
         backend=eff_backend,
     )
-    scored: List[Tuple[float, CoreExprResult]] = [
+    scored: List[Tuple[Tuple[int, int, int, int, int], CoreExprResult]] = [
         (_score_hole_candidate(cr, bound_vars, env_carriers, expected_carrier), cr)
         for cr in cands
     ]
-    scored.sort(key=lambda item: (-item[0], len(item[1].expr), item[1].expr))
+    scored.sort(key=lambda item: (tuple(-x for x in item[0]), item[1].expr))
 
     if witness_fn is not None:
         for _sc, cr in scored[:24]:

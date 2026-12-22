@@ -3,8 +3,31 @@
   "version": "0.1.0-alpha",
   "description": "Multi-language proof-of-theory declarative HTML5 core document manifest (pure markup emission tracked via AmbientEffectSpec).",
   "is_core": true,
-  "aliases": ["html", "html5"],
+  "aliases": [
+    "html",
+    "html5"
+  ],
+  "depends_on": [],
   "imports": [],
+  "types": {},
+  "top_types": [
+    "any",
+    "object"
+  ],
+  "property_schema": {
+    "attributes": {
+      "law": "superset_of",
+      "description": "Required HTML element attributes."
+    },
+    "context": {
+      "law": "discrete_eq",
+      "description": "Required enclosing DOM section context."
+    }
+  },
+  "typestates": {
+    "module": "html_core",
+    "states": []
+  },
   "language_spec": {
     "name": "html",
     "file_extension": ".html",
@@ -17,20 +40,30 @@
     "declaration_prefixes": [],
     "attr_separator": ".",
     "null_literal": "null",
-    "bool_literals": ["true", "false"],
+    "bool_literals": [
+      "true",
+      "false"
+    ],
     "empty_collection_literals": [],
     "noop_statement": "",
-    "reserved_keywords": ["html", "head", "body", "title", "doctype"],
+    "reserved_keywords": [
+      "html",
+      "head",
+      "body",
+      "title",
+      "doctype"
+    ],
     "import_keywords": [],
     "from_import_keywords": [],
     "alias_keyword": "as",
-    "literal_formatters": {}
-  },
-  "types": {},
-  "top_types": ["any", "object"],
-  "typestates": {
-    "module": "html_core",
-    "states": []
+    "literal_formatters": {},
+    "driver": "external",
+    "fence_aliases": [
+      "html"
+    ],
+    "sample_literals": {
+      "str": "\"sample\""
+    }
   },
   "morphisms": [
     {
@@ -44,24 +77,34 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["non_empty"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "HTML document title string."
+          "description": "HTML document title string.",
+          "slot_role": "literal_parameter"
         },
         "lang": {
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
           "default_value": "en",
-          "enum_values": ["en", "fr", "ar", "de"],
+          "enum_values": [
+            "en",
+            "fr",
+            "ar",
+            "de"
+          ],
           "description": "BCP-47 language code for the root html element."
         }
       },
@@ -73,7 +116,8 @@
           "description": "Opens the active HTML5 document and body context."
         }
       ],
-      "mutation_type": "stateful_allocation"
+      "mutation_type": "stateful_allocation",
+      "effects": []
     },
     {
       "morphism_id": "HTML_HEADING",
@@ -86,23 +130,32 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["min=1", "max=6"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=1",
+            "max=6"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "HTML heading level in [1, 6]."
+          "description": "HTML heading level in [1, 6].",
+          "slot_role": "literal_parameter"
         },
         "text": {
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["non_empty"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Heading text content."
+          "description": "Heading text content.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {},
@@ -113,7 +166,8 @@
           "description": "Requires an open HTML5 body context."
         }
       ],
-      "mutation_type": "io"
+      "mutation_type": "io",
+      "effects": []
     },
     {
       "morphism_id": "HTML_DOC_CLOSE",
@@ -130,7 +184,8 @@
           "description": "Closes the active HTML5 document and releases html::document."
         }
       ],
-      "mutation_type": "stateful"
+      "mutation_type": "stateful",
+      "effects": []
     }
   ]
 }

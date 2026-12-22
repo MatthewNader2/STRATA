@@ -208,18 +208,22 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
 
     formats: Dict[str, FormatSpec] = {}
     formats_dump: Dict[str, Dict[str, Any]] = {}
-    for fid, modality, parent_fmt, exts_json, mime_json, desc in cur.execute(
-        "SELECT format_id, modality, parent_format, extensions_json, mime_types_json, description FROM format_ontology"
+    fo_cols = {row[1] for row in cur.execute("PRAGMA table_info(format_ontology)").fetchall()}
+    sp_col_expr = "schema_probe_json" if "schema_probe_json" in fo_cols else "NULL"
+    for fid, modality, parent_fmt, exts_json, mime_json, sp_json, desc in cur.execute(
+        f"SELECT format_id, modality, parent_format, extensions_json, mime_types_json, {sp_col_expr}, description FROM format_ontology"
     ).fetchall():
         fid_s = str(fid or "").strip()
         if not fid_s:
             continue
+        sp_raw = json.loads(sp_json) if sp_json else None
         fobj = FormatSpec(
             format_id=fid_s,
             modality=str(modality or "any"),
             parent_format=str(parent_fmt) if parent_fmt else None,
             extensions=list(json.loads(exts_json) if exts_json else ()),
             mime_types=list(json.loads(mime_json) if mime_json else ()),
+            schema_probe=sp_raw if isinstance(sp_raw, dict) else None,
             description=str(desc) if desc is not None else None,
         )
         formats[fid_s.lower()] = fobj
@@ -244,13 +248,23 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
 
     top_types: List[str] = []
     module_imports: Dict[str, List[str]] = {}
+    module_depends_on: Dict[str, List[str]] = {}
     module_aliases: Dict[str, List[str]] = {}
+    property_schema_dump: Dict[str, Dict[str, Any]] = {}
+    effect_grades_dump: Dict[str, str] = {}
+    pure_methods_by_module_dump: Dict[str, List[str]] = {}
     trait_instances: List[Dict[str, Any]] = []
     core_modules: Set[str] = set()
     module_runtime_setups: Dict[str, Dict[str, Any]] = {}
     language_spec_dump: Optional[Dict[str, Any]] = None
-    for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json in cur.execute(
-        "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json, trait_instances_json "
+    mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
+    pm_col_expr = "pure_methods_json" if "pure_methods_json" in mm_cols else "'[]'"
+    for (
+        mod_name, is_core_val, imp_json, top_json, rs_json, ls_json,
+        aliases_json, traits_json, deps_json, ps_json, eg_json, pm_json
+    ) in cur.execute(
+        "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, "
+        f"aliases_json, trait_instances_json, depends_on_json, property_schema_json, effect_grades_json, {pm_col_expr} "
         "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
     ).fetchall():
         mod_l = str(mod_name or "").strip().lower()
@@ -261,9 +275,27 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         imps = json.loads(imp_json) if imp_json else []
         if isinstance(imps, list):
             module_imports[mod_l] = [str(x).strip().lower() for x in imps if str(x).strip()]
+        deps_l = json.loads(deps_json) if deps_json else []
+        if isinstance(deps_l, list):
+            module_depends_on[mod_l] = [str(x).strip().lower() for x in deps_l if str(x).strip()]
         als = json.loads(aliases_json) if aliases_json else []
         if isinstance(als, list):
             module_aliases[mod_l] = [str(x).strip().lower() for x in als if str(x).strip()]
+        ps_d = json.loads(ps_json) if ps_json else {}
+        if isinstance(ps_d, dict):
+            for pk, pobj in ps_d.items():
+                pk_l = str(pk or "").strip().lower()
+                if pk_l and isinstance(pobj, dict):
+                    property_schema_dump[pk_l] = pobj
+        eg_d = json.loads(eg_json) if eg_json else {}
+        if isinstance(eg_d, dict):
+            for ek, ev in eg_d.items():
+                ek_l = str(ek or "").strip().lower()
+                if ek_l and ev:
+                    effect_grades_dump[ek_l] = str(ev).strip().lower()
+        pm_d = json.loads(pm_json) if pm_json else []
+        if isinstance(pm_d, list) and pm_d:
+            pure_methods_by_module_dump[mod_l] = [str(x).strip() for x in pm_d if str(x).strip()]
         t_insts = json.loads(traits_json) if traits_json else []
         if isinstance(t_insts, list):
             for ti in t_insts:
@@ -296,6 +328,8 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         type_variances=type_variances,
         variadic_variances=variadic_variances,
         formats=formats,
+        property_schema=property_schema_dump,
+        effect_grades=effect_grades_dump,
     )
 
     cur.execute("DELETE FROM lattice_closure")
@@ -428,7 +462,11 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         "formats": formats_dump,
         "units": units_dump,
         "module_imports": module_imports,
+        "module_depends_on": module_depends_on,
         "module_aliases": module_aliases,
+        "property_schema": property_schema_dump,
+        "effect_grades": effect_grades_dump,
+        "pure_methods_by_module": pure_methods_by_module_dump,
         "trait_instances": trait_instances,
         "core_modules": sorted(core_modules),
         "module_runtime_setups": module_runtime_setups,
@@ -557,10 +595,24 @@ def compile_database(
                 if manifest.language_spec is not None
                 else None
             )
+            ps_json = _compact_json({
+                str(k).strip().lower(): v.model_dump(mode="json")
+                for k, v in (manifest.property_schema or {}).items()
+                if str(k).strip()
+            })
+            eg_json = _compact_json({
+                str(k).strip().lower(): str(v).strip().lower()
+                for k, v in (manifest.effect_grades or {}).items()
+                if str(k).strip()
+            })
+            pm_json = _compact_json([
+                str(x).strip() for x in (manifest.pure_methods or ()) if str(x).strip()
+            ])
             cur.execute(
                 "INSERT OR REPLACE INTO module_metadata "
-                "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, aliases_json, trait_instances_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, "
+                "language_spec_json, aliases_json, trait_instances_json, depends_on_json, property_schema_json, effect_grades_json, pure_methods_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     mod,
                     manifest.version,
@@ -571,6 +623,10 @@ def compile_database(
                     ls_json,
                     _compact_json(list(manifest.aliases or ())),
                     _compact_json([ti.model_dump(mode="json") for ti in (manifest.trait_instances or ())]),
+                    _compact_json(list(manifest.depends_on or ())),
+                    ps_json,
+                    eg_json,
+                    pm_json,
                 ),
             )
 
@@ -590,16 +646,22 @@ def compile_database(
 
             for fk, fobj in (manifest.formats or {}).items():
                 fid_s = str(fobj.format_id or fk).strip().lower()
+                sp_json = (
+                    _compact_json(fobj.schema_probe.model_dump(mode="json"))
+                    if fobj.schema_probe is not None
+                    else None
+                )
                 cur.execute(
                     "INSERT OR REPLACE INTO format_ontology "
-                    "(format_id, modality, parent_format, extensions_json, mime_types_json, description, module_name) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "(format_id, modality, parent_format, extensions_json, mime_types_json, schema_probe_json, description, module_name) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         fid_s,
                         fobj.modality,
                         fobj.parent_format,
                         _compact_json(list(fobj.extensions or ())),
                         _compact_json(list(fobj.mime_types or ())),
+                        sp_json,
                         fobj.description,
                         mod,
                     ),

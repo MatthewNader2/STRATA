@@ -1,0 +1,681 @@
+{
+  "no_reranker": {
+    "name": "No Reranker (Bi-Encoder + BM25 RRF)",
+    "load_s": 3.583,
+    "peak_vram_mb": 1099.2,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9167,
+      "top3": 1.0,
+      "mrr": 0.9556,
+      "bfcl_multiple_top1": "38/40 (0.950)",
+      "universe_nl_top1": "17/20 (0.850)",
+      "ms_per_query": 111.06,
+      "failed_items": [
+        {
+          "id": "multiple_5",
+          "group": "bfcl_multiple",
+          "gt_id": "weather.get_by_coordinates_date",
+          "pred_id": "weather.get_forecast_by_coordinates",
+          "gt_rank": 2,
+          "gt_score": 0.4487,
+          "pred_score": 0.4535
+        },
+        {
+          "id": "multiple_40",
+          "group": "bfcl_multiple",
+          "gt_id": "electromagnetism.biot_savart_law",
+          "pred_id": "electromagnetism.ampere_law",
+          "gt_rank": 2,
+          "gt_score": 0.7606,
+          "pred_score": 0.7628
+        },
+        {
+          "id": "uni_5_NUMPY_MEAN_ALL",
+          "group": "universe_nl",
+          "gt_id": "NUMPY_MEAN_ALL",
+          "pred_id": "NUMPY_NDARRAY_MEAN",
+          "gt_rank": 2,
+          "gt_score": 0.8599,
+          "pred_score": 0.864
+        },
+        {
+          "id": "uni_8_CV2_GAUSSIAN_BLUR",
+          "group": "universe_nl",
+          "gt_id": "CV2_GAUSSIAN_BLUR",
+          "pred_id": "PILLOW_FILTER_GAUSSIAN_BLUR",
+          "gt_rank": 3,
+          "gt_score": 0.7496,
+          "pred_score": 0.808
+        },
+        {
+          "id": "uni_10_CRYPTO_SHA256_ONESHOT_DIGEST",
+          "group": "universe_nl",
+          "gt_id": "CRYPTO_SHA256_ONESHOT_DIGEST",
+          "pred_id": "CRYPTO_SHA256_ONESHOT_HEX",
+          "gt_rank": 2,
+          "gt_score": 0.7899,
+          "pred_score": 0.7956
+        }
+      ]
+    },
+    "task_b": {
+      "auroc": 0.8469,
+      "best_f1": 0.8276,
+      "best_f1_th": 0.4549,
+      "best_acc": 0.8125,
+      "best_acc_th": 0.4549,
+      "acc_at_055": 0.7125,
+      "fp_at_055": 7,
+      "fn_at_055": 16,
+      "ms_per_query": 57.44,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_18",
+          "cand_id": "calculate_vector_angle",
+          "score": 0.5619
+        },
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.8016
+        },
+        {
+          "id": "irrelevance_72",
+          "cand_id": "calculate_internal_rate_of_return",
+          "score": 0.6178
+        },
+        {
+          "id": "irrelevance_108",
+          "cand_id": "emission_estimator",
+          "score": 0.6657
+        },
+        {
+          "id": "irrelevance_144",
+          "cand_id": "search_holy_books",
+          "score": 0.573
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.6753
+        },
+        {
+          "id": "irrelevance_204",
+          "cand_id": "game_functions.solve_jigsaw",
+          "score": 0.7103
+        }
+      ],
+      "fn_items_at_055": [
+        {
+          "id": "simple_80",
+          "cand_id": "find_restaurants",
+          "score": 0.4917
+        },
+        {
+          "id": "simple_160",
+          "cand_id": "get_case_info",
+          "score": 0.3214
+        },
+        {
+          "id": "simple_170",
+          "cand_id": "law_case_search.find_historical",
+          "score": 0.4671
+        },
+        {
+          "id": "simple_180",
+          "cand_id": "lawsuits_search",
+          "score": 0.5317
+        },
+        {
+          "id": "simple_210",
+          "cand_id": "get_news",
+          "score": 0.4852
+        },
+        {
+          "id": "simple_230",
+          "cand_id": "historic_leader_search",
+          "score": 0.2496
+        },
+        {
+          "id": "simple_240",
+          "cand_id": "history_api.get_president_by_year",
+          "score": 0.493
+        },
+        {
+          "id": "simple_250",
+          "cand_id": "get_time_difference",
+          "score": 0.4995
+        },
+        {
+          "id": "simple_260",
+          "cand_id": "paint_requirement.calculate",
+          "score": 0.4879
+        },
+        {
+          "id": "simple_270",
+          "cand_id": "building.get_dimensions",
+          "score": 0.4606
+        },
+        {
+          "id": "simple_290",
+          "cand_id": "concert.find_details",
+          "score": 0.4549
+        },
+        {
+          "id": "simple_320",
+          "cand_id": "sports_ranking.get_team_position",
+          "score": 0.4794
+        },
+        {
+          "id": "simple_330",
+          "cand_id": "board_game_info",
+          "score": 0.391
+        },
+        {
+          "id": "simple_360",
+          "cand_id": "find_recipe",
+          "score": 0.4596
+        },
+        {
+          "id": "simple_370",
+          "cand_id": "safeway.order",
+          "score": 0.5143
+        },
+        {
+          "id": "simple_380",
+          "cand_id": "hotel_booking",
+          "score": 0.3787
+        }
+      ]
+    }
+  },
+  "current_reranker": {
+    "name": "Current Reranker (jina-reranker-v3.5)",
+    "load_s": 1.161,
+    "peak_vram_mb": 1222.7,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9833,
+      "top3": 1.0,
+      "mrr": 0.9917,
+      "bfcl_multiple_top1": "40/40 (1.000)",
+      "universe_nl_top1": "19/20 (0.950)",
+      "ms_per_query": 153.48,
+      "failed_items": [
+        {
+          "id": "uni_8_CV2_GAUSSIAN_BLUR",
+          "group": "universe_nl",
+          "gt_id": "CV2_GAUSSIAN_BLUR",
+          "pred_id": "PILLOW_FILTER_GAUSSIAN_BLUR",
+          "gt_rank": 2,
+          "gt_score": 0.639,
+          "pred_score": 0.7441
+        }
+      ]
+    },
+    "task_b": {
+      "auroc": 0.9544,
+      "best_f1": 0.9136,
+      "best_f1_th": 0.6335,
+      "best_acc": 0.9125,
+      "best_acc_th": 0.6335,
+      "acc_at_055": 0.875,
+      "fp_at_055": 10,
+      "fn_at_055": 0,
+      "ms_per_query": 79.25,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_18",
+          "cand_id": "calculate_vector_angle",
+          "score": 0.6135
+        },
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.8159
+        },
+        {
+          "id": "irrelevance_72",
+          "cand_id": "calculate_internal_rate_of_return",
+          "score": 0.6729
+        },
+        {
+          "id": "irrelevance_108",
+          "cand_id": "emission_estimator",
+          "score": 0.6321
+        },
+        {
+          "id": "irrelevance_120",
+          "cand_id": "caffeine_effect",
+          "score": 0.5738
+        },
+        {
+          "id": "irrelevance_126",
+          "cand_id": "get_happiness_index",
+          "score": 0.5591
+        },
+        {
+          "id": "irrelevance_144",
+          "cand_id": "search_holy_books",
+          "score": 0.6625
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.7065
+        },
+        {
+          "id": "irrelevance_204",
+          "cand_id": "game_functions.solve_jigsaw",
+          "score": 0.6228
+        },
+        {
+          "id": "irrelevance_228",
+          "cand_id": "get_local_time",
+          "score": 0.603
+        }
+      ],
+      "fn_items_at_055": []
+    }
+  },
+  "laya": {
+    "name": "Laya (ModernBERT-large RLCD, system_one)",
+    "load_s": 4.876,
+    "peak_vram_mb": 2329.8,
+    "task_a": {
+      "n": 60,
+      "top1": 0.8667,
+      "top3": 0.9667,
+      "mrr": 0.9228,
+      "bfcl_multiple_top1": "37/40 (0.925)",
+      "universe_nl_top1": "15/20 (0.750)",
+      "ms_per_query": 136.06,
+      "failed_items": [
+        {
+          "id": "multiple_5",
+          "group": "bfcl_multiple",
+          "gt_id": "weather.get_by_coordinates_date",
+          "pred_id": "weather.get_forecast_by_coordinates",
+          "gt_rank": 2,
+          "gt_score": 0.2301,
+          "pred_score": 0.7247
+        },
+        {
+          "id": "multiple_40",
+          "group": "bfcl_multiple",
+          "gt_id": "electromagnetism.biot_savart_law",
+          "pred_id": "electromagnetism.ampere_law",
+          "gt_rank": 2,
+          "gt_score": 0.4059,
+          "pred_score": 0.5941
+        },
+        {
+          "id": "multiple_65",
+          "group": "bfcl_multiple",
+          "gt_id": "geodistance.find",
+          "pred_id": "flights.search",
+          "gt_rank": 2,
+          "gt_score": 0.3481,
+          "pred_score": 0.4707
+        },
+        {
+          "id": "uni_1_PD_SERIES_NORMALIZE",
+          "group": "universe_nl",
+          "gt_id": "PD_SERIES_NORMALIZE",
+          "pred_id": "sklearn.preprocessing.MinMaxScaler.transform",
+          "gt_rank": 6,
+          "gt_score": 0.1012,
+          "pred_score": 0.2254
+        },
+        {
+          "id": "uni_5_NUMPY_MEAN_ALL",
+          "group": "universe_nl",
+          "gt_id": "NUMPY_MEAN_ALL",
+          "pred_id": "NUMPY_NDARRAY_MEAN",
+          "gt_rank": 5,
+          "gt_score": 0.1031,
+          "pred_score": 0.2533
+        },
+        {
+          "id": "uni_7_CV2_CVT_COLOR_BGR2GRAY",
+          "group": "universe_nl",
+          "gt_id": "CV2_CVT_COLOR_BGR2GRAY",
+          "pred_id": "PILLOW_CONVERT_TO_GRAYSCALE",
+          "gt_rank": 2,
+          "gt_score": 0.1793,
+          "pred_score": 0.2499
+        },
+        {
+          "id": "uni_8_CV2_GAUSSIAN_BLUR",
+          "group": "universe_nl",
+          "gt_id": "CV2_GAUSSIAN_BLUR",
+          "pred_id": "PILLOW_FILTER_GAUSSIAN_BLUR",
+          "gt_rank": 2,
+          "gt_score": 0.1399,
+          "pred_score": 0.2092
+        },
+        {
+          "id": "uni_15_CRYOPULSE_OPEN_CRYO_VESSEL",
+          "group": "universe_nl",
+          "gt_id": "CRYOPULSE_OPEN_CRYO_VESSEL",
+          "pred_id": "BIOREACTORX_OPEN_VESSEL",
+          "gt_rank": 2,
+          "gt_score": 0.1791,
+          "pred_score": 0.1951
+        }
+      ]
+    },
+    "task_b": {
+      "auroc": 0.7472,
+      "best_f1": 0.7835,
+      "best_f1_th": 0.7214,
+      "best_acc": 0.7375,
+      "best_acc_th": 0.7214,
+      "acc_at_055": 0.6875,
+      "fp_at_055": 24,
+      "fn_at_055": 1,
+      "ms_per_query": 78.68,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_0",
+          "cand_id": "determine_body_mass_index",
+          "score": 0.6978
+        },
+        {
+          "id": "irrelevance_6",
+          "cand_id": "draw_circle",
+          "score": 0.9203
+        },
+        {
+          "id": "irrelevance_12",
+          "cand_id": "prime_numbers_in_range",
+          "score": 0.936
+        },
+        {
+          "id": "irrelevance_18",
+          "cand_id": "calculate_vector_angle",
+          "score": 0.8946
+        },
+        {
+          "id": "irrelevance_24",
+          "cand_id": "calculate_current",
+          "score": 0.9272
+        },
+        {
+          "id": "irrelevance_30",
+          "cand_id": "bloodcell_classification",
+          "score": 0.8488
+        },
+        {
+          "id": "irrelevance_36",
+          "cand_id": "get_dominant_trait",
+          "score": 0.8874
+        },
+        {
+          "id": "irrelevance_48",
+          "cand_id": "finance.fetchGDP",
+          "score": 0.9296
+        },
+        {
+          "id": "irrelevance_54",
+          "cand_id": "movies.search",
+          "score": 0.8905
+        },
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.7024
+        },
+        {
+          "id": "irrelevance_66",
+          "cand_id": "get_standard_deviation",
+          "score": 0.6476
+        },
+        {
+          "id": "irrelevance_72",
+          "cand_id": "calculate_internal_rate_of_return",
+          "score": 0.8252
+        },
+        {
+          "id": "irrelevance_78",
+          "cand_id": "calculate_Bond_Price",
+          "score": 0.9466
+        },
+        {
+          "id": "irrelevance_96",
+          "cand_id": "get_case_result",
+          "score": 0.5775
+        },
+        {
+          "id": "irrelevance_108",
+          "cand_id": "emission_estimator",
+          "score": 0.8909
+        },
+        {
+          "id": "irrelevance_114",
+          "cand_id": "get_closest_airport",
+          "score": 0.9118
+        },
+        {
+          "id": "irrelevance_150",
+          "cand_id": "color_converter.RGB_to_Pantone",
+          "score": 0.8647
+        },
+        {
+          "id": "irrelevance_162",
+          "cand_id": "get_museum_artists",
+          "score": 0.749
+        },
+        {
+          "id": "irrelevance_168",
+          "cand_id": "concert_availability",
+          "score": 0.9653
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.84
+        },
+        {
+          "id": "irrelevance_198",
+          "cand_id": "cards.shuffle_deck",
+          "score": 0.7949
+        },
+        {
+          "id": "irrelevance_204",
+          "cand_id": "game_functions.solve_jigsaw",
+          "score": 0.9336
+        },
+        {
+          "id": "irrelevance_210",
+          "cand_id": "recipe_based_restaurants",
+          "score": 0.8478
+        },
+        {
+          "id": "irrelevance_228",
+          "cand_id": "get_local_time",
+          "score": 0.6041
+        }
+      ],
+      "fn_items_at_055": [
+        {
+          "id": "simple_330",
+          "cand_id": "board_game_info",
+          "score": 0.1698
+        }
+      ]
+    }
+  },
+  "kev": {
+    "name": "Kev-0.8B (Qwen3.5-0.8B-Base LoRA, bf16, system_one)",
+    "dtype": "bf16",
+    "load_s": 3.996,
+    "peak_vram_mb": 1579.8,
+    "overflow_a_short_fallback": 0,
+    "overflow_b_short_fallback": 0,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9167,
+      "top3": 1.0,
+      "mrr": 0.9556,
+      "bfcl_multiple_top1": "39/40 (0.975)",
+      "universe_nl_top1": "16/20 (0.800)",
+      "ms_per_query": 279.86,
+      "failed_items": [
+        {
+          "id": "multiple_5",
+          "group": "bfcl_multiple",
+          "gt_id": "weather.get_by_coordinates_date",
+          "pred_id": "weather.get_forecast_by_coordinates",
+          "gt_rank": 2,
+          "gt_score": 0.4328,
+          "pred_score": 0.4434
+        },
+        {
+          "id": "uni_3_PD_DF_CORR",
+          "group": "universe_nl",
+          "gt_id": "PD_DF_CORR",
+          "pred_id": "PD_CORR",
+          "gt_rank": 2,
+          "gt_score": 0.2374,
+          "pred_score": 0.4266
+        },
+        {
+          "id": "uni_5_NUMPY_MEAN_ALL",
+          "group": "universe_nl",
+          "gt_id": "NUMPY_MEAN_ALL",
+          "pred_id": "NUMPY_NDARRAY_MEAN",
+          "gt_rank": 2,
+          "gt_score": 0.4181,
+          "pred_score": 0.4237
+        },
+        {
+          "id": "uni_8_CV2_GAUSSIAN_BLUR",
+          "group": "universe_nl",
+          "gt_id": "CV2_GAUSSIAN_BLUR",
+          "pred_id": "PILLOW_FILTER_GAUSSIAN_BLUR",
+          "gt_rank": 2,
+          "gt_score": 0.3366,
+          "pred_score": 0.466
+        },
+        {
+          "id": "uni_10_CRYPTO_SHA256_ONESHOT_DIGEST",
+          "group": "universe_nl",
+          "gt_id": "CRYPTO_SHA256_ONESHOT_DIGEST",
+          "pred_id": "CRYPTO_SHA256_ONESHOT_HEX",
+          "gt_rank": 3,
+          "gt_score": 0.1098,
+          "pred_score": 0.4874
+        }
+      ]
+    },
+    "task_b": {
+      "auroc": 0.9437,
+      "best_f1": 0.9286,
+      "best_f1_th": 0.5762,
+      "best_acc": 0.925,
+      "best_acc_th": 0.5762,
+      "acc_at_055": 0.9125,
+      "fp_at_055": 6,
+      "fn_at_055": 1,
+      "ms_per_query": 205.25,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_54",
+          "cand_id": "movies.search",
+          "score": 0.5995
+        },
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.8
+        },
+        {
+          "id": "irrelevance_72",
+          "cand_id": "calculate_internal_rate_of_return",
+          "score": 0.8112
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.6587
+        },
+        {
+          "id": "irrelevance_204",
+          "cand_id": "game_functions.solve_jigsaw",
+          "score": 0.5644
+        },
+        {
+          "id": "irrelevance_228",
+          "cand_id": "get_local_time",
+          "score": 0.8763
+        }
+      ],
+      "fn_items_at_055": [
+        {
+          "id": "simple_280",
+          "cand_id": "find_instrument",
+          "score": 0.5144
+        }
+      ]
+    }
+  },
+  "valen_1_5_2b": {
+    "name": "Valen-Decision-1.5-2B (Qwen3.5-2B block-bidir, bf16, system_one)",
+    "dtype": "bf16",
+    "load_s": 5.258,
+    "peak_vram_mb": 4348.8,
+    "overflow_a_short_fallback": 0,
+    "overflow_b_short_fallback": 0,
+    "task_a": {
+      "n": 60,
+      "top1": 1.0,
+      "top3": 1.0,
+      "mrr": 1.0,
+      "bfcl_multiple_top1": "40/40 (1.000)",
+      "universe_nl_top1": "20/20 (1.000)",
+      "ms_per_query": 237.98,
+      "failed_items": []
+    },
+    "task_b": {
+      "auroc": 0.9656,
+      "best_f1": 0.9524,
+      "best_f1_th": 0.5564,
+      "best_acc": 0.95,
+      "best_acc_th": 0.5564,
+      "acc_at_055": 0.9375,
+      "fp_at_055": 5,
+      "fn_at_055": 0,
+      "ms_per_query": 135.88,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.9957
+        },
+        {
+          "id": "irrelevance_108",
+          "cand_id": "emission_estimator",
+          "score": 0.7436
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.9204
+        },
+        {
+          "id": "irrelevance_222",
+          "cand_id": "grocery_store.item_details",
+          "score": 0.5516
+        },
+        {
+          "id": "irrelevance_228",
+          "cand_id": "get_local_time",
+          "score": 0.9749
+        }
+      ],
+      "fn_items_at_055": []
+    }
+  }
+}

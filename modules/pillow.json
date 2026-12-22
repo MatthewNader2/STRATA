@@ -883,12 +883,6 @@
         "properties": {}
       },
       {
-        "name": "pillow::mode_bgr",
-        "properties": {
-          "expected_rank": 3
-        }
-      },
-      {
         "name": "pillow::displayed",
         "properties": {
           "is_terminal": true
@@ -903,11 +897,6 @@
       }
     ],
     "transitions": [
-      {
-        "from": "color_bgr",
-        "to": "mode_rgb",
-        "via": "PILLOW_FROM_NDARRAY_BGR"
-      },
       {
         "from": "dimensions",
         "to": "mode_grayscale",
@@ -1212,11 +1201,6 @@
         "from": "mode_palette",
         "to": "resized",
         "via": "PILLOW_RESIZE_NEAREST"
-      },
-      {
-        "from": "mode_rgb",
-        "to": "color_bgr",
-        "via": "PILLOW_RGB_TO_NDARRAY_BGR_ORDER"
       },
       {
         "from": "mode_rgb",
@@ -1592,6 +1576,11 @@
         "from": "unopened",
         "to": "mode_rgb",
         "via": "PILLOW_IMAGE_OPEN"
+      },
+      {
+        "from": "color_rgb",
+        "to": "mode_rgb",
+        "via": "PILLOW_FROM_NDARRAY_RGB"
       }
     ],
     "initial_state": "mode_rgb",
@@ -1616,15 +1605,11 @@
           "carrier": "File[Image, Any]",
           "typestate": "pillow::unopened",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1638,7 +1623,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -1646,11 +1631,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1689,17 +1673,15 @@
           "carrier": "tuple",
           "typestate": "pillow::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1712,17 +1694,15 @@
           "carrier": "tuple",
           "typestate": "pillow::color_rgb_tuple",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1737,7 +1717,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -1745,11 +1725,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1788,17 +1767,15 @@
           "carrier": "tuple",
           "typestate": "pillow::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1811,17 +1788,15 @@
           "carrier": "tuple",
           "typestate": "pillow::color_rgba_tuple",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               4
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1836,7 +1811,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgba",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -1844,11 +1819,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1887,17 +1861,15 @@
           "carrier": "tuple",
           "typestate": "pillow::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1910,15 +1882,11 @@
           "carrier": "int",
           "typestate": "pillow::gray_intensity",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=255",
             "min=0"
@@ -1937,18 +1905,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1993,7 +1959,7 @@
             "mode_cmyk",
             "mode_palette"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2001,11 +1967,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2019,7 +1984,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2027,11 +1992,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2074,7 +2038,7 @@
             "mode_grayscale",
             "mode_palette"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2082,11 +2046,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2100,7 +2063,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgba",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2108,11 +2071,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2156,7 +2118,7 @@
             "mode_cmyk",
             "mode_palette"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2164,11 +2126,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2182,18 +2143,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2235,18 +2194,16 @@
             "mode_grayscale",
             "mode_rgb"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2260,18 +2217,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_binary_1bit",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2310,7 +2265,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2318,11 +2273,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2336,7 +2290,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_cmyk",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2344,11 +2298,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2388,7 +2341,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2396,11 +2349,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2414,7 +2366,7 @@
           "carrier": "ndarray",
           "typestate": "numpy::color_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -2422,11 +2374,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2457,97 +2408,9 @@
         ],
         "cost_tier": 1.0,
         "lossy": false,
-        "requires_intent": false
-      }
-    },
-    {
-      "morphism_id": "PILLOW_RGB_TO_NDARRAY_BGR_ORDER",
-      "module_name": "pillow",
-      "docstring": "Exports a Pillow RGB Image to a 3-channel uint8 NumPy ndarray with channels in BGR order.",
-      "code_template": "{output_var} = numpy.asarray({image})[:, :, ::-1]",
-      "code_templates": {},
-      "dependencies": [
-        "numpy",
-        "PIL.Image"
-      ],
-      "domain": {
-        "image": {
-          "carrier": "Image",
-          "typestate": "pillow::mode_rgb",
-          "accepted_states": [],
-          "layout": {
-            "rank": 3,
-            "shape": [
-              "H",
-              "W",
-              3
-            ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "RGB Pillow Image.",
-          "module": "pillow"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "ndarray",
-          "typestate": "numpy::color_bgr",
-          "accepted_states": [],
-          "layout": {
-            "rank": 3,
-            "shape": [
-              "H",
-              "W",
-              3
-            ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "3-channel uint8 numpy array in BGR order.",
-          "module": "pillow"
-        }
-      },
-      "primary_domain_slot": "image",
-      "primary_codomain_slot": "output_var",
-      "effects": [
-        "bridges_to_numpy_bgr",
-        {
-          "property": "ndim",
-          "operator": "==",
-          "value": 3,
-          "expression": "output_var.ndim == 3 and output_var.shape[2] == 3",
-          "target": "output_var",
-          "description": "Array has 3 channels in BGR sequence."
-        }
-      ],
-      "mutation_type": "pure",
-      "is_context_manager": false,
-      "coercion_spec": {
-        "is_coercion": true,
-        "delta_axes": [
-          "carrier",
-          "semantics"
-        ],
-        "cost_tier": 1.0,
-        "lossy": false,
         "requires_intent": false,
         "is_isomorphism": true,
-        "inverse_morphism_id": "PILLOW_FROM_NDARRAY_BGR"
+        "inverse_morphism_id": "PILLOW_FROM_NDARRAY_RGB"
       }
     },
     {
@@ -2565,18 +2428,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2590,18 +2451,15 @@
           "carrier": "ndarray",
           "typestate": "numpy::gray",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2636,96 +2494,6 @@
       }
     },
     {
-      "morphism_id": "PILLOW_FROM_NDARRAY_BGR",
-      "module_name": "pillow",
-      "docstring": "Ingests a 3-channel uint8 BGR-ordered NumPy ndarray into a Pillow RGB Image by reversing the channel axis.",
-      "code_template": "{output_var} = Image.fromarray(numpy.asarray({array})[:, :, ::-1])",
-      "code_templates": {},
-      "dependencies": [
-        "numpy",
-        "from PIL import Image"
-      ],
-      "domain": {
-        "array": {
-          "carrier": "ndarray",
-          "typestate": "numpy::color_bgr",
-          "accepted_states": [],
-          "layout": {
-            "rank": 3,
-            "shape": [
-              "H",
-              "W",
-              3
-            ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "BGR ordered 3-channel numpy array.",
-          "module": "pillow"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "Image",
-          "typestate": "pillow::mode_rgb",
-          "accepted_states": [],
-          "layout": {
-            "rank": 3,
-            "shape": [
-              "H",
-              "W",
-              3
-            ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "RGB Pillow Image.",
-          "module": "pillow"
-        }
-      },
-      "primary_domain_slot": "array",
-      "primary_codomain_slot": "output_var",
-      "effects": [
-        "creates_image_from_bgr",
-        {
-          "property": "mode",
-          "operator": "==",
-          "value": "RGB",
-          "expression": "output_var.mode == 'RGB'",
-          "target": "output_var",
-          "description": "Output is RGB Pillow Image."
-        }
-      ],
-      "mutation_type": "pure",
-      "is_context_manager": false,
-      "coercion_spec": {
-        "is_coercion": true,
-        "delta_axes": [
-          "carrier",
-          "semantics"
-        ],
-        "cost_tier": 1.0,
-        "lossy": false,
-        "requires_intent": false,
-        "is_isomorphism": true,
-        "inverse_morphism_id": "PILLOW_RGB_TO_NDARRAY_BGR_ORDER"
-      }
-    },
-    {
       "morphism_id": "PILLOW_FROM_NDARRAY_GRAY",
       "module_name": "pillow",
       "docstring": "Bridge: Ingests a 2D intensity NumPy array into a Pillow grayscale ('L') Image.",
@@ -2740,18 +2508,15 @@
           "carrier": "ndarray",
           "typestate": "numpy::gray",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2765,18 +2530,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2838,15 +2601,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2858,17 +2616,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2883,15 +2639,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2916,7 +2667,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": false,
+        "preserves_properties": false,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -2951,15 +2702,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2971,17 +2717,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2996,15 +2740,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3021,7 +2760,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": false,
+        "preserves_properties": false,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3056,15 +2795,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3076,17 +2810,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3101,15 +2833,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3126,7 +2853,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": false,
+        "preserves_properties": false,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3161,15 +2888,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3181,17 +2903,15 @@
           "carrier": "tuple",
           "typestate": "pillow::crop_box",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               4
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3206,15 +2926,10 @@
           "carrier": "Image",
           "typestate": "pillow::cropped",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3231,7 +2946,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": false,
+        "preserves_properties": false,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3266,15 +2981,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3286,15 +2996,11 @@
           "carrier": "float",
           "typestate": "pillow::degrees",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3307,15 +3013,11 @@
           "carrier": "bool",
           "typestate": "pillow::expand_canvas_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3331,15 +3033,10 @@
           "carrier": "Image",
           "typestate": "pillow::rotated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3356,7 +3053,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": false,
+        "preserves_properties": false,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3391,15 +3088,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3413,15 +3105,10 @@
           "carrier": "Image",
           "typestate": "pillow::rotated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3438,7 +3125,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3473,15 +3160,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3495,15 +3177,10 @@
           "carrier": "Image",
           "typestate": "pillow::rotated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3520,7 +3197,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3555,15 +3232,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3577,15 +3249,10 @@
           "carrier": "Image",
           "typestate": "pillow::rotated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3631,15 +3298,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3651,15 +3313,11 @@
           "carrier": "float",
           "typestate": "pillow::blur_radius",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0.1"
           ],
@@ -3677,15 +3335,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_blur",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3702,7 +3355,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3738,15 +3391,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3758,15 +3406,11 @@
           "carrier": "int",
           "typestate": "pillow::box_radius",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=1"
           ],
@@ -3784,15 +3428,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_blur",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3809,7 +3448,7 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
         "preserves_typestate": true,
         "preserves_semantics": true,
         "preserves_nominal": false,
@@ -3845,15 +3484,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3867,15 +3501,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_edges",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3921,15 +3550,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3943,15 +3567,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_edges",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3998,15 +3617,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4020,15 +3634,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_general",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4074,15 +3683,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4094,15 +3698,11 @@
           "carrier": "float",
           "typestate": "pillow::blur_radius",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4116,15 +3716,11 @@
           "carrier": "int",
           "typestate": "pillow::percentage",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4138,15 +3734,11 @@
           "carrier": "int",
           "typestate": "pillow::threshold_delta",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4162,15 +3754,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_general",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4216,15 +3803,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4236,15 +3818,11 @@
           "carrier": "int",
           "typestate": "pillow::odd_kernel_size",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=3"
           ],
@@ -4262,15 +3840,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_general",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4305,7 +3878,7 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4313,11 +3886,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4329,15 +3901,11 @@
           "carrier": "float",
           "typestate": "pillow::contrast_factor",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0.0"
           ],
@@ -4354,15 +3922,11 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_contrast",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4397,7 +3961,7 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4405,11 +3969,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4421,15 +3984,11 @@
           "carrier": "float",
           "typestate": "pillow::brightness_factor",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0.0"
           ],
@@ -4446,15 +4005,11 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_brightness",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4486,7 +4041,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4494,11 +4049,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4510,15 +4064,11 @@
           "carrier": "float",
           "typestate": "pillow::saturation_factor",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0.0"
           ],
@@ -4535,7 +4085,7 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4543,11 +4093,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4582,7 +4131,7 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4590,11 +4139,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4606,15 +4154,11 @@
           "carrier": "float",
           "typestate": "pillow::sharpness_factor",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0.0"
           ],
@@ -4631,15 +4175,11 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_sharpness",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4675,7 +4215,7 @@
             "mode_rgba",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -4683,11 +4223,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4701,15 +4240,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4748,15 +4283,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4768,17 +4299,14 @@
           "carrier": "list",
           "typestate": "pillow::coordinates_seq",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4791,15 +4319,11 @@
           "carrier": "tuple",
           "typestate": "pillow::stroke_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4812,15 +4336,11 @@
           "carrier": "int",
           "typestate": "pillow::stroke_width",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=1"
           ],
@@ -4856,15 +4376,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4876,17 +4392,15 @@
           "carrier": "tuple",
           "typestate": "pillow::rect_coordinates",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               4
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4899,15 +4413,11 @@
           "carrier": "tuple",
           "typestate": "pillow::fill_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4920,15 +4430,11 @@
           "carrier": "tuple",
           "typestate": "pillow::outline_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4941,15 +4447,11 @@
           "carrier": "int",
           "typestate": "pillow::border_width",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=1"
           ],
@@ -4985,15 +4487,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5005,17 +4503,15 @@
           "carrier": "tuple",
           "typestate": "pillow::ellipse_bounds",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               4
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5028,15 +4524,11 @@
           "carrier": "tuple",
           "typestate": "pillow::fill_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5049,15 +4541,11 @@
           "carrier": "tuple",
           "typestate": "pillow::outline_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5070,15 +4558,11 @@
           "carrier": "int",
           "typestate": "pillow::outline_width",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=1"
           ],
@@ -5114,15 +4598,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5134,17 +4614,15 @@
           "carrier": "tuple",
           "typestate": "pillow::anchor_point",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5157,15 +4635,11 @@
           "carrier": "str",
           "typestate": "pillow::raw_text",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5178,15 +4652,11 @@
           "carrier": "tuple",
           "typestate": "pillow::text_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5219,7 +4689,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgba",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5227,11 +4697,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5243,7 +4712,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgba",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5251,11 +4720,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5269,7 +4737,7 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5277,11 +4745,10 @@
               4
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 4,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5320,7 +4787,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5328,11 +4795,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5344,7 +4810,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5352,11 +4818,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5368,15 +4833,11 @@
           "carrier": "float",
           "typestate": "pillow::blend_weight",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=1.0",
             "min=0.0"
@@ -5394,7 +4855,7 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5402,11 +4863,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5437,7 +4897,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5445,11 +4905,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5461,7 +4920,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5469,11 +4928,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5488,18 +4946,16 @@
             "mode_grayscale",
             "mode_binary_1bit"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5513,7 +4969,7 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5521,11 +4977,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5556,7 +5011,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5564,11 +5019,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5582,18 +5036,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5605,18 +5057,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5628,18 +5078,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5670,18 +5118,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5693,18 +5139,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5716,18 +5160,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5741,7 +5183,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -5749,11 +5191,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5807,15 +5248,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5829,15 +5265,10 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5883,15 +5314,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5903,15 +5329,11 @@
           "carrier": "float",
           "typestate": "pillow::percent_cutoff",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=50.0",
             "min=0.0"
@@ -5930,15 +5352,10 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_contrast",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5984,15 +5401,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6004,17 +5416,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6027,15 +5437,11 @@
           "carrier": "tuple",
           "typestate": "pillow::padding_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6050,15 +5456,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6112,15 +5513,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6132,17 +5528,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6157,15 +5551,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6210,15 +5599,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6230,15 +5614,11 @@
           "carrier": "File[Image, Any]",
           "typestate": "pillow::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6285,15 +5665,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6305,15 +5680,11 @@
           "carrier": "File[Image, JPEG]",
           "typestate": "pillow::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6326,15 +5697,11 @@
           "carrier": "int",
           "typestate": "pillow::compression_quality",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=100",
             "min=1"
@@ -6385,15 +5752,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6405,15 +5767,11 @@
           "carrier": "File[Image, PNG]",
           "typestate": "pillow::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6426,15 +5784,11 @@
           "carrier": "bool",
           "typestate": "pillow::optimize_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6482,15 +5836,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6502,15 +5851,11 @@
           "carrier": "str",
           "typestate": "pillow::window_title",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6544,15 +5889,11 @@
           "carrier": "str",
           "typestate": "pillow::image_mode_str",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -6572,17 +5913,15 @@
           "carrier": "tuple",
           "typestate": "pillow::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6595,15 +5934,11 @@
           "carrier": "bytes",
           "typestate": "pillow::raw_byte_stream",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6617,7 +5952,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -6625,11 +5960,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6660,15 +5994,11 @@
           "carrier": "str",
           "typestate": "pillow::gradient_mode",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -6686,18 +6016,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6736,15 +6064,11 @@
           "carrier": "str",
           "typestate": "pillow::gradient_mode",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -6762,18 +6086,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6819,15 +6141,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6841,15 +6158,10 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6883,7 +6195,7 @@
             "mode_rgb",
             "mode_rgba"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -6891,11 +6203,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6907,15 +6218,11 @@
           "carrier": "int",
           "typestate": "pillow::palette_size",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=256",
             "min=2"
@@ -6934,18 +6241,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_palette",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6984,7 +6289,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -6992,11 +6297,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7010,7 +6314,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_hsv",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7018,11 +6322,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7061,7 +6364,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7069,11 +6372,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7087,7 +6389,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_lab",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7095,11 +6397,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7141,18 +6442,16 @@
             "mode_grayscale",
             "mode_rgb"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7166,18 +6465,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_int32",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "int32",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7220,18 +6517,16 @@
             "mode_int32",
             "mode_rgb"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7245,18 +6540,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_float32",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7301,18 +6594,16 @@
             "mode_palette",
             "mode_cmyk"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "int32",
-            "rank_polymorphic": true,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7326,15 +6617,11 @@
           "carrier": "ndarray",
           "typestate": "numpy::ndarray_generic",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7376,15 +6663,10 @@
           "carrier": "ndarray",
           "typestate": "numpy::ndarray_generic",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "float64"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7398,7 +6680,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7406,11 +6688,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7456,7 +6737,7 @@
             "mode_rgba",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7464,11 +6745,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7480,17 +6760,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7503,17 +6781,15 @@
           "carrier": "tuple",
           "typestate": "pillow::affine_coefficients",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               6
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 6
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7528,15 +6804,11 @@
           "carrier": "Image",
           "typestate": "pillow::transformed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7571,7 +6843,7 @@
             "mode_rgba",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7579,11 +6851,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7595,17 +6866,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7618,17 +6887,15 @@
           "carrier": "tuple",
           "typestate": "pillow::perspective_coefficients",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               8
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 8
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7643,15 +6910,11 @@
           "carrier": "Image",
           "typestate": "pillow::transformed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7697,15 +6960,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7717,17 +6975,15 @@
           "carrier": "tuple",
           "typestate": "pillow::bounding_box",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7742,15 +6998,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7796,15 +7047,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7816,17 +7062,15 @@
           "carrier": "tuple",
           "typestate": "pillow::target_boundary",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7841,15 +7085,10 @@
           "carrier": "Image",
           "typestate": "pillow::resized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7884,7 +7123,7 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -7892,11 +7131,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7908,17 +7146,15 @@
           "carrier": "tuple",
           "typestate": "pillow::kernel_dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7931,15 +7167,11 @@
           "carrier": "tuple",
           "typestate": "pillow::kernel_weights",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7952,15 +7184,11 @@
           "carrier": "float",
           "typestate": "pillow::divisor_scale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7974,15 +7202,11 @@
           "carrier": "float",
           "typestate": "pillow::bias_offset",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7998,15 +7222,11 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_general",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8052,15 +7272,10 @@
             "cropped",
             "rotated"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8074,15 +7289,10 @@
           "carrier": "Image",
           "typestate": "pillow::filtered_blur",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "uint8"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8114,18 +7324,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8137,17 +7345,15 @@
           "carrier": "tuple",
           "typestate": "pillow::shadow_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8160,17 +7366,15 @@
           "carrier": "tuple",
           "typestate": "pillow::highlight_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8185,7 +7389,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8193,11 +7397,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8240,7 +7443,7 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8248,11 +7451,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8264,15 +7466,11 @@
           "carrier": "int",
           "typestate": "pillow::luminance_threshold",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=255",
             "min=0"
@@ -8291,15 +7489,11 @@
           "carrier": "Image",
           "typestate": "pillow::enhanced_contrast",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8330,15 +7524,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8350,17 +7540,15 @@
           "carrier": "tuple",
           "typestate": "pillow::bounding_box",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               4
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8373,15 +7561,11 @@
           "carrier": "int",
           "typestate": "pillow::corner_radius_px",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0"
           ],
@@ -8397,15 +7581,11 @@
           "carrier": "tuple",
           "typestate": "pillow::fill_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8418,15 +7598,11 @@
           "carrier": "tuple",
           "typestate": "pillow::border_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8439,15 +7615,11 @@
           "carrier": "int",
           "typestate": "pillow::stroke_width",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=1"
           ],
@@ -8483,15 +7655,11 @@
           "carrier": "ImageDraw",
           "typestate": "pillow::draw_context_active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8503,17 +7671,15 @@
           "carrier": "tuple",
           "typestate": "pillow::text_origin",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8526,15 +7692,11 @@
           "carrier": "str",
           "typestate": "pillow::multiline_content",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8547,15 +7709,11 @@
           "carrier": "tuple",
           "typestate": "pillow::color_spec",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8568,15 +7726,11 @@
           "carrier": "int",
           "typestate": "pillow::line_spacing",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8590,15 +7744,11 @@
           "carrier": "str",
           "typestate": "pillow::alignment",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -8639,7 +7789,7 @@
             "mode_rgb",
             "mode_rgba"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8647,11 +7797,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8666,7 +7815,7 @@
             "mode_rgb",
             "mode_rgba"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8674,11 +7823,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8690,15 +7838,11 @@
           "carrier": "tuple",
           "typestate": "pillow::paste_coordinates",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8736,7 +7880,7 @@
             "mode_hsv",
             "mode_cmyk"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8744,11 +7888,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8760,15 +7903,11 @@
           "carrier": "str",
           "typestate": "pillow::channel_identifier",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
@@ -8796,18 +7935,16 @@
           "carrier": "Image",
           "typestate": "pillow::mode_grayscale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8847,7 +7984,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8855,11 +7992,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8871,7 +8007,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8879,11 +8015,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8895,15 +8030,11 @@
           "carrier": "float",
           "typestate": "pillow::arithmetic_scale",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8917,15 +8048,11 @@
           "carrier": "int",
           "typestate": "pillow::arithmetic_offset",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8941,15 +8068,11 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -8981,7 +8104,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -8989,11 +8112,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9005,7 +8127,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -9013,11 +8135,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9031,15 +8152,11 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9071,7 +8188,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -9079,11 +8196,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9095,7 +8211,7 @@
           "carrier": "Image",
           "typestate": "pillow::mode_rgb",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -9103,11 +8219,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": false,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9121,15 +8236,11 @@
           "carrier": "Image",
           "typestate": "pillow::composited",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9168,7 +8279,7 @@
             "transformed",
             "filtered_general"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -9176,11 +8287,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9192,15 +8302,11 @@
           "carrier": "File[Image, WEBP]",
           "typestate": "pillow::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -9213,15 +8319,11 @@
           "carrier": "int",
           "typestate": "pillow::webp_quality",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "max=100",
             "min=0"
@@ -9238,15 +8340,11 @@
           "carrier": "bool",
           "typestate": "pillow::lossless_flag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -9284,18 +8382,16 @@
             "mode_rgb",
             "mode_grayscale"
           ],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "H",
               "W"
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
-            "channel_count": 1,
-            "channel_axis": null,
-            "length": null
+            "channel_count": 1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9307,15 +8403,11 @@
           "carrier": "File[Image, GIF]",
           "typestate": "pillow::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -9328,17 +8420,14 @@
           "carrier": "List[PILImage]",
           "typestate": "pillow::subsequent_frames",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9351,15 +8440,11 @@
           "carrier": "int",
           "typestate": "pillow::frame_duration_ms",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=10"
           ],
@@ -9375,15 +8460,11 @@
           "carrier": "int",
           "typestate": "pillow::loop_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -9417,15 +8498,11 @@
           "carrier": "Image",
           "typestate": "pillow::multi_frame_stream",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9437,15 +8514,11 @@
           "carrier": "int",
           "typestate": "pillow::frame_index",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "min=0"
           ],
@@ -9480,15 +8553,11 @@
           "carrier": "Image",
           "typestate": "pillow::multi_frame_stream",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9502,15 +8571,11 @@
           "carrier": "int",
           "typestate": "pillow::active_frame_index",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9545,7 +8610,7 @@
             "mode_palette",
             "saved"
           ],
-          "layout": {
+          "properties": {
             "rank": 3,
             "shape": [
               "H",
@@ -9553,11 +8618,10 @@
               3
             ],
             "dtype": "uint8",
-            "rank_polymorphic": true,
             "channel_count": 3,
-            "channel_axis": -1,
-            "length": null
+            "channel_axis": -1
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -9575,6 +8639,93 @@
       ],
       "mutation_type": "in_place",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "PILLOW_FROM_NDARRAY_RGB",
+      "module_name": "pillow",
+      "docstring": "Bridge: Ingests a 3-channel uint8 RGB-ordered NumPy ndarray into a Pillow RGB Image.",
+      "code_template": "{output_var} = Image.fromarray({array})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy",
+        "from PIL import Image"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "numpy::color_rgb",
+          "accepted_states": [],
+          "properties": {
+            "rank": 3,
+            "shape": [
+              "H",
+              "W",
+              3
+            ],
+            "dtype": "uint8",
+            "channel_count": 3,
+            "channel_axis": -1
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "3-channel uint8 RGB numpy array.",
+          "module": "pillow"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "Image",
+          "typestate": "pillow::mode_rgb",
+          "accepted_states": [],
+          "properties": {
+            "rank": 3,
+            "shape": [
+              "H",
+              "W",
+              3
+            ],
+            "dtype": "uint8",
+            "channel_count": 3,
+            "channel_axis": -1
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "RGB Pillow Image.",
+          "module": "pillow"
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "creates_image_from_rgb",
+        {
+          "property": "mode",
+          "operator": "==",
+          "value": "RGB",
+          "expression": "output_var.mode == 'RGB'",
+          "target": "output_var",
+          "description": "Output is RGB Pillow Image."
+        }
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false,
+        "is_isomorphism": true,
+        "inverse_morphism_id": "PILLOW_RGB_TO_NDARRAY_RGB_ORDER"
+      }
     }
   ],
   "formats": {
@@ -9655,5 +8806,9 @@
   },
   "aliases": [
     "pil"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
   ]
 }

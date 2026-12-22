@@ -10,14 +10,14 @@ from benchmarks.external_ds1000 import (
     extract_ds1000_formal_setup_witness,
     extract_ds1000_initial_context,
 )
-from categorical_planner import CategoricalPlanner, DerivationStep
+from categorical_planner import CategoricalPlanner
 from coercion_graph import CarrierLattice, CoercionSubcategory, ObjectSignature, signatures_unify
 from frontends.neural_frontend import SchemaGroundedBinder, _is_grounded_in_prompt
 from gevr_sandbox import GEVRSandbox
 from intent_ir import IntentTerm, ProgramTerm, TermArg
 from morphism_retriever import CandidateMatch
 from schema import MorphismSpec, SlotSpec, validate_enum_slot_value
-from strata_pipeline import StrataPipeline, _find_minimal_pair_modifier_contrasts
+from strata_pipeline import StrataPipeline
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -183,6 +183,8 @@ def test_dynamic_subcapability_and_mixed_domain_scoping(compiled_universe):
             })
         ),
     )
+    # Synthetic 128-dim MD5 toy BoW embedder has hash collisions; keep the calibrated default H_0 floor here.
+    pipe_mixed.retriever._conformal_dense_threshold = None
     res_mx = pipe_mixed.run("generate numerical grid array and connect to sqlite out.db", execute=False)
     assert any("mixed-domain" in w for w in res_mx.warnings)
 
@@ -208,9 +210,9 @@ def test_carrier_preserving_enum_and_manifest_typing_hygiene(compiled_universe):
     df_sig = ObjectSignature(
         carrier="DataFrame",
         module="pandas",
-        rank=2,
+        properties=(("rank", 2),),
         typestate="pandas::dataframe_2d_generic",
-        rank_polymorphic=False,
+        property_polymorphic=False,
     )
     assert not signatures_unify(df_sig, le_sig, lattice)
 
@@ -298,43 +300,3 @@ BEGIN SOLUTION
     # Setup relying on external fixture helper `load_data()` must safely return None.
     ext_prompt = "<code>\nimport numpy as np\nX = load_data()\n</code>"
     assert extract_ds1000_formal_setup_witness(ext_prompt, "res") is None
-
-    st_prop = DerivationStep(
-        intent_term_id="n1",
-        morphism=MorphismSpec(
-            morphism_id="places.height",
-            module_name="places",
-            docstring="Find the height of a specific building.",
-            code_template="{r} = h()",
-            domain={},
-            codomain={"r": SlotSpec(carrier="float", value_class="data", required=True)},
-        ),
-        morphism_id="places.height",
-        is_coercion=False,
-        domain_wiring={},
-        output_var="r",
-        codomain_sig=ObjectSignature(carrier="float"),
-        step_cost=0.1,
-    )
-    assert _find_minimal_pair_modifier_contrasts("How tall is the Empire State Building?", [st_prop]) == []
-
-    st_fin = DerivationStep(
-        intent_term_id="n1",
-        morphism=MorphismSpec(
-            morphism_id="fin.irr",
-            module_name="fin",
-            docstring="Compute internal rate of return.",
-            code_template="{r} = irr()",
-            domain={},
-            codomain={"r": SlotSpec(carrier="float", value_class="data", required=True)},
-        ),
-        morphism_id="fin.irr",
-        is_coercion=False,
-        domain_wiring={},
-        output_var="r",
-        codomain_sig=ObjectSignature(carrier="float"),
-        step_cost=0.1,
-    )
-    assert ("external rate", "internal rate") in _find_minimal_pair_modifier_contrasts(
-        "Compute external rate of return", [st_fin]
-    )

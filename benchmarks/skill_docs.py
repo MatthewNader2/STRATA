@@ -42,7 +42,17 @@ VALID_CONTEXT_MODES: Tuple[str, ...] = (
     "full_skill_md",
 )
 
-BLIND_SDK_NAMES: Tuple[str, ...] = ("cryopulse", "aetheris", "helioflux")
+BLIND_SDK_NAMES: Tuple[str, ...] = ("cryopulse", "aetheris", "helioflux", "quasarfleet", "bioreactorx", "roboguard")
+
+_SDK_FIXTURE_DIRS: Dict[str, str] = {
+    "quasarfleet": "heldout_quasarfleet",
+    "bioreactorx": "heldout_bioreactorx",
+    "roboguard": "heldout_roboguard",
+}
+
+
+def _sdk_fixture_dir(fixtures_dir: Path, sdk_name: str) -> Path:
+    return fixtures_dir / _SDK_FIXTURE_DIRS.get(sdk_name, sdk_name)
 
 
 def MODULE_SET_PATHS(root_dir: Path, domain_set: str) -> List[Path]:
@@ -62,12 +72,35 @@ def MODULE_SET_PATHS(root_dir: Path, domain_set: str) -> List[Path]:
         return [modules_dir / "python_core.json", fixtures_dir / "aetheris" / "aetheris.json"]
     if domain_set == "helioflux_only":
         return [modules_dir / "python_core.json", fixtures_dir / "helioflux" / "helioflux.json"]
+    if domain_set == "quasarfleet_only":
+        return [modules_dir / "python_core.json", _sdk_fixture_dir(fixtures_dir, "quasarfleet") / "quasarfleet.json"]
+    if domain_set == "bioreactorx_only":
+        return [
+            modules_dir / "python_core.json",
+            modules_dir / "pandas.json",
+            _sdk_fixture_dir(fixtures_dir, "bioreactorx") / "bioreactorx.json",
+        ]
+    if domain_set == "bioreactorx_pandas":
+        return [
+            modules_dir / "python_core.json",
+            modules_dir / "numpy.json",
+            modules_dir / "pandas.json",
+            _sdk_fixture_dir(fixtures_dir, "bioreactorx") / "bioreactorx.json",
+        ]
     if domain_set == "haystack_cryopulse":
         return std_modules + [fixtures_dir / "cryopulse" / "cryopulse.json"]
     if domain_set == "haystack_aetheris":
         return std_modules + [fixtures_dir / "aetheris" / "aetheris.json"]
     if domain_set == "haystack_helioflux":
         return std_modules + [fixtures_dir / "helioflux" / "helioflux.json"]
+    if domain_set == "haystack_quasarfleet":
+        return std_modules + [_sdk_fixture_dir(fixtures_dir, "quasarfleet") / "quasarfleet.json"]
+    if domain_set == "haystack_bioreactorx":
+        return std_modules + [_sdk_fixture_dir(fixtures_dir, "bioreactorx") / "bioreactorx.json"]
+    if domain_set == "roboguard_only":
+        return [modules_dir / "python_core.json", _sdk_fixture_dir(fixtures_dir, "roboguard") / "roboguard.json"]
+    if domain_set == "haystack_roboguard":
+        return std_modules + [_sdk_fixture_dir(fixtures_dir, "roboguard") / "roboguard.json"]
     if domain_set == "sqlite_only":
         return [modules_dir / "python_core.json", modules_dir / "sqlite3.json"]
     if domain_set == "cv2_only":
@@ -117,12 +150,42 @@ def _format_slot_brief(sname: str, sspec: Dict[str, Any], *, compact: bool) -> s
     req = bool(sspec.get("required", True))
     has_def = "default_value" in sspec and sspec.get("default_value") is not None
     type_str = f"{carrier}[{tstate}]" if tstate and tstate != "any" else carrier
+
+    constraints: List[str] = []
+    enum_vals = sspec.get("enum_values")
+    if isinstance(enum_vals, (list, tuple)) and enum_vals:
+        constraints.append(f"enum={list(enum_vals)!r}")
+    acc_states = sspec.get("accepted_states")
+    if isinstance(acc_states, (list, tuple)) and acc_states:
+        constraints.append(f"states={list(acc_states)!r}")
+    unit = str(sspec.get("unit") or "").strip()
+    if unit:
+        constraints.append(f"unit={unit!r}")
+    invariants = sspec.get("invariants")
+    if isinstance(invariants, (list, tuple)) and invariants:
+        inv_txt = ", ".join(str(iv) for iv in invariants[:3])
+        if len(invariants) > 3:
+            inv_txt += ", ..."
+        constraints.append(f"invariants=[{inv_txt}]")
+    rec_fields = sspec.get("record_fields")
+    if isinstance(rec_fields, dict) and rec_fields:
+        fields_txt = ", ".join(f"{fk}: {fv}" for fk, fv in list(rec_fields.items())[:8])
+        if len(rec_fields) > 8:
+            fields_txt += ", ..."
+        constraints.append(f"fields={{{fields_txt}}}")
+
     if compact:
         suffix = f"={sspec['default_value']!r}" if (not req and has_def) else ("" if req else "=None")
         if rmode in ("acquire", "release", "borrow"):
             type_str = f"{type_str}({rmode})"
-        return f"{sname}: {type_str}{suffix}"
-    flags = [f"role={sspec.get('value_class', 'data')}", f"mode={rmode}", "req" if req else f"opt={sspec.get('default_value')!r}"]
+        c_part = f" {{{'; '.join(constraints)}}}" if constraints else ""
+        return f"{sname}: {type_str}{suffix}{c_part}"
+    flags = [
+        f"role={sspec.get('value_class', 'data')}",
+        f"mode={rmode}",
+        "req" if req else f"opt={sspec.get('default_value')!r}",
+    ]
+    flags.extend(constraints)
     return f"{sname}: {type_str} ({', '.join(flags)})"
 
 
@@ -134,17 +197,22 @@ def _format_morphism_line(morph: Dict[str, Any], *, compact: bool) -> str:
     out_parts = [_format_slot_brief(sn, ss, compact=compact) for sn, ss in cod_slots.items() if isinstance(ss, dict)]
     out_str = ", ".join(out_parts) if out_parts else "None"
     tmpl = " ".join(str(morph.get("code_template") or "").split())
-    doc = _first_sentence(str(morph.get("docstring") or ""), limit=75 if compact else 140)
+    raw_doc = " ".join(str(morph.get("docstring") or "").split())
+    doc = _first_sentence(raw_doc, limit=160) if compact else (raw_doc if raw_doc else "")
     deps = ", ".join(str(d) for d in (morph.get("dependencies") or ()))
+    effects_list = [str(e) for e in (morph.get("effects") or ()) if str(e).strip()]
+    eff_str = ", ".join(effects_list)
     if compact:
         imp_part = f" | imports: {deps}" if deps else ""
-        return f"- `{mid}({', '.join(in_parts)}) -> {out_str}`{imp_part} | `{tmpl}` — {doc}"
+        eff_part = f" | effects: [{eff_str}]" if eff_str else ""
+        return f"- `{mid}({', '.join(in_parts)}) -> {out_str}`{imp_part}{eff_part} | `{tmpl}` — {doc}"
     mut = str(morph.get("mutation_type") or "pure")
+    eff_line = f" | Effects: {eff_str}" if eff_str else ""
     return (
         f"### `{mid}` (`{mut}`)\n"
         f"- Domain: {', '.join(in_parts) if in_parts else 'none'}\n"
         f"- Codomain: {out_str}\n"
-        f"- Imports: {deps or 'none'} | Template: `{tmpl}`\n"
+        f"- Imports: {deps or 'none'}{eff_line} | Template: `{tmpl}`\n"
         f"- Summary: {doc}"
     )
 
@@ -232,7 +300,7 @@ def _fit_module_sections_to_budget(
 
 
 def _load_authored_sdk_doc(sdk_name: str) -> str:
-    return (FIXTURES_DIR / sdk_name / f"{sdk_name}_docs.md").read_text(encoding="utf-8").strip()
+    return (_sdk_fixture_dir(FIXTURES_DIR, sdk_name) / f"{sdk_name}_docs.md").read_text(encoding="utf-8").strip()
 
 
 def _infer_domain_set(task: Dict[str, Any]) -> str:
@@ -374,7 +442,7 @@ def build_skill_md_for_task(
         needle_ops = 0
         if sdk_name in BLIND_SDK_NAMES:
             sdk_doc = _load_authored_sdk_doc(sdk_name)
-            sdk_mod = json.loads((FIXTURES_DIR / sdk_name / f"{sdk_name}.json").read_text(encoding="utf-8"))
+            sdk_mod = json.loads((_sdk_fixture_dir(FIXTURES_DIR, sdk_name) / f"{sdk_name}.json").read_text(encoding="utf-8"))
             needle_ops = len(sdk_mod.get("morphisms") or ())
             total_morphisms += needle_ops
             shown_ops += needle_ops
@@ -397,9 +465,9 @@ def build_skill_md_for_task(
             "truncated": shown_ops < total_morphisms,
         }
 
-    if domain_set in ("cryopulse_only", "aetheris_only", "helioflux_only") and sdk_name in BLIND_SDK_NAMES:
+    if domain_set in ("cryopulse_only", "aetheris_only", "helioflux_only", "quasarfleet_only", "bioreactorx_only", "roboguard_only") and sdk_name in BLIND_SDK_NAMES:
         sdk_doc = _load_authored_sdk_doc(sdk_name)
-        sdk_mod = json.loads((FIXTURES_DIR / sdk_name / f"{sdk_name}.json").read_text(encoding="utf-8"))
+        sdk_mod = json.loads((_sdk_fixture_dir(FIXTURES_DIR, sdk_name) / f"{sdk_name}.json").read_text(encoding="utf-8"))
         n_morphs = len(sdk_mod.get("morphisms") or ())
         header = (
             f"# Loaded STRATA SKILL.md (modules: python_core, {sdk_name}; "
@@ -449,6 +517,7 @@ def build_messages_for_arm(
     full_haystack: bool = False,
     embed_fn: Optional[Callable[..., List[List[float]]]] = None,
     rag_top_k: int = 24,
+    suite: Optional[str] = None,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
     """Build chat messages and metadata across all five benchmark context arms."""
     if context_mode not in VALID_CONTEXT_MODES:
@@ -456,9 +525,19 @@ def build_messages_for_arm(
 
     domain_set = _infer_domain_set(task)
     avail_note = str(task.get("available_libraries_note") or "").strip()
+    tid_lower = str(task.get("id") or task.get("task_id") or "").strip().lower()
+    suite_name = str(suite or task.get("benchmark_suite") or "").strip().lower()
+    is_open_coding_suite = suite_name in ("bigcodebench", "ds1000") or tid_lower.startswith(("bigcodebench_", "ds1000_"))
 
     if context_mode == "pure":
-        sys_msg = DEFAULT_PURE_SYS
+        if is_open_coding_suite:
+            sys_msg = (
+                "You are a precise Python coding assistant. Write clean, complete, directly runnable "
+                "Python 3 code matching the exact function signature, inputs, and return contract requested. "
+                f"Respond inside a ```python code fence. {SANDBOX_ENV_RULES}"
+            )
+        else:
+            sys_msg = DEFAULT_PURE_SYS
         if avail_note:
             sys_msg += f"\n\n{avail_note}"
         meta = {
@@ -489,18 +568,51 @@ def build_messages_for_arm(
     ctx_meta["context_mode"] = context_mode
 
     extra_rule = f"\nAdditional constraint: {avail_note}" if avail_note else ""
-    sys_msg = (
-        "You are a precise Python synthesis assistant.\n"
-        "Strict Rules:\n"
-        "1. Use ONLY the APIs and libraries documented in the loaded SKILL.md specification below (plus Python stdlib when needed).\n"
-        "2. Preserve every literal filename, value, identifier, parameter, and order constraint from the prompt.\n"
-        "3. Always properly close or release any acquired resource handles using the corresponding cleanup operation documented below.\n"
-        "4. If the prompt is underspecified, omits required external file paths, or requests a library/module NOT present in the loaded SKILL.md below, "
-        "do NOT substitute another library or write speculative code — instead ask 2 concise clarifying questions or state the missing module/asset WITHOUT emitting a code block.\n"
-        f"5. {SANDBOX_ENV_RULES}"
-        f"{extra_rule}\n\n"
-        + md_text
-    )
+    if is_open_coding_suite:
+        sys_msg = (
+            "You are a precise Python synthesis assistant.\n"
+            "Rules:\n"
+            "1. Prefer the APIs documented in the loaded SKILL.md specification below when applicable, "
+            "and use standard Python 3 / installed scientific libraries as needed to satisfy the exact prompt contract.\n"
+            "2. Preserve every requested function name, signature, literal value, and return schema from the prompt.\n"
+            "3. Emit complete, directly runnable code inside a ```python code fence.\n"
+            f"4. {SANDBOX_ENV_RULES}"
+            f"{extra_rule}\n\n"
+            + md_text
+        )
+    else:
+        if ctx_meta.get("truncated"):
+            rule1 = (
+                "1. Use ONLY the libraries listed under Loaded modules below (plus Python stdlib when needed). "
+                "When a standard module's catalog is excerpted due to prompt size, standard APIs belonging to "
+                "those listed modules are allowed (preferring the documented patterns), while any library outside "
+                "Loaded modules is strictly forbidden."
+            )
+            rule4 = (
+                "4. If the prompt is underspecified, omits required external file paths, or requests a library/module "
+                "NOT present in Loaded modules below, do NOT substitute another library or write speculative code — "
+                "instead ask 2 concise clarifying questions or state the missing module/asset WITHOUT emitting a code block."
+            )
+        else:
+            rule1 = (
+                "1. Use ONLY the APIs and libraries documented in the loaded SKILL.md specification below "
+                "(plus Python stdlib when needed)."
+            )
+            rule4 = (
+                "4. If the prompt is underspecified, omits required external file paths, or requests a library/module NOT present in the loaded SKILL.md below, "
+                "do NOT substitute another library or write speculative code — instead ask 2 concise clarifying questions or state the missing module/asset WITHOUT emitting a code block."
+            )
+        sys_msg = (
+            "You are a precise Python synthesis assistant.\n"
+            "Strict Rules:\n"
+            f"{rule1}\n"
+            "2. Preserve every literal filename, value, identifier, parameter, and order constraint from the prompt.\n"
+            "3. Always properly close or release any acquired resource handles using the corresponding cleanup operation documented below.\n"
+            f"{rule4}\n"
+            f"5. {SANDBOX_ENV_RULES}"
+            f"{extra_rule}\n\n"
+            + md_text
+        )
     return [
         {"role": "system", "content": sys_msg},
         {"role": "user", "content": task["prompt"]},

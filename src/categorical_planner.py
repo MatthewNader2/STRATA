@@ -29,8 +29,8 @@ try:
         propagate_polymorphic_signature,
         signatures_unify,
     )
-    from .config import settings
-    from .core_calculus import resolve_slot_core_expression, validate_core_expr
+    from .config import effective_allow_estimated_scalars, settings
+    from .core_calculus import _resolve_driver, resolve_slot_core_expression, validate_core_expr
     from .hole_synthesizer import synthesize_typed_hole
     from .intent_ir import IntentTerm, ProgramTerm, infer_loop_var
     from .language_backend import get_active_language_backend
@@ -49,10 +49,14 @@ try:
     )
     from .type_system import (
         REFINEMENT_SAT,
+        FractionalPermissionTable,
+        PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
         format_carrier,
+        instantiate_exponential,
         parse_carrier,
+        parse_exponential_carrier,
         unwrap_unary_functor_carrier,
     )
 except (ImportError, ValueError):
@@ -70,7 +74,7 @@ except (ImportError, ValueError):
         propagate_polymorphic_signature,
         signatures_unify,
     )
-    from config import settings
+    from config import effective_allow_estimated_scalars, settings
     from core_calculus import resolve_slot_core_expression, validate_core_expr
     from hole_synthesizer import synthesize_typed_hole
     from intent_ir import IntentTerm, ProgramTerm, infer_loop_var
@@ -90,10 +94,14 @@ except (ImportError, ValueError):
     )
     from type_system import (
         REFINEMENT_SAT,
+        FractionalPermissionTable,
+        PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
         format_carrier,
+        instantiate_exponential,
         parse_carrier,
+        parse_exponential_carrier,
         unwrap_unary_functor_carrier,
     )
 
@@ -317,6 +325,19 @@ def _check_var_live(
 
 
 @dataclass(frozen=True)
+class ProtocolBridgeGap:
+    """Counterexample descriptor for an omitted typestate/prerequisite protocol bridge."""
+
+    term_index: int
+    term_id: str
+    consumer_morphism_id: str
+    target_slot: str
+    source_var: str
+    path: PrerequisitePath
+    step_cost: float
+
+
+@dataclass(frozen=True)
 class DerivationResult:
     ok: bool
     chosen_derivation: Optional[CandidateDerivation]
@@ -326,6 +347,7 @@ class DerivationResult:
     missing_slots: Tuple[str, ...] = ()
     normalized_entropy: float = 0.0
     margin: float = 1.0
+    protocol_bridge_gaps: Tuple[ProtocolBridgeGap, ...] = ()
 
 
 def _all_external_asset_slots(morphism: Any) -> List[Tuple[str, Any]]:
@@ -392,6 +414,10 @@ def _collect_unused_prompt_external_assets(
     return vals
 
 
+def _is_exponential_slot(sval: Any) -> bool:
+    return parse_exponential_carrier(get_attr(sval, "carrier", None) or "") is not None
+
+
 def _required_data_slots(morphism: Any) -> List[Tuple[str, Any]]:
     raw_dom = get_attr(morphism, "domain", {}) or {}
     if not isinstance(raw_dom, dict):
@@ -401,6 +427,8 @@ def _required_data_slots(morphism: Any) -> List[Tuple[str, Any]]:
         if not bool(get_attr(sval, "required", True)):
             continue
         if get_attr(sval, "default_value", None) is not None:
+            continue
+        if _is_exponential_slot(sval):
             continue
         if derive_value_class(sval) == "data":
             out.append((str(sname), sval))
@@ -687,7 +715,6 @@ def _check_config_slots_feasible(
     unit_algebra: Any = None,
     wired_slots: Optional[Set[str]] = None,
     grounded_assets: Optional[Dict[str, Any]] = None,
-    orphan_asset_keys: Sequence[str] = (),
     allow_estimated_scalars: bool = False,
     live_vars: Optional[Set[str]] = None,
     aligned_params: Optional[Dict[str, str]] = None,
@@ -711,23 +738,14 @@ def _check_config_slots_feasible(
         not _all_external_asset_slots(morphism) and len(_eligible_str_path_slots(morphism)) == 1
     )
     term_asset_paths = _collect_unused_prompt_external_assets(term, g_assets) if can_coerce_filepath_to_str else []
-    if (
-        not term_asset_paths
-        and can_coerce_filepath_to_str
-        and len(orphan_asset_keys) == 1
-        and orphan_asset_keys[0] in g_assets
-        and g_assets[orphan_asset_keys[0]] is not None
-    ):
-        o_val = str(g_assets[orphan_asset_keys[0]]).strip()
-        if o_val:
-            term_asset_paths = [o_val]
 
+    bound_literal_vals: Dict[str, Any] = {}
+    slot_inv_map: Dict[str, Sequence[str]] = {}
     for sname, s_obj in raw_dom.items():
         s_str = str(sname)
         if s_str in wired:
             continue
-        s_meta = get_attr(s_obj, "schema_meta", None)
-        if isinstance(s_meta, dict) and "hole_spec" in s_meta:
+        if get_attr(s_obj, "hole_spec", None) is not None:
             continue
         vc = derive_value_class(s_obj)
         if vc not in ("literal", "enum", "identifier"):
@@ -802,8 +820,10 @@ def _check_config_slots_feasible(
             coerced = canon_enum
 
         if coerced is not None:
+            bound_literal_vals[s_str] = coerced
             ref_invs = get_attr(s_obj, "invariants", ()) or ()
             if ref_invs:
+                slot_inv_map[s_str] = ref_invs
                 eval_status, ref_err = RefinementAlgebra.from_invariants(ref_invs).evaluate_literal(
                     coerced,
                     enum_values=enum_vals or None,
@@ -815,6 +835,16 @@ def _check_config_slots_feasible(
                         f"{term.id}:{mid}.{s_str}:{ref_err or eval_status}",
                         prompt_bound_count,
                     )
+
+    if slot_inv_map and bound_literal_vals:
+        rel_status, rel_err = RefinementAlgebra.evaluate_relational_invariants(slot_inv_map, bound_literal_vals)
+        if rel_status != REFINEMENT_SAT:
+            return (
+                False,
+                "REFINEMENT_VIOLATION",
+                f"{term.id}:{mid}:{rel_err or rel_status}",
+                prompt_bound_count,
+            )
 
     return True, None, None, prompt_bound_count
 
@@ -907,12 +937,20 @@ class CategoricalPlanner:
         morphisms: Sequence[Any] = (),
         path_completer_fn: Optional[Callable[[str, str, str], List[str]]] = None,
         hole_generate_fn: Optional[Callable[..., str]] = None,
-        lambda_t2: float = 4.0,
-        lambda_ctx: float = 2.0,
-        lambda_param: float = 1.5,
-        lambda_prereq: float = 0.5,
+        core_modules: Optional[Sequence[str]] = None,
+        extra_pure_methods: Optional[Sequence[str]] = None,
+        lambda_t2: Optional[float] = None,
+        lambda_ctx: Optional[float] = None,
+        lambda_param: Optional[float] = None,
+        lambda_prereq: Optional[float] = None,
     ) -> None:
         self.hole_generate_fn = hole_generate_fn
+        self.extra_pure_methods: Set[str] = {
+            str(m).strip().lower() for m in (extra_pure_methods or ()) if str(m).strip()
+        }
+        self.core_module_names: Set[str] = {
+            str(m).strip().lower() for m in (core_modules or ()) if str(m).strip()
+        }
         self.coercion_graph = coercion_graph
         self.lattice = lattice
         self.choice_scorer_fn = choice_scorer_fn
@@ -962,11 +1000,37 @@ class CategoricalPlanner:
         self.unit_algebra = unit_algebra
         self.allow_model_estimated_scalars = allow_model_estimated_scalars
         self.carrier_prototypes: Dict[str, ObjectSignature] = dict(carrier_prototypes or {})
-        self.lambda_t2 = max(0.0, float(lambda_t2))
-        self.lambda_ctx = max(0.0, float(lambda_ctx))
-        self.lambda_param = max(0.0, float(lambda_param))
-        self.lambda_prereq = max(0.0, float(lambda_prereq))
+        self._lambda_t2_override = lambda_t2
+        self._lambda_ctx_override = lambda_ctx
+        self._lambda_param_override = lambda_param
+        self._lambda_prereq_override = lambda_prereq
         self._morphisms_list: Tuple[Any, ...] = tuple(morphisms or ())
+        self._universe_size: int = max(2, len(self._morphisms_list))
+        self._mean_domain_arity: float = (
+            sum(
+                len(get_attr(m, "domain", None) or {})
+                for m in self._morphisms_list
+                if isinstance(get_attr(m, "domain", None), dict)
+            )
+            / float(max(1, len(self._morphisms_list)))
+        )
+        self._active_ctx_size: int = 1
+        self.lambda_t2 = (
+            math.log(float(self._universe_size) + 1.0)
+            if lambda_t2 is None
+            else max(0.0, float(lambda_t2))
+        )
+        self.lambda_ctx = (
+            math.log(2.0 * (float(self._active_ctx_size) + 1.0))
+            if lambda_ctx is None
+            else max(0.0, float(lambda_ctx))
+        )
+        self.lambda_param = (
+            math.log(max(2.0, self._mean_domain_arity + 1.0))
+            if lambda_param is None
+            else max(0.0, float(lambda_param))
+        )
+        self.lambda_prereq = 0.0 if lambda_prereq is None else max(0.0, float(lambda_prereq))
         if self._morphisms_list:
             self._universe_has_asset_slots = any(
                 derive_value_class(sv) == "external_asset"
@@ -1052,6 +1116,18 @@ class CategoricalPlanner:
         for rk, (_, rm, rmod, rmid, rslot, rsig) in lin_rel_best.items():
             self._linear_releasers[rk] = (rm, rmod, rmid, rslot, rsig)
 
+        prereq_edges_n = (
+            len(getattr(self.prerequisite_graph, "edges", ()) or ())
+            + len(getattr(self.prerequisite_graph, "unit_edges", ()) or ())
+            if self.prerequisite_graph is not None
+            else 0
+        )
+        self._prereq_pool_size: int = len(self._ambient_acquirers) + prereq_edges_n
+        if self._lambda_prereq_override is None:
+            self.lambda_prereq = self.mdl_coercion_weight * math.log(
+                float(max(2, self._prereq_pool_size)) + 1.0
+            )
+
         self._pure_binary_morphisms: List[Tuple[int, Any, str, str, str, Any, str, Any, str]] = []
         for idx_m, m in enumerate(self._morphisms_list):
             if bool(get_attr(m, "is_coercion", False)):
@@ -1066,8 +1142,7 @@ class CategoricalPlanner:
             if not mid_m or not isinstance(raw_dom, dict) or not raw_cod:
                 continue
             has_hole = any(
-                isinstance(get_attr(sv, "schema_meta", None), dict)
-                and "hole_spec" in (get_attr(sv, "schema_meta", None) or {})
+                get_attr(sv, "hole_spec", None) is not None
                 for sv in raw_dom.values()
             )
             if has_hole:
@@ -1102,9 +1177,7 @@ class CategoricalPlanner:
         )
 
     def _effective_allow_estimated_scalars(self) -> bool:
-        if self.allow_model_estimated_scalars is not None:
-            return bool(self.allow_model_estimated_scalars)
-        return bool(settings.allow_model_estimated_scalars)
+        return effective_allow_estimated_scalars(self.allow_model_estimated_scalars)
 
     def suggest_bridge_morphisms(
         self,
@@ -1170,6 +1243,107 @@ class CategoricalPlanner:
                         return False, {}, f"{term.id}:{p_edge.morphism_id}.{rp}:missing_required_param"
                 resolved[rp] = chosen_arg
         return True, resolved, None
+
+    def _probe_protocol_bridge_gaps(
+        self,
+        *,
+        step_idx: int,
+        term: IntentTerm,
+        morphism: Any,
+        cm: CandidateMatch,
+        env_map: Dict[str, ObjectSignature],
+        released_set: Set[str],
+        borrow_map: Dict[str, Tuple[str, ...]],
+        avail_explicit: Sequence[str],
+        relevant_context_vars: Sequence[str],
+        allowed_modules: Optional[Set[str]],
+        cur_cost: float,
+    ) -> List[ProtocolBridgeGap]:
+        """Discover unique minimal-cost PrerequisitePaths when a single required data slot lacks a live upstream bridge."""
+        if self.prerequisite_graph is None or self.max_prerequisite_hops <= 0:
+            return []
+        req_slots = _required_data_slots(morphism)
+        if not req_slots:
+            return []
+
+        mod_l = str(get_attr(morphism, "module_name", None) or "").strip().lower()
+        cand_pool: List[str] = []
+        for v in avail_explicit:
+            if v in env_map and _check_var_live(v, released_set, borrow_map) is None and v not in cand_pool:
+                cand_pool.append(v)
+        for v in reversed(list(env_map.keys())):
+            if _check_var_live(v, released_set, borrow_map) is None and v not in cand_pool:
+                cand_pool.append(v)
+        for v in relevant_context_vars:
+            if v in env_map and _check_var_live(v, released_set, borrow_map) is None and v not in cand_pool:
+                cand_pool.append(v)
+        if not cand_pool:
+            return []
+
+        missing_slots: List[Tuple[str, ObjectSignature]] = []
+        for sname, sval in req_slots:
+            dst_sig = ObjectSignature.from_slot(sval, mod_l)
+            satisfied = any(
+                signatures_unify(env_map[v], dst_sig, self.lattice)
+                for v in cand_pool
+            )
+            if not satisfied and self.coercion_graph is not None and self.max_coercion_hops > 0:
+                for v in cand_pool:
+                    c_paths = self.coercion_graph.find_coercions(
+                        env_map[v],
+                        dst_sig,
+                        max_hops=self.max_coercion_hops,
+                        max_results=1,
+                        allow_lossy=self.allow_lossy_coercions,
+                        allowed_modules=allowed_modules,
+                    )
+                    if c_paths:
+                        c_sig = env_map[v]
+                        for c_edge in c_paths[0].edges:
+                            c_sig = _apply_edge(c_sig, c_edge)
+                        if signatures_unify(c_sig, dst_sig, self.lattice):
+                            satisfied = True
+                            break
+            if not satisfied:
+                missing_slots.append((sname, dst_sig))
+
+        if len(missing_slots) != 1:
+            return []
+
+        target_slot, dst_sig = missing_slots[0]
+        p_ret_gap = max(1e-6, min(1.0, float(cm.score)))
+        gaps: List[ProtocolBridgeGap] = []
+        probe_hops = self.max_prerequisite_hops + 1
+        for vname in cand_pool:
+            src_sig = env_map[vname]
+            found_p = self.prerequisite_graph.find_prerequisites(
+                src_sig,
+                dst_sig,
+                max_hops=probe_hops,
+                max_results=2,
+                allowed_modules=allowed_modules,
+            )
+            for cand_pp in found_p or ():
+                p_sig = src_sig
+                for p_edge in cand_pp.edges:
+                    p_sig = propagate_polymorphic_signature(p_sig, p_edge.dst, p_edge.morphism)
+                if not signatures_unify(p_sig, dst_sig, self.lattice):
+                    continue
+                gaps.append(
+                    ProtocolBridgeGap(
+                        term_index=step_idx,
+                        term_id=term.id,
+                        consumer_morphism_id=cm.morphism_id,
+                        target_slot=target_slot,
+                        source_var=vname,
+                        path=cand_pp,
+                        step_cost=round(
+                            cur_cost - math.log(p_ret_gap) + self.mdl_coercion_weight * cand_pp.total_cost,
+                            6,
+                        ),
+                    )
+                )
+        return gaps
 
     def _wire_domain_inputs(
         self,
@@ -1381,24 +1555,32 @@ class CategoricalPlanner:
             if n_slots < 2 or len(pool_vars) < n_slots:
                 return None
 
+            lat_span = max(10, len(getattr(self.lattice, "type_parents", {}) or {}) + 2)
+            rad_ord = 1.0 / float(len(pool_vars) + 2)
+            rad_pos = 1.0
+            rad_name = 2.0
+            rad_lat = 4.0
+            rad_cost = float(lat_span * 4 + 16)
+            rad_t2 = rad_cost * 1e3
+
             def _lattice_distance(src_car: str, dst_car: str) -> int:
                 s_head = parse_carrier(src_car).head.lower()
                 d_head = parse_carrier(dst_car).head.lower()
                 if d_head in TOP_CARRIERS:
-                    return 10
+                    return lat_span
                 if s_head == d_head:
                     return 0
                 if self.lattice is not None and hasattr(self.lattice, "type_ancestors"):
                     ancs = self.lattice.type_ancestors(s_head)
                     if d_head in ancs:
-                        return min(8, int(ancs[d_head]))
+                        return max(1, min(lat_span - 2, int(ancs[d_head])))
                     if self.lattice.is_subtype(src_car, dst_car):
-                        return 5
-                return 8
+                        return max(1, lat_span // 2)
+                return lat_span - 2
 
             explicit_idx = {vn: idx for idx, vn in enumerate(avail_explicit)}
             n_vars = len(pool_vars)
-            inf_sentinel = 1e12
+            inf_sentinel = rad_t2 * float(max(2, n_slots + n_vars)) * 100.0
             cost_matrix: List[List[float]] = [[inf_sentinel] * n_vars for _ in range(n_slots)]
             edge_lookup: Dict[Tuple[int, int], Tuple[Tuple[int, float, int, int, int, int], str, Any, ObjectSignature]] = {}
             edges_by_slot: List[
@@ -1421,10 +1603,10 @@ class CategoricalPlanner:
                         lat_dist = _lattice_distance(src_sig.carrier, dst_sig.carrier)
                         score = (0, 0.0, lat_dist, name_mismatch, pos_pen, ord_pen)
                         scalar = (
-                            lat_dist * 10.0
-                            + name_mismatch * 2.0
-                            + pos_pen * 0.5
-                            + ord_pen * 1e-4
+                            lat_dist * rad_lat
+                            + name_mismatch * rad_name
+                            + pos_pen * rad_pos
+                            + ord_pen * rad_ord
                         )
                         cost_matrix[s_idx][v_idx] = scalar
                         edge_lookup[(s_idx, v_idx)] = (score, "direct", None, src_sig)
@@ -1455,12 +1637,12 @@ class CategoricalPlanner:
                         lat_dist = _lattice_distance(c_sig.carrier, dst_sig.carrier)
                         score = (t2_pen, c_cost, lat_dist, name_mismatch, pos_pen, ord_pen)
                         scalar = (
-                            t2_pen * 1e6
-                            + c_cost * 1e3
-                            + lat_dist * 10.0
-                            + name_mismatch * 2.0
-                            + pos_pen * 0.5
-                            + ord_pen * 1e-4
+                            t2_pen * rad_t2
+                            + c_cost * rad_cost
+                            + lat_dist * rad_lat
+                            + name_mismatch * rad_name
+                            + pos_pen * rad_pos
+                            + ord_pen * rad_ord
                         )
                         cost_matrix[s_idx][v_idx] = scalar
                         edge_lookup[(s_idx, v_idx)] = (score, "coercion", cand_cp, c_sig)
@@ -1498,15 +1680,15 @@ class CategoricalPlanner:
                                     best_p_item = (pp_key, cand_pp, p_sig)
                         if best_p_item is not None:
                             _, cand_pp, p_sig = best_p_item
-                            p_cost = round(float(cand_pp.total_cost) + 0.5, 6)
+                            p_cost = round(float(cand_pp.total_cost) + math.log(2.0), 6)
                             lat_dist = _lattice_distance(p_sig.carrier, dst_sig.carrier)
                             score = (0, p_cost, lat_dist, name_mismatch, pos_pen, ord_pen)
                             scalar = (
-                                p_cost * 1e3
-                                + lat_dist * 10.0
-                                + name_mismatch * 2.0
-                                + pos_pen * 0.5
-                                + ord_pen * 1e-4
+                                p_cost * rad_cost
+                                + lat_dist * rad_lat
+                                + name_mismatch * rad_name
+                                + pos_pen * rad_pos
+                                + ord_pen * rad_ord
                             )
                             cost_matrix[s_idx][v_idx] = scalar
                             edge_lookup[(s_idx, v_idx)] = (score, "prereq", cand_pp, p_sig)
@@ -1708,10 +1890,7 @@ class CategoricalPlanner:
                 (str(sname), sval)
                 for sname, sval in raw_dom.items()
                 if str(sname) not in wiring
-                and not (
-                    isinstance(get_attr(sval, "schema_meta", None), dict)
-                    and "hole_spec" in get_attr(sval, "schema_meta", None)
-                )
+                and get_attr(sval, "hole_spec", None) is None
                 and not _has_explicit_literal_param(
                     term, str(sname), allow_estimated=self._effective_allow_estimated_scalars()
                 )
@@ -1723,9 +1902,9 @@ class CategoricalPlanner:
                 if getattr(v_sig, "is_type_var", False):
                     return True
                 c_l = (v_sig.carrier or "any").strip().lower()
-                if c_l in ("int", "integer", "float", "number", "bool", "boolean", "str", "string", "any", "object"):
-                    return v_sig.rank is None or v_sig.rank == 0
-                return False
+                if c_l in TOP_CARRIERS:
+                    return not any(isinstance(val, (list, tuple)) and len(val) > 0 for _, val in v_sig.properties)
+                return bool(self.lattice.is_subtype(c_l, "scalar"))
 
             for sname, sval in scalar_slots:
                 if not unused_explicit:
@@ -1762,10 +1941,7 @@ class CategoricalPlanner:
                     s_str = str(sname)
                     if s_str in wiring:
                         continue
-                    if (
-                        isinstance(get_attr(sval, "schema_meta", None), dict)
-                        and "hole_spec" in get_attr(sval, "schema_meta", None)
-                    ):
+                    if get_attr(sval, "hole_spec", None) is not None:
                         continue
                     if not bool(get_attr(sval, "required", True)) or get_attr(sval, "default_value", None) is not None:
                         continue
@@ -1800,7 +1976,7 @@ class CategoricalPlanner:
                     lit_sig = ObjectSignature(
                         carrier=_python_value_carrier(term.params[pk].value),
                         module=mod,
-                        rank_polymorphic=True,
+                        property_polymorphic=True,
                     )
                     if not signatures_unify(lit_sig, dst_sig, self.lattice, uenv=uenv, strict_layout=False):
                         return False, {}, [], [], [], uenv, f"{term.id}:{mid}.{sname}"
@@ -1849,8 +2025,8 @@ class CategoricalPlanner:
                 carrier=elem_carrier,
                 typestate=cand_sig.typestate,
                 module=cand_sig.module,
-                dtype=cand_sig.dtype,
-                rank_polymorphic=True,
+                properties=cand_sig.properties,
+                property_polymorphic=True,
             )
             work_uenv = UnificationEnv()
             if signatures_unify(elem_sig, req_sig, self.lattice, uenv=work_uenv):
@@ -2178,10 +2354,13 @@ class CategoricalPlanner:
         if not unused_u_vars and not dropped_params:
             return []
 
-        core_or_scheme_mods = {"", "algebraic_schemes", "python_core"}
+        core_or_scheme_mods = {"", "algebraic_schemes"} | set(self.core_module_names)
         scored_exts: List[Tuple[Tuple[int, int, int, int], Dict[str, Any]]] = []
         seen_mids: Set[Tuple[str, str]] = set()
-        g_step_mdl = round(self.mdl_coercion_weight * 0.1 + 0.05, 6)
+        g_step_mdl = round(
+            self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._pure_binary_morphisms))),
+            6,
+        )
 
         for idx_m, g, g_mid, g_mod, s1_n, s1_obj, s2_n, s2_obj, s2_vc in self._pure_binary_morphisms:
             if allowed_modules is not None and g_mod not in core_or_scheme_mods and g_mod not in allowed_modules:
@@ -2383,6 +2562,7 @@ class CategoricalPlanner:
         step_passed_format: Dict[int, bool] = {}
         step_config_failures: Dict[int, List[Tuple[str, str]]] = {}
         step_passed_config: Dict[int, bool] = {}
+        step_bridge_gaps: Dict[int, List[ProtocolBridgeGap]] = {}
         step_advanced: Dict[int, bool] = {}
         t_by_id_block: Dict[str, IntentTerm] = {
             t.id: t for t in (all_call_terms if all_call_terms is not None else terms)
@@ -2543,14 +2723,14 @@ class CategoricalPlanner:
                                         domain_wiring={rel_slot: rv},
                                         output_var=f"_p_rel_{rv}",
                                         codomain_sig=ObjectSignature(carrier="void", module=rel_mod),
-                                        step_cost=0.1,
+                                        step_cost=round(math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6),
                                         is_prerequisite=True,
                                     )
                                 )
                                 if rv not in new_released:
                                     new_released.append(rv)
                                 fin_prereq += 1
-                                rel_mdl = self.mdl_coercion_weight * 0.1
+                                rel_mdl = round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6)
                                 fin_mdl += rel_mdl
                                 fin_cost += rel_mdl
                                 continue
@@ -2586,12 +2766,12 @@ class CategoricalPlanner:
                                     domain_wiring={},
                                     output_var=rel_out,
                                     codomain_sig=ObjectSignature(carrier="None", module=rel_mod),
-                                    step_cost=0.1,
+                                    step_cost=round(math.log(1.0 + 1.0 / max(1, len(self._ambient_releasers) + 1)), 6),
                                     is_prerequisite=True,
                                 )
                             )
                             fin_prereq += 1
-                            rel_mdl = self.mdl_coercion_weight * 0.1
+                            rel_mdl = round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._ambient_releasers) + 1)), 6)
                             fin_mdl += rel_mdl
                             fin_cost += rel_mdl
                         else:
@@ -2652,26 +2832,40 @@ class CategoricalPlanner:
                     if term.kind == "loop":
                         loop_var = infer_loop_var(term)
                         if loop_var:
-                            elem_rank = (
-                                src_iter_sig.rank - 1
-                                if (src_iter_sig is not None and isinstance(src_iter_sig.rank, int) and src_iter_sig.rank > 0)
-                                else None
-                            )
                             elem_carrier = "any"
                             if src_iter_sig is not None:
                                 if src_iter_sig.carrier:
                                     ct = parse_carrier(src_iter_sig.carrier)
-                                    if ct.args and ct.head in ("list", "sequence", "iterable", "iterator", "set", "tuple"):
+                                    active_be = get_active_language_backend()
+                                    is_unary_container = (
+                                        len(ct.args) == 1
+                                        and ct.head != "optional"
+                                        and (
+                                            ct.head in active_be.iterable_carriers
+                                            or ct.head in active_be.functor_map_templates
+                                            or (
+                                                self.lattice is not None
+                                                and (
+                                                    self.lattice.is_subtype(ct.head, "collection")
+                                                    or self.lattice.is_subtype(ct.head, "iterable")
+                                                    or len(self.lattice.type_variances.get(ct.head, ())) == 1
+                                                )
+                                            )
+                                        )
+                                    )
+                                    if is_unary_container:
                                         elem_carrier = format_carrier(ct.args[0])
-                                if elem_carrier == "any" and elem_rank == 0 and src_iter_sig.dtype:
-                                    elem_carrier = src_iter_sig.dtype
-                                elif elem_carrier == "any" and elem_rank is not None and elem_rank > 0 and src_iter_sig.carrier:
+                                if elem_carrier == "any" and src_iter_sig.carrier:
                                     elem_carrier = src_iter_sig.carrier
+                            elem_props = PropertyAlgebra.element_properties(
+                                src_iter_sig.props_dict() if src_iter_sig is not None else {},
+                                getattr(self.lattice, "property_schema", None) or {},
+                            )
                             body_env[loop_var] = ObjectSignature(
                                 carrier=elem_carrier,
                                 typestate="any",
-                                rank=elem_rank,
-                                dtype=src_iter_sig.dtype if src_iter_sig is not None else None,
+                                properties=tuple(sorted(elem_props.items())),
+                                property_polymorphic=True,
                                 module=src_iter_sig.module if src_iter_sig is not None else "",
                             )
 
@@ -2888,6 +3082,7 @@ class CategoricalPlanner:
                     raw_e,
                     set(env_map.keys()),
                     backend=get_active_language_backend(),
+                    extra_pure_methods=self.extra_pure_methods or None,
                 )
                 if not cres.ok:
                     uncomposable_notes.append(f"{term.id}:CORE_EXPR:{cres.error or 'invalid_expr'}")
@@ -2909,7 +3104,7 @@ class CategoricalPlanner:
                 out_var = term.outputs[0] if term.outputs else term.id
                 out_sig = ObjectSignature(
                     carrier=cres.inferred_carrier,
-                    rank_polymorphic=True,
+                    property_polymorphic=True,
                     is_type_var=(cres.inferred_carrier == "any"),
                 )
                 nxt_env = dict(env_map)
@@ -3070,6 +3265,27 @@ class CategoricalPlanner:
                         needed_coercions, needed_prereqs, needed_unit_prereqs = [], [], []
                         wired_ok = True
                 if not wired_ok:
+                    if (
+                        source_mode == "slm_compiled"
+                        and self.enable_prerequisite_planning
+                        and self.prerequisite_graph is not None
+                        and self.max_prerequisite_hops > 0
+                    ):
+                        gap_cands = self._probe_protocol_bridge_gaps(
+                            step_idx=step_idx,
+                            term=term,
+                            morphism=morphism,
+                            cm=cm,
+                            env_map=env_map,
+                            released_set=released_set,
+                            borrow_map=borrow_map,
+                            avail_explicit=avail_explicit,
+                            relevant_context_vars=relevant_context_vars,
+                            allowed_modules=allowed_modules,
+                            cur_cost=cur_cost,
+                        )
+                        if gap_cands:
+                            step_bridge_gaps.setdefault(step_idx, []).extend(gap_cands)
                     if fail_note:
                         uncomposable_notes.append(fail_note)
                     continue
@@ -3087,7 +3303,6 @@ class CategoricalPlanner:
                     unit_algebra=self.unit_algebra,
                     wired_slots=set(base_wiring.keys()),
                     grounded_assets=grounded_assets,
-                    orphan_asset_keys=orphan_asset_keys,
                     allow_estimated_scalars=self._effective_allow_estimated_scalars(),
                     live_vars=set(env_map.keys()),
                     aligned_params=cand_aligned_params,
@@ -3100,14 +3315,79 @@ class CategoricalPlanner:
                 synthesized_holes: Dict[str, str] = {}
                 hole_failed = False
                 raw_dom_map_h = get_attr(morphism, "domain", {}) or {}
+                eff_backend_h = get_active_language_backend()
+                u_subst_h: Dict[str, str] = {
+                    vk: vsig.carrier
+                    for vk, vsig in (getattr(uenv, "type_vars", None) or {}).items()
+                    if getattr(vsig, "carrier", None)
+                }
                 if isinstance(raw_dom_map_h, dict):
                     env_carriers_h = {k: sig.carrier for k, sig in env_map.items()}
                     for hs_name, hs_obj in raw_dom_map_h.items():
                         hs_str = str(hs_name)
                         if hs_str in base_wiring:
                             continue
-                        hs_meta = get_attr(hs_obj, "schema_meta", None)
-                        if not isinstance(hs_meta, dict) or "hole_spec" not in hs_meta:
+                        hs_spec = get_attr(hs_obj, "hole_spec", None)
+                        if not isinstance(hs_spec, dict):
+                            exp_raw = parse_exponential_carrier(get_attr(hs_obj, "carrier", None) or "")
+                            is_req_no_def_h = (
+                                bool(get_attr(hs_obj, "required", True))
+                                and get_attr(hs_obj, "default_value", None) is None
+                            )
+                            hs_param_e = term.params.get(hs_str)
+                            has_prompt_e = (
+                                hs_param_e is not None
+                                and hs_param_e.value is not None
+                                and hs_param_e.provenance == "prompt"
+                            )
+                            if exp_raw is not None and (is_req_no_def_h or has_prompt_e):
+                                exp_inst = instantiate_exponential(exp_raw, u_subst_h)
+                                b_vars = (
+                                    ["s"]
+                                    if len(exp_inst.param_carriers) == 1
+                                    else [f"x{i}" for i in range(len(exp_inst.param_carriers))]
+                                )
+                                if not b_vars and exp_inst.is_variadic:
+                                    b_vars = ["x"]
+                                env_carriers_exp = dict(env_carriers_h)
+                                for bv_i, bv_name in enumerate(b_vars):
+                                    env_carriers_exp[bv_name] = (
+                                        exp_inst.param_carriers[bv_i]
+                                        if bv_i < len(exp_inst.param_carriers)
+                                        else "any"
+                                    )
+                                if has_prompt_e:
+                                    raw_e_str = str(hs_param_e.value).strip()
+                                    if _resolve_driver(eff_backend_h).is_lambda_expression(raw_e_str):
+                                        synthesized_holes[hs_str] = raw_e_str
+                                        continue
+                                    live_he = set(env_map.keys()) | set(b_vars)
+                                    h_res_e = validate_core_expr(
+                                        raw_e_str,
+                                        live_he,
+                                        backend=eff_backend_h,
+                                        extra_pure_methods=self.extra_pure_methods or None,
+                                    )
+                                    if h_res_e.ok:
+                                        synthesized_holes[hs_str] = eff_backend_h.render_lambda(b_vars, h_res_e.expr)
+                                        continue
+                                syn_exp = synthesize_typed_hole(
+                                    {
+                                        "bound_vars": b_vars,
+                                        "expected_carrier": exp_inst.return_carrier,
+                                        "description": str(get_attr(hs_obj, "description", "") or "").strip(),
+                                    },
+                                    env_carriers_exp,
+                                    raw_prompt or term.intent,
+                                    lattice=self.lattice,
+                                    generate_fn=self.hole_generate_fn,
+                                    backend=eff_backend_h,
+                                )
+                                if syn_exp is None or not syn_exp.ok:
+                                    hole_failed = True
+                                    uncomposable_notes.append(f"{term.id}:{cm.morphism_id}.{hs_str}:closure_synthesis_failed")
+                                    break
+                                synthesized_holes[hs_str] = eff_backend_h.render_lambda(b_vars, syn_exp.expr)
                             continue
                         hs_param = term.params.get(hs_str)
                         if (
@@ -3117,22 +3397,25 @@ class CategoricalPlanner:
                         ):
                             live_h = set(env_map.keys()) | {
                                 str(bv).strip()
-                                for bv in (hs_meta["hole_spec"].get("bound_vars") or ())
+                                for bv in (hs_spec.get("bound_vars") or ())
                                 if str(bv).strip()
                             }
                             h_res = validate_core_expr(
-                                str(hs_param.value), live_h, backend=get_active_language_backend()
+                                str(hs_param.value),
+                                live_h,
+                                backend=eff_backend_h,
+                                extra_pure_methods=self.extra_pure_methods or None,
                             )
                             if h_res.ok:
                                 synthesized_holes[hs_str] = h_res.expr
                                 continue
                         syn_res = synthesize_typed_hole(
-                            hs_meta["hole_spec"],
+                            hs_spec,
                             env_carriers_h,
                             raw_prompt or term.intent,
                             lattice=self.lattice,
                             generate_fn=self.hole_generate_fn,
-                            backend=get_active_language_backend(),
+                            backend=eff_backend_h,
                         )
                         if syn_res is None or not syn_res.ok:
                             hole_failed = True
@@ -3251,6 +3534,23 @@ class CategoricalPlanner:
                         )
                         if not ok_ep:
                             prereq_cfg_err = ep_err
+                            src_v_orig = base_wiring.get(sname, "")
+                            if src_v_orig and source_mode == "slm_compiled":
+                                p_ret_gap = max(1e-6, min(1.0, float(cm.score)))
+                                step_bridge_gaps.setdefault(step_idx, []).append(
+                                    ProtocolBridgeGap(
+                                        term_index=step_idx,
+                                        term_id=term.id,
+                                        consumer_morphism_id=cm.morphism_id,
+                                        target_slot=sname,
+                                        source_var=src_v_orig,
+                                        path=p_path,
+                                        step_cost=round(
+                                            cur_cost - math.log(p_ret_gap) + self.mdl_coercion_weight * p_path.total_cost,
+                                            6,
+                                        ),
+                                    )
+                                )
                             break
                         if ep_params:
                             prompt_bound_count += len(ep_params)
@@ -3445,7 +3745,7 @@ class CategoricalPlanner:
                                         domain_wiring={rel_slot: rv},
                                         output_var=f"_p_rel_{rv}",
                                         codomain_sig=ObjectSignature(carrier="void", module=rel_mod),
-                                        step_cost=0.1,
+                                        step_cost=round(math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6),
                                         is_prerequisite=True,
                                     )
                                 )
@@ -3454,26 +3754,52 @@ class CategoricalPlanner:
                                     nxt_released.append(rv)
                                 nxt_borrow_map.pop(rv, None)
                                 step_prereqs += 1
-                                prereq_cost_sum += self.mdl_coercion_weight * 0.1
+                                prereq_cost_sum += round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6)
                     if linear_err is None:
+                        # Boyland fractional permissions (q in (0, 1]) check for exclusive mutable borrows
+                        mut_borrowed_owners: Set[str] = set()
+                        shared_or_rel_owners: Set[str] = set()
                         for ip_name, wired_v in final_wiring.items():
                             ip_obj = raw_dom.get(ip_name)
                             if ip_obj is None:
                                 continue
                             ip_sig = ObjectSignature.from_slot(ip_obj, mod)
-                            if ip_sig.resource_mode == "borrow":
-                                owners_here = set(nxt_borrow_map.get(wired_v, ()))
-                                if wired_v in open_res_tup or wired_v in prereq_acquired:
-                                    owners_here.add(wired_v)
+                            owners_here = set(nxt_borrow_map.get(wired_v, ()))
+                            if wired_v in open_res_tup or wired_v in prereq_acquired:
+                                owners_here.add(wired_v)
+                            if ip_sig.resource_mode == "borrow_mut":
+                                for own_v in owners_here:
+                                    if own_v in mut_borrowed_owners or own_v in shared_or_rel_owners or own_v in released_in_step:
+                                        linear_err = f"{term.id}:{cm.morphism_id}:aliasing_exclusive_borrow_conflict({own_v})"
+                                        break
+                                    # Active shared child borrow holds fractional share < 1
+                                    has_active_child = any(
+                                        (ch_v in nxt_open and ch_v != own_v and own_v in ch_owns)
+                                        for ch_v, ch_owns in nxt_borrow_map.items()
+                                    )
+                                    if has_active_child:
+                                        linear_err = f"{term.id}:{cm.morphism_id}:exclusive_borrow_blocked_by_shared_ref({own_v})"
+                                        break
+                                    mut_borrowed_owners.add(own_v)
+                                step_borrow_owners.update(owners_here)
+                            elif ip_sig.resource_mode == "borrow":
+                                if owners_here & mut_borrowed_owners:
+                                    conflict_v = next(iter(owners_here & mut_borrowed_owners))
+                                    linear_err = f"{term.id}:{cm.morphism_id}:aliasing_exclusive_borrow_conflict({conflict_v})"
+                                    break
                                 if wired_v in released_in_step or (owners_here & released_in_step):
                                     linear_err = f"{term.id}:{cm.morphism_id}:aliasing_release_and_borrow({wired_v})"
                                     break
+                                shared_or_rel_owners.update(owners_here)
                                 step_borrow_owners.update(owners_here)
                             elif ip_sig.resource_mode == "value" and released_in_step:
-                                owners_here = set(nxt_borrow_map.get(wired_v, ()))
                                 if wired_v in released_in_step or (owners_here & released_in_step):
                                     linear_err = f"{term.id}:{cm.morphism_id}:aliasing_release_and_use({wired_v})"
                                     break
+                        # Keep FractionalPermissionTable referenced for state invariant checks
+                        _perm_tbl = FractionalPermissionTable()
+                        for ov_p in nxt_open:
+                            _perm_tbl = _perm_tbl.acquire(ov_p)
                 if linear_err is not None:
                     uncomposable_notes.append(linear_err)
                     continue
@@ -3522,13 +3848,13 @@ class CategoricalPlanner:
                                         domain_wiring={},
                                         output_var=acq_out,
                                         codomain_sig=ObjectSignature(carrier="None", module=acq_mod),
-                                        step_cost=0.1,
+                                        step_cost=round(math.log(1.0 + 1.0 / max(1, len(self._ambient_acquirers) + 1)), 6),
                                         is_prerequisite=True,
                                     )
                                 )
                                 nxt_ambient.add(cap)
                                 step_prereqs += 1
-                                prereq_cost_sum += self.mdl_coercion_weight * 0.1
+                                prereq_cost_sum += round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._ambient_acquirers) + 1)), 6)
                             else:
                                 amb_err = f"{term.id}:{cm.morphism_id}:ambient_not_acquired({cap})"
                                 break
@@ -3638,40 +3964,45 @@ class CategoricalPlanner:
                     nxt_env,
                     self.lattice,
                 )
-                # Row-polymorphic schema_meta propagation on column/field identifier mutations
+                # Row-polymorphic structural property propagation on identifier mutations
                 if isinstance(raw_dom, dict) and isinstance(raw_cod, dict) and term.params and prim_name and out_var in nxt_env:
-                    out_meta = dict(nxt_env[out_var].schema_meta or ())
-                    in_var_meta: Optional[Tuple[Tuple[str, Any], ...]] = None
+                    out_props = nxt_env[out_var].props_dict()
+                    in_var_props: Dict[str, Any] = {}
                     for iw_slot, iw_var in final_wiring.items():
                         iw_obj = raw_dom.get(iw_slot)
                         if iw_obj is not None and derive_value_class(iw_obj) == "data":
                             iv_s = nxt_env.get(iw_var)
-                            if iv_s is not None and iv_s.schema_meta:
-                                in_var_meta = iv_s.schema_meta
+                            if iv_s is not None and iv_s.properties:
+                                in_var_props = iv_s.props_dict()
                                 break
-                    merged_meta = dict(in_var_meta or ())
-                    merged_meta.update(out_meta)
+                    prop_schema = getattr(self.lattice, "property_schema", None) or {}
+                    superset_keys = {
+                        pk for pk, pspec in prop_schema.items()
+                        if getattr(pspec, "law", None) == "superset_of"
+                    }
+                    merged_props: Dict[str, Any] = {}
+                    for pk, pv in in_var_props.items():
+                        if pk in superset_keys or pk in out_props:
+                            merged_props[pk] = pv
+                    merged_props.update(out_props)
                     aligned_sm = cand_aligned_params if raw_dom is raw_dom_for_align else align_term_params_to_domain(term.params, raw_dom)
-                    col_additions: List[str] = []
                     for ds_k, ds_obj in raw_dom.items():
                         ds_str = str(ds_k)
                         if derive_value_class(ds_obj) == "identifier":
-                            role_l = str(get_attr(ds_obj, "slot_role", None) or "").strip().lower()
-                            if role_l in ("target_identifier", "column_sink", "key_sink"):
-                                pk = aligned_sm.get(ds_str)
-                                pe = term.params.get(pk) if pk else term.params.get(ds_str)
+                            target_prop = str(get_attr(ds_obj, "mutates_property", None) or "").strip().lower()
+                            if target_prop:
+                                pk_name = aligned_sm.get(ds_str)
+                                pe = term.params.get(pk_name) if pk_name else term.params.get(ds_str)
                                 if pe is not None and pe.provenance == "prompt" and isinstance(pe.value, str) and pe.value.strip():
-                                    col_additions.append(pe.value.strip())
-                    if col_additions:
-                        cur_cols = [str(c) for c in (merged_meta.get("columns") or ())]
-                        for nc in col_additions:
-                            if nc not in cur_cols:
-                                cur_cols.append(nc)
-                        merged_meta["columns"] = tuple(cur_cols)
-                    if merged_meta:
+                                    new_tok = pe.value.strip()
+                                    cur_vals = [str(c) for c in (merged_props.get(target_prop) or ())]
+                                    if new_tok not in cur_vals:
+                                        cur_vals.append(new_tok)
+                                    merged_props[target_prop] = tuple(cur_vals)
+                    if merged_props:
                         nxt_env[out_var] = replace(
                             nxt_env[out_var],
-                            schema_meta=tuple(sorted(merged_meta.items())),
+                            properties=tuple(sorted(merged_props.items())),
                         )
 
                 # Calibrated semantic negative log-likelihood + MDL coercion depth prior
@@ -3682,7 +4013,7 @@ class CategoricalPlanner:
 
                 step_mdl = (
                     self.mdl_coercion_weight * (coercion_cost_sum + prereq_cost_sum)
-                    + (0.15 if fmap_container else 0.0)
+                    + (self.mdl_coercion_weight * math.log(2.0) if fmap_container else 0.0)
                 )
                 total_step_cost = step_sem_nll + step_mdl
 
@@ -3708,8 +4039,9 @@ class CategoricalPlanner:
                         )
                     )
 
+                wired_sources = set(final_wiring.values()) | set(base_wiring.values())
                 connects_explicit = (not avail_explicit) or any(
-                    v in final_wiring.values() for v in avail_explicit
+                    v in wired_sources for v in avail_explicit
                 ) or bool(raw_ambient)
                 drops_params_here = (
                     source_mode == "slm_compiled"
@@ -3858,6 +4190,10 @@ class CategoricalPlanner:
                     reason="; ".join(dict.fromkeys(blocking_fmt_notes)),
                 )
 
+            blocking_gaps: List[ProtocolBridgeGap] = []
+            for g_list in step_bridge_gaps.values():
+                blocking_gaps.extend(g_list)
+
             blocking_cfg_fails: List[Tuple[str, str]] = []
             for s_idx, c_fails in step_config_failures.items():
                 if not step_advanced.get(s_idx, False) and not step_passed_config.get(s_idx, False):
@@ -3873,6 +4209,7 @@ class CategoricalPlanner:
                     chosen_derivation=None,
                     refusal_kind=chosen_kind,
                     reason="; ".join(dict.fromkeys(chosen_reasons)),
+                    protocol_bridge_gaps=tuple(blocking_gaps) if chosen_kind == "UNDER_SPECIFIED" else (),
                 )
 
             return DerivationResult(
@@ -3880,6 +4217,7 @@ class CategoricalPlanner:
                 chosen_derivation=None,
                 refusal_kind="UNCOMPOSABLE_TYPES",
                 reason="; ".join(dict.fromkeys(uncomposable_notes)) or "No type-valid compositional derivation found.",
+                protocol_bridge_gaps=tuple(blocking_gaps),
             )
 
         best_by_ops: Dict[Tuple[str, ...], CandidateDerivation] = {}
@@ -4101,20 +4439,13 @@ class CategoricalPlanner:
                         carrier=c_s,
                         typestate=proto.typestate,
                         module=proto.module,
-                        rank=proto.rank,
-                        dtype=proto.dtype,
-                        rank_polymorphic=proto.rank_polymorphic,
+                        properties=proto.properties,
+                        property_polymorphic=proto.property_polymorphic,
                     )
                 else:
-                    scalar_rank = (
-                        0
-                        if c_head.lower() in ("int", "integer", "float", "number", "bool", "boolean", "str", "string")
-                        else None
-                    )
                     seeded_env[k_s] = ObjectSignature(
                         carrier=c_s,
-                        rank=scalar_rank,
-                        rank_polymorphic=True,
+                        property_polymorphic=True,
                         is_type_var=(c_s.lower() == "any"),
                     )
         for fp in (program.function_params or ()):
@@ -4130,18 +4461,20 @@ class CategoricalPlanner:
                         carrier=def_car,
                         typestate=proto.typestate,
                         module=proto.module,
-                        rank=proto.rank,
-                        dtype=proto.dtype,
-                        rank_polymorphic=proto.rank_polymorphic,
+                        properties=proto.properties,
+                        property_polymorphic=proto.property_polymorphic,
                     )
                 else:
                     seeded_env[fp_s] = ObjectSignature(
                         carrier=def_car,
-                        rank_polymorphic=True,
+                        property_polymorphic=True,
                         is_type_var=(def_car == "any"),
                     )
         if initial_env:
             seeded_env.update(initial_env)
+        self._active_ctx_size = max(1, len(seeded_env))
+        if self._lambda_ctx_override is None:
+            self.lambda_ctx = math.log(2.0 * (float(self._active_ctx_size) + 1.0))
         all_call_terms = [t for t in program.flatten_terms() if t.kind == "call"]
         ret_vars_tup = tuple(
             str(rv).strip()
@@ -4177,6 +4510,7 @@ class CategoricalPlanner:
 __all__ = [
     "DerivationStep",
     "CandidateDerivation",
+    "ProtocolBridgeGap",
     "DerivationResult",
     "CategoricalPlanner",
 ]

@@ -50,6 +50,11 @@ from benchmarks.evaluators import (  # noqa: E402
     read_proc_mem_mb,
     run_confined_python_script,
 )
+from benchmarks.process_telemetry import (  # noqa: E402
+    ProcessResourceMonitor,
+    compute_run_summary,
+    sanitize_run_tag,
+)
 from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
@@ -507,7 +512,7 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
     env_out: Dict[str, Any] = {}
     for k, car in gamma0.items():
         if k in rank1_vars and car == "ndarray":
-            env_out[k] = ObjectSignature(carrier="ndarray", rank=1, dtype="float64", rank_polymorphic=False)
+            env_out[k] = ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 1)), property_polymorphic=False)
         else:
             env_out[k] = car
     return env_out
@@ -780,33 +785,48 @@ def _run_ds1000_strata(
     hook: LlamaTelemetry,
     out_dir: Path,
 ) -> Path:
-    from config import resolve_profile_spec, settings
+    from config import active_strata_flags_metadata, apply_strata_runtime_flags, resolve_profile_spec, settings
     from profile_adapters import build_strata_pipeline_for_profile, make_embed_fn
     from inference import ModelManager
-    from reranker import LocalReranker
+    from reranker import build_reranker
     from universe_db import ensure_universe_compiled, load_compiled_universe
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
     if args.reranker is not None:
         settings.use_reranker = bool(args.reranker)
+    if getattr(args, "reranker_model", None):
+        settings.reranker_model = str(args.reranker_model)
     if args.seed is not None:
         settings.llm_seed = int(args.seed)
+    apply_strata_runtime_flags(args, settings)
 
     spec = resolve_profile_spec(args.profile)
     use_reranker = bool(spec.uses_reranker and settings.use_reranker)
     rr_tag = ("_rr" if use_reranker else "_norr") if spec.uses_reranker else ""
     rr_disp = (" [RR]" if use_reranker else " [No-RR]") if spec.uses_reranker else ""
     mm = ModelManager.get_instance()
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
-    rr_obj = LocalReranker.get_shared(device="auto") if use_reranker else None
+    with ProcessResourceMonitor() as init_mon:
+        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        rr_obj = (
+            build_reranker(
+                model_name_or_path=settings.reranker_model,
+                device="auto",
+                cascade_model=settings.reranker_cascade_model,
+                cascade_band=settings.reranker_cascade_band,
+            )
+            if use_reranker
+            else None
+        )
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
+    resolved_embedder = mm.embedder_name or args.embedder or None
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"ds1000_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -862,42 +882,45 @@ def _run_ds1000_strata(
                 function_defaults=ds_fn_defs or None,
                 is_function_body=ds_is_body,
             )
-            res = pipe.run(
-                task["prompt"],
-                execute=False,
-                initial_env=gamma0 or None,
-                function_name=ds_fn_name,
-                function_params=ds_fn_params,
-                function_defaults=ds_fn_defs or None,
-                target_var=target_var,
-                is_function_body=ds_is_body,
-                synthesis_mode="auto",
-                public_spec=setup_witness,
-            )
-            raw_code = res.code or ""
-            code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
+            eff_mode = "elaboration" if (spec.uses_llm and str(args.profile).upper() == "E") else "auto"
+            with ProcessResourceMonitor() as task_mon:
+                res = pipe.run(
+                    task["prompt"],
+                    execute=False,
+                    initial_env=gamma0 or None,
+                    function_name=ds_fn_name,
+                    function_params=ds_fn_params,
+                    function_defaults=ds_fn_defs or None,
+                    target_var=target_var,
+                    is_function_body=ds_is_body,
+                    synthesis_mode=eff_mode,
+                    public_spec=setup_witness,
+                )
+                raw_code = res.code or ""
+                code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
 
-            if not res.ok:
-                rk = str(res.refusal_kind or "FAILED")
-                is_oob = rk in {
-                    "OUT_OF_UNIVERSE",
-                    "UNAVAILABLE_DOMAIN",
-                    "UNCOMPOSABLE_TYPES",
-                    "UNDER_SPECIFIED",
-                    "NO_MATCHING_OPERATION",
-                }
-                ev = {
-                    "status": "OUT_OF_BASIS_REFUSAL" if is_oob else rk,
-                    "passed": False,
-                    "acceptable": False,
-                    "refusal_kind": rk,
-                    "detail": str(res.error or rk),
-                }
-            else:
-                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+                if not res.ok:
+                    rk = str(res.refusal_kind or "FAILED")
+                    is_oob = rk in {
+                        "OUT_OF_UNIVERSE",
+                        "UNAVAILABLE_DOMAIN",
+                        "UNCOMPOSABLE_TYPES",
+                        "UNDER_SPECIFIED",
+                        "NO_MATCHING_OPERATION",
+                    }
+                    ev = {
+                        "status": "OUT_OF_BASIS_REFUSAL" if is_oob else rk,
+                        "passed": False,
+                        "acceptable": False,
+                        "refusal_kind": rk,
+                        "detail": str(res.error or rk),
+                    }
+                else:
+                    ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": arm_id,
@@ -917,16 +940,25 @@ def _run_ds1000_strata(
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": dict(getattr(res, "layer_timings_ms", {}) or {}),
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                 }
             )
@@ -949,7 +981,22 @@ def _run_ds1000_strata(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_ds1000_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_ds1000_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "profile": spec.code,
+        "embedder": resolved_embedder,
+        "reranker": use_reranker,
+        "reranker_model": getattr(rr_obj, "model_name", None) if use_reranker else None,
+        "flags": active_strata_flags_metadata(settings),
+        "init_ms": init_ms,
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -963,14 +1010,9 @@ def _run_ds1000_strata(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "profile": spec.code,
-                    "reranker": use_reranker,
-                    "init_ms": init_ms,
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -978,6 +1020,10 @@ def _run_ds1000_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     if fail_fast_hit is not None:
         raise SystemExit(1)
     return out_path
@@ -1007,31 +1053,35 @@ def _run_ds1000_gguf(
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
 
-    rag_embed_fn = None
-    if context_mode == "rag_skill_md":
-        try:
-            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
-            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
-            raw_emb = make_embed_fn(mm)
-            if raw_emb is not None:
-                vec_cache: Dict[Tuple[str, str], List[float]] = {}
-
-                def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
-                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in vec_cache]
-                    if missing:
-                        vecs = raw_emb(missing, mode=mode)
-                        for txt, vec in zip(missing, vecs):
-                            vec_cache[(mode, txt)] = list(vec)
-                    return [vec_cache[(mode, txt)] for txt in texts]
-
-                rag_embed_fn = _cached_embed
-        except Exception as exc:
-            print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
-
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    with ProcessResourceMonitor() as init_mon:
+        rag_embed_fn = None
+        resolved_embedder = None
+        if context_mode == "rag_skill_md":
+            try:
+                emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+                mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+                resolved_embedder = mm.embedder_name or emb_name
+                raw_emb = make_embed_fn(mm)
+                if raw_emb is not None:
+                    vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                    def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                        missing = [t for t in dict.fromkeys(texts) if (mode, t) not in vec_cache]
+                        if missing:
+                            vecs = raw_emb(missing, mode=mode)
+                            for txt, vec in zip(missing, vecs):
+                                vec_cache[(mode, txt)] = list(vec)
+                        return [vec_cache[(mode, txt)] for txt in texts]
+
+                    rag_embed_fn = _cached_embed
+            except Exception as exc:
+                print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
+
+        mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -1050,25 +1100,27 @@ def _run_ds1000_gguf(
             t0 = time.perf_counter()
             raw_reply = ""
             code = ""
-            try:
-                chat_kw: Dict[str, Any] = {
-                    "messages": messages,
-                    "max_tokens": int(args.max_tokens),
-                    "temperature": float(args.temperature),
-                    "top_p": 0.95,
-                }
-                if args.seed is not None:
-                    chat_kw["seed"] = int(args.seed)
-                resp = mm.llm.create_chat_completion(**chat_kw)
-                msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                raw_reply = str(msg.get("content") or "").strip()
-                code = extract_code_clean(raw_reply)
-                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
-            except Exception as exc:
-                ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
+            with ProcessResourceMonitor() as task_mon:
+                try:
+                    chat_kw: Dict[str, Any] = {
+                        "messages": messages,
+                        "max_tokens": int(args.max_tokens),
+                        "temperature": float(args.temperature),
+                        "top_p": 0.95,
+                    }
+                    if args.seed is not None:
+                        chat_kw["seed"] = int(args.seed)
+                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    msg = (resp.get("choices") or [{}])[0].get("message") or {}
+                    raw_reply = str(msg.get("content") or "").strip()
+                    code = extract_code_clean(raw_reply)
+                    ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+                except Exception as exc:
+                    ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": context_mode,
@@ -1088,16 +1140,25 @@ def _run_ds1000_gguf(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "certificate_tier": "NONE",
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": {},
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                     "raw_reply_preview": raw_reply[:1200],
                 }
@@ -1112,7 +1173,20 @@ def _run_ds1000_gguf(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_ds1000_{args.arm}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_ds1000_{args.arm}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "embedder": resolved_embedder,
+        "init_ms": init_ms,
+        "n_ctx": settings.llm_context_length,
+        "temperature": float(args.temperature),
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -1126,14 +1200,9 @@ def _run_ds1000_gguf(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "init_ms": init_ms,
-                    "n_ctx": settings.llm_context_length,
-                    "temperature": float(args.temperature),
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -1141,6 +1210,10 @@ def _run_ds1000_gguf(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     return out_path
 
 
@@ -1152,6 +1225,12 @@ def main() -> None:
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
+    ap.add_argument(
+        "--reranker-model",
+        type=str,
+        default=None,
+        help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
+    )
     ap.add_argument("--per-lib", type=int, default=10, help="Tasks sampled evenly per library (10 -> N=40)")
     ap.add_argument("--libs", nargs="+", default=list(DEFAULT_LIBS))
     ap.add_argument(
@@ -1171,8 +1250,11 @@ def main() -> None:
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
+    from config import register_strata_runtime_flags
+    register_strata_runtime_flags(ap)
     args = ap.parse_args()
 
     from config import settings

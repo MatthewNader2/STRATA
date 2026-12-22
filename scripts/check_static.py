@@ -48,8 +48,55 @@ CLEAN_CORE_MODULES = {
     "src/language_backend.py",
     "src/utils.py",
     "src/security_policy.py",
+    "src/core_calculus.py",
     "src/hole_synthesizer.py",
+    "src/witness_synthesizer.py",
+    "src/schema_provider.py",
+    "src/drivers/__init__.py",
+    "src/drivers/base.py",
+    "src/drivers/external_driver.py",
 }
+CORE_LANGUAGE_AGNOSTIC_MODULES = {
+    "src/schema.py",
+    "src/type_system.py",
+    "src/coercion_graph.py",
+    "src/categorical_planner.py",
+    "src/derivation_lowerer.py",
+    "src/morphism_retriever.py",
+    "src/strata_pipeline.py",
+    "src/core_calculus.py",
+    "src/hole_synthesizer.py",
+    "src/witness_synthesizer.py",
+    "src/schema_provider.py",
+    "src/drivers/base.py",
+    "src/drivers/external_driver.py",
+}
+_BANNED_SECOND_DEGREE_TOKENS = (
+    "LayoutContract",
+    "channel_count",
+    "channel_axis",
+    "rank_polymorphic",
+    "required_columns",
+    "EXTENT_EFFECT_KINDS",
+    "COMPONENT_CLEAN_EFFECT_KINDS",
+    "DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS",
+    "output_path",
+    "output_file",
+    "dim_size",
+    "destination_path",
+)
+_BANNED_THIRD_DEGREE_STRINGS = (
+    "python_core",
+    "```python",
+    "PythonASTBackend",
+    "FileNotFoundError",
+    "ModuleNotFoundError",
+    "UnboundLocalError",
+    "SyntaxError",
+    "lambda ",
+    "def ",
+    "_CURRENCY_CHARS",
+)
 TOOLING_CHECK_MODULES = {
     "scripts/lint_modules.py",
     "scripts/audit_modules.py",
@@ -186,6 +233,60 @@ def _check_lowerer_ast_isolation() -> list[str]:
             and node.attr == "parse"
         ):
             violations.append(f"src/derivation_lowerer.py:{node.lineno}: forbidden 'ast.parse' call")
+    return violations
+
+
+def _check_universal_core_isolation() -> list[str]:
+    """Enforce zero Python AST coupling and zero 2nd/3rd-degree leaks in CORE_LANGUAGE_AGNOSTIC_MODULES."""
+    violations: list[str] = []
+    banned_rx = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in _BANNED_SECOND_DEGREE_TOKENS) + r")\b")
+    for rel in sorted(CORE_LANGUAGE_AGNOSTIC_MODULES):
+        py_path = ROOT_DIR / rel
+        if not py_path.is_file():
+            continue
+        text = py_path.read_text(encoding="utf-8")
+        for i, line in enumerate(text.splitlines(), 1):
+            m = banned_rx.search(line)
+            if m:
+                violations.append(f"{rel}:{i}: banned 2nd-degree token '{m.group(0)}'")
+        try:
+            tree = ast.parse(text, filename=rel)
+        except SyntaxError as exc:
+            violations.append(f"{rel}:{exc.lineno}: SyntaxError: {exc.msg}")
+            continue
+        doc_nodes: set[int] = set()
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                if n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str):
+                    doc_nodes.add(id(n.body[0].value))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "ast" or alias.name.startswith("ast."):
+                        violations.append(f"{rel}:{node.lineno}: forbidden 'import {alias.name}' in language-agnostic core")
+            elif isinstance(node, ast.ImportFrom):
+                if node.module == "ast" or (node.module or "").startswith("ast."):
+                    violations.append(f"{rel}:{node.lineno}: forbidden 'from {node.module} import' in language-agnostic core")
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ast":
+                violations.append(f"{rel}:{node.lineno}: forbidden 'ast.{node.attr}' in language-agnostic core")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_nodes:
+                low_s = node.value.lower()
+                for b_str in _BANNED_THIRD_DEGREE_STRINGS:
+                    if b_str.lower() in low_s:
+                        violations.append(f"{rel}:{node.lineno}: forbidden 3rd-degree string literal '{b_str}'")
+    nf_path = ROOT_DIR / "src/frontends/neural_frontend.py"
+    if nf_path.is_file():
+        try:
+            nf_tree = ast.parse(nf_path.read_text(encoding="utf-8"), filename="src/frontends/neural_frontend.py")
+            for node in ast.walk(nf_tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name == "keyword":
+                            violations.append(f"src/frontends/neural_frontend.py:{node.lineno}: forbidden 'import keyword' (use backend.reserved_keywords)")
+                elif isinstance(node, ast.ImportFrom) and node.module == "keyword":
+                    violations.append(f"src/frontends/neural_frontend.py:{node.lineno}: forbidden 'from keyword import' (use backend.reserved_keywords)")
+        except SyntaxError as exc:
+            violations.append(f"src/frontends/neural_frontend.py:{exc.lineno}: SyntaxError: {exc.msg}")
     return violations
 
 
@@ -402,6 +503,13 @@ def main() -> int:
     if ast_isolation_violations:
         print("[check_static] FAIL — target-AST isolation violations in src/derivation_lowerer.py:\n")
         for line in ast_isolation_violations:
+            print(f"  {line}")
+        return 1
+
+    core_iso_violations = _check_universal_core_isolation()
+    if core_iso_violations:
+        print("[check_static] FAIL — 2nd/3rd-degree core isolation violations:\n")
+        for line in core_iso_violations:
             print(f"  {line}")
         return 1
 

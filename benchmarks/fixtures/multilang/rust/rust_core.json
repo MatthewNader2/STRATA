@@ -3,48 +3,11 @@
   "version": "0.1.0-alpha",
   "description": "Multi-language proof-of-theory Rust core language manifest (LexicalLanguageBackend, linear Vec buffers, Tier-1 slice coercion).",
   "is_core": true,
-  "aliases": ["rust"],
+  "aliases": [
+    "rust"
+  ],
+  "depends_on": [],
   "imports": [],
-  "language_spec": {
-    "name": "rust",
-    "file_extension": ".rs",
-    "ast_backend": "lexical",
-    "runtime": "rustc",
-    "assignment_operator": "=",
-    "statement_terminator": ";",
-    "line_comment": "//",
-    "dependency_prefixes": ["use "],
-    "declaration_prefixes": ["let ", "let mut ", "const ", "static "],
-    "function_keyword": "fn",
-    "attr_separator": "::",
-    "null_literal": "None",
-    "bool_literals": ["true", "false"],
-    "empty_collection_literals": ["vec![]"],
-    "noop_statement": "()",
-    "return_keyword": "return",
-    "loop_keyword": "for",
-    "loop_in_keyword": "in",
-    "block_suffix": "{",
-    "reserved_keywords": [
-      "as", "break", "const", "continue", "crate", "else", "enum", "extern",
-      "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
-      "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct",
-      "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async",
-      "await", "dyn", "Vec", "Option", "Result", "drop"
-    ],
-    "import_keywords": ["use"],
-    "from_import_keywords": [],
-    "alias_keyword": "as",
-    "literal_formatters": {
-      "list_open": "vec![",
-      "list_close": "]"
-    },
-    "generic_variance_defaults": {
-      "Vec": ["invariant"],
-      "Option": ["covariant"],
-      "Tuple": ["covariant"]
-    }
-  },
   "types": {
     "RustVec": {
       "parent": "any",
@@ -59,7 +22,33 @@
       "description": "Linearly tracked mutable Rust Vec<i64> accumulation buffer."
     }
   },
-  "top_types": ["any", "object"],
+  "top_types": [
+    "any",
+    "object"
+  ],
+  "property_schema": {
+    "rank": {
+      "law": "discrete_eq",
+      "description": "Container dimensionality rank."
+    },
+    "dtype": {
+      "law": "discrete_eq",
+      "description": "Static Rust primitive element type (e.g. i64, f64)."
+    },
+    "mutability": {
+      "law": "discrete_eq",
+      "description": "Rust reference mutability qualifier (shared vs mut)."
+    },
+    "traits": {
+      "law": "superset_of",
+      "description": "Required implemented Rust trait bounds."
+    },
+    "alignment": {
+      "law": "poset_order",
+      "order": "ge",
+      "description": "Minimum byte alignment order."
+    }
+  },
   "typestates": {
     "module": "rust_core",
     "states": [
@@ -86,6 +75,133 @@
       }
     ]
   },
+  "language_spec": {
+    "name": "rust",
+    "file_extension": ".rs",
+    "ast_backend": "lexical",
+    "runtime": "rustc",
+    "assignment_operator": "=",
+    "statement_terminator": ";",
+    "line_comment": "//",
+    "dependency_prefixes": [
+      "use "
+    ],
+    "declaration_prefixes": [
+      "let ",
+      "let mut ",
+      "const ",
+      "static "
+    ],
+    "function_keyword": "fn",
+    "attr_separator": "::",
+    "null_literal": "None",
+    "bool_literals": [
+      "true",
+      "false"
+    ],
+    "empty_collection_literals": [
+      "vec![]"
+    ],
+    "noop_statement": "()",
+    "return_keyword": "return",
+    "loop_keyword": "for",
+    "loop_in_keyword": "in",
+    "block_suffix": "{",
+    "reserved_keywords": [
+      "as",
+      "break",
+      "const",
+      "continue",
+      "crate",
+      "else",
+      "enum",
+      "extern",
+      "false",
+      "fn",
+      "for",
+      "if",
+      "impl",
+      "in",
+      "let",
+      "loop",
+      "match",
+      "mod",
+      "move",
+      "mut",
+      "pub",
+      "ref",
+      "return",
+      "self",
+      "Self",
+      "static",
+      "struct",
+      "super",
+      "trait",
+      "true",
+      "type",
+      "unsafe",
+      "use",
+      "where",
+      "while",
+      "async",
+      "await",
+      "dyn",
+      "Vec",
+      "Option",
+      "Result",
+      "drop"
+    ],
+    "import_keywords": [
+      "use"
+    ],
+    "from_import_keywords": [],
+    "alias_keyword": "as",
+    "literal_formatters": {
+      "list_open": "vec![",
+      "list_close": "]"
+    },
+    "generic_variance_defaults": {
+      "Vec": [
+        "invariant"
+      ],
+      "Option": [
+        "covariant"
+      ],
+      "Tuple": [
+        "covariant"
+      ]
+    },
+    "driver": "external",
+    "fence_aliases": [
+      "rust",
+      "rs"
+    ],
+    "syntax_check_cmd": [
+      "rustc",
+      "--crate-type",
+      "lib",
+      "--emit=metadata",
+      "-o",
+      "{out}",
+      "{src}"
+    ],
+    "import_template": "use {dep};",
+    "forbidden_constructs": [
+      "std::ptr",
+      "transmute"
+    ],
+    "forbidden_identifiers": [
+      "unsafe"
+    ],
+    "sample_literals": {
+      "bool": "true",
+      "int": "5_i64",
+      "float": "1.5_f64",
+      "str": "\"sample\"",
+      "list": "vec![1, 2, 3]",
+      "top": "vec![1, 2, 3]"
+    }
+  },
   "morphisms": [
     {
       "morphism_id": "RUST_VEC_CREATE",
@@ -98,12 +214,16 @@
           "carrier": "List[int]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["non_empty"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Integer elements for Vec<i64> initialization."
+          "description": "Integer elements for Vec<i64> initialization.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -111,20 +231,29 @@
           "carrier": "RustVec",
           "typestate": "rust_core::vec_raw",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "shared",
+            "traits": [
+              "Send",
+              "Sync",
+              "Debug"
+            ],
+            "alignment": 8
           },
-          "invariants": ["non_empty"],
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
           "description": "Constructed Rust Vec<i64> binding."
         }
       },
-      "mutation_type": "pure"
+      "mutation_type": "pure",
+      "effects": []
     },
     {
       "morphism_id": "RUST_VEC_TO_SLICE",
@@ -137,12 +266,16 @@
           "carrier": "RustVec",
           "typestate": "rust_core::vec_raw",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "shared",
+            "traits": [
+              "Debug"
+            ],
+            "alignment": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -155,12 +288,17 @@
           "carrier": "RustSlice",
           "typestate": "rust_core::slice_view",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "shared",
+            "traits": [
+              "Sync",
+              "Debug"
+            ],
+            "alignment": 8
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -171,12 +309,16 @@
       "mutation_type": "pure",
       "coercion_spec": {
         "is_coercion": true,
-        "delta_axes": ["carrier", "typestate"],
+        "delta_axes": [
+          "carrier",
+          "typestate"
+        ],
         "cost_tier": 0.1,
         "lossy": false,
         "requires_intent": false,
         "notes": "Zero-copy deref coercion from Vec<i64> to &[i64]."
-      }
+      },
+      "effects": []
     },
     {
       "morphism_id": "RUST_BUF_OPEN",
@@ -189,12 +331,17 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["min=1", "max=1024"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=1",
+            "max=1024"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Initial element capacity for the linear accumulation buffer."
+          "description": "Initial element capacity for the linear accumulation buffer.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -202,12 +349,17 @@
           "carrier": "RustBuf",
           "typestate": "rust_core::buf_open",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "mut",
+            "traits": [
+              "Send",
+              "Debug"
+            ],
+            "alignment": 8
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "acquire",
@@ -215,7 +367,8 @@
           "description": "Linearly owned mutable RustBuf handle."
         }
       },
-      "mutation_type": "stateful_allocation"
+      "mutation_type": "stateful_allocation",
+      "effects": []
     },
     {
       "morphism_id": "RUST_BUF_DROP",
@@ -227,8 +380,17 @@
         "buf": {
           "carrier": "RustBuf",
           "typestate": "rust_core::buf_open",
-          "accepted_states": ["rust_core::buf_sealed"],
-          "layout": null,
+          "accepted_states": [
+            "rust_core::buf_sealed"
+          ],
+          "properties": {
+            "mutability": "mut",
+            "traits": [
+              "Debug"
+            ],
+            "alignment": 8
+          },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "release",
@@ -237,7 +399,8 @@
         }
       },
       "codomain": {},
-      "mutation_type": "stateful"
+      "mutation_type": "stateful",
+      "effects": []
     }
   ]
 }

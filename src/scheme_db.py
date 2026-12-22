@@ -343,6 +343,8 @@ class CompiledSchemeUniverse:
             precomputed_type_ancestors=pre_type_ancs,
             precomputed_state_ancestors=pre_state_ancs,
             precomputed_type_lubs=None,
+            property_schema=getattr(lattice, "property_schema", None),
+            effect_grades=getattr(lattice, "effect_grades", None),
         )
 
     def with_trait_instances(
@@ -522,9 +524,7 @@ class CompiledSchemeUniverse:
                         specialized_primary = True
                     hole_obj = scheme.holes.get(s_name)
                     if hole_obj is not None:
-                        meta = dict(s_copy.schema_meta or {})
-                        meta["hole_spec"] = hole_obj.model_dump()
-                        s_copy = s_copy.model_copy(update={"schema_meta": meta})
+                        s_copy = s_copy.model_copy(update={"hole_spec": hole_obj.model_dump()})
                     dom_copy[s_name] = s_copy
                 cod_copy: Dict[str, SlotSpec] = {
                     s_name: s_spec.model_copy(deep=True)

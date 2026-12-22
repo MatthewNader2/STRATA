@@ -32,9 +32,9 @@ from schema import (  # noqa: E402
     ConditionPredicate,
     FormatSpec,
     LanguageSpec,
-    LayoutContract,
     ModuleManifest,
     PolymorphicPropagationSchema,
+    PropertyLawSpec,
     RuntimeSetupSchema,
     TOP_CARRIERS,
     TypestateDefinition,
@@ -44,7 +44,7 @@ from schema import (  # noqa: E402
 )
 from type_system import CarrierLattice  # noqa: E402
 
-_CANONICAL_LAYOUT_KEYS: Tuple[str, ...] = tuple(LayoutContract.model_fields.keys())
+_CANONICAL_PROPERTY_LAW_KEYS: Tuple[str, ...] = tuple(PropertyLawSpec.model_fields.keys())
 _CANONICAL_PREDICATE_KEYS: Tuple[str, ...] = tuple(ConditionPredicate.model_fields.keys())
 _CANONICAL_COERCION_KEYS: Tuple[str, ...] = tuple(CoercionSpec.model_fields.keys())
 _CANONICAL_POLY_KEYS: Tuple[str, ...] = tuple(PolymorphicPropagationSchema.model_fields.keys())
@@ -143,51 +143,35 @@ def _derive_resource_mode(
     return "borrow"
 
 
-def _canonicalize_layout(sv: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _canonicalize_properties(sv: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
+    raw_props = dict(sv.get("properties") or {}) if isinstance(sv.get("properties"), dict) else {}
     raw_layout = sv.get("layout") if isinstance(sv.get("layout"), dict) else {}
     sc = sv.get("shape_contract") if isinstance(sv.get("shape_contract"), dict) else {}
+    raw_meta = sv.get("schema_meta") if isinstance(sv.get("schema_meta"), dict) else {}
 
-    rank_v = raw_layout.get("rank")
-    if rank_v is None:
-        rank_v = sc.get("ndim")
-    if rank_v is None:
-        rank_v = sv.get("rank")
+    for k in ("rank", "shape", "dtype", "channel_count", "channel_axis", "length"):
+        if k not in raw_props or raw_props[k] is None:
+            v = raw_layout.get(k)
+            if v is not None:
+                raw_props[k] = v
+    if "rank" not in raw_props and sc.get("ndim") is not None:
+        raw_props["rank"] = sc["ndim"]
+    if "shape" not in raw_props and sc.get("shape") is not None:
+        raw_props["shape"] = sc["shape"]
+    if "dtype" not in raw_props and sv.get("element_type") is not None:
+        raw_props["dtype"] = sv["element_type"]
+    for mk, mv in raw_meta.items():
+        if mk not in ("isotropic_scalar_broadcast", "hole_spec", "properties") and mk not in raw_props and mv is not None:
+            raw_props[mk] = mv
 
-    shape_v = raw_layout.get("shape")
-    if shape_v is None:
-        shape_v = sc.get("shape")
-
-    dtype_v = raw_layout.get("dtype")
-    if dtype_v is None:
-        dtype_v = sv.get("element_type")
-
-    rp_v = bool(raw_layout.get("rank_polymorphic", sc.get("rank_polymorphic", False)))
-
-    cc_v = raw_layout.get("channel_count")
-    if cc_v is None:
-        cc_v = sc.get("channel_count")
-
-    ca_v = raw_layout.get("channel_axis")
-    if ca_v is None:
-        ca_v = sc.get("channel_axis")
-
-    len_v = raw_layout.get("length")
-    if len_v is None:
-        len_v = sc.get("len")
-
-    if not any(v is not None for v in (rank_v, shape_v, dtype_v, cc_v, ca_v, len_v)) and not rp_v:
-        return None
-
-    out = {
-        "rank": rank_v,
-        "shape": shape_v,
-        "dtype": dtype_v,
-        "rank_polymorphic": rp_v,
-        "channel_count": cc_v,
-        "channel_axis": ca_v,
-        "length": len_v,
-    }
-    return {k: out[k] for k in _CANONICAL_LAYOUT_KEYS}
+    clean_props = {str(k).strip().lower(): v for k, v in raw_props.items() if str(k).strip() and v is not None}
+    poly = bool(
+        sv.get(
+            "property_polymorphic",
+            raw_layout.get("rank_polymorphic", sc.get("rank_polymorphic", False)),
+        )
+    )
+    return clean_props, poly
 
 
 def _canonicalize_slot(
@@ -198,18 +182,14 @@ def _canonicalize_slot(
 ) -> Dict[str, Any]:
     raw_vc = str(sv.get("value_class") or "").strip().lower()
     resource_mode = _derive_resource_mode(sv, side, morph, incoming_handle_types)
-    layout = _canonicalize_layout(sv)
+    props, prop_poly = _canonicalize_properties(sv)
     carrier = str(sv.get("carrier") or sv.get("type_name") or sv.get("type") or "any").strip()
     role_val = str(sv.get("slot_role") if sv.get("slot_role") is not None else (sv.get("role") or "")).strip().lower()
-    dtype_val = str(layout.get("dtype") or "").strip().lower() if isinstance(layout, dict) else ""
     if (
         raw_vc == "data"
         and role_val in ("config", "configuration", "literal_parameter", "parameter", "dim_size")
         and resource_mode == "value"
-        and (
-            is_literal_config_carrier(carrier)
-            or (layout is not None and layout.get("rank") == 0 and dtype_val != "composite_record")
-        )
+        and is_literal_config_carrier(carrier)
     ):
         value_class = "literal"
     else:
@@ -227,7 +207,8 @@ def _canonicalize_slot(
         "carrier": carrier,
         "typestate": typestate,
         "accepted_states": accepted_states,
-        "layout": layout,
+        "properties": props,
+        "property_polymorphic": prop_poly,
         "invariants": invariants,
         "value_class": value_class,
         "resource_mode": resource_mode,
@@ -249,6 +230,9 @@ def _canonicalize_slot(
     if role is not None and str(role).strip():
         clean_slot["slot_role"] = str(role).strip()
 
+    if sv.get("io_direction") is not None and str(sv["io_direction"]).strip():
+        clean_slot["io_direction"] = str(sv["io_direction"]).strip()
+
     if sv.get("module") is not None and str(sv["module"]).strip():
         clean_slot["module"] = str(sv["module"]).strip().lower()
 
@@ -261,9 +245,14 @@ def _canonicalize_slot(
 
     if bool(sv.get("isotropic_scalar_broadcast", False)):
         clean_slot["isotropic_scalar_broadcast"] = True
-
-    if sv.get("schema_meta") is not None:
-        clean_slot["schema_meta"] = sv["schema_meta"]
+    if sv.get("isotropic_arity") is not None:
+        clean_slot["isotropic_arity"] = sv["isotropic_arity"]
+    if sv.get("mutates_property") is not None:
+        clean_slot["mutates_property"] = sv["mutates_property"]
+    if sv.get("hole_spec") is not None:
+        clean_slot["hole_spec"] = sv["hole_spec"]
+    if sv.get("record_fields") is not None:
+        clean_slot["record_fields"] = sv["record_fields"]
 
     return clean_slot
 
@@ -374,6 +363,14 @@ def _canonicalize_morphism(morph: Dict[str, Any], mod: str) -> Dict[str, Any]:
         "mutation_type": mut,
         "is_context_manager": bool(morph.get("is_context_manager", False)),
     }
+    if morph.get("inverse_of") is not None and str(morph["inverse_of"]).strip():
+        clean_morph["inverse_of"] = str(morph["inverse_of"]).strip()
+    if bool(morph.get("is_natural_transformation", False)):
+        clean_morph["is_natural_transformation"] = True
+    if morph.get("prerequisite_safe"):
+        clean_morph["prerequisite_safe"] = True
+    if bool(morph.get("is_synthetic_fixture", False)):
+        clean_morph["is_synthetic_fixture"] = True
     if amb_list:
         clean_morph["ambient_effects"] = amb_list
 
@@ -485,6 +482,29 @@ def _canonicalize_manifest(data: Dict[str, Any], mod: str, imports_list: List[st
     raw_traits = data.get("trait_instances")
     if isinstance(raw_traits, list) and raw_traits:
         clean_manifest["trait_instances"] = list(raw_traits)
+
+    if "depends_on" in data:
+        clean_manifest["depends_on"] = [
+            str(x).strip().lower() for x in (data.get("depends_on") or ()) if str(x or "").strip()
+        ]
+
+    raw_ps = data.get("property_schema")
+    if isinstance(raw_ps, dict) and raw_ps:
+        clean_ps = {
+            str(pk): {k: pv[k] for k in _CANONICAL_PROPERTY_LAW_KEYS if k in pv}
+            for pk, pv in raw_ps.items()
+            if isinstance(pv, dict)
+        }
+        if clean_ps:
+            clean_manifest["property_schema"] = clean_ps
+
+    raw_eg = data.get("effect_grades")
+    if isinstance(raw_eg, dict) and raw_eg:
+        clean_manifest["effect_grades"] = dict(raw_eg)
+
+    raw_pm = data.get("pure_methods")
+    if isinstance(raw_pm, list) and raw_pm:
+        clean_manifest["pure_methods"] = [str(x).strip() for x in raw_pm if str(x or "").strip()]
 
     ModuleManifest(**clean_manifest)
     return clean_manifest
@@ -687,15 +707,15 @@ def neutralize_all(*, check: bool = False, include_fixtures: bool = True) -> int
                 if not isinstance(sv, dict):
                     continue
                 carrier_l = str(sv.get("carrier") or "").strip().lower()
-                lay = sv.get("layout")
-                if isinstance(lay, dict) and not lay.get("rank_polymorphic"):
+                props = sv.get("properties")
+                if isinstance(props, dict) and not sv.get("property_polymorphic"):
                     st_raw = str(sv.get("typestate") or "").strip().lower()
                     st_qual = st_raw if "::" in st_raw else f"{mod}::{st_raw}"
                     spec = state_layout_specs.get(st_raw) or state_layout_specs.get(st_qual)
                     if spec is not None:
                         exp_carrier, exp_ndim = spec
                         if exp_carrier is None or exp_carrier == carrier_l:
-                            lay["rank"] = exp_ndim
+                            props["rank"] = exp_ndim
             for sv in cod_slots.values():
                 if isinstance(sv, dict) and str(sv.get("resource_mode") or "").lower() == "acquire":
                     if not _is_releasable(sv.get("carrier")):

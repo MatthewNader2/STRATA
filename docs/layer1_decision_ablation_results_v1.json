@@ -1,0 +1,225 @@
+{
+  "no_reranker": {
+    "name": "No Reranker (Bi-Encoder + BM25 RRF)",
+    "load_s": 6.076,
+    "peak_vram_mb": 1099.2,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9,
+      "top3": 1.0,
+      "mrr": 0.9472,
+      "bfcl_multiple_top1": "37/40 (0.925)",
+      "universe_nl_top1": "17/20 (0.850)",
+      "ms_per_query": 77.42
+    },
+    "task_b": {
+      "auroc": 0.8475,
+      "best_f1": 0.8276,
+      "best_f1_th": 0.456,
+      "best_acc": 0.8125,
+      "best_acc_th": 0.456,
+      "acc_at_055": 0.7125,
+      "fp_at_055": 7,
+      "fn_at_055": 16,
+      "ms_per_query": 28.38
+    }
+  },
+  "current_reranker": {
+    "name": "Current Reranker (jina-reranker-v3.5)",
+    "load_s": 2.657,
+    "peak_vram_mb": 1222.7,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9833,
+      "top3": 1.0,
+      "mrr": 0.9917,
+      "bfcl_multiple_top1": "40/40 (1.000)",
+      "universe_nl_top1": "19/20 (0.950)",
+      "ms_per_query": 138.15
+    },
+    "task_b": {
+      "auroc": 0.9544,
+      "best_f1": 0.9136,
+      "best_f1_th": 0.6335,
+      "best_acc": 0.9125,
+      "best_acc_th": 0.6335,
+      "acc_at_055": 0.875,
+      "fp_at_055": 10,
+      "fn_at_055": 0,
+      "ms_per_query": 50.56
+    }
+  },
+  "laya": {
+    "name": "Laya (ModernBERT-large RLCD, system_one)",
+    "load_s": 7.35,
+    "peak_vram_mb": 2325.0,
+    "task_a": {
+      "n": 60,
+      "top1": 0.75,
+      "top3": 0.9667,
+      "mrr": 0.8585,
+      "bfcl_multiple_top1": "31/40 (0.775)",
+      "universe_nl_top1": "14/20 (0.700)",
+      "ms_per_query": 100.51
+    },
+    "task_b": {
+      "auroc": 0.9681,
+      "best_f1": 0.9383,
+      "best_f1_th": 0.3363,
+      "best_acc": 0.9375,
+      "best_acc_th": 0.3363,
+      "acc_at_055": 0.9,
+      "fp_at_055": 1,
+      "fn_at_055": 7,
+      "ms_per_query": 45.11
+    }
+  },
+  "kev": {
+    "name": "Kev-0.8B (Qwen3.5-0.8B-Base LoRA, bf16, system_one)",
+    "dtype": "bf16",
+    "load_s": 2.635,
+    "peak_vram_mb": 1580.0,
+    "overflow_a_short_fallback": 0,
+    "overflow_b_short_fallback": 0,
+    "task_a": {
+      "n": 60,
+      "top1": 0.8667,
+      "top3": 0.9833,
+      "mrr": 0.9228,
+      "bfcl_multiple_top1": "36/40 (0.900)",
+      "universe_nl_top1": "16/20 (0.800)",
+      "ms_per_query": 282.03
+    },
+    "task_b": {
+      "auroc": 0.9788,
+      "best_f1": 0.9639,
+      "best_f1_th": 0.5425,
+      "best_acc": 0.9625,
+      "best_acc_th": 0.5425,
+      "acc_at_055": 0.95,
+      "fp_at_055": 3,
+      "fn_at_055": 1,
+      "ms_per_query": 187.39
+    }
+  },
+  "valen_1_5_2b": {
+    "name": "Valen-Decision-1.5-2B (Qwen3.5-2B block-bidir, bf16, system_one)",
+    "dtype": "bf16",
+    "load_s": 4.911,
+    "peak_vram_mb": 4353.0,
+    "overflow_a_short_fallback": 0,
+    "overflow_b_short_fallback": 0,
+    "task_a": {
+      "n": 60,
+      "top1": 0.9333,
+      "top3": 1.0,
+      "mrr": 0.9667,
+      "bfcl_multiple_top1": "37/40 (0.925)",
+      "universe_nl_top1": "19/20 (0.950)",
+      "ms_per_query": 278.25,
+      "failed_items": [
+        {
+          "id": "multiple_95",
+          "group": "bfcl_multiple",
+          "gt_id": "currency_exchange.convert",
+          "pred_id": "convert_currency",
+          "gt_rank": 2,
+          "gt_prob": 0.246,
+          "pred_prob": 0.5392
+        },
+        {
+          "id": "multiple_100",
+          "group": "bfcl_multiple",
+          "gt_id": "math.hcf",
+          "pred_id": "calculate_gcd",
+          "gt_rank": 2,
+          "gt_prob": 0.3951,
+          "pred_prob": 0.6034
+        },
+        {
+          "id": "multiple_145",
+          "group": "bfcl_multiple",
+          "gt_id": "calculate_emissions",
+          "pred_id": "calculate_vehicle_emission",
+          "gt_rank": 2,
+          "gt_prob": 0.4734,
+          "pred_prob": 0.5261
+        },
+        {
+          "id": "uni_1_PD_SERIES_NORMALIZE",
+          "group": "universe_nl",
+          "gt_id": "PD_SERIES_NORMALIZE",
+          "pred_id": "sklearn.preprocessing.StandardScaler.transform",
+          "gt_rank": 2,
+          "gt_prob": 0.3042,
+          "pred_prob": 0.6401
+        }
+      ]
+    },
+    "task_b": {
+      "auroc": 0.94,
+      "best_f1": 0.9286,
+      "best_f1_th": 0.8492,
+      "best_acc": 0.925,
+      "best_acc_th": 0.8492,
+      "acc_at_055": 0.875,
+      "fp_at_055": 9,
+      "fn_at_055": 1,
+      "ms_per_query": 110.51,
+      "fp_items_at_055": [
+        {
+          "id": "irrelevance_18",
+          "cand_id": "calculate_vector_angle",
+          "score": 0.7203
+        },
+        {
+          "id": "irrelevance_60",
+          "cand_id": "calculateFinalPrice",
+          "score": 0.9898
+        },
+        {
+          "id": "irrelevance_108",
+          "cand_id": "emission_estimator",
+          "score": 0.8523
+        },
+        {
+          "id": "irrelevance_144",
+          "cand_id": "search_holy_books",
+          "score": 0.9128
+        },
+        {
+          "id": "irrelevance_150",
+          "cand_id": "color_converter.RGB_to_Pantone",
+          "score": 0.6661
+        },
+        {
+          "id": "irrelevance_174",
+          "cand_id": "music_theory.primary_triads",
+          "score": 0.5924
+        },
+        {
+          "id": "irrelevance_180",
+          "cand_id": "sports_analyzer.get_schedule",
+          "score": 0.8893
+        },
+        {
+          "id": "irrelevance_222",
+          "cand_id": "grocery_store.item_details",
+          "score": 0.7846
+        },
+        {
+          "id": "irrelevance_228",
+          "cand_id": "get_local_time",
+          "score": 0.9876
+        }
+      ],
+      "fn_items_at_055": [
+        {
+          "id": "simple_300",
+          "cand_id": "music.calculate_note_duration",
+          "score": 0.0766
+        }
+      ]
+    }
+  }
+}

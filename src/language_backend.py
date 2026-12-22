@@ -259,6 +259,97 @@ class LexicalLanguageBackend:
         return "."
 
     @property
+    def logical_operators(self) -> Set[str]:
+        if self.spec is not None and getattr(self.spec, "logical_operators", None):
+            return {str(k).strip().lower() for k in self.spec.logical_operators if str(k or "").strip()}
+        return set()
+
+    @property
+    def iterable_carriers(self) -> Set[str]:
+        if self.spec is not None and getattr(self.spec, "iterable_carriers", None):
+            return {str(k).strip().lower() for k in self.spec.iterable_carriers if str(k or "").strip()}
+        return set()
+
+    def parse_dependency_spec(self, dep: str) -> Tuple[List[str], List[Tuple[str, str]], List[str]]:
+        """
+        Parse a target-language dependency declaration using `LanguageSpec` keywords.
+
+        Returns `(roots, subnamespaces, aliases)` where:
+          - `roots`: lowercased top-level module/crate/package root names
+          - `subnamespaces`: `(root, subattr)` pairs inferred from nested paths
+          - `aliases`: lowercased alias identifiers declared via `alias_keyword`
+        """
+        ds = str(dep or "").strip()
+        if not ds:
+            return [], [], []
+        roots: List[str] = []
+        subnamespaces: List[Tuple[str, str]] = []
+        aliases: List[str] = []
+
+        from_kws = {k.lower() for k in self.from_import_keywords if k}
+        imp_kws = {k.lower() for k in self.import_keywords if k}
+        alias_kw = (self.alias_keyword or "").strip().lower()
+        seps = [s for s in dict.fromkeys((self.attr_separator or ".", "::", ".")) if s]
+
+        def _split_path(raw_tok: str) -> List[str]:
+            tok = raw_tok.strip().strip(";{}")
+            if not tok:
+                return []
+            for sep in seps:
+                if sep in tok:
+                    return [p.strip().lower() for p in tok.split(sep) if p.strip()]
+            return [tok.lower()]
+
+        def _extract_alias(fragment: str) -> Optional[str]:
+            if not alias_kw:
+                return None
+            marker = f" {alias_kw} "
+            low = fragment.lower()
+            if marker not in low:
+                return None
+            cand = low.split(marker, 1)[-1].strip().rstrip(";").split()
+            if cand and cand[0].isidentifier():
+                return cand[0]
+            return None
+
+        parts = ds.split()
+        head_l = parts[0].lower() if parts else ""
+        if head_l in from_kws and len(parts) >= 2:
+            segs = _split_path(parts[1])
+            if segs:
+                roots.append(segs[0])
+                if len(segs) >= 2 and segs[1].isidentifier():
+                    subnamespaces.append((segs[0], segs[1]))
+            al = _extract_alias(ds)
+            if al:
+                aliases.append(al)
+        elif head_l in imp_kws:
+            rest = ds[len(parts[0]) :].strip().rstrip(";")
+            for item in rest.split(","):
+                item_s = item.strip()
+                if not item_s:
+                    continue
+                first_tok = item_s.split()[0]
+                segs = _split_path(first_tok)
+                if segs:
+                    roots.append(segs[0])
+                    if len(segs) >= 2 and segs[1].isidentifier():
+                        subnamespaces.append((segs[0], segs[1]))
+                al = _extract_alias(item_s)
+                if al:
+                    aliases.append(al)
+        else:
+            segs = _split_path(parts[0])
+            if segs:
+                roots.append(segs[0])
+                if len(segs) >= 2 and segs[1].isidentifier():
+                    subnamespaces.append((segs[0], segs[1]))
+            al = _extract_alias(ds)
+            if al:
+                aliases.append(al)
+        return roots, subnamespaces, aliases
+
+    @property
     def type_aliases(self) -> Dict[str, str]:
         raw = getattr(self.spec, "type_aliases", None) if self.spec is not None else None
         if isinstance(raw, dict):
@@ -473,6 +564,50 @@ class LexicalLanguageBackend:
         if ctor_name in self._permitted_builtin_names() or ctor_name in ("list", "tuple", "dict", "set", "int", "float", "bool", "str"):
             return getattr(builtins, ctor_name, None)
         return None
+
+    @property
+    def lambda_template(self) -> str:
+        raw = getattr(self.spec, "lambda_template", None) if self.spec is not None else None
+        val = str(raw).strip() if raw else ""
+        return val if val else "({params}) => {body}"
+
+    def render_lambda(self, params: Sequence[str], body_expr: str) -> str:
+        """Render a first-class closure expression using the active target language's syntax."""
+        p_str = ", ".join(str(p).strip() for p in params if str(p).strip())
+        return self.lambda_template.format(params=p_str, body=str(body_expr or "").strip())
+
+    def render_schema_guard(
+        self,
+        var_name: str,
+        property_name: str,
+        required_keys: Sequence[str],
+        *,
+        accessor_template: Optional[str] = None,
+    ) -> Optional[str]:
+        """Emit a fail-closed runtime schema assertion for gradual `Dynamic -> Verified` casts."""
+        del var_name, property_name, required_keys, accessor_template
+        return None
+
+    @property
+    def forbidden_builtins(self) -> Set[str]:
+        raw = getattr(self.spec, "forbidden_builtins", None) if self.spec is not None else None
+        return {str(x).strip() for x in (raw or ()) if str(x or "").strip()}
+
+    @property
+    def safe_builtins(self) -> Set[str]:
+        return self._permitted_builtin_names()
+
+    @property
+    def builtin_return_carriers(self) -> Dict[str, str]:
+        raw = getattr(self.spec, "builtin_return_carriers", None) if self.spec is not None else None
+        if isinstance(raw, dict):
+            return {str(k).strip(): str(v).strip() for k, v in raw.items() if str(k).strip() and str(v).strip()}
+        return {}
+
+    @property
+    def core_value_methods(self) -> Set[str]:
+        raw = getattr(self.spec, "core_value_methods", None) if self.spec is not None else None
+        return {str(x).strip() for x in (raw or ()) if str(x or "").strip()}
 
     def _permitted_builtin_names(self) -> Set[str]:
         raw = getattr(self.spec, "permitted_builtins", None) if self.spec is not None else None
@@ -949,6 +1084,106 @@ class PythonASTBackend(LexicalLanguageBackend):
 
     def format_literal(self, val: Any) -> str:
         return repr(val)
+
+    @property
+    def lambda_template(self) -> str:
+        raw = getattr(self.spec, "lambda_template", None) if self.spec is not None else None
+        val = str(raw).strip() if raw else ""
+        return val if val else "lambda {params}: {body}"
+
+    def render_schema_guard(
+        self,
+        var_name: str,
+        property_name: str,
+        required_keys: Sequence[str],
+        *,
+        accessor_template: Optional[str] = None,
+    ) -> Optional[str]:
+        keys = [str(k) for k in required_keys if str(k)]
+        if not var_name or not keys:
+            return None
+        v_s = str(var_name).strip()
+        p_raw = str(property_name or "").strip()
+        p_l = p_raw.lower()
+        key_repr = ", ".join(repr(k) for k in keys)
+        tmpl = str(accessor_template or "").strip()
+        if not tmpl and self.spec is not None:
+            spec_tmpls = getattr(self.spec, "schema_guard_templates", None) or {}
+            if isinstance(spec_tmpls, dict):
+                tmpl = str(spec_tmpls.get(p_l) or spec_tmpls.get(p_raw) or "").strip()
+        if tmpl:
+            target_expr = tmpl.format(var=v_s, prop=p_raw)
+        elif p_raw.isidentifier():
+            target_expr = f"getattr({v_s}, {p_raw!r}, {v_s})"
+        else:
+            target_expr = v_s
+        label = p_l or "fields"
+        return (
+            f"if not all(_k in {target_expr} for _k in ({key_repr},)):\n"
+            f"    raise KeyError(f'Missing required {label}: {{[k for k in ({key_repr},) if k not in {target_expr}]}}')"
+        )
+
+    @property
+    def forbidden_builtins(self) -> Set[str]:
+        declared = super().forbidden_builtins
+        return declared if declared else {"locals", "globals", "eval", "exec", "__import__"}
+
+    @property
+    def safe_builtins(self) -> Set[str]:
+        declared = super().safe_builtins
+        defaults = {
+            "abs", "all", "any", "ascii", "bin", "bool", "bytearray", "bytes", "callable",
+            "chr", "complex", "dict", "divmod", "enumerate", "filter", "float", "format",
+            "hasattr", "hash", "hex", "int", "isinstance", "issubclass", "iter",
+            "len", "list", "map", "max", "min", "next", "object", "oct", "ord", "pow",
+            "print", "range", "repr", "reversed", "round", "set", "slice", "sorted", "str",
+            "sum", "tuple", "type", "zip", "True", "False", "None",
+            "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
+            "RuntimeError", "ZeroDivisionError", "AssertionError", "StopIteration",
+        }
+        return (declared | defaults) - self.forbidden_builtins
+
+    @property
+    def builtin_return_carriers(self) -> Dict[str, str]:
+        declared = super().builtin_return_carriers
+        if declared:
+            return declared
+        return {
+            "int": "int", "len": "int", "round": "int", "hash": "int", "ord": "int",
+            "float": "float",
+            "bool": "bool", "all": "bool", "any": "bool", "isinstance": "bool",
+            "issubclass": "bool", "hasattr": "bool", "callable": "bool",
+            "str": "str", "repr": "str", "format": "str", "chr": "str",
+            "bin": "str", "hex": "str", "oct": "str",
+            "list": "list", "sorted": "list", "reversed": "list",
+            "tuple": "tuple", "zip": "tuple", "enumerate": "tuple", "divmod": "tuple",
+            "dict": "dict",
+            "set": "set",
+            "print": "void",
+        }
+
+    @property
+    def core_value_methods(self) -> Set[str]:
+        declared = super().core_value_methods
+        if declared:
+            return declared
+        return {
+            "append", "extend", "insert", "pop", "remove", "clear", "index", "count",
+            "sort", "reverse", "copy", "get", "items", "keys", "values", "setdefault",
+            "update", "popitem", "add", "discard", "union", "intersection", "difference",
+            "symmetric_difference", "issubset", "issuperset", "isdisjoint",
+            "join", "split", "rsplit", "splitlines", "strip", "lstrip", "rstrip",
+            "lower", "upper", "title", "capitalize", "casefold", "swapcase", "replace",
+            "find", "rfind", "startswith", "endswith", "format", "encode", "decode",
+            "isdigit", "isalpha", "isalnum", "isdecimal", "isnumeric", "isascii",
+            "isidentifier", "islower", "isupper", "isspace", "istitle", "zfill",
+            "center", "ljust", "rjust", "partition", "rpartition", "removeprefix",
+            "removesuffix", "translate", "to_bytes", "from_bytes", "bit_length", "bit_count",
+            "conjugate", "is_integer", "as_integer_ratio", "hex", "fromhex", "real", "imag",
+            "most_common", "elements", "subtract",
+            "toordinal", "strftime", "strptime", "isoformat", "total_seconds",
+            "fromtimestamp", "date", "time", "timestamp",
+        }
 
     def extract_lhs_placeholders(self, tmpl: str, placeholders: List[str]) -> List[str]:
         if not tmpl or not placeholders:
