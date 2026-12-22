@@ -7115,6 +7115,154 @@
         "lossy": false,
         "requires_intent": true
       }
+    },
+    {
+      "morphism_id": "sns_jointgrid_plot_joint",
+      "module_name": "seaborn",
+      "docstring": "Draw a bivariate plot on the joint axes of a JointGrid.",
+      "code_template": "{grid_out} = {grid}.plot_joint({func})",
+      "code_templates": {},
+      "dependencies": [
+        "seaborn as sns",
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "grid": {
+          "carrier": "JointGrid",
+          "typestate": "seaborn::jointgrid_initialized",
+          "accepted_states": [
+            "seaborn::jointgrid_initialized",
+            "seaborn::jointgrid_plotted"
+          ],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "JointGrid instance to plot onto.",
+          "module": "seaborn"
+        },
+        "func": {
+          "carrier": "Callable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "opaque"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Plotting callable invoked on the target JointGrid axes.",
+          "slot_role": "configuration",
+          "module": "seaborn"
+        }
+      },
+      "codomain": {
+        "grid_out": {
+          "carrier": "JointGrid",
+          "typestate": "seaborn::jointgrid_plotted",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated JointGrid instance after plotting.",
+          "module": "seaborn"
+        }
+      },
+      "primary_domain_slot": "grid",
+      "primary_codomain_slot": "grid_out",
+      "effects": [
+        "populates_joint_and_marginal_axes"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "sns_jointgrid_plot_marginals",
+      "module_name": "seaborn",
+      "docstring": "Draw univariate plots on each marginal axes of a JointGrid.",
+      "code_template": "{grid_out} = {grid}.plot_marginals({func})",
+      "code_templates": {},
+      "dependencies": [
+        "seaborn as sns",
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "grid": {
+          "carrier": "JointGrid",
+          "typestate": "seaborn::jointgrid_initialized",
+          "accepted_states": [
+            "seaborn::jointgrid_initialized",
+            "seaborn::jointgrid_plotted"
+          ],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "JointGrid instance to plot onto.",
+          "module": "seaborn"
+        },
+        "func": {
+          "carrier": "Callable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "opaque"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Plotting callable invoked on the target JointGrid axes.",
+          "slot_role": "configuration",
+          "module": "seaborn"
+        }
+      },
+      "codomain": {
+        "grid_out": {
+          "carrier": "JointGrid",
+          "typestate": "seaborn::jointgrid_plotted",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated JointGrid instance after plotting.",
+          "module": "seaborn"
+        }
+      },
+      "primary_domain_slot": "grid",
+      "primary_codomain_slot": "grid_out",
+      "effects": [
+        "populates_joint_and_marginal_axes"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
     }
   ],
   "runtime_setup": {

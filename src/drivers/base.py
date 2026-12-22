@@ -506,5 +506,22 @@ class LanguageDriver:
             "extrinsic": False,
         }
 
+    def inspect_decoding_prefix(
+        self,
+        prefix_text: str,
+        initial_env: Dict[str, Any],
+        sig_index: Any,
+        lattice: Any,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, Tuple[str, ...], str]]:
+        """
+        Inspect an incremental generation prefix and return
+        `(state_tag, allowed_symbols, partial_prefix)` when positioned at a statically
+        constrained import or concrete typed-attribute site, else `None` (gradual typing).
+        """
+        del prefix_text, initial_env, sig_index, lattice, allowed_modules
+        return None
+
 
 __all__ = ["ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]

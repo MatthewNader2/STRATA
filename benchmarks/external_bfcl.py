@@ -436,9 +436,31 @@ def _values_match(actual: Any, expected: Any) -> bool:
     if isinstance(expected, (list, tuple)) and isinstance(actual, (list, tuple)):
         return len(actual) == len(expected) and all(_values_match(a, e) for a, e in zip(actual, expected))
     if isinstance(expected, dict) and isinstance(actual, dict):
-        if set(actual.keys()) != set(expected.keys()):
+        # No unexpected extra keys in actual dict.
+        if not set(actual.keys()).issubset(set(expected.keys())):
             return False
-        return all(_values_match(actual[k], expected[k]) for k in expected)
+        for k, exp_spec in expected.items():
+            if isinstance(exp_spec, list):
+                accepts_omit = ("" in exp_spec) or (None in exp_spec)
+                non_empty_cands = [c for c in exp_spec if c != "" and c is not None]
+                if k not in actual or actual[k] is None:
+                    if not accepts_omit:
+                        return False
+                    continue
+                act_v = actual[k]
+                # Support both BFCL nested candidate lists (e.g. {'width': [20]})
+                # and literal list-valued dict fields (e.g. {'tags': ['a', 'b']}).
+                if any(_values_match(act_v, c) for c in non_empty_cands):
+                    continue
+                if isinstance(act_v, (list, tuple)) and _values_match(act_v, exp_spec):
+                    continue
+                return False
+            else:
+                if k not in actual:
+                    return False
+                if not _values_match(actual[k], exp_spec):
+                    return False
+        return True
     return actual == expected
 
 

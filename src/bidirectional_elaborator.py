@@ -463,7 +463,7 @@ def _strip_pre_read_fixture_clobbers(
                 valid_tgt
                 and all_tgts
                 and all(nm in protected_inputs and nm not in seen_reads for nm in all_tgts)
-                and _is_pure_fixture_rhs(st.value, protected_inputs - set(stripped_vars))
+                and _is_pure_fixture_rhs(st.value, (protected_inputs - set(stripped_vars)) | set(all_tgts))
             ):
                 is_pure_clobber = True
                 clob_names = all_tgts
@@ -472,7 +472,7 @@ def _strip_pre_read_fixture_clobbers(
             if (
                 nms
                 and all(nm in protected_inputs and nm not in seen_reads for nm in nms)
-                and _is_pure_fixture_rhs(st.value, protected_inputs - set(stripped_vars))
+                and _is_pure_fixture_rhs(st.value, (protected_inputs - set(stripped_vars)) | set(nms))
             ):
                 is_pure_clobber = True
                 clob_names = nms
@@ -1915,6 +1915,12 @@ class BidirectionalElaborator:
             k for k in base_env.keys()
             if k != (target_var or "")
         }
+        in_place_target: Optional[str] = (
+            target_var if (target_var and target_var in base_env) else None
+        )
+        all_protected_for_clobber: Set[str] = set(protected_inputs) | (
+            {in_place_target} if in_place_target else set()
+        )
 
         def _collect_target_var_names(tgt: ast.AST) -> List[str]:
             if isinstance(tgt, ast.Name):
@@ -1958,12 +1964,20 @@ class BidirectionalElaborator:
                     rhs_loads = _collect_load_names(st.value)
                     for tgt in st.targets:
                         for t_nm in _collect_target_var_names(tgt):
-                            if (
+                            is_prot_clob = (
                                 t_nm in protected_inputs
                                 and t_nm not in shadowed_set
                                 and t_nm not in read_inputs
                                 and t_nm not in rhs_loads
-                            ):
+                            )
+                            is_inplace_clob = (
+                                t_nm == in_place_target
+                                and t_nm not in shadowed_set
+                                and t_nm not in read_inputs
+                                and not (rhs_loads & all_protected_for_clobber)
+                                and _is_pure_fixture_rhs(st.value, all_protected_for_clobber)
+                            )
+                            if is_prot_clob or is_inplace_clob:
                                 _add_diag(
                                     "INPUT_VAR_CLOBBERED",
                                     f"Line {st.lineno}: Overwrites pre-bound input variable '{t_nm}' before reading it. "
@@ -1991,12 +2005,20 @@ class BidirectionalElaborator:
                     if st.value is not None:
                         rhs_loads = _collect_load_names(st.value)
                         for t_nm in _collect_target_var_names(st.target):
-                            if (
+                            is_prot_clob = (
                                 t_nm in protected_inputs
                                 and t_nm not in shadowed_set
                                 and t_nm not in read_inputs
                                 and t_nm not in rhs_loads
-                            ):
+                            )
+                            is_inplace_clob = (
+                                t_nm == in_place_target
+                                and t_nm not in shadowed_set
+                                and t_nm not in read_inputs
+                                and not (rhs_loads & all_protected_for_clobber)
+                                and _is_pure_fixture_rhs(st.value, all_protected_for_clobber)
+                            )
+                            if is_prot_clob or is_inplace_clob:
                                 _add_diag(
                                     "INPUT_VAR_CLOBBERED",
                                     f"Line {st.lineno}: Overwrites pre-bound input variable '{t_nm}' before reading it. "
@@ -2146,14 +2168,14 @@ class BidirectionalElaborator:
                     _check_block(st.body, fn_env, inside_target_fn=is_tgt, shadowed_params=nxt_shadowed)
 
         stripped_fixture_vars: List[str] = []
-        if strip_pure_fixture_clobbers and protected_inputs:
+        if strip_pure_fixture_clobbers and all_protected_for_clobber:
             if not is_function_body:
-                tree.body, stripped_fixture_vars = _strip_pre_read_fixture_clobbers(tree.body, protected_inputs)
+                tree.body, stripped_fixture_vars = _strip_pre_read_fixture_clobbers(tree.body, all_protected_for_clobber)
             for nd in tree.body:
                 if isinstance(nd, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
                     not function_name or nd.name == function_name
                 ):
-                    fn_prot = set(protected_inputs) | {
+                    fn_prot = set(all_protected_for_clobber) | {
                         a.arg
                         for a in list(nd.args.posonlyargs) + list(nd.args.args) + list(nd.args.kwonlyargs)
                     }

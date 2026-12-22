@@ -139,7 +139,7 @@ Output ONLY one valid JSON object with:
 - "required_modules": list of library/package names ONLY when the user explicitly writes "using X" or "in library X" (verbatim, even if NOT in Loaded modules); otherwise [].
 - "terms": list with ONE term per action clause in the user text in order (keep each action together with all its quoted tags and parameters in ONE term rather than splitting an action and its parameter into two terms; if candidate operations are listed above, decompose directly at their operation granularity; emit ONLY steps explicitly requested by the user — ignore unrelated operations in Loaded modules and never add extra calls for unrequested tools; if the user request asks for a single operation or calculation, output ONLY 1 term; when the user asks for the same operation across multiple items or combinations, emit one term per combination; order lifecycle steps chronologically: initialize/open before use, and release/finalize resources only at the end; when using kind="loop" or kind="branch", provide both a non-empty "condition" and a non-empty "body" list of child terms; NEVER invent extra summary/output/return/teardown steps not stated by the user, NEVER merge two separate action verbs into one term, NEVER duplicate the same operation twice, and NEVER omit any final output, export, cleanup, or teardown step stated by the user). Each term has:
   - "id": "n1", "n2", ...
-  - "kind": "call" (default for any API/library/action step); use "expr" for pure inline expressions (arithmetic, indexing, comparison, len, lambda) with "expr": "<expression>", "bind" for aliasing a pre-bound variable without emitting a runtime call, or "loop"/"branch" with nested "body"/"else_body" for explicit iteration/conditionals
+  - "kind": "call" (default for any API/library/action step); use "expr" ONLY for inline expressions (arithmetic, indexing, comparison, len, lambda) over pre-bound context variables or earlier step outputs with "expr": "<expression>" (NEVER answer a standalone request with a constant, trivia value, or None — use "kind": "call" for any requested operation), "bind" for aliasing a pre-bound variable without emitting a runtime call, or "loop"/"branch" with nested "body"/"else_body" for explicit iteration/conditionals
   - "intent": short neutral description of that single operation
   - "module_hint": matching name from Loaded modules (or explicitly requested library name if not loaded, or null if uncertain)
   - "inputs": list of ONLY earlier term "outputs" names or "assets" keys used by this step (every "assets" key MUST be referenced in "inputs")
@@ -1639,6 +1639,7 @@ def compile_neural_program_term(
     target_var: Optional[str] = None,
     return_vars: Iterable[str] = (),
     repair_feedback: Optional[str] = None,
+    dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
 ) -> FrontendCompileResult:
     """Invoke `generate_fn(prompt, schema, system_prompt)` and compile the response into ProgramTerm."""
     text = str(prompt or "").strip()
@@ -1702,7 +1703,10 @@ def compile_neural_program_term(
         call_kw["attach_schema_hint"] = False
     try:
         if accepts_few_shot:
-            active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
+            if dynamic_few_shot:
+                active_few_shot = list(dynamic_few_shot)
+            else:
+                active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
             raw_resp = generate_fn(user_input, active_schema, sys_prompt, few_shot=active_few_shot, **call_kw)
         else:
             raw_resp = generate_fn(user_input, active_schema, sys_prompt, **call_kw)
@@ -1765,6 +1769,7 @@ class IntentDecomposer:
         target_var: Optional[str] = None,
         return_vars: Iterable[str] = (),
         repair_feedback: Optional[str] = None,
+        dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
     ) -> FrontendCompileResult:
         return compile_neural_program_term(
             prompt,
@@ -1778,6 +1783,7 @@ class IntentDecomposer:
             target_var=target_var,
             return_vars=return_vars,
             repair_feedback=repair_feedback,
+            dynamic_few_shot=dynamic_few_shot,
         )
 
 

@@ -3381,6 +3381,7 @@ class CategoricalPlanner:
                                     raw_prompt or term.intent,
                                     lattice=self.lattice,
                                     generate_fn=self.hole_generate_fn,
+                                    choice_scorer_fn=self.choice_scorer_fn,
                                     backend=eff_backend_h,
                                 )
                                 if syn_exp is None or not syn_exp.ok:
@@ -3415,6 +3416,7 @@ class CategoricalPlanner:
                             raw_prompt or term.intent,
                             lattice=self.lattice,
                             generate_fn=self.hole_generate_fn,
+                            choice_scorer_fn=self.choice_scorer_fn,
                             backend=eff_backend_h,
                         )
                         if syn_res is None or not syn_res.ok:

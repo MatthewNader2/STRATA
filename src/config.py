@@ -189,8 +189,8 @@ class StrataSettings(BaseSettings):
     )
     use_reranker: bool = Field(default=False, description="Whether neural reranking is explicitly forced on/off.")
     preferred_embedders: List[str] = Field(
-        default_factory=lambda: ["jina-embeddings-v5-text-nano", "embeddinggemma-300m"],
-        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL).",
+        default_factory=lambda: ["embeddinggemma-300m", "jina-embeddings-v5-text-nano"],
+        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL). Defaults to native PyTorch embedder requiring no remote model code.",
     )
     preferred_llms: List[str] = Field(default_factory=list, description="Optional preference order for LLM discovery.")
     preferred_rerankers: List[str] = Field(default_factory=list, description="Optional preference order for reranker discovery.")
@@ -339,10 +339,48 @@ class StrataSettings(BaseSettings):
         description="Maximum formal counterexample-guided repair turns in bidirectional elaboration mode.",
     )
     max_prerequisite_hops: int = Field(
+        default=3,
+        ge=0,
+        le=5,
+        description="Maximum hop depth for opt-in bounded stateful prerequisite search (pruned via TYGAR coarse-to-fine abstraction).",
+    )
+    enable_tygar_abstraction: bool = Field(
+        default=True,
+        description="Enable TYGAR-style coarse-to-fine carrier-head abstraction pruning inside PrerequisiteGraph.",
+    )
+    enable_j2_type_constrained_decoding: bool = Field(
+        default=True,
+        description="Enable incremental type- and import-constrained token masking inside Tier-2 elaboration when logits_processor is supported.",
+    )
+    enable_weighted_hole_search: bool = Field(
+        default=True,
+        description="Use neural choice_scorer_fn priors (when available) + Shannon-MDL energy to weight typed-hole enumerative search.",
+    )
+    enable_dynamic_few_shot: bool = Field(
+        default=True,
+        description="Retrieve structurally similar universe-derived 1-step/2-step few-shot exemplars for Stage-1 IntentDecomposer.",
+    )
+    dynamic_few_shot_k: int = Field(
         default=2,
         ge=0,
-        le=4,
-        description="Maximum hop depth for opt-in bounded stateful prerequisite search.",
+        le=6,
+        description="Maximum number of dynamic universe-derived few-shot exemplars injected into Stage 1.",
+    )
+    grammar_backend: str = Field(
+        default="auto",
+        description="Structured grammar engine backend: 'auto' (xgrammar if installed, else cached llama_gbnf), 'xgrammar', or 'llama_gbnf'.",
+    )
+    allow_remote_model_code: bool = Field(
+        default=False,
+        description="Allow loading custom Python model code from remote/non-local paths (default False for supply-chain safety).",
+    )
+    allow_local_custom_model_code: bool = Field(
+        default=True,
+        description="Allow loading custom Python modeling files ONLY when strictly required by config.json auto_map and residing under MODELS_DIR.",
+    )
+    llm_quant_preference: str = Field(
+        default="auto",
+        description="GGUF quantization selection policy when multiple variants exist: 'auto' (highest precision fitting GPU-resident VRAM), 'q4', 'q6', 'q8', or 'f16'.",
     )
     max_coercion_hops: int = Field(default=4, ge=0, le=8)
     ambiguity_temperature: float = Field(default=0.10, gt=0.0)
@@ -518,6 +556,48 @@ def register_strata_runtime_flags(parser: Any) -> None:
         default=False,
         help="Disable dynamic conformal transfer/calibration on small (<5 non-core) universes",
     )
+    parser.add_argument(
+        "--no-j2-type-constrained-decoding",
+        action="store_true",
+        default=False,
+        help="Disable incremental import/attribute type-constrained token masking in Tier-2 elaboration",
+    )
+    parser.add_argument(
+        "--no-weighted-hole-search",
+        action="store_true",
+        default=False,
+        help="Disable neural-weighted Shannon-MDL ranking in typed-hole enumerative search",
+    )
+    parser.add_argument(
+        "--no-dynamic-few-shot",
+        action="store_true",
+        default=False,
+        help="Disable dynamic universe-derived few-shot exemplar retrieval in Stage 1",
+    )
+    parser.add_argument(
+        "--no-tygar-abstraction",
+        action="store_true",
+        default=False,
+        help="Disable TYGAR coarse-to-fine carrier-head abstraction pruning in PrerequisiteGraph",
+    )
+    parser.add_argument(
+        "--grammar-backend",
+        choices=["auto", "xgrammar", "llama_gbnf"],
+        default=None,
+        help="Structured grammar engine backend (default: auto)",
+    )
+    parser.add_argument(
+        "--llm-quant-preference",
+        choices=["auto", "q4", "q6", "q8", "f16"],
+        default=None,
+        help="GGUF quantization selection policy when multiple variants exist (default: auto)",
+    )
+    parser.add_argument(
+        "--allow-remote-model-code",
+        action="store_true",
+        default=False,
+        help="Allow loading remote custom Python modeling code outside MODELS_DIR",
+    )
 
 
 def apply_strata_runtime_flags(args: Any, target_settings: Any = None) -> None:
@@ -548,6 +628,20 @@ def apply_strata_runtime_flags(args: Any, target_settings: Any = None) -> None:
         st.elaboration_best_of_k = max(1, min(8, int(args.elaboration_best_of_k)))
     if bool(getattr(args, "no_small_universe_calibration", False)):
         st.enable_dynamic_small_universe_calibration = False
+    if bool(getattr(args, "no_j2_type_constrained_decoding", False)):
+        st.enable_j2_type_constrained_decoding = False
+    if bool(getattr(args, "no_weighted_hole_search", False)):
+        st.enable_weighted_hole_search = False
+    if bool(getattr(args, "no_dynamic_few_shot", False)):
+        st.enable_dynamic_few_shot = False
+    if bool(getattr(args, "no_tygar_abstraction", False)):
+        st.enable_tygar_abstraction = False
+    if getattr(args, "grammar_backend", None) is not None:
+        st.grammar_backend = str(args.grammar_backend)
+    if getattr(args, "llm_quant_preference", None) is not None:
+        st.llm_quant_preference = str(args.llm_quant_preference)
+    if bool(getattr(args, "allow_remote_model_code", False)):
+        st.allow_remote_model_code = True
 
 
 def active_strata_flags_metadata(target_settings: Any = None) -> Dict[str, Any]:
@@ -564,8 +658,16 @@ def active_strata_flags_metadata(target_settings: Any = None) -> Dict[str, Any]:
         "reranker_cascade_band": st.reranker_cascade_band,
         "rrf_dense_weight_mode": st.retrieval_rrf_dense_weight_mode,
         "max_coercion_hops": int(st.max_coercion_hops),
+        "max_prerequisite_hops": int(st.max_prerequisite_hops),
         "elaboration_best_of_k": int(st.elaboration_best_of_k),
         "small_universe_calibration": bool(st.enable_dynamic_small_universe_calibration),
+        "j2_type_constrained_decoding": bool(st.enable_j2_type_constrained_decoding),
+        "weighted_hole_search": bool(st.enable_weighted_hole_search),
+        "dynamic_few_shot": bool(st.enable_dynamic_few_shot),
+        "tygar_abstraction": bool(st.enable_tygar_abstraction),
+        "grammar_backend": str(st.grammar_backend),
+        "llm_quant_preference": str(st.llm_quant_preference),
+        "allow_remote_model_code": bool(st.allow_remote_model_code),
     }
 
 
