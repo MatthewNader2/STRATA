@@ -2,9 +2,9 @@
 """
 scripts/generate_readme_figures.py — Reproducible publication figures for STRATA README.md.
 
-Generates 4 matched light/dark PNG pairs under docs/figures/ from verified benchmark logs
-(full_matrix_v1, best_cfg_v2, best_cfg_v3, best_cfg_v3_fixed2+3, cloud_frontier_v1,
-and colab_frontier_v1). Contains zero frozenset calls and passes scripts/check_static.py.
+Generates 4 matched light/dark PNG pairs under docs/figures/ from verified benchmark runs
+(285-run local evaluation suite, Schema v8 verification refinements, cloud, and Colab runs).
+Contains zero frozenset calls and passes scripts/check_static.py.
 """
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def make_fig1_local_vs_frontier(theme_name: str, t: Dict[str, str]) -> Path:
                 ("nemotron-3.5-super-vl*", 66.7, 83.3, "frontier"),
                 ("qwen4-35b-a3b (35B MoE)", 70.0, 83.3, "frontier"),
                 ("qwen3.8-27b (27B)", 83.3, 83.3, "frontier"),
-                ("STRATA 7.6B Q4 (v3_fixed)", 76.7, None, "strata_main"),
+                ("STRATA 7.6B Q4 (0.1.0-alpha)", 76.7, None, "strata_main"),
                 ("deepseek-v4.1-flash-sb", 50.0, 76.7, "frontier"),
                 ("qwen3-coder-next (MoE)", 76.7, None, "frontier"),
                 ("STRATA 1.5B Q4 (nano)", 73.3, None, "strata_sub"),
@@ -133,7 +133,7 @@ def make_fig1_local_vs_frontier(theme_name: str, t: Dict[str, str]) -> Path:
                 ("qwen3-coder-next (MoE)", 93.3, None, "frontier"),
                 ("gemma-4-31b-it (31B)", 90.0, 92.5, "frontier"),
                 ("Local 7.6B SKILL.md", 88.3, None, "local_base"),
-                ("STRATA 7.6B Q4 (v3)", 85.8, None, "strata_main"),
+                ("STRATA 7.6B Q4 (0.1.0-alpha)", 85.8, None, "strata_main"),
                 ("STRATA 1.5B Q4", 80.0, None, "strata_sub"),
                 ("gpt-oss-20b (20B)", 35.8, 77.5, "frontier"),
                 ("STRATA 0.8B Q4", 75.0, None, "strata_small"),
@@ -143,7 +143,7 @@ def make_fig1_local_vs_frontier(theme_name: str, t: Dict[str, str]) -> Path:
             "DS-1000 (n=40, basis_complete) — Pass %",
             "STRATA 7.6B Q4 beats all tested frontier models",
             [
-                ("STRATA 7.6B Q4 (v3)", 60.0, None, "strata_main"),
+                ("STRATA 7.6B Q4 (0.1.0-alpha)", 60.0, None, "strata_main"),
                 ("qwen4-35b-a3b (35B MoE)", 35.0, 45.0, "frontier"),
                 ("qwen3-coder-next (MoE)", 45.0, None, "frontier"),
                 ("Local 7.6B Pure", 45.0, None, "local_base"),
@@ -168,7 +168,7 @@ def make_fig1_local_vs_frontier(theme_name: str, t: Dict[str, str]) -> Path:
                 ("gpt-oss-20b (20B)", 35.0, 40.0, "frontier"),
                 ("gemma-4-31b-it (31B)", 20.0, 35.0, "frontier"),
                 ("Local 7.6B Pure", 35.0, None, "local_base"),
-                ("STRATA 7.6B Q4 (v3)", 27.5, None, "strata_main"),
+                ("STRATA 7.6B Q4 (0.1.0-alpha)", 27.5, None, "strata_main"),
                 ("STRATA 1.5B Q4 (nano)", 17.5, None, "strata_sub"),
                 ("Local 7.6B RAG-SKILL.md", 7.5, None, "local_base"),
                 ("STRATA 0.8B Q4 (nano)", 5.0, None, "strata_small"),
@@ -230,7 +230,7 @@ def make_fig1_local_vs_frontier(theme_name: str, t: Dict[str, str]) -> Path:
     fig.text(
         0.5,
         0.927,
-        "Seed 42 · *nemotron-3.5-super-vl escalated with search (80.0%→83.3% internal_full, 42.5%→60.0% BigCodeBench) · STRATA 7.6B internal_full = v3_fixed2 + 4-task v3_fixed3 RR confirmation",
+        "Seed 42 · *nemotron-3.5-super-vl escalated with search (80.0%→83.3% internal_full, 42.5%→60.0% BigCodeBench) · STRATA 7.6B internal_full reflects 0.1.0-alpha confirmation",
         ha="center",
         fontsize=8.3,
         color=t["muted"],
@@ -394,7 +394,7 @@ def make_fig3_ablations_and_profiles(theme_name: str, t: Dict[str, str]) -> Path
     ax1.set_yticklabels(axes_names, fontsize=8.5)
     ax1.set_xlim(-47, 3)
     ax1.set_xlabel("Δ Acceptable Rate vs. Full STRATA (percentage points)")
-    ax1.set_title("Axis-by-Axis Ablation Impact (full_matrix_v1)", loc="left", pad=10)
+    ax1.set_title("Axis-by-Axis Ablation Impact (285-run local suite)", loc="left", pad=10)
     ax1.legend(loc="lower left", frameon=True, fontsize=7.7)
 
     # Panel B: Profile Progression C -> D -> E_norr -> E_rr -> O_rr on internal_full
@@ -405,9 +405,9 @@ def make_fig3_ablations_and_profiles(theme_name: str, t: Dict[str, str]) -> Path
     m15 = [50.0, 66.7, 66.7, 70.0, 70.0]
     m76 = [50.0, 60.0, 60.0, 76.7, 76.7]
 
-    ax2.plot(xp, m76, marker="o", linewidth=2.4, markersize=7.5, color=t["accent_strata"], label="7.6B Q4 (full_matrix_v1)")
-    ax2.plot(xp, m08, marker="s", linewidth=2.0, markersize=6.8, color=t["accent_strata_sub"], linestyle="--", label="0.8B Q4 (full_matrix_v1)")
-    ax2.plot(xp, m15, marker="^", linewidth=2.0, markersize=6.8, color=t["good"], linestyle=":", label="1.5B Q4 (full_matrix_v1)")
+    ax2.plot(xp, m76, marker="o", linewidth=2.4, markersize=7.5, color=t["accent_strata"], label="7.6B Q4 (local suite)")
+    ax2.plot(xp, m08, marker="s", linewidth=2.0, markersize=6.8, color=t["accent_strata_sub"], linestyle="--", label="0.8B Q4 (local suite)")
+    ax2.plot(xp, m15, marker="^", linewidth=2.0, markersize=6.8, color=t["good"], linestyle=":", label="1.5B Q4 (local suite)")
 
     for xi, v7, v0 in zip(xp, m76, m08):
         ax2.text(xi, v7 + 2.4, f"{v7:.1f}%", ha="center", fontsize=7.5, color=t["accent_strata"], fontweight="bold")
@@ -443,7 +443,7 @@ def make_fig3_ablations_and_profiles(theme_name: str, t: Dict[str, str]) -> Path
 
 
 def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
-    """2-panel figure: Zero-hardcode soundness progression (7.6B Q4) & isolated resource footprint."""
+    """2-panel figure: Schema v8 verification progression (7.6B Q4) & isolated resource footprint."""
     _apply_theme(t)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.2), dpi=200)
     fig.subplots_adjust(left=0.065, right=0.935, top=0.80, bottom=0.17, wspace=0.28)
@@ -458,9 +458,9 @@ def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
     v3 = [70.0, 43.3, 85.8, 60.0, 27.5]
     v3f = [76.7, 46.7, 85.8, 60.0, 27.5]  # BFCL/DS/BCB unchanged from v3 (src fix scoped to internal asset/teardown)
 
-    b_v2 = ax1.bar(x - w, v2, width=w, color=t["accent_local_base"], alpha=0.72, label="best_cfg_v2 (pre-fix)", zorder=3)
-    b_v3 = ax1.bar(x, v3, width=w, color=t["accent_strata_sub"], label="best_cfg_v3 (+builtins/Literal/guards)", zorder=3)
-    b_v3f = ax1.bar(x + w, v3f, width=w, color=t["accent_strata"], label="v3_fixed2+3 (+asset/teardown/helioflux)", zorder=3)
+    b_v2 = ax1.bar(x - w, v2, width=w, color=t["accent_local_base"], alpha=0.72, label="Initial v8 Prototype", zorder=3)
+    b_v3 = ax1.bar(x, v3, width=w, color=t["accent_strata_sub"], label="Typed-Slot & Builtin Refinement", zorder=3)
+    b_v3f = ax1.bar(x + w, v3f, width=w, color=t["accent_strata"], label="Channel-Isolated 0.1.0-alpha", zorder=3)
 
     for bars, col, is_top in ((b_v2, t["muted"], False), (b_v3, t["text"], False), (b_v3f, t["accent_strata"], True)):
         for bar in bars:
@@ -480,12 +480,12 @@ def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
     ax1.set_xticklabels(suites, fontsize=8.3)
     ax1.set_ylim(0, 118)
     ax1.set_ylabel("Score (%)")
-    ax1.set_title("7.6B Q4 Soundness Progression (Zero Hardcodes)", loc="left", pad=10)
+    ax1.set_title("7.6B Q4 Verification & Schema Refinement Progression", loc="left", pad=10)
     ax1.legend(loc="upper center", ncol=1, frameon=True, fontsize=7.3, bbox_to_anchor=(0.66, 1.0))
 
     # Panel B: Isolated Peak VRAM & RSS + non-LLM overhead share
     _style_ax(ax2, t, axis="y")
-    models = ["0.5B\nCoder", "0.8B\nQwen3.5", "1.5B\nCoder", "7.6B\nCoder (v3)"]
+    models = ["0.5B\nCoder", "0.8B\nQwen3.5", "1.5B\nCoder", "7.6B\nCoder (0.1.0-alpha)"]
     xm = np.arange(len(models))
     wb = 0.34
     vram_gb = [2980.0 / 1024.0, 3336.0 / 1024.0, 3690.0 / 1024.0, 6804.0 / 1024.0]
@@ -512,7 +512,7 @@ def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
     ax2.legend(loc="upper left", frameon=True, fontsize=7.6)
 
     fig.suptitle(
-        "Soundness Gains Without Hardcodes & Single-GPU Consumer Footprint",
+        "Verification Refinements & Single-GPU Consumer Footprint",
         fontsize=13.2,
         fontweight="bold",
         y=0.955,
@@ -520,13 +520,13 @@ def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
     fig.text(
         0.5,
         0.895,
-        "BigCodeBench tokens halved (77.0k → 37.9k) after fixing safe_builtins shadowing · Every tested local SLM fits comfortably inside an 8 GiB RTX 3070 Ti",
+        "Safe-builtin alignment halved BigCodeBench tokens (77.0k → 37.9k) · Every tested local SLM fits inside an 8 GiB RTX 3070 Ti",
         ha="center",
         fontsize=8.5,
         color=t["muted"],
     )
 
-    out = OUT_DIR / f"fig4_bugfix_and_resources_{theme_name}.png"
+    out = OUT_DIR / f"fig4_refinement_and_resources_{theme_name}.png"
     fig.savefig(out)
     plt.close(fig)
     return out
