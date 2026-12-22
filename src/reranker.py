@@ -257,17 +257,29 @@ class LocalReranker:
             except Exception:
                 pass
 
+        trust_code = False
+        try:
+            try:
+                from .inference import resolve_trust_remote_code
+            except (ImportError, ValueError):
+                from inference import resolve_trust_remote_code
+            trust_code = resolve_trust_remote_code(model_path)
+        except PermissionError:
+            raise
+        except Exception:
+            trust_code = False
+
         try:
             try:
                 loaded = AutoModel.from_pretrained(
                     model_path,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_code,
                     dtype=load_dtype,
                 )
             except TypeError:
                 loaded = AutoModel.from_pretrained(
                     model_path,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_code,
                     torch_dtype=load_dtype,
                 )
             try:
@@ -305,14 +317,14 @@ class LocalReranker:
                 try:
                     cls_loaded = AutoModelForSequenceClassification.from_pretrained(
                         model_path,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_code,
                         torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
                     )
                     self.model = cls_loaded.to("cpu" if self.offload_to_cpu else load_target)
                     self.model.eval()
                 except Exception:
                     pass
-                self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+                self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=trust_code)
                 self._is_cross_encoder = True
                 self._supports_max_query_len = False
         except Exception as e:

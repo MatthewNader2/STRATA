@@ -8996,7 +8996,7 @@
     {
       "morphism_id": "NP_AS_ARRAY",
       "module_name": "numpy",
-      "docstring": "Declared morphism ArrayLike -> Tensor: materialize an array-like carrier as a dense tensor.",
+      "docstring": "Materialize an array-like carrier as a dense ndarray.",
       "code_template": "{output_var} = np.asarray({array_like})",
       "code_templates": {},
       "dependencies": [
@@ -9020,7 +9020,7 @@
       },
       "codomain": {
         "output_var": {
-          "carrier": "tensor",
+          "carrier": "ndarray",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -9032,7 +9032,7 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Dense tensor carrier."
+          "description": "Dense ndarray carrier."
         }
       },
       "primary_domain_slot": null,

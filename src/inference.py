@@ -216,10 +216,32 @@ def get_gbnf_grammar_cache_stats() -> Dict[str, int]:
         }
 
 
+_GRAMMAR_NON_STRUCTURAL_KEYS = {"description", "title", "$comment", "examples"}
+
+
+def _canonicalize_schema_for_grammar(node: Any) -> Any:
+    """Strip non-structural metadata keys so identical JSON Schema shapes share one compiled grammar."""
+    if isinstance(node, list):
+        return [_canonicalize_schema_for_grammar(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out: Dict[str, Any] = {}
+    for k, v in node.items():
+        if k in _GRAMMAR_NON_STRUCTURAL_KEYS:
+            continue
+        if k == "properties" and isinstance(v, dict):
+            # Property names are structural; only canonicalize each property's sub-schema.
+            out[k] = {pk: _canonicalize_schema_for_grammar(pv) for pk, pv in v.items()}
+        else:
+            out[k] = _canonicalize_schema_for_grammar(v)
+    return out
+
+
 def _get_cached_llama_grammar(schema: Dict[str, Any]) -> Optional[Any]:
-    """Compile and LRU-cache a LlamaGrammar instance keyed by canonical JSON Schema SHA-256."""
+    """Compile and LRU-cache a LlamaGrammar instance keyed by canonical structural JSON Schema SHA-256."""
     try:
-        canonical_json = json.dumps(schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        structural_schema = _canonicalize_schema_for_grammar(schema)
+        canonical_json = json.dumps(structural_schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         schema_sha = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
     except Exception:
         return None
@@ -893,6 +915,117 @@ def _attach_schema_hint_messages(
     return hinted
 
 
+def _model_requires_custom_code(model_path: str) -> bool:
+    """Return True iff local model metadata declares `auto_map` custom modeling code."""
+    if not model_path or not os.path.isdir(model_path):
+        # Non-local repo IDs cannot be inspected offline; assume custom code is not pre-vetted.
+        return False
+    cfg_path = os.path.join(model_path, "config.json")
+    if not os.path.isfile(cfg_path):
+        return False
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and data.get("auto_map"):
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _is_under_models_dir(model_path: str) -> bool:
+    try:
+        target = os.path.realpath(model_path)
+        root = os.path.realpath(MODELS_DIR)
+        return os.path.commonpath([target, root]) == root
+    except Exception:
+        return False
+
+
+def resolve_trust_remote_code(model_path: str) -> bool:
+    """
+    Safely decide `trust_remote_code` from model metadata and security settings:
+      - Native Transformers/SentenceTransformers models (`auto_map` absent) ALWAYS return False.
+      - Models declaring `auto_map` return True only when permitted by
+        `allow_remote_model_code` or (under `MODELS_DIR` and `allow_local_custom_model_code`).
+    """
+    if not _model_requires_custom_code(model_path):
+        return False
+    if bool(getattr(settings, "allow_remote_model_code", False)):
+        logger.warning("[INFERENCE] Allowing remote custom model code for '%s' (allow_remote_model_code=True).", model_path)
+        return True
+    if _is_under_models_dir(model_path) and bool(getattr(settings, "allow_local_custom_model_code", True)):
+        logger.info("[INFERENCE] Model '%s' declares local auto_map; loading vetted local code from MODELS_DIR.", model_path)
+        return True
+    raise PermissionError(
+        f"Model '{model_path}' requires custom Python code (config.json auto_map). "
+        "Enable STRATA_ALLOW_REMOTE_MODEL_CODE=1 or place vetted weights under MODELS_DIR."
+    )
+
+
+def _gguf_quant_rank(filename: str) -> Tuple[int, str]:
+    """Extract numeric precision rank from a GGUF filename quantization tag (higher = higher precision)."""
+    low = os.path.basename(filename).lower()
+    if "f32" in low:
+        return (100, "f32")
+    if "bf16" in low or "f16" in low or "fp16" in low:
+        return (90, "f16")
+    if "q8" in low:
+        return (80, "q8")
+    if "q6" in low:
+        return (60, "q6")
+    if "q5" in low:
+        return (50, "q5")
+    if "q4" in low:
+        return (40, "q4")
+    if "q3" in low:
+        return (30, "q3")
+    if "q2" in low:
+        return (20, "q2")
+    return (45, "unknown")
+
+
+def _select_best_gguf_file(llm_dir: str, device: str, requested_ctx: int) -> str:
+    """
+    Select GGUF weight file inside `llm_dir` honoring `settings.llm_quant_preference`.
+    Under 'auto', picks the highest-precision non-shard GGUF fitting GPU-resident VRAM.
+    """
+    ggufs = sorted(f for f in os.listdir(llm_dir) if f.endswith(".gguf"))
+    if not ggufs:
+        raise FileNotFoundError(f"No GGUF model file found in {llm_dir}")
+    unified = [f for f in ggufs if not is_split_gguf_shard(f)]
+    pool = unified if unified else ggufs
+    if len(pool) == 1:
+        return os.path.join(llm_dir, pool[0])
+
+    pref = str(getattr(settings, "llm_quant_preference", "auto") or "auto").strip().lower()
+    if pref != "auto":
+        pref_matches = [f for f in pool if _gguf_quant_rank(f)[1].startswith(pref[:2])]
+        if pref_matches:
+            pref_matches.sort(key=lambda f: _gguf_quant_rank(f)[0], reverse=True)
+            return os.path.join(llm_dir, pref_matches[0])
+
+    # Under 'auto' on CUDA, pick highest precision that fits fully GPU-resident.
+    pool_ranked = sorted(pool, key=lambda f: (_gguf_quant_rank(f)[0], f), reverse=True)
+    if device == "cuda" and _ensure_torch() and torch is not None and torch.cuda.is_available():
+        try:
+            free_b, _ = torch.cuda.mem_get_info()
+            kv_type = str(getattr(settings, "llm_kv_cache_type", "q8_0") or "q8_0")
+            reserve_b = 512 * 1024 * 1024
+            for fname in pool_ranked:
+                fpath = os.path.join(llm_dir, fname)
+                m_bytes = os.path.getsize(fpath) if os.path.isfile(fpath) else 0
+                kv_bytes = _estimate_kv_bytes_per_token(m_bytes, kv_type) * max(512, min(int(requested_ctx), 4096))
+                if m_bytes + kv_bytes + reserve_b <= free_b:
+                    return fpath
+            # Fallback to smallest available GGUF when tight on VRAM.
+            smallest = min(pool, key=lambda f: os.path.getsize(os.path.join(llm_dir, f)))
+            return os.path.join(llm_dir, smallest)
+        except Exception:
+            pass
+    return os.path.join(llm_dir, pool_ranked[0])
+
+
 def _generate_llama_with_optional_schema(
     llm: Any,
     lock: threading.Lock,
@@ -902,8 +1035,9 @@ def _generate_llama_with_optional_schema(
     usage_out: Optional[Dict[str, int]] = None,
     disable_thinking: Optional[bool] = None,
     attach_schema_hint: Optional[bool] = None,
+    logits_processor: Optional[Any] = None,
 ) -> str:
-    """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement and per-call thinking control."""
+    """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement, optional logits_processor, and per-call thinking control."""
     eff_dt = (
         bool(getattr(settings, "llm_disable_thinking", True))
         if disable_thinking is None
@@ -912,6 +1046,8 @@ def _generate_llama_with_optional_schema(
     if not schema:
         call_kwargs = dict(kwargs)
         call_kwargs["messages"] = [dict(m) for m in messages]
+        if logits_processor is not None and _llm_supports_kwarg(llm, "create_chat_completion", "logits_processor"):
+            call_kwargs["logits_processor"] = logits_processor
         response = _call_llama_chat_no_think(llm, lock, call_kwargs, disable_thinking_override=eff_dt)
         _record_chat_usage(response, usage_out)
         raw_txt = (response["choices"][0]["message"]["content"] or "").strip()
@@ -1078,6 +1214,12 @@ def _discover_local_embedders() -> List[str]:
                 if isinstance(cfg_data, dict):
                     raw_l = cfg_data.get("num_hidden_layers") or cfg_data.get("n_layers")
                     raw_h = cfg_data.get("hidden_size")
+                    if (raw_l is None or raw_h is None) and isinstance(cfg_data.get("text_config"), dict):
+                        tc = cfg_data["text_config"]
+                        if raw_l is None:
+                            raw_l = tc.get("num_hidden_layers") or tc.get("n_layers")
+                        if raw_h is None:
+                            raw_h = tc.get("hidden_size")
                     if raw_l is not None:
                         num_layers = int(raw_l)
                     if raw_h is not None:
@@ -1331,6 +1473,29 @@ def _resolve_embedder_task(emb_path: str) -> Optional[str]:
     return declared_tasks[0] if declared_tasks else None
 
 
+def _build_embedder_config_kwargs(emb_path: str) -> Dict[str, Any]:
+    """
+    For multimodal embedder architectures declaring `text_config` alongside
+    optional non-text encoder sub-configs (`vision_config`, `audio_config`),
+    disable unused encoders when loading for text-only retrieval (zero name hardcodes).
+    """
+    cfg_file = os.path.join(str(emb_path or ""), "config.json")
+    if not os.path.isfile(cfg_file):
+        return {}
+    try:
+        with open(cfg_file, "r", encoding="utf-8") as fh:
+            cfg_data = json.load(fh)
+        if not isinstance(cfg_data, dict) or not isinstance(cfg_data.get("text_config"), dict):
+            return {}
+        return {
+            k: None
+            for k in ("vision_config", "audio_config")
+            if cfg_data.get(k) is not None
+        }
+    except Exception:
+        return {}
+
+
 def _build_embedder_model_kwargs(task_name: Optional[str], device: str) -> Dict[str, Any]:
     mk: Dict[str, Any] = {}
     if task_name:
@@ -1458,17 +1623,31 @@ class ModelManager:
         from sentence_transformers import SentenceTransformer
 
         emb_path = os.path.join(MODELS_DIR, "embeddings", emb_name)
+        trust_code = resolve_trust_remote_code(emb_path)
         task_name = _resolve_embedder_task(emb_path)
         model_kwargs = _build_embedder_model_kwargs(task_name, device)
-        try:
-            self.embedder = SentenceTransformer(emb_path, device=device, trust_remote_code=True, model_kwargs=model_kwargs)
-        except Exception:
-            fallback_mk = {"default_task": task_name} if task_name else {}
+        config_kwargs = _build_embedder_config_kwargs(emb_path)
+        load_attempts: List[Dict[str, Any]] = []
+        if config_kwargs:
+            load_attempts.append({"model_kwargs": model_kwargs, "config_kwargs": config_kwargs})
+            if task_name:
+                load_attempts.append({"model_kwargs": {"default_task": task_name}, "config_kwargs": config_kwargs})
+            load_attempts.append({"config_kwargs": config_kwargs})
+        load_attempts.append({"model_kwargs": model_kwargs})
+        if task_name:
+            load_attempts.append({"model_kwargs": {"default_task": task_name}})
+        load_attempts.append({})
+        last_exc: Optional[Exception] = None
+        loaded_emb = None
+        for kw in load_attempts:
             try:
-                self.embedder = SentenceTransformer(emb_path, device=device, trust_remote_code=True, model_kwargs=fallback_mk)
-            except Exception:
-                self.embedder = SentenceTransformer(emb_path, device=device, trust_remote_code=True)
-        self.embedder = _cast_embedder_half_precision(self.embedder, device)
+                loaded_emb = SentenceTransformer(emb_path, device=device, trust_remote_code=trust_code, **kw)
+                break
+            except Exception as exc:
+                last_exc = exc
+        if loaded_emb is None:
+            raise last_exc if last_exc is not None else RuntimeError(f"Failed to load embedder: {emb_path}")
+        self.embedder = _cast_embedder_half_precision(loaded_emb, device)
         self.embedder_name = emb_name
         self._dim = resolve_embedding_dimension(self.embedder)
 
@@ -1478,11 +1657,8 @@ class ModelManager:
         llm_dir = os.path.join(MODELS_DIR, "llms", llm_name)
         if not os.path.isdir(llm_dir):
             raise FileNotFoundError(f"LLM directory not found: {llm_dir}")
-        ggufs = sorted(f for f in os.listdir(llm_dir) if f.endswith(".gguf"))
-        if not ggufs:
-            raise FileNotFoundError(f"No GGUF model file found in {llm_dir}")
-        unified_ggufs = [f for f in ggufs if not is_split_gguf_shard(f)]
-        model_file = os.path.join(llm_dir, unified_ggufs[0] if unified_ggufs else ggufs[0])
+        req_ctx = int(settings.llm_context_length)
+        model_file = _select_best_gguf_file(llm_dir, device, req_ctx)
         if device == "cuda":
             try:
                 try:
@@ -1496,7 +1672,6 @@ class ModelManager:
             if _ensure_torch() and torch is not None and torch.cuda.is_available():
                 gc.collect()
                 torch.cuda.empty_cache()
-        req_ctx = int(settings.llm_context_length)
         eff_ctx, gpu_layers = _compute_optimal_context_and_gpu_layers(model_file, device, req_ctx)
         if eff_ctx != req_ctx:
             logger.info(
@@ -1667,6 +1842,7 @@ class ModelManager:
         temperature: Optional[float] = None,
         seed: Optional[int] = None,
         attach_schema_hint: Optional[bool] = None,
+        logits_processor: Optional[Any] = None,
     ) -> str:
         if self.llm is None:
             raise RuntimeError("LLM is not loaded for the active profile.")
@@ -1700,6 +1876,7 @@ class ModelManager:
                 usage_out=usage_out,
                 disable_thinking=disable_thinking,
                 attach_schema_hint=attach_schema_hint,
+                logits_processor=logits_processor,
             )
         finally:
             self._accumulate_usage(usage_out)

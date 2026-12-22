@@ -13,6 +13,7 @@ import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
+    from .config import settings
     from .schema import (
         TOP_CARRIERS,
         TOP_STATES,
@@ -33,6 +34,7 @@ try:
         parse_carrier,
     )
 except (ImportError, ValueError):
+    from config import settings
     from schema import (
         TOP_CARRIERS,
         TOP_STATES,
@@ -1027,13 +1029,82 @@ class PrerequisiteGraph:
         self.unit_edges: Tuple[UnitPrerequisiteEdge, ...] = unit_edges
         self._edges_by_mod: Dict[str, List[PrerequisiteEdge]] = {}
         self._wildcard_mod_edges: List[PrerequisiteEdge] = []
+        # TYGAR coarse-to-fine carrier-head indices for admissible lower-bound pruning
+        self._edges_by_mod_src_head: Dict[Tuple[str, str], List[PrerequisiteEdge]] = {}
+        self._rev_head_adj: Dict[str, Dict[str, Set[str]]] = {}
         for pe in edges:
             pm = (pe.module or "").strip().lower()
+            src_h = parse_carrier(pe.src.carrier).head.lower() or ""
+            dst_h = parse_carrier(pe.dst.carrier).head.lower() or ""
             if pm:
                 self._edges_by_mod.setdefault(pm, []).append(pe)
+                self._edges_by_mod_src_head.setdefault((pm, src_h), []).append(pe)
+                self._rev_head_adj.setdefault(pm, {}).setdefault(dst_h, set()).add(src_h)
             else:
                 self._wildcard_mod_edges.append(pe)
+                self._edges_by_mod_src_head.setdefault(("", src_h), []).append(pe)
+                self._rev_head_adj.setdefault("", {}).setdefault(dst_h, set()).add(src_h)
         self._find_prereq_cache: Dict[Tuple[Any, ...], List[PrerequisitePath]] = {}
+        self._abstract_dist_cache: Dict[Tuple[Any, ...], Dict[str, int]] = {}
+
+    def _compute_abstract_distances(
+        self,
+        dst_head: str,
+        target_mods: Set[str],
+        allowed_modules: Optional[Set[str]],
+        max_hops: int,
+    ) -> Dict[str, int]:
+        """
+        TYGAR-style coarse backward BFS over abstract carrier heads, returning exact
+        lower-bound hop distance from each reachable carrier head to `dst_head`
+        (including carrier-lattice subtypes/supertypes). `TOP_CARRIERS` act as universal
+        bridges and receive distance 0 conservatively so pruning stays admissible.
+        """
+        cache_k = (
+            dst_head,
+            tuple(sorted(target_mods)),
+            tuple(sorted(allowed_modules)) if allowed_modules is not None else None,
+            int(max_hops),
+        )
+        cached = self._abstract_dist_cache.get(cache_k)
+        if cached is not None:
+            return cached
+
+        active_mods = set(target_mods) if target_mods else set(self._rev_head_adj.keys())
+        if allowed_modules is not None:
+            active_mods = {m for m in active_mods if not m or m in allowed_modules}
+        active_mods.add("")
+
+        # Seed reverse BFS with dst_head and any subtype/top heads observed in active modules
+        all_dst_heads: Set[str] = {dst_head} if dst_head else set()
+        for mod in active_mods:
+            for h in self._rev_head_adj.get(mod, {}).keys():
+                if not h or h in TOP_CARRIERS or not dst_head or dst_head in TOP_CARRIERS:
+                    all_dst_heads.add(h)
+                elif self.lattice is not None and hasattr(self.lattice, "is_subtype"):
+                    try:
+                        if self.lattice.is_subtype(h, dst_head):
+                            all_dst_heads.add(h)
+                    except Exception:
+                        pass
+
+        dists: Dict[str, int] = {h: 0 for h in all_dst_heads}
+        queue: List[Tuple[str, int]] = [(h, 0) for h in all_dst_heads]
+        q_idx = 0
+        while q_idx < len(queue):
+            cur_h, d = queue[q_idx]
+            q_idx += 1
+            if d >= max_hops:
+                continue
+            for mod in active_mods:
+                preds = self._rev_head_adj.get(mod, {}).get(cur_h, ())
+                for ph in preds:
+                    if ph not in dists or d + 1 < dists[ph]:
+                        dists[ph] = d + 1
+                        queue.append((ph, d + 1))
+
+        self._abstract_dist_cache[cache_k] = dists
+        return dists
 
     @property
     def unit_carrier_heads(self) -> Tuple[str, ...]:
@@ -1359,6 +1430,28 @@ class PrerequisiteGraph:
             self._find_prereq_cache[cache_key] = []
             return []
 
+        use_tygar = bool(getattr(settings, "enable_tygar_abstraction", True))
+        src_head = parse_carrier(src.carrier).head.lower() or ""
+        dst_head = parse_carrier(dst.carrier).head.lower() or ""
+        abstract_dists: Optional[Dict[str, int]] = None
+        if use_tygar and src_head and dst_head and src_head not in TOP_CARRIERS and dst_head not in TOP_CARRIERS:
+            abstract_dists = self._compute_abstract_distances(dst_head, target_mods, allowed_modules, max_hops)
+            # Only prune early when src_head is strictly unreachable AND no subtype/top edge bridges it.
+            src_min = abstract_dists.get(src_head)
+            if src_min is None:
+                has_top_bridge = any(
+                    (parse_carrier(e.src.carrier).head.lower() in TOP_CARRIERS)
+                    or (parse_carrier(e.dst.carrier).head.lower() in TOP_CARRIERS)
+                    for e in cand_edges
+                )
+                if not has_top_bridge:
+                    self._find_prereq_cache[cache_key] = []
+                    return []
+            elif src_min > max_hops:
+                self._find_prereq_cache[cache_key] = []
+                return []
+
+        failed_concrete: Set[Tuple[Tuple[Any, ...], str]] = set()
         results: List[PrerequisitePath] = []
         seen_chains: Set[Tuple[str, ...]] = set()
         best_seen: Dict[Tuple[Any, ...], Tuple[float, int]] = {src.state_key(): (0.0, 0)}
@@ -1377,6 +1470,7 @@ class PrerequisiteGraph:
                 continue
 
             cur_path_mod = cur_edges[0].module.lower() if cur_edges else ""
+            cur_sk = cur_sig.state_key()
             for edge in cand_edges:
                 edge_mod = edge.module.lower()
                 if allowed_modules is not None and edge_mod and edge_mod not in allowed_modules:
@@ -1387,7 +1481,10 @@ class PrerequisiteGraph:
                     continue
                 if edge.morphism_id in cur_mids:
                     continue
+                if (cur_sk, edge.morphism_id) in failed_concrete:
+                    continue
                 if not signatures_unify(cur_sig, edge.src, self.lattice):
+                    failed_concrete.add((cur_sk, edge.morphism_id))
                     continue
 
                 nxt_sig = propagate_polymorphic_signature(cur_sig, edge.dst, edge.morphism)
@@ -1412,6 +1509,12 @@ class PrerequisiteGraph:
                     continue
 
                 if nxt_hops < max_hops and (best_found_key is None or nxt_cost <= best_found_key[0] + 1e-9):
+                    if abstract_dists is not None:
+                        nxt_h = parse_carrier(nxt_sig.carrier).head.lower() or ""
+                        if nxt_h and nxt_h not in TOP_CARRIERS:
+                            rem = abstract_dists.get(nxt_h)
+                            if rem is not None and rem > (max_hops - nxt_hops):
+                                continue
                     prune_key = nxt_sig.state_key()
                     prev = best_seen.get(prune_key)
                     if prev is not None and (prev[0] < nxt_cost - 1e-9 or (abs(prev[0] - nxt_cost) <= 1e-9 and prev[1] <= nxt_hops)):

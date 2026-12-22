@@ -878,6 +878,11 @@ class MorphismRetriever:
         if prep.source_mode == "formal_syntax":
             return True
         if (
+            prep.requires_asset_slot
+            and not _morphism_has_external_asset_slot(morph)
+        ):
+            return False
+        if (
             prep.use_format_filter
             and _morphism_has_external_asset_slot(morph)
             and not self._morphism_accepts_asset_paths(morph, prep.paths_clean)
@@ -907,6 +912,10 @@ class MorphismRetriever:
                     car = str(get_attr(sval, "carrier", None) or "any").strip() or "any"
                     req_data_cars.append(car)
                 if req_data_cars:
+                    if not env_cars:
+                        cs = get_attr(morph, "coercion_spec", None)
+                        if cs is not None and bool(get_attr(cs, "is_coercion", False)):
+                            return False
                     unit_heads = {c.lower() for c in prep.unit_prereq_carriers if c}
                     if not env_cars and not unit_heads:
                         return False

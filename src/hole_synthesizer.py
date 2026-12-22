@@ -9,14 +9,17 @@ plus local binder variables (`bound_vars`) using:
 from __future__ import annotations
 
 import json
+import math
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
+    from .config import settings
     from .core_calculus import CoreExprResult, _resolve_driver, validate_core_expr
     from .language_backend import get_active_language_backend
     from .schema import TOP_CARRIERS
     from .utils import extract_json_object
 except (ImportError, ValueError):
+    from config import settings
     from core_calculus import CoreExprResult, _resolve_driver, validate_core_expr
     from language_backend import get_active_language_backend
     from schema import TOP_CARRIERS
@@ -163,12 +166,16 @@ def synthesize_typed_hole(
     lattice: Any = None,
     generate_fn: Optional[Callable[..., str]] = None,
     witness_fn: Optional[Callable[[str], bool]] = None,
+    choice_scorer_fn: Optional[Callable[[str, List[str]], List[float]]] = None,
+    enable_weighted_search: Optional[bool] = None,
     backend: Any = None,
 ) -> Optional[CoreExprResult]:
     """
     Synthesize a pure, type- and scope-checked core expression for typed hole `? : tau`.
-    1. Tries deterministic enumerative synthesis ranked by witness check / prompt relevance.
-    2. Falls back to a single scoped SLM expression query checked by `validate_core_expr`.
+    1. Runs deterministic enumerative synthesis ranked by type-fit/brevity, optionally
+       re-weighted via neural `choice_scorer_fn` priors + Shannon-MDL energy (Li et al., CAV 2024).
+    2. Tests top candidates against `witness_fn` when available.
+    3. Falls back to a single scoped SLM expression query checked by `validate_core_expr`.
     """
     eff_backend = backend or get_active_language_backend()
     bound_vars = [str(v).strip() for v in (hole_spec.get("bound_vars") or ()) if str(v).strip()]
@@ -190,6 +197,35 @@ def synthesize_typed_hole(
         for cr in cands
     ]
     scored.sort(key=lambda item: (tuple(-x for x in item[0]), item[1].expr))
+
+    use_weighted = (
+        bool(getattr(settings, "enable_weighted_hole_search", True))
+        if enable_weighted_search is None
+        else bool(enable_weighted_search)
+    )
+    if use_weighted and choice_scorer_fn is not None and len(scored) >= 2:
+        top_slice = scored[:16]
+        cand_exprs = [cr.expr for _sc, cr in top_slice]
+        hole_query = f"{str(prompt or '').strip()} | hole ({desc or 'pure expression'}) : {expected_carrier}".strip()
+        try:
+            raw_probs = list(choice_scorer_fn(hole_query, cand_exprs) or ())
+        except Exception:
+            raw_probs = []
+        if len(raw_probs) == len(top_slice):
+            weighted: List[Tuple[float, str, Tuple[int, int, int, int, int], CoreExprResult]] = []
+            for (sc_tup, cr), p_raw in zip(top_slice, raw_probs):
+                p = max(1e-6, min(1.0, float(p_raw)))
+                exact_fit, _non_top, used_bound, used_env, neg_len = sc_tup
+                scope_cov = max(0, used_bound + used_env)
+                mdl_energy = (
+                    -math.log(p)
+                    + math.log(max(2, -neg_len))
+                    - math.log(1.0 + max(0, exact_fit))
+                    - math.log(1.0 + scope_cov)
+                )
+                weighted.append((mdl_energy, cr.expr, sc_tup, cr))
+            weighted.sort(key=lambda item: (item[0], item[1]))
+            scored = [(sc_tup, cr) for _e, _ex, sc_tup, cr in weighted] + scored[16:]
 
     if witness_fn is not None:
         for _sc, cr in scored[:24]:

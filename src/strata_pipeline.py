@@ -37,8 +37,10 @@ try:
         build_carrier_entry_prototypes,
     )
     from .config import effective_allow_estimated_scalars, settings
+    from .constrained_decoder import TypeConstraintOracle
     from .derivation_lowerer import LoweredStep, lower_and_emit
     from .drivers import ElaborationOutcome, LanguageDriver, get_language_driver
+    from .exemplar_bank import UniverseExemplarBank
     from .frontends import compile_prompt_to_term, parse_formal_term
     from .intent_ir import IntentTerm, ProgramTerm, TermArg
     from .language_backend import (
@@ -84,8 +86,10 @@ except (ImportError, ValueError):
         build_carrier_entry_prototypes,
     )
     from config import effective_allow_estimated_scalars, settings
+    from constrained_decoder import TypeConstraintOracle
     from derivation_lowerer import LoweredStep, lower_and_emit
     from drivers import ElaborationOutcome, LanguageDriver, get_language_driver
+    from exemplar_bank import UniverseExemplarBank
     from frontends import compile_prompt_to_term, parse_formal_term
     from intent_ir import IntentTerm, ProgramTerm, TermArg
     from language_backend import (
@@ -156,6 +160,51 @@ def _iter_leaf_steps(steps: Iterable[DerivationStep]) -> Iterable[DerivationStep
             yield from _iter_leaf_steps(step.body_steps)
         if step.else_steps:
             yield from _iter_leaf_steps(step.else_steps)
+
+
+def _iter_all_steps(steps: Iterable[DerivationStep]) -> Iterable[DerivationStep]:
+    for step in steps:
+        yield step
+        if step.body_steps:
+            yield from _iter_all_steps(step.body_steps)
+        if step.else_steps:
+            yield from _iter_all_steps(step.else_steps)
+
+
+def _program_has_grounded_computation(program: ProgramTerm, env_keys: Set[str]) -> bool:
+    """
+    Closed-world non-vacuity check for Judgment 1:
+    Returns True iff `program` invokes at least one `kind == "call"` term, OR
+    `env_keys` is non-empty and at least one `expr`/`bind` leaf term references
+    a pre-bound context variable in `env_keys`.
+    """
+    def _walk(terms: Iterable[Any]) -> bool:
+        for t in terms:
+            kind = str(getattr(t, "kind", "call") or "call").strip().lower()
+            if kind == "call":
+                return True
+            if kind in ("loop", "branch"):
+                if _walk(getattr(t, "body", None) or ()) or _walk(getattr(t, "else_body", None) or ()):
+                    return True
+                continue
+            if env_keys and kind in ("expr", "bind"):
+                for inp in (getattr(t, "inputs", None) or ()):
+                    if str(inp or "").strip() in env_keys:
+                        return True
+                params = getattr(t, "params", None) or {}
+                if isinstance(params, dict):
+                    for pv in params.values():
+                        val = getattr(pv, "value", pv)
+                        if isinstance(val, str) and val.strip() in env_keys:
+                            return True
+                expr_txt = str(getattr(t, "expr", None) or "")
+                if expr_txt:
+                    for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", expr_txt):
+                        if tok in env_keys:
+                            return True
+        return False
+
+    return _walk(getattr(program, "terms", None) or ())
 
 
 def _tokenize_prompt_words(text: str) -> Set[str]:
@@ -2645,6 +2694,22 @@ class StrataPipeline:
                     f"{repair_feedback}"
                 )
 
+            j2_logits_processor: Optional[Any] = None
+            if bool(getattr(settings, "enable_j2_type_constrained_decoding", True)):
+                proc_builder = getattr(self.generate_fn, "build_type_logits_processor", None)
+                if callable(proc_builder):
+                    try:
+                        oracle = TypeConstraintOracle(
+                            driver,
+                            normalized_env,
+                            sig_index,
+                            self.lattice,
+                            allowed_modules=scoped_modules,
+                        )
+                        j2_logits_processor = proc_builder(oracle)
+                    except Exception:
+                        j2_logits_processor = None
+
             def _call_j2_generate(
                 u_msg: str,
                 s_msg: str,
@@ -2666,6 +2731,8 @@ class StrataPipeline:
                         extra_g["temperature"] = float(temperature)
                     if seed is not None and ("seed" in sig_g.parameters or has_varkw):
                         extra_g["seed"] = int(seed)
+                    if j2_logits_processor is not None and ("logits_processor" in sig_g.parameters or has_varkw):
+                        extra_g["logits_processor"] = j2_logits_processor
                     if extra_g:
                         return self.generate_fn(u_msg, None, s_msg, **extra_g)
                 except (TypeError, ValueError):
@@ -3237,6 +3304,7 @@ class StrataPipeline:
         eff_max_repair = self.max_repair_turns if self.has_llm else 0
         repair_feedback: Optional[str] = None
         under_spec_repairs = 0
+        entailment_retried = False
 
         unit_carriers_for_ret = (
             self.prerequisite_graph.unit_carrier_heads
@@ -3266,6 +3334,34 @@ class StrataPipeline:
         coercion_count = 0
         j1_failure: Optional[PipelineRunResult] = None
 
+        dyn_few_shot: Optional[List[Dict[str, str]]] = None
+        if (
+            self.has_llm
+            and bool(getattr(settings, "enable_dynamic_few_shot", True))
+            and int(getattr(settings, "dynamic_few_shot_k", 2) or 0) > 0
+            and not is_open_context_task
+        ):
+            bank = getattr(self, "_exemplar_bank", None)
+            if bank is None:
+                try:
+                    bank = UniverseExemplarBank.from_universe(
+                        self.morphisms,
+                        self.lattice,
+                        embed_fn=getattr(self.retriever, "embed_fn", None),
+                        core_modules=self.core_modules,
+                    )
+                    self._exemplar_bank = bank
+                except Exception:
+                    bank = None
+            if bank is not None:
+                try:
+                    dyn_few_shot = bank.retrieve_few_shot(
+                        prompt,
+                        k=int(getattr(settings, "dynamic_few_shot_k", 2) or 2),
+                    )
+                except Exception:
+                    dyn_few_shot = None
+
         for attempt in range(eff_max_repair + 1):
             t_dec0 = time.perf_counter()
             fe_res = compile_prompt_to_term(
@@ -3281,6 +3377,7 @@ class StrataPipeline:
                 target_var=target_var,
                 return_vars=return_vars,
                 repair_feedback=repair_feedback,
+                dynamic_few_shot=dyn_few_shot,
             )
             _add_ms("layer0_decompose_ms", t_dec0)
             warnings_acc.extend(fe_res.warnings)
@@ -3345,6 +3442,28 @@ class StrataPipeline:
                     warnings=warnings_tup,
                     program=program,
                 )
+
+            if not _program_has_grounded_computation(program, set(normalized_env.keys())):
+                if can_retry:
+                    repair_feedback = (
+                        "Constant-only expression rejected under closed-world semantics: "
+                        "no loaded universe operation was invoked and no pre-bound context variable was referenced. "
+                        "Decompose the request into kind='call' step(s) for the requested operation(s) instead of "
+                        "answering directly with bare kind='expr' constants or None."
+                    )
+                    continue
+                j1_failure = PipelineRunResult(
+                    ok=False,
+                    stage_failed="retrieval",
+                    refusal_kind="OUT_OF_UNIVERSE",
+                    error=(
+                        "Program invokes no loaded universe operation and references no pre-bound context variable "
+                        "(ungrounded constant-only expression rejected under closed-world semantics)."
+                    ),
+                    warnings=warnings_tup,
+                    program=program,
+                )
+                break
 
             ret_allowed_modules = (
                 (set(allowed_modules) | {SCHEME_MODULE_NAME})
@@ -3840,6 +3959,19 @@ class StrataPipeline:
                             term_by_id=ent_term_map,
                         )
                         if not ent_ok:
+                            if can_retry and not entailment_retried:
+                                entailment_retried = True
+                                matched_hint = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                                repair_feedback = (
+                                    "Semantic entailment verification rejected the incomplete or mismatched pipeline: "
+                                    + str(ent_reason)
+                                    + "\nDecompose EVERY explicitly requested action clause into its own kind='call' "
+                                    "step using loaded operations (do not drop trailing/middle clauses, and do not "
+                                    "invent operations absent from the universe)."
+                                    + ("\nAvailable operations:\n" + matched_hint if matched_hint else "")
+                                )
+                                _add_ms("layer3_5_entailment_ms", t_ent0)
+                                continue
                             _add_ms("layer3_5_entailment_ms", t_ent0)
                             j1_failure = PipelineRunResult(
                                 ok=False,
@@ -3895,6 +4027,27 @@ class StrataPipeline:
             return j1_failure
 
         # Layer 4/5: Declarative Runtime Setups, Explicit Input Assets & Optional Execution
+        all_deriv_steps = list(_iter_all_steps(chosen.steps))
+        has_universe_morphism = any(s.morphism is not None for s in all_deriv_steps)
+        refs_initial_env = bool(normalized_env) and any(
+            v in normalized_env
+            for s in all_deriv_steps
+            for v in (s.domain_wiring or {}).values()
+        )
+        if not has_universe_morphism and not refs_initial_env:
+            return PipelineRunResult(
+                ok=False,
+                stage_failed="planner",
+                refusal_kind="OUT_OF_UNIVERSE",
+                error=(
+                    "Derivation contains no certified universe morphism and references no pre-bound context variable "
+                    "(ungrounded constant-only plan cannot be certified as CERTIFIED_SMC)."
+                ),
+                warnings=warnings_tup,
+                program=program,
+                derivation=chosen,
+            )
+
         used_mods: List[str] = []
         used_setups: List[Dict[str, Any]] = []
         leaf_steps = list(_iter_leaf_steps(chosen.steps))
