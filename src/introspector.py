@@ -32,19 +32,6 @@ _PRIMITIVE_CARRIERS: Set[str] = {
     "any",
 }
 
-_SKIP_INTERNAL_KWARGS: Set[str] = {
-    "out",
-    "where",
-    "casting",
-    "order",
-    "dtype",
-    "subok",
-    "like",
-    "copy",
-    "signature",
-    "extobj",
-}
-
 
 def _is_json_scalar(val: Any) -> bool:
     if val is None or isinstance(val, (bool, int, float, str)):
@@ -284,7 +271,8 @@ def _make_five_axis_slot(
         "carrier": carrier or "any",
         "typestate": "any",
         "accepted_states": ["any"],
-        "layout": {},
+        "properties": {},
+        "property_polymorphic": False,
         "invariants": [],
         "value_class": value_class,
         "resource_mode": "value",
@@ -318,6 +306,7 @@ def introspect_python_target(
     id_prefix: Optional[str] = None,
     mutation_type: str = "pure",
     max_optional_params: int = 2,
+    skip_kwargs: Optional[Sequence[str]] = None,
     existing_manifest: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """
@@ -394,9 +383,13 @@ def introspect_python_target(
         if mid.lower() in existing_ids_low:
             continue
 
+        skip_set = {str(k).strip() for k in (skip_kwargs or ()) if str(k).strip()}
         raw_params, is_callable = _extract_signature_params_fallback(obj)
         req_params = [p for p in raw_params if p[1]]
-        opt_params = [p for p in raw_params if not p[1] and p[0] not in _SKIP_INTERNAL_KWARGS]
+        opt_params = [
+            p for p in raw_params
+            if not p[1] and not p[0].startswith("_") and p[0] not in skip_set
+        ]
         selected_params = req_params + opt_params[: max(0, int(max_optional_params))]
 
         domain: Dict[str, Dict[str, Any]] = {}

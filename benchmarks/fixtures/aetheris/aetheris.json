@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Aetheris photonic phase-array interferometry SDK: optical bench initialization, cavity locking, phase modulator arming, fringe sweep capture, branch-cut residue unwrapping, Zernike wavefront solving, and .ael LUT export.",
   "is_core": false,
+  "depends_on": [
+    "python_core"
+  ],
   "imports": [
     "python_core"
   ],
@@ -39,6 +42,11 @@
     }
   },
   "top_types": [],
+  "effect_grades": {
+    "hardware_shutdown": "external_io",
+    "io_write": "external_io",
+    "sensor_read": "alloc"
+  },
   "typestates": {
     "module": "aetheris",
     "states": [
@@ -255,15 +263,11 @@
           "carrier": "str",
           "typestate": "aetheris::rack_id",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -277,15 +281,11 @@
           "carrier": "float",
           "typestate": "aetheris::wavelength_nm",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -302,15 +302,10 @@
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "acquire",
@@ -339,15 +334,10 @@
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -359,15 +349,11 @@
           "carrier": "str",
           "typestate": "aetheris::cavity_mode",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -381,15 +367,11 @@
           "carrier": "float",
           "typestate": "aetheris::power_mw",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -406,15 +388,10 @@
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -443,15 +420,10 @@
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -463,15 +435,11 @@
           "carrier": "int",
           "typestate": "aetheris::lane_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -486,15 +454,11 @@
           "carrier": "float",
           "typestate": "aetheris::vpi_volts",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -511,15 +475,10 @@
           "carrier": "ModulatorBank",
           "typestate": "aetheris::modulator_armed",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -548,15 +507,10 @@
           "carrier": "ModulatorBank",
           "typestate": "aetheris::modulator_armed",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -568,15 +522,11 @@
           "carrier": "float",
           "typestate": "aetheris::span_pm",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -591,15 +541,11 @@
           "carrier": "int",
           "typestate": "aetheris::frames",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -616,15 +562,11 @@
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -653,15 +595,11 @@
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -673,15 +611,11 @@
           "carrier": "str",
           "typestate": "aetheris::branch_cut",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -698,15 +632,11 @@
           "carrier": "PhaseField",
           "typestate": "aetheris::residues_unwrapped",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -735,15 +665,11 @@
           "carrier": "PhaseField",
           "typestate": "aetheris::residues_unwrapped",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -755,15 +681,11 @@
           "carrier": "int",
           "typestate": "aetheris::zernike_order",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -780,15 +702,10 @@
           "carrier": "WavefrontModel",
           "typestate": "aetheris::wavefront_solved",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -817,15 +734,10 @@
           "carrier": "WavefrontModel",
           "typestate": "aetheris::wavefront_solved",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -837,15 +749,11 @@
           "carrier": "str",
           "typestate": "aetheris::lut_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -861,15 +769,11 @@
           "carrier": "str",
           "typestate": "aetheris::lut_exported",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -900,15 +804,10 @@
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -922,15 +821,11 @@
           "carrier": "float",
           "typestate": "aetheris::drift_readout",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -961,15 +856,11 @@
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -983,15 +874,10 @@
           "carrier": "ContrastAudit",
           "typestate": "aetheris::contrast_audited",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1020,15 +906,10 @@
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "release",
@@ -1060,15 +941,10 @@
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1080,15 +956,11 @@
           "carrier": "float",
           "typestate": "aetheris::shroud_target_k",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -1105,15 +977,10 @@
           "carrier": "LockedCavity",
           "typestate": "aetheris::cavity_locked",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1142,15 +1009,11 @@
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1162,15 +1025,11 @@
           "carrier": "str",
           "typestate": "aetheris::raw_csv_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -1186,15 +1045,11 @@
           "carrier": "str",
           "typestate": "aetheris::raw_csv_dumped",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -1225,15 +1080,11 @@
           "carrier": "str",
           "typestate": "aetheris::rack_id",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -1249,15 +1100,10 @@
           "carrier": "LegacyBench",
           "typestate": "aetheris::legacy_bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1286,15 +1132,11 @@
           "carrier": "FringeStack",
           "typestate": "aetheris::fringe_captured",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 3,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1308,15 +1150,10 @@
           "carrier": "CoarseEstimate",
           "typestate": "aetheris::phase_preview",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1345,15 +1182,10 @@
           "carrier": "OpticalBench",
           "typestate": "aetheris::bench_mounted",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1367,15 +1199,10 @@
           "carrier": "BenchDraft",
           "typestate": "aetheris::laser_coarse_tuned",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",

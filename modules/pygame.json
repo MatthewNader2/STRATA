@@ -3,6 +3,12 @@
   "version": "1.1.0",
   "description": "2D game loops, rendering surfaces, geometry, event handling, timers, sound, and collision morphisms.",
   "is_core": false,
+  "aliases": [
+    "sdl"
+  ],
+  "depends_on": [
+    "python_core"
+  ],
   "imports": [
     "python_core"
   ],
@@ -232,6 +238,16 @@
     "initial_state": null,
     "terminal_states": []
   },
+  "runtime_setup": {
+    "env_vars": {
+      "SDL_VIDEODRIVER": "dummy",
+      "SDL_AUDIODRIVER": "dummy"
+    },
+    "pre_exec_hooks": [
+      "pygame.sysfont.initsysfonts"
+    ],
+    "notes": "Headless SDL display/audio drivers and read-only sysfont index preload."
+  },
   "morphisms": [
     {
       "morphism_id": "PYGAME_INIT",
@@ -248,17 +264,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -318,17 +332,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -342,18 +354,15 @@
           "carrier": "surface",
           "typestate": "pygame::display_surface",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
             "shape": [
               "W",
               "H"
             ],
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -389,15 +398,11 @@
           "carrier": "str",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -411,15 +416,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -448,15 +449,10 @@
           "carrier": "surface",
           "typestate": "pygame::display_surface",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -470,15 +466,10 @@
           "carrier": "surface",
           "typestate": "pygame::display_surface",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -508,15 +499,10 @@
           "carrier": "clock",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -545,15 +531,10 @@
           "carrier": "clock",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -565,15 +546,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -588,15 +565,11 @@
           "carrier": "int",
           "typestate": "pygame::time_delta",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -626,15 +599,11 @@
           "carrier": "int",
           "typestate": "pygame::time_stamp",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -663,15 +632,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -685,15 +650,11 @@
           "carrier": "int",
           "typestate": "pygame::time_delta",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -723,17 +684,14 @@
           "carrier": "list",
           "typestate": "pygame::event_queue",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -770,15 +728,10 @@
           "carrier": "event",
           "typestate": "pygame::event_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -815,15 +768,11 @@
           "carrier": "tuple",
           "typestate": "pygame::key_map",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -860,17 +809,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -900,17 +847,15 @@
           "carrier": "Tuple[bool, bool, bool]",
           "typestate": "pygame::mouse_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -939,15 +884,10 @@
           "carrier": "event",
           "typestate": "pygame::event_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -959,15 +899,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -981,15 +917,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1018,17 +950,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1042,15 +972,10 @@
           "carrier": "surface",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1079,15 +1004,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1099,17 +1019,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1123,15 +1041,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1146,7 +1059,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -1168,15 +1084,10 @@
             "modified",
             "initialized"
           ],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1188,15 +1099,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1208,17 +1114,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1232,15 +1136,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1255,7 +1154,10 @@
       "mutation_type": "io",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "dest_surface"
       }
     },
@@ -1273,15 +1175,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1295,15 +1192,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1332,15 +1224,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1354,15 +1241,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1391,15 +1273,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1413,15 +1290,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1450,15 +1322,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1472,17 +1339,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1511,15 +1376,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1531,15 +1392,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1551,15 +1408,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1571,15 +1424,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1593,15 +1442,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1630,15 +1474,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1650,15 +1489,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1670,15 +1505,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1692,15 +1523,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1729,15 +1555,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1749,15 +1570,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1769,15 +1586,11 @@
           "carrier": "int",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1791,15 +1604,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1828,15 +1636,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1848,15 +1651,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1870,15 +1668,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1907,15 +1701,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1927,17 +1716,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1951,15 +1738,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1988,15 +1771,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2008,17 +1786,14 @@
           "carrier": "list",
           "typestate": "pygame::geometry_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2032,15 +1807,11 @@
           "carrier": "int",
           "typestate": "pygame::index_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2069,15 +1840,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2089,15 +1855,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2111,15 +1872,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2148,15 +1904,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2168,17 +1919,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2192,15 +1941,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2229,15 +1973,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2249,17 +1988,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2271,15 +2008,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2293,15 +2025,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2316,7 +2043,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2334,15 +2064,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2354,17 +2079,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2376,17 +2099,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2398,15 +2119,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2420,15 +2137,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2443,7 +2155,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2461,15 +2176,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2481,17 +2191,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2503,17 +2211,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2525,17 +2231,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2547,15 +2251,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2570,15 +2270,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2593,7 +2288,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2611,15 +2309,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2631,17 +2324,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2653,15 +2344,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2673,17 +2360,14 @@
           "carrier": "list",
           "typestate": "pygame::coordinate_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2695,15 +2379,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2718,15 +2398,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2741,7 +2416,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2759,15 +2437,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2779,17 +2452,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2801,17 +2472,14 @@
           "carrier": "list",
           "typestate": "pygame::coordinate_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2825,15 +2493,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2848,7 +2511,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2866,15 +2532,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2886,17 +2547,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2908,15 +2567,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2930,15 +2584,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2953,7 +2602,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -2971,15 +2623,10 @@
           "carrier": "surface",
           "typestate": "pygame::display_surface",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2993,15 +2640,11 @@
           "carrier": "bool",
           "typestate": "pygame::flushed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3037,15 +2680,10 @@
           "carrier": "surface",
           "typestate": "pygame::display_surface",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3057,17 +2695,14 @@
           "carrier": "list",
           "typestate": "pygame::geometry_list",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3081,15 +2716,11 @@
           "carrier": "bool",
           "typestate": "pygame::flushed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3126,15 +2757,11 @@
           "carrier": "bool",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3170,15 +2797,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3216,15 +2839,11 @@
           "carrier": "str",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3236,15 +2855,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3256,15 +2871,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3277,15 +2888,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3300,15 +2907,10 @@
           "carrier": "font",
           "typestate": "pygame::font_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3344,15 +2946,10 @@
           "carrier": "font",
           "typestate": "pygame::font_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3364,15 +2961,11 @@
           "carrier": "str",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3384,15 +2977,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3405,17 +2994,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3429,15 +3016,10 @@
           "carrier": "surface",
           "typestate": "pygame::rendered",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3466,15 +3048,11 @@
           "carrier": "str",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3488,15 +3066,10 @@
           "carrier": "surface",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3525,15 +3098,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3545,15 +3113,11 @@
           "carrier": "str",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3567,15 +3131,11 @@
           "carrier": "bool",
           "typestate": "pygame::flushed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3604,15 +3164,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3625,15 +3181,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3646,15 +3198,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3667,15 +3215,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3690,15 +3234,11 @@
           "carrier": "bool",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3734,15 +3274,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3780,15 +3316,11 @@
           "carrier": "str",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3802,15 +3334,10 @@
           "carrier": "sound",
           "typestate": "pygame::sound_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3839,15 +3366,10 @@
           "carrier": "sound",
           "typestate": "pygame::sound_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3859,15 +3381,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3882,15 +3400,10 @@
           "carrier": "channel",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3919,15 +3432,10 @@
           "carrier": "sound",
           "typestate": "pygame::sound_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3941,15 +3449,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3978,15 +3482,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3998,7 +3498,8 @@
           "carrier": "Callable[..., Any]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4012,15 +3513,10 @@
           "carrier": "State",
           "typestate": "pygame::terminated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4049,7 +3545,8 @@
           "carrier": "Callable[..., Any]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4063,15 +3560,10 @@
           "carrier": "event",
           "typestate": "pygame::event_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4083,15 +3575,11 @@
           "carrier": "bool",
           "typestate": "pygame::flushed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4120,15 +3608,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4140,17 +3623,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4164,15 +3645,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4201,15 +3677,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4221,15 +3692,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4241,15 +3708,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4263,15 +3726,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4300,15 +3758,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4320,15 +3773,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4342,15 +3791,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4379,15 +3823,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4399,15 +3838,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4419,15 +3854,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4441,15 +3872,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4478,15 +3904,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4498,17 +3919,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4522,15 +3941,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4559,15 +3973,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4579,15 +3988,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4601,15 +4006,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4638,15 +4038,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4658,15 +4053,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4680,15 +4070,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4717,15 +4102,11 @@
           "carrier": "float",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4737,15 +4118,11 @@
           "carrier": "float",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4759,15 +4136,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4796,15 +4168,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4816,15 +4183,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4838,15 +4200,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4875,15 +4232,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4895,15 +4247,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4917,15 +4264,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4954,15 +4296,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4974,15 +4311,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4996,15 +4329,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5033,15 +4361,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5055,15 +4378,11 @@
           "carrier": "float",
           "typestate": "pygame::scalar_magnitude",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5092,15 +4411,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5114,15 +4428,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5151,15 +4460,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5171,15 +4475,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5193,15 +4493,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5230,15 +4525,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5250,15 +4540,10 @@
           "carrier": "vector2",
           "typestate": "pygame::vector_cartesian",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5272,15 +4557,11 @@
           "carrier": "float",
           "typestate": "pygame::scalar_magnitude",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5309,15 +4590,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5329,15 +4606,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5349,15 +4622,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5369,15 +4638,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5392,15 +4657,10 @@
           "carrier": "color",
           "typestate": "pygame::color_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5429,15 +4689,10 @@
           "carrier": "color",
           "typestate": "pygame::color_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5449,15 +4704,10 @@
           "carrier": "color",
           "typestate": "pygame::color_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5469,15 +4719,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5491,15 +4737,10 @@
           "carrier": "color",
           "typestate": "pygame::color_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5529,15 +4770,10 @@
           "carrier": "sprite",
           "typestate": "pygame::sprite_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5567,15 +4803,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5604,15 +4835,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5624,15 +4850,10 @@
           "carrier": "sprite",
           "typestate": "pygame::sprite_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5646,15 +4867,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5683,15 +4899,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5705,15 +4916,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5742,15 +4948,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5762,15 +4963,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5784,15 +4980,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5807,7 +4998,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -5825,15 +5019,10 @@
           "carrier": "sprite",
           "typestate": "pygame::sprite_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5845,15 +5034,10 @@
           "carrier": "sprite",
           "typestate": "pygame::sprite_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5867,15 +5051,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5904,15 +5084,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5924,15 +5099,10 @@
           "carrier": "group",
           "typestate": "pygame::group_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5944,15 +5114,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5964,15 +5130,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -5986,15 +5148,11 @@
           "carrier": "dict",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6023,15 +5181,10 @@
           "carrier": "sprite",
           "typestate": "pygame::sprite_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6045,15 +5198,11 @@
           "carrier": "bool",
           "typestate": "pygame::closed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6082,15 +5231,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6102,15 +5246,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6125,15 +5265,10 @@
           "carrier": "mask",
           "typestate": "pygame::mask_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6162,15 +5297,10 @@
           "carrier": "mask",
           "typestate": "pygame::mask_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6182,15 +5312,10 @@
           "carrier": "mask",
           "typestate": "pygame::mask_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6202,17 +5327,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6226,15 +5349,11 @@
           "carrier": "object",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6263,15 +5382,11 @@
           "carrier": "str",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6285,15 +5400,11 @@
           "carrier": "bool",
           "typestate": "pygame::initialized",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6322,15 +5433,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6343,15 +5450,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6366,15 +5469,11 @@
           "carrier": "bool",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6403,15 +5502,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6426,15 +5521,11 @@
           "carrier": "bool",
           "typestate": "pygame::closed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6463,15 +5554,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6486,15 +5573,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6523,15 +5606,11 @@
           "carrier": "bool",
           "typestate": "pygame::loop_condition",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6546,15 +5625,11 @@
           "carrier": "bool",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6583,15 +5658,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6605,15 +5676,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6642,15 +5709,10 @@
           "carrier": "sound",
           "typestate": "pygame::sound_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6662,15 +5724,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6684,15 +5742,10 @@
           "carrier": "sound",
           "typestate": "pygame::sound_handle",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6721,15 +5774,11 @@
           "carrier": "bool",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6743,15 +5792,11 @@
           "carrier": "bool",
           "typestate": "pygame::logical_state",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6780,17 +5825,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6804,15 +5847,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6841,15 +5880,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6863,15 +5897,11 @@
           "carrier": "bool",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6900,15 +5930,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -6920,17 +5945,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6942,17 +5965,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6964,17 +5985,15 @@
           "carrier": "Tuple[int, int]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               2
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 2
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -6986,15 +6005,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7009,15 +6024,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -7032,7 +6042,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -7050,15 +6063,10 @@
           "carrier": "surface",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -7070,17 +6078,15 @@
           "carrier": "Tuple[int, int, int]",
           "typestate": "pygame::rgb_color",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               3
             ],
             "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
             "length": 3
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7092,15 +6098,10 @@
           "carrier": "rect",
           "typestate": "pygame::geometry",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7112,15 +6113,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7132,15 +6129,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7152,15 +6145,11 @@
           "carrier": "int",
           "typestate": "pygame::dimensions",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7175,15 +6164,10 @@
           "carrier": "surface",
           "typestate": "pygame::modified",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -7198,7 +6182,10 @@
       "mutation_type": "pure",
       "is_context_manager": false,
       "polymorphic_propagation": {
+        "preserves_properties": false,
         "preserves_typestate": true,
+        "preserves_semantics": false,
+        "preserves_nominal": false,
         "source_slot": "surface"
       }
     },
@@ -7216,15 +6203,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7236,15 +6219,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7256,15 +6235,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7279,15 +6254,11 @@
           "carrier": "bool",
           "typestate": "pygame::active",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7316,15 +6287,10 @@
           "carrier": "event",
           "typestate": "pygame::event_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7338,15 +6304,11 @@
           "carrier": "bool",
           "typestate": "pygame::flushed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7375,15 +6337,11 @@
           "carrier": "int",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7395,15 +6353,11 @@
           "carrier": "dict",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -7418,15 +6372,10 @@
           "carrier": "event",
           "typestate": "pygame::event_object",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7455,15 +6404,11 @@
           "carrier": "float",
           "typestate": "pygame::time_delta",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7475,15 +6420,11 @@
           "carrier": "float",
           "typestate": "pygame::configuration",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -7495,7 +6436,8 @@
           "carrier": "Callable[..., Any]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -7509,15 +6451,11 @@
           "carrier": "float",
           "typestate": "pygame::time_delta",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -7532,18 +6470,5 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
-  ],
-  "runtime_setup": {
-    "env_vars": {
-      "SDL_VIDEODRIVER": "dummy",
-      "SDL_AUDIODRIVER": "dummy"
-    },
-    "pre_exec_hooks": [
-      "pygame.sysfont.initsysfonts"
-    ],
-    "notes": "Headless SDL display/audio drivers and read-only sysfont index preload."
-  },
-  "aliases": [
-    "sdl"
   ]
 }

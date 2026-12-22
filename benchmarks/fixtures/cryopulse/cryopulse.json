@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "CryoPulse cryogenic dilution-refrigerator telemetry, SQUID flux sampling, quadrature IQ demodulation, TLS defect noise quenching, pi-pulse schedule compilation, and binary cryo-manifest export morphisms.",
   "is_core": false,
+  "depends_on": [
+    "python_core"
+  ],
   "imports": [
     "python_core"
   ],
@@ -27,6 +30,10 @@
     }
   },
   "top_types": [],
+  "effect_grades": {
+    "io_write": "external_io",
+    "lifecycle_close": "mutating"
+  },
   "typestates": {
     "module": "cryopulse",
     "states": [
@@ -200,15 +207,11 @@
           "carrier": "str",
           "typestate": "cryopulse::chamber_tag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -222,15 +225,11 @@
           "carrier": "float",
           "typestate": "cryopulse::millikelvin_setpoint",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -247,15 +246,10 @@
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "acquire",
@@ -284,15 +278,10 @@
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -304,15 +293,11 @@
           "carrier": "str",
           "typestate": "cryopulse::rail_id",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -326,15 +311,11 @@
           "carrier": "float",
           "typestate": "cryopulse::bias_current_ua",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -351,15 +332,10 @@
           "carrier": "FluxChannel",
           "typestate": "cryopulse::coil_energized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -388,15 +364,10 @@
           "carrier": "FluxChannel",
           "typestate": "cryopulse::coil_energized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -408,15 +379,11 @@
           "carrier": "int",
           "typestate": "cryopulse::window_ns",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -431,15 +398,11 @@
           "carrier": "int",
           "typestate": "cryopulse::shot_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -456,15 +419,11 @@
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -493,15 +452,11 @@
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -513,15 +468,11 @@
           "carrier": "float",
           "typestate": "cryopulse::lo_frequency_ghz",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0"
           ],
@@ -538,15 +489,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -575,15 +522,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -595,15 +538,11 @@
           "carrier": "float",
           "typestate": "cryopulse::damping_coeff",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0",
             "lt:1"
@@ -621,15 +560,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::tls_quenched",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -658,15 +593,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::tls_quenched",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -678,15 +609,11 @@
           "carrier": "float",
           "typestate": "cryopulse::fidelity_target",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [
             "gt:0",
             "lt:1"
@@ -704,15 +631,10 @@
           "carrier": "PulseProgram",
           "typestate": "cryopulse::pulse_compiled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "acquire",
@@ -741,15 +663,10 @@
           "carrier": "PulseProgram",
           "typestate": "cryopulse::pulse_compiled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "release",
@@ -761,15 +678,11 @@
           "carrier": "str",
           "typestate": "cryopulse::manifest_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [
             "non_empty"
           ],
@@ -785,15 +698,11 @@
           "carrier": "str",
           "typestate": "cryopulse::manifest_emitted",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -824,15 +733,10 @@
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -846,15 +750,11 @@
           "carrier": "float",
           "typestate": "cryopulse::temperature_readout",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -883,15 +783,11 @@
           "carrier": "SquidTrace",
           "typestate": "cryopulse::trace_sampled",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -905,15 +801,10 @@
           "carrier": "CryoAudit",
           "typestate": "cryopulse::snr_audited",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -942,15 +833,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_demodulated",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -964,15 +851,11 @@
           "carrier": "IQLattice",
           "typestate": "cryopulse::iq_gain_normalized",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 2,
-            "shape": null,
-            "dtype": "complex128",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "complex128"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1001,15 +884,10 @@
           "carrier": "CryoVessel",
           "typestate": "cryopulse::vessel_chilled",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "release",

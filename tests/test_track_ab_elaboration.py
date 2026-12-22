@@ -96,7 +96,8 @@ def test_bfcl_items_enum_and_canonicalization() -> None:
     assert dom["preferences"]["enum_values"] == ["pet_friendly", "gym"]
 
     assert _canonicalize_enum_value(["pet friendly"], ["pet_friendly", "gym"]) == ["pet_friendly"]
-    assert _canonicalize_enum_value(["guitar"], ["Guitars", "Violins"]) == ["Guitars"]
+    assert _canonicalize_enum_value(["guitars"], ["Guitars", "Violins"]) == ["Guitars"]
+    assert _canonicalize_enum_value(["guitar"], ["Guitars", "Violins"]) == ["guitar"]
     assert _canonicalize_enum_value(["Child", "adult"], ["child", "adult"]) == ["child", "adult"]
 
 
@@ -212,8 +213,8 @@ def test_lowerer_omits_optional_none_kwargs_and_coerces_axis() -> None:
 def test_dynamic_and_void_coercion_soundness() -> None:
     lat = CarrierLattice(type_parents={"ndarray": {"any"}, "DataFrame": {"any"}}, top_types=["any"])
     cg = CoercionSubcategory.build([], lat)
-    dyn = ObjectSignature(carrier="any", rank_polymorphic=True, is_dynamic=True)
-    strict_arr = ObjectSignature(carrier="ndarray", rank=2, dtype="float64", typestate="numpy::ndarray_generic")
+    dyn = ObjectSignature(carrier="any", property_polymorphic=True, is_dynamic=True)
+    strict_arr = ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 2)), typestate="numpy::ndarray_generic")
     loose_df = ObjectSignature(carrier="DataFrame", typestate="any")
 
     assert not signatures_unify(dyn, strict_arr, lat)
@@ -343,7 +344,7 @@ def test_bidirectional_elaborator_end_to_end_and_hole_splicing() -> None:
     )
     res_pipe = pipe.run(
         "Compute the mean of array a into y when non-empty.",
-        initial_env={"a": ObjectSignature(carrier="ndarray", typestate="numpy::nd_tensor", rank=1, dtype="float64")},
+        initial_env={"a": ObjectSignature(carrier="ndarray", typestate="numpy::nd_tensor", properties=(("dtype", "float64"), ("rank", 1)))},
         target_var="y",
         synthesis_mode="elaboration",
     )
@@ -411,7 +412,14 @@ def test_unified_list_enum_planner_and_isotropic_tuple() -> None:
 
 def test_gamma0_non_clobbering_and_annotation_scope_soundness() -> None:
     cu = _compiled_universe()
-    elab = StrataPipeline.from_compiled_universe(cu, has_llm=False)._ensure_elaborator()
+    pipe_el = StrataPipeline.from_compiled_universe(cu, has_llm=False)
+    elab = BidirectionalElaborator(
+        pipe_el._ensure_signature_index(),
+        pipe_el.coercion_graph,
+        pipe_el.lattice,
+        unit_algebra=pipe_el.unit_algebra,
+        retriever=pipe_el.retriever,
+    )
 
     # Single-var overwrite before read -> INPUT_VAR_CLOBBERED
     r_clob = elab.elaborate_and_verify(

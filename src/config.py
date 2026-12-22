@@ -144,6 +144,7 @@ class StrataSettings(BaseSettings):
     logs_dir: Optional[Path] = None
     models_dir: Optional[Path] = None
     rerankers_dir: Optional[Path] = None
+    decision_models_dir: Optional[Path] = None
 
     # Sandbox
     sandbox_enabled: bool = Field(default=True, description="Whether sandbox execution isolation is enabled.")
@@ -158,12 +159,43 @@ class StrataSettings(BaseSettings):
     embedder_task: Optional[str] = Field(default=None, description="Optional SentenceTransformer default task prompt name.")
     llm_model: Optional[str] = Field(default=None, description="Configured GGUF LLM model identifier.")
     reranker_model: Optional[str] = Field(default=None, description="Configured neural reranker identifier.")
+    reranker_cascade_model: Optional[str] = Field(
+        default=None,
+        description="Optional Stage-2 cascade decision/reranker model (e.g. 'valen-decision-1.5-2b') invoked only in the uncertainty band.",
+    )
+    reranker_cascade_band: str = Field(
+        default="auto",
+        description="Uncertainty escalation band for cascade reranking: 'auto' (dynamically calibrated via split-conformal quantiles) or explicit 'low,high' (e.g. '0.50,0.75').",
+    )
+    decision_model: Optional[str] = Field(
+        default=None,
+        description="Optional dedicated System-One decision model (e.g. 'valen-decision-1.5-2b') wired into native STRATA decision roles without replacing the Layer-1 cross-encoder.",
+    )
+    decision_roles: str = Field(
+        default="choice,entailment",
+        description="Comma-separated native STRATA decision roles enabled when decision_model is set: subset of {choice, entailment, slots}.",
+    )
+    decision_entailment_threshold: float = Field(
+        default=0.5,
+        ge=0.05,
+        le=0.95,
+        description="Calibrated probability midpoint for decision-model Layer-3.5 binary entailment verification.",
+    )
+    decision_slot_confidence: float = Field(
+        default=0.75,
+        ge=0.5,
+        le=0.99,
+        description="Confidence threshold for optional Layer-1.5 bool/enum decision-model slot binding (abstains to LLM below threshold).",
+    )
     use_reranker: bool = Field(default=False, description="Whether neural reranking is explicitly forced on/off.")
-    preferred_embedders: List[str] = Field(default_factory=list, description="Optional preference order for embedder discovery.")
+    preferred_embedders: List[str] = Field(
+        default_factory=lambda: ["jina-embeddings-v5-text-nano", "embeddinggemma-300m"],
+        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL).",
+    )
     preferred_llms: List[str] = Field(default_factory=list, description="Optional preference order for LLM discovery.")
     preferred_rerankers: List[str] = Field(default_factory=list, description="Optional preference order for reranker discovery.")
-    llm_context_length: int = Field(default=4096, ge=512)
-    llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    llm_context_length: int = Field(default=16384, ge=512)
+    llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     llm_top_p: float = Field(default=0.95, ge=0.0, le=1.0)
     llm_repeat_penalty: float = Field(default=1.1, ge=0.5, le=2.0)
     llm_max_tokens: int = Field(default=1024, ge=64)
@@ -177,9 +209,29 @@ class StrataSettings(BaseSettings):
         default=True,
         description="Enable flash attention in GGUF runtime when supported.",
     )
+    llm_kv_cache_type: str = Field(
+        default="q8_0",
+        description="KV-cache quantization for llama.cpp ('f16', 'q8_0', 'q4_0'). With flash_attn=True, 'q8_0' cuts KV VRAM by ~2x with negligible perplexity impact.",
+    )
+    llm_dynamic_context: bool = Field(
+        default=True,
+        description="Automatically fit the largest GPU-resident context up to llm_context_length (keeping n_gpu_layers=-1 whenever possible without CPU spill).",
+    )
     llm_disable_thinking: bool = Field(
         default=True,
         description="Suppress chain-of-thought reasoning blocks for low-latency structured synthesis.",
+    )
+    llm_schema_decode_mode: str = Field(
+        default="three_pass_fallback",
+        description="Structured JSON decoding mode: 'three_pass_fallback' (default: 2-unconstrained + GBNF ladder) or 'direct_gbnf' (opt-in single-pass GBNF).",
+    )
+    binder_grounding_mode: str = Field(
+        default="schema_aware",
+        description="Stage-2 SchemaGroundedBinder grounding mode: 'schema_aware' (default: plain bool GBNF + closed-enum/schema-documented grounding), 'schema_aware_estimated' (allows valid omitted required scalars), or 'legacy_strict' (boolean evidence-span wrapper + strict literal grounding).",
+    )
+    choice_scorer_mode: str = Field(
+        default="auto",
+        description="Layer-3 choice scorer backend: 'auto' (prefer loaded Layer-1 reranker, fallback to Profile O LLM logprobs), 'reranker', 'llm' (legacy Profile O), or 'none' (legacy Profile E).",
     )
     embedding_cache_path: Optional[Path] = Field(
         default=None,
@@ -210,6 +262,10 @@ class StrataSettings(BaseSettings):
         ge=1,
         description="Reciprocal Rank Fusion constant combining dense and BM25 rankings.",
     )
+    retrieval_rrf_dense_weight_mode: str = Field(
+        default="auto",
+        description="RRF dense-to-BM25 weighting mode: 'auto' (dynamically derived from self-calibrated embedder separation), 'uniform' (legacy 1:1), or 'dense_2_1'.",
+    )
     ood_dense_threshold: float = Field(
         default=0.38,
         ge=0.0,
@@ -226,7 +282,21 @@ class StrataSettings(BaseSettings):
         default=0.55,
         ge=0.0,
         le=1.0,
-        description="Calibrated H_0 out-of-universe minimum reranker probability floor.",
+        description="Fallback H_0 out-of-universe minimum reranker probability floor when auto-calibration is skipped.",
+    )
+    conformal_alpha: float = Field(
+        default=0.05,
+        gt=0.0,
+        lt=0.5,
+        description="Target finite-sample split-conformal significance level alpha for universe self-calibrated H_0 gating.",
+    )
+    enable_auto_conformal_calibration: bool = Field(
+        default=True,
+        description="Automatically self-calibrate dense and reranker H_0 thresholds from loaded universe signatures via split-conformal quantiles.",
+    )
+    enable_dynamic_small_universe_calibration: bool = Field(
+        default=True,
+        description="Automatically transfer or self-calibrate dense H_0 thresholds on small (<5 non-core) universes.",
     )
     mdl_coercion_weight: float = Field(
         default=0.25,
@@ -237,6 +307,10 @@ class StrataSettings(BaseSettings):
     enable_prerequisite_planning: bool = Field(
         default=True,
         description="Opt-in bounded same-module stateful prerequisite planning fallback.",
+    )
+    enable_local_schema_provider: bool = Field(
+        default=True,
+        description="Probe read-only local asset headers/tables/keys before Layer-2 planning for gradual dependent typing.",
     )
     enable_stage1_preretrieval: bool = Field(
         default=False,
@@ -270,7 +344,7 @@ class StrataSettings(BaseSettings):
         le=4,
         description="Maximum hop depth for opt-in bounded stateful prerequisite search.",
     )
-    max_coercion_hops: int = Field(default=3, ge=0, le=8)
+    max_coercion_hops: int = Field(default=4, ge=0, le=8)
     ambiguity_temperature: float = Field(default=0.10, gt=0.0)
     ambiguity_entropy_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
     ambiguity_margin_threshold: float = Field(default=0.15, ge=0.0, le=1.0)
@@ -339,14 +413,167 @@ class StrataSettings(BaseSettings):
             self.models_dir = self.project_root / "models"
         if self.rerankers_dir is None:
             self.rerankers_dir = (self.models_dir or (self.project_root / "models")) / "rerankers"
+        if self.decision_models_dir is None:
+            self.decision_models_dir = (self.models_dir or (self.project_root / "models")) / "decision_models"
 
 
 settings = StrataSettings()
+
+
+def effective_allow_estimated_scalars(
+    override: Optional[bool] = None,
+    target_settings: Any = None,
+) -> bool:
+    """Resolve whether model-estimated required scalars are allowed (never permits external_asset fabrication)."""
+    if override is not None:
+        return bool(override)
+    st = settings if target_settings is None else target_settings
+    return bool(getattr(st, "allow_model_estimated_scalars", False)) or (
+        str(getattr(st, "binder_grounding_mode", "schema_aware") or "").strip().lower()
+        == "schema_aware_estimated"
+    )
+
+
+VALID_DECISION_ROLES: Tuple[str, ...] = ("choice", "entailment", "slots")
+
+
+def parse_decision_roles(raw: Optional[str]) -> set[str]:
+    """Parse comma-separated native decision model roles from `VALID_DECISION_ROLES`."""
+    if raw is None:
+        return set()
+    tokens = [tok.strip().lower() for tok in str(raw).split(",") if tok.strip()]
+    unknown = [tok for tok in tokens if tok not in VALID_DECISION_ROLES]
+    if unknown:
+        raise ValueError(
+            f"Unknown decision role(s): {unknown}. Valid roles are {list(VALID_DECISION_ROLES)}."
+        )
+    return set(tokens)
+
+
+def register_strata_runtime_flags(parser: Any) -> None:
+    """Register STRATA layer strategy and calibration override flags on an argparse parser."""
+    parser.add_argument(
+        "--schema-decode-mode",
+        choices=["direct_gbnf", "three_pass_fallback"],
+        default=None,
+        help="Structured JSON decoding mode (default: three_pass_fallback)",
+    )
+    parser.add_argument(
+        "--binder-grounding-mode",
+        choices=["schema_aware", "schema_aware_estimated", "legacy_strict"],
+        default=None,
+        help="Stage-2 parameter binder grounding mode (default: schema_aware)",
+    )
+    parser.add_argument(
+        "--choice-scorer-mode",
+        choices=["auto", "reranker", "decision", "llm", "none"],
+        default=None,
+        help="Layer-3 hom-set tie choice scorer backend (default: auto)",
+    )
+    parser.add_argument(
+        "--decision-model",
+        type=str,
+        default=None,
+        help="Optional dedicated System-One decision model (e.g. valen-decision-1.5-2b) for native decision roles",
+    )
+    parser.add_argument(
+        "--decision-roles",
+        type=str,
+        default=None,
+        help="Comma-separated roles for --decision-model: subset of choice,entailment,slots (default: choice,entailment)",
+    )
+    parser.add_argument(
+        "--reranker-cascade-model",
+        type=str,
+        default=None,
+        help="Optional secondary cascade reranker/decision model (e.g. valen-decision-1.5-2b)",
+    )
+    parser.add_argument(
+        "--reranker-cascade-band",
+        type=str,
+        default=None,
+        help="Cascade uncertainty band ('auto' or 'low,high' such as '0.50,0.75')",
+    )
+    parser.add_argument(
+        "--rrf-dense-weight-mode",
+        choices=["auto", "uniform", "dense_2_1"],
+        default=None,
+        help="RRF dense-to-BM25 weighting mode (default: auto)",
+    )
+    parser.add_argument(
+        "--max-coercion-hops",
+        type=int,
+        default=None,
+        help="Override maximum categorical coercion chain depth (default: 4)",
+    )
+    parser.add_argument(
+        "--elaboration-best-of-k",
+        type=int,
+        default=None,
+        help="Number of diverse candidates sampled and verifier-ranked in J2 elaboration (default: 1)",
+    )
+    parser.add_argument(
+        "--no-small-universe-calibration",
+        action="store_true",
+        default=False,
+        help="Disable dynamic conformal transfer/calibration on small (<5 non-core) universes",
+    )
+
+
+def apply_strata_runtime_flags(args: Any, target_settings: Any = None) -> None:
+    """Apply explicitly passed CLI strategy/calibration flags onto `target_settings`."""
+    st = settings if target_settings is None else target_settings
+    if getattr(args, "schema_decode_mode", None) is not None:
+        st.llm_schema_decode_mode = str(args.schema_decode_mode)
+    if getattr(args, "binder_grounding_mode", None) is not None:
+        st.binder_grounding_mode = str(args.binder_grounding_mode)
+        if str(st.binder_grounding_mode).strip().lower() == "schema_aware_estimated":
+            st.allow_model_estimated_scalars = True
+    if getattr(args, "choice_scorer_mode", None) is not None:
+        st.choice_scorer_mode = str(args.choice_scorer_mode)
+    if getattr(args, "decision_model", None) is not None:
+        st.decision_model = str(args.decision_model).strip() or None
+    if getattr(args, "decision_roles", None) is not None:
+        parse_decision_roles(str(args.decision_roles))
+        st.decision_roles = str(args.decision_roles).strip()
+    if getattr(args, "reranker_cascade_model", None) is not None:
+        st.reranker_cascade_model = str(args.reranker_cascade_model)
+    if getattr(args, "reranker_cascade_band", None) is not None:
+        st.reranker_cascade_band = str(args.reranker_cascade_band)
+    if getattr(args, "rrf_dense_weight_mode", None) is not None:
+        st.retrieval_rrf_dense_weight_mode = str(args.rrf_dense_weight_mode)
+    if getattr(args, "max_coercion_hops", None) is not None:
+        st.max_coercion_hops = max(0, int(args.max_coercion_hops))
+    if getattr(args, "elaboration_best_of_k", None) is not None:
+        st.elaboration_best_of_k = max(1, min(8, int(args.elaboration_best_of_k)))
+    if bool(getattr(args, "no_small_universe_calibration", False)):
+        st.enable_dynamic_small_universe_calibration = False
+
+
+def active_strata_flags_metadata(target_settings: Any = None) -> Dict[str, Any]:
+    """Return active strategy and calibration flag values for telemetry/benchmark logs."""
+    st = settings if target_settings is None else target_settings
+    return {
+        "schema_decode_mode": st.llm_schema_decode_mode,
+        "binder_grounding_mode": st.binder_grounding_mode,
+        "allow_model_estimated_scalars": effective_allow_estimated_scalars(None, st),
+        "choice_scorer_mode": st.choice_scorer_mode,
+        "decision_model": st.decision_model,
+        "decision_roles": st.decision_roles,
+        "reranker_cascade_model": st.reranker_cascade_model,
+        "reranker_cascade_band": st.reranker_cascade_band,
+        "rrf_dense_weight_mode": st.retrieval_rrf_dense_weight_mode,
+        "max_coercion_hops": int(st.max_coercion_hops),
+        "elaboration_best_of_k": int(st.elaboration_best_of_k),
+        "small_universe_calibration": bool(st.enable_dynamic_small_universe_calibration),
+    }
+
 
 PROJECT_ROOT = settings.project_root
 MODULES_DIR = str(settings.modules_dir)
 LOGS_DIR = str(settings.logs_dir)
 MODELS_DIR = str(settings.models_dir)
 RERANKERS_DIR = str(settings.rerankers_dir)
+DECISION_MODELS_DIR = str(settings.decision_models_dir)
 USE_RERANKER = settings.use_reranker
 RERANKER_MODEL = settings.reranker_model

@@ -31,14 +31,21 @@ from rich.table import Table
 
 try:
     from .coercion_graph import CarrierLattice, CoercionSubcategory
-    from .config import MODELS_DIR, PROFILE_SPECS, resolve_profile_spec, settings
+    from .config import (
+        MODELS_DIR,
+        PROFILE_SPECS,
+        apply_strata_runtime_flags,
+        register_strata_runtime_flags,
+        resolve_profile_spec,
+        settings,
+    )
     from .gevr_sandbox import GEVRSandbox
     from .hardware import HardwareProfiler
     from .inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from .language_backend import get_active_language_backend, get_language_backend
     from .log_config import get_logger
     from .profile_adapters import build_strata_pipeline_for_profile
-    from .reranker import LocalReranker, get_available_rerankers
+    from .reranker import build_reranker, get_available_decision_models, get_available_rerankers
     from .schema import ModuleManifest, derive_value_class, get_attr
     from .universe_db import (
         COMPILER_SCHEMA_VERSION,
@@ -51,14 +58,21 @@ try:
     )
 except (ImportError, ValueError):
     from coercion_graph import CarrierLattice, CoercionSubcategory
-    from config import MODELS_DIR, PROFILE_SPECS, resolve_profile_spec, settings
+    from config import (
+        MODELS_DIR,
+        PROFILE_SPECS,
+        apply_strata_runtime_flags,
+        register_strata_runtime_flags,
+        resolve_profile_spec,
+        settings,
+    )
     from gevr_sandbox import GEVRSandbox
     from hardware import HardwareProfiler
     from inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from language_backend import get_active_language_backend, get_language_backend
     from log_config import get_logger
     from profile_adapters import build_strata_pipeline_for_profile
-    from reranker import LocalReranker, get_available_rerankers
+    from reranker import build_reranker, get_available_decision_models, get_available_rerankers
     from schema import ModuleManifest, derive_value_class, get_attr
     from universe_db import (
         COMPILER_SCHEMA_VERSION,
@@ -229,6 +243,8 @@ def cmd_audit(args: argparse.Namespace) -> None:
         type_variances=compiled.type_variances,
         variadic_variances=compiled.variadic_variances,
         formats=compiled.formats,
+        property_schema=getattr(compiled, "property_schema", None),
+        effect_grades=getattr(compiled, "effect_grades", None),
     )
     coercion_graph = CoercionSubcategory.build(compiled.morphisms, lattice)
 
@@ -626,6 +642,12 @@ class StrataShell(cmd.Cmd):
         self._reranker_override = self.use_reranker
         settings.use_reranker = self.use_reranker
         self._pipeline_cache = None
+        if (
+            not self.use_reranker
+            and resolve_profile_spec(self.active_profile).uses_choice_scorer
+            and not getattr(ModelManager.get_instance(), "_llm_logits_all", False)
+        ):
+            self._switch_profile(self.active_profile, verbose=False)
         console.print(f"[bold yellow][*] Neural reranker -> {'ON' if self.use_reranker else 'OFF'}[/bold yellow]")
 
     def do_status(self, _arg: str) -> None:
@@ -635,9 +657,11 @@ class StrataShell(cmd.Cmd):
         embs = _scan_models("embeddings", settings.preferred_embedders, require_dir_only=True)
         llms = _scan_models("llms", settings.preferred_llms)
         rrs = get_available_rerankers()
-        console.print(f"Embedders : {embs}")
-        console.print(f"LLMs      : {llms}")
-        console.print(f"Rerankers : {rrs}")
+        decs = get_available_decision_models()
+        console.print(f"Embedders       : {embs}")
+        console.print(f"LLMs            : {llms}")
+        console.print(f"Rerankers       : {rrs}")
+        console.print(f"Decision Models : {decs} (opt-in via --reranker-model)")
 
     def do_modules(self, _arg: str) -> None:
         counts = Counter(m.module_name for m in self.compiled_universe.morphisms if m.module_name)
@@ -726,7 +750,12 @@ class StrataShell(cmd.Cmd):
         rr_obj = None
         if want_reranker:
             try:
-                rr_obj = LocalReranker.get_shared(model_name_or_path=self.reranker_model, device=self.device)
+                rr_obj = build_reranker(
+                    model_name_or_path=self.reranker_model,
+                    device=self.device,
+                    cascade_model=settings.reranker_cascade_model,
+                    cascade_band=settings.reranker_cascade_band,
+                )
             except Exception:
                 rr_obj = None
 
@@ -735,6 +764,16 @@ class StrataShell(cmd.Cmd):
             (mm.current_profile_name or "", mm.embedder_name or "", mm.llm_name or ""),
             want_reranker,
             self.reranker_model or "",
+            settings.reranker_cascade_model or "",
+            settings.reranker_cascade_band,
+            settings.choice_scorer_mode,
+            settings.retrieval_rrf_dense_weight_mode,
+            settings.binder_grounding_mode,
+            bool(settings.allow_model_estimated_scalars),
+            settings.llm_schema_decode_mode,
+            int(settings.elaboration_best_of_k),
+            bool(settings.enable_dynamic_small_universe_calibration),
+            int(settings.max_coercion_hops),
             self.timeout,
             len(self.compiled_universe.morphisms),
         )
@@ -768,6 +807,7 @@ class StrataShell(cmd.Cmd):
 
 
 def cmd_shell(args: argparse.Namespace) -> None:
+    apply_strata_runtime_flags(args)
     shell = StrataShell(
         db_path=getattr(args, "db", "modules/universe.db"),
         initial_profile=getattr(args, "profile", "0"),
@@ -787,6 +827,7 @@ def cmd_shell(args: argparse.Namespace) -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> None:
+    apply_strata_runtime_flags(args)
     prompt = str(getattr(args, "prompt", "") or "").strip()
     if not prompt:
         console.print("[bold red][!] Prompt must not be empty.[/bold red]")
@@ -887,6 +928,7 @@ def _add_runtime_flags(parser: argparse.ArgumentParser, profile_help: str) -> No
     parser.add_argument("--exec", dest="exec_sandbox", action="store_true", default=False, help="Enable GEVR sandbox execution")
     parser.add_argument("--allow-capabilities", type=str, default="", help="Comma-separated sandbox capabilities (e.g. net.http,fs.read)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_SANDBOX_TIMEOUT, help="Sandbox timeout in seconds")
+    register_strata_runtime_flags(parser)
 
 
 def build_parser() -> argparse.ArgumentParser:

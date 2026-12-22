@@ -3,8 +3,15 @@
   "version": "0.1.0-alpha",
   "description": "Multi-language HTML5 UI component morphisms building upon html_core ambient document tracking.",
   "is_core": false,
-  "aliases": ["html_ui"],
-  "imports": ["html_core"],
+  "aliases": [
+    "html_ui"
+  ],
+  "depends_on": [
+    "html_core"
+  ],
+  "imports": [
+    "html_core"
+  ],
   "types": {},
   "typestates": {
     "module": "html_components",
@@ -22,35 +29,47 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["non_empty"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Card section heading text."
+          "description": "Card section heading text.",
+          "slot_role": "literal_parameter"
         },
         "body": {
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["non_empty"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Card paragraph body text."
+          "description": "Card paragraph body text.",
+          "slot_role": "literal_parameter"
         },
         "theme": {
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
           "default_value": "light",
-          "enum_values": ["light", "dark"],
+          "enum_values": [
+            "light",
+            "dark"
+          ],
           "description": "Theme enum attribute attached to the card article."
         }
       },
@@ -62,7 +81,8 @@
           "description": "Requires an open HTML5 body context."
         }
       ],
-      "mutation_type": "io"
+      "mutation_type": "io",
+      "effects": []
     }
   ]
 }

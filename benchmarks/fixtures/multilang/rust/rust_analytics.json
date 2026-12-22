@@ -3,8 +3,15 @@
   "version": "0.1.0-alpha",
   "description": "Multi-language Rust analytics morphisms operating over rust_core slices and linear buffers.",
   "is_core": false,
-  "aliases": ["rust_stats"],
-  "imports": ["rust_core"],
+  "aliases": [
+    "rust_stats"
+  ],
+  "depends_on": [
+    "rust_core"
+  ],
+  "imports": [
+    "rust_core"
+  ],
   "types": {},
   "typestates": {
     "module": "rust_analytics",
@@ -22,12 +29,16 @@
           "carrier": "RustSlice",
           "typestate": "rust_core::slice_view",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "shared",
+            "traits": [
+              "Debug"
+            ],
+            "alignment": 4
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -38,12 +49,17 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
-          "invariants": ["min=1", "max=100"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=1",
+            "max=100"
+          ],
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "description": "Positive integer scale multiplier."
+          "description": "Positive integer scale multiplier.",
+          "slot_role": "literal_parameter"
         }
       },
       "codomain": {
@@ -51,12 +67,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "i64",
-            "rank_polymorphic": false
+            "dtype": "i64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -64,7 +79,8 @@
           "description": "Scaled i64 sum of slice elements."
         }
       },
-      "mutation_type": "pure"
+      "mutation_type": "pure",
+      "effects": []
     },
     {
       "morphism_id": "RUST_BUF_PUSH_TOTAL",
@@ -77,7 +93,8 @@
           "carrier": "RustBuf",
           "typestate": "rust_core::buf_open",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -88,7 +105,8 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -101,20 +119,28 @@
           "carrier": "RustBuf",
           "typestate": "rust_core::buf_sealed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
             "dtype": "i64",
-            "rank_polymorphic": false
+            "mutability": "mut",
+            "traits": [
+              "Send",
+              "Debug"
+            ],
+            "alignment": 8
           },
-          "invariants": ["non_empty"],
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
           "value_class": "data",
           "resource_mode": "borrow",
           "required": true,
           "description": "In-place sealed RustBuf handle containing the pushed total."
         }
       },
-      "mutation_type": "in_place"
+      "mutation_type": "in_place",
+      "effects": []
     },
     {
       "morphism_id": "RUST_BUF_PRINT_FIRST",
@@ -127,7 +153,8 @@
           "carrier": "RustBuf",
           "typestate": "rust_core::buf_sealed",
           "accepted_states": [],
-          "layout": null,
+          "properties": {},
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -136,7 +163,8 @@
         }
       },
       "codomain": {},
-      "mutation_type": "io"
+      "mutation_type": "io",
+      "effects": []
     }
   ]
 }

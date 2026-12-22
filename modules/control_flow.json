@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Higher-Order Lattice Combinators (Cartesian Closed Category morphisms) for modular, language-agnostic control flow synthesis in STRATA.",
   "is_core": false,
+  "depends_on": [
+    "python_core"
+  ],
   "imports": [
     "python_core"
   ],
@@ -32,15 +35,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "identifier",
           "resource_mode": "value",
@@ -53,15 +52,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "identifier",
           "resource_mode": "value",
@@ -74,15 +69,10 @@
           "carrier": "Callable[..., object]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -97,15 +87,10 @@
           "carrier": "Callable[..., object]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -135,15 +120,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -155,15 +136,10 @@
           "carrier": "Callable[..., R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -177,15 +153,10 @@
           "carrier": "Callable[..., R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -215,15 +186,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -235,15 +202,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -255,15 +218,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -275,15 +234,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -295,15 +250,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -315,15 +266,10 @@
           "carrier": "Callable[..., R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -337,15 +283,10 @@
           "carrier": "Type[C]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -375,15 +316,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -395,15 +332,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -415,15 +347,10 @@
           "carrier": "Callable[[T], R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -435,15 +362,10 @@
           "carrier": "Callable[[T, Callable[[T], R]], R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -455,15 +377,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -477,15 +394,10 @@
           "carrier": "R",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -515,15 +427,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -535,15 +443,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -555,15 +458,10 @@
           "carrier": "Callable[[T], R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -575,15 +473,10 @@
           "carrier": "Callable[[T], List[T]]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -595,15 +488,10 @@
           "carrier": "Callable[[T, List[R]], R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -615,15 +503,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -637,15 +520,10 @@
           "carrier": "R",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -675,15 +553,11 @@
           "carrier": "List[Tuple[Callable[[T], bool], Callable[[T], R]]]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -695,15 +569,10 @@
           "carrier": "Callable[[T], R]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -715,15 +584,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -737,15 +601,10 @@
           "carrier": "R",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -775,15 +634,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -795,15 +650,10 @@
           "carrier": "Callable[[T], List[U]]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -815,15 +665,10 @@
           "carrier": "Callable[[T, U, S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -835,15 +680,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -857,15 +697,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -895,15 +730,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -915,15 +746,10 @@
           "carrier": "Callable[[T], Comparable]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -935,15 +761,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -957,15 +779,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -995,15 +813,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1015,15 +829,10 @@
           "carrier": "Callable[[T], Comparable]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1035,15 +844,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1057,15 +862,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1095,15 +896,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1115,15 +912,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1137,15 +929,11 @@
           "carrier": "List[U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1175,15 +963,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1195,15 +979,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1217,15 +996,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1255,15 +1030,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1275,15 +1046,10 @@
           "carrier": "Callable[[T], List[U]]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1297,15 +1063,11 @@
           "carrier": "List[U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1337,15 +1099,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1357,15 +1115,10 @@
           "carrier": "Callable[[S, T], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1377,15 +1130,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1399,15 +1147,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1437,15 +1180,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1457,15 +1196,11 @@
           "carrier": "List[U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1477,15 +1212,10 @@
           "carrier": "Callable[[T, U], V]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1499,15 +1229,11 @@
           "carrier": "List[V]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1537,15 +1263,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1557,15 +1279,10 @@
           "carrier": "Callable[[T, S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1578,15 +1295,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1600,15 +1312,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1638,15 +1345,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1658,15 +1361,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1678,15 +1377,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1699,15 +1394,10 @@
           "carrier": "Callable[[int, S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1719,15 +1409,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1741,15 +1426,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1779,15 +1459,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1799,15 +1475,10 @@
           "carrier": "Callable[[int, T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1819,15 +1490,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1842,15 +1509,11 @@
           "carrier": "List[U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1880,15 +1543,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1900,15 +1558,10 @@
           "carrier": "Callable[[S], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1920,15 +1573,10 @@
           "carrier": "Callable[[S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1943,15 +1591,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1981,15 +1624,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2001,15 +1639,10 @@
           "carrier": "Callable[[S], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2021,15 +1654,10 @@
           "carrier": "Callable[[S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2042,15 +1670,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2064,15 +1688,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2102,15 +1721,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2122,15 +1736,10 @@
           "carrier": "Callable[[S], S]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2143,15 +1752,10 @@
           "carrier": "Callable[[S], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2165,15 +1769,10 @@
           "carrier": "S",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2203,15 +1802,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2223,15 +1818,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2244,15 +1834,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2265,15 +1850,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2287,15 +1867,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2325,15 +1900,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2345,15 +1916,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2365,15 +1931,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2385,15 +1947,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2405,15 +1962,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2425,15 +1977,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2447,15 +1994,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2485,15 +2027,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2505,15 +2043,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2525,15 +2059,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2545,15 +2074,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2565,15 +2090,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2585,15 +2105,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2605,15 +2120,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2627,15 +2137,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2665,15 +2170,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2686,15 +2186,10 @@
           "carrier": "Callable[[Exception, T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2707,15 +2202,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2728,15 +2219,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2750,15 +2236,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2788,15 +2269,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2808,15 +2284,10 @@
           "carrier": "Callable[[Exception, T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2828,15 +2299,10 @@
           "carrier": "Callable[[T], None]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2848,15 +2314,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2869,15 +2331,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2891,15 +2348,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2929,15 +2381,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2949,15 +2396,10 @@
           "carrier": "Callable[[U], V]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2969,15 +2411,10 @@
           "carrier": "Callable[[Exception, T], V]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2989,15 +2426,11 @@
           "carrier": "str",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3010,15 +2443,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3032,15 +2460,10 @@
           "carrier": "V",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3072,15 +2495,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3092,15 +2510,10 @@
           "carrier": "Callable[[Exception, T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3112,15 +2525,11 @@
           "carrier": "int",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3133,15 +2542,11 @@
           "carrier": "float",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3154,15 +2559,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3176,15 +2576,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3214,15 +2609,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3234,15 +2625,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3254,15 +2640,10 @@
           "carrier": "Optional[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3276,15 +2657,10 @@
           "carrier": "Optional[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3314,15 +2690,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3334,15 +2706,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3356,15 +2723,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3394,15 +2757,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3414,15 +2773,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3436,15 +2790,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3474,15 +2824,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3494,15 +2840,10 @@
           "carrier": "Callable[[T], bool]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3516,15 +2857,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3535,15 +2872,11 @@
           "carrier": "List[T]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": true,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3573,15 +2906,11 @@
           "carrier": "bool",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3593,15 +2922,10 @@
           "carrier": "Callable[[T], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3613,15 +2937,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3633,15 +2952,10 @@
           "carrier": "T",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3655,15 +2969,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3693,15 +3002,10 @@
           "carrier": "ContextManager[C]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3713,15 +3017,10 @@
           "carrier": "Callable[[C], U]",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -3736,15 +3035,10 @@
           "carrier": "U",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",

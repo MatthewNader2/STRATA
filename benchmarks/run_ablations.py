@@ -275,7 +275,7 @@ def _build_symbolic_ablation_tasks() -> List[Dict[str, Any]]:
                 "vanes = helioflux::HELIOFLUX_DEPLOY_VANE_ARRAY(bus=$bus, span_m=22.5, cant_deg=14.0)\n"
                 "frame = helioflux::HELIOFLUX_SAMPLE_FLUX_SENSOR(vanes=$vanes, cadence_hz=60.0, samples=768)\n"
                 'rep = helioflux::HELIOFLUX_RADIATE_THERMAL_LOAD(frame=$frame, target_k=280.0, mode="eclipse")\n'
-                'log = helioflux::HELIOFLUX_EXPORT_SAIL_LOG(report=$rep, out_path="sail_l2_08.hfx")\n'
+                'log = helioflux::HELIOFLUX_EXPORT_SAIL_LOG(report=$rep, out_path=@"sail_l2_08.hfx")\n'
                 "helioflux::HELIOFLUX_SEAL_SAIL_BUS(bus=$bus)"
             ),
             "required_calls": [

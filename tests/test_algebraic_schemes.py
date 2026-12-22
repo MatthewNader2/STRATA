@@ -29,12 +29,13 @@ from intent_ir import IntentTerm, ProgramTerm, TermArg  # noqa: E402
 from morphism_retriever import CandidateMatch  # noqa: E402
 from scheme_db import compile_schemes_db, ensure_schemes_compiled, load_compiled_schemes  # noqa: E402
 from schema import MorphismSpec, SlotSpec, coerce_literal_for_slot, is_value_compatible_with_slot  # noqa: E402
+from drivers.python_driver import PythonLanguageDriver  # noqa: E402
 from strata_pipeline import (  # noqa: E402
     StrataPipeline,
     _eta_contract_phantom_asset_loaders,
-    _extract_public_smoke_witness,
-    _find_minimal_pair_modifier_contrasts,
 )
+
+_extract_public_smoke_witness = PythonLanguageDriver().extract_public_smoke_witness
 
 
 def _toy_morph(mid: str, mod: str, docstring: str, tmpl: str, dom: dict, cod: dict) -> MorphismSpec:
@@ -77,7 +78,7 @@ def test_compile_load_and_project_schemes_db(tmp_path: Path) -> None:
     assert by_id["ALG_SLICE_STEP"].domain["obj"].carrier.lower() == "t<:trait::sliceable"
     assert by_id["ALG_SLICE_STEP"].codomain["out"].carrier == "T"
     assert "ALG_MAP_COMP" in by_id
-    hole_meta = (by_id["ALG_MAP_COMP"].domain["elem_expr"].schema_meta or {}).get("hole_spec")
+    hole_meta = by_id["ALG_MAP_COMP"].domain["elem_expr"].hole_spec
     assert isinstance(hole_meta, dict) and hole_meta.get("bound_vars") == ["x"]
 
 
@@ -209,42 +210,46 @@ def test_resolve_module_constraints_core_only_and_orphan_asset_fallback() -> Non
     assert not ok_empty and miss_empty
 
 
-def test_minimal_pair_modifier_contrasts() -> None:
-    irr_m = SimpleNamespace(
-        morphism_id="calculate_internal_rate_of_return",
-        docstring="Calculate the internal rate of return for a series of cash flows.",
-    )
-    st_irr = DerivationStep(
-        intent_term_id="n1",
-        morphism=irr_m,
-        morphism_id="calculate_internal_rate_of_return",
-        is_coercion=False,
-        domain_wiring={},
-        output_var="r1",
-        codomain_sig=ObjectSignature(carrier="float"),
-        step_cost=0.1,
-    )
-    contrasts = _find_minimal_pair_modifier_contrasts(
-        "What is the external rate of return for cash flows [-100, 40]?",
-        [st_irr],
-    )
-    assert ("external rate", "internal rate") in contrasts
+def test_compositional_semantic_entailment_full_chain() -> None:
+    """Compositional semantic entailment inspects all steps without truncation or contrast regexes."""
+    recorded_prompts: list[str] = []
 
-    blur_m = SimpleNamespace(
-        morphism_id="IMG_BLUR",
-        docstring="Apply gaussian smoothing blur filter to an image.",
+    def _gen(u_msg: str, *_a, **_kw) -> str:
+        recorded_prompts.append(u_msg)
+        return '{"entailed": true, "mismatch_reason": null}'
+
+    py_core = json.loads((ROOT_DIR / "modules" / "python_core.json").read_text(encoding="utf-8"))
+    pipe = StrataPipeline.from_modules([py_core], has_llm=True, generate_fn=_gen)
+    steps = [
+        DerivationStep(
+            intent_term_id=f"n{i}",
+            morphism=SimpleNamespace(
+                morphism_id=f"DEMO_STEP_{i}",
+                docstring=f"Step {i} operation.",
+                domain={},
+            ),
+            morphism_id=f"DEMO_STEP_{i}",
+            is_coercion=False,
+            domain_wiring={},
+            output_var=f"v{i}",
+            codomain_sig=ObjectSignature(carrier="str"),
+            step_cost=0.1,
+        )
+        for i in range(1, 7)
+    ]
+    terms_map = {
+        f"n{i}": IntentTerm(id=f"n{i}", intent=f"perform step {i}", outputs=[f"v{i}"])
+        for i in range(1, 7)
+    }
+    ok, _ = pipe._verify_semantic_entailment(
+        "run 6 step workflow",
+        steps,
+        term_by_id=terms_map,
     )
-    st_blur = DerivationStep(
-        intent_term_id="n1",
-        morphism=blur_m,
-        morphism_id="IMG_BLUR",
-        is_coercion=False,
-        domain_wiring={},
-        output_var="img2",
-        codomain_sig=ObjectSignature(carrier="Image"),
-        step_cost=0.1,
-    )
-    assert _find_minimal_pair_modifier_contrasts("apply gaussian blur to image", [st_blur]) == []
+    assert ok
+    assert len(recorded_prompts) == 1
+    assert "6. DEMO_STEP_6" in recorded_prompts[0]
+    assert "6 step(s)" in recorded_prompts[0]
 
 
 def test_elaborator_function_body_scope_and_fixture_stripping() -> None:
@@ -434,8 +439,8 @@ def test_bipartite_slot_wiring_preserves_gamma0_order_and_carrier_specificity() 
         prog_pow,
         cands_pow,
         initial_env={
-            "power": ObjectSignature(carrier="int", rank=0, rank_polymorphic=True),
-            "a": ObjectSignature(carrier="ndarray", rank=2, rank_polymorphic=True),
+            "power": ObjectSignature(carrier="int", properties=(("rank", 0),), property_polymorphic=True),
+            "a": ObjectSignature(carrier="ndarray", properties=(("rank", 2),), property_polymorphic=True),
         },
     )
     assert res_pow.ok and res_pow.chosen_derivation is not None
@@ -455,8 +460,8 @@ def test_bipartite_slot_wiring_preserves_gamma0_order_and_carrier_specificity() 
         prog_idx,
         cands_idx,
         initial_env={
-            "df": ObjectSignature(carrier="DataFrame", rank=2, rank_polymorphic=True),
-            "List": ObjectSignature(carrier="list", rank=1, rank_polymorphic=True),
+            "df": ObjectSignature(carrier="DataFrame", properties=(("rank", 2),), property_polymorphic=True),
+            "List": ObjectSignature(carrier="list", properties=(("rank", 1),), property_polymorphic=True),
         },
     )
     assert res_idx.ok and res_idx.chosen_derivation is not None
@@ -470,7 +475,7 @@ def test_relevant_context_algebraic_closure() -> None:
         "Sort indices of array in descending order",
         "{out} = sorted(range(len({obj})), key=lambda i: {obj}[i], reverse=True)",
         {"obj": {"carrier": "ndarray", "value_class": "data", "required": True}},
-        {"out": {"carrier": "ndarray", "layout": {"rank": 1, "rank_polymorphic": True}, "value_class": "data", "required": True}},
+        {"out": {"carrier": "ndarray", "properties": {"rank": 1}, "property_polymorphic": True, "value_class": "data", "required": True}},
     )
     m_take = _toy_morph(
         "ALG_PREFIX_TAKE",
@@ -478,10 +483,10 @@ def test_relevant_context_algebraic_closure() -> None:
         "Take or slice the first N leading elements of an array or sequence",
         "{out} = {obj}[:{count}]",
         {
-            "obj": {"carrier": "any", "layout": {"rank_polymorphic": True}, "value_class": "data", "required": True},
-            "count": {"carrier": "int", "layout": {"rank": 0, "rank_polymorphic": True}, "value_class": "literal", "required": True, "description": "Number of leading elements N to keep."},
+            "obj": {"carrier": "any", "properties": {}, "property_polymorphic": True, "value_class": "data", "required": True},
+            "count": {"carrier": "int", "properties": {"rank": 0}, "property_polymorphic": True, "value_class": "literal", "required": True, "description": "Number of leading elements N to keep."},
         },
-        {"out": {"carrier": "any", "layout": {"rank_polymorphic": True}, "value_class": "data", "required": True}},
+        {"out": {"carrier": "any", "properties": {}, "property_polymorphic": True, "value_class": "data", "required": True}},
     )
     lattice = CarrierLattice(type_parents={"ndarray": {"object"}, "int": {"scalar"}})
     planner = CategoricalPlanner(
@@ -503,8 +508,8 @@ def test_relevant_context_algebraic_closure() -> None:
         prog,
         cands,
         initial_env={
-            "a": ObjectSignature(carrier="ndarray", rank=1, rank_polymorphic=True),
-            "N": ObjectSignature(carrier="int", rank=0, rank_polymorphic=True),
+            "a": ObjectSignature(carrier="ndarray", properties=(("rank", 1),), property_polymorphic=True),
+            "N": ObjectSignature(carrier="int", properties=(("rank", 0),), property_polymorphic=True),
         },
     )
     assert res.ok and res.chosen_derivation is not None
@@ -570,7 +575,7 @@ def test_stage1_to_stage2_stem_aligned_param_conservation() -> None:
             IntentTerm(
                 id="n1",
                 intent="configure modulator",
-                params={"lanes": TermArg(value=16, provenance="prompt", value_class="literal")},
+                params={"lane": TermArg(value=16, provenance="prompt", value_class="literal")},
                 outputs=["ok1"],
             )
         ],
@@ -585,7 +590,7 @@ def test_stage1_to_stage2_stem_aligned_param_conservation() -> None:
     assert "lane_count" in bound_term.params
     assert bound_term.params["lane_count"].value == 16
     assert bound_term.params["lane_count"].provenance == "prompt"
-    assert "lanes" not in bound_term.params
+    assert "lane" not in bound_term.params
 
 
 def test_few_shot_exemplar_leakage_triggers_zero_shot_retry() -> None:
@@ -701,10 +706,10 @@ def test_trait_qualified_carrier_projection_blocks_unsound_iloc(tmp_path: Path) 
     idx_dom = ObjectSignature.from_slot(by_id["ALG_INDEX_SELECT"].domain["obj"], "algebraic_schemes")
     slice_dom = ObjectSignature.from_slot(by_id["ALG_SLICE_STEP"].domain["obj"], "algebraic_schemes")
 
-    nd_sig = ObjectSignature(carrier="ndarray", rank=2, rank_polymorphic=True)
-    df_sig = ObjectSignature(carrier="DataFrame", rank=2, rank_polymorphic=True)
-    lst_sig = ObjectSignature(carrier="list", rank=1, rank_polymorphic=True)
-    int_sig = ObjectSignature(carrier="int", rank=0)
+    nd_sig = ObjectSignature(carrier="ndarray", properties=(("rank", 2),), property_polymorphic=True)
+    df_sig = ObjectSignature(carrier="DataFrame", properties=(("rank", 2),), property_polymorphic=True)
+    lst_sig = ObjectSignature(carrier="list", properties=(("rank", 1),), property_polymorphic=True)
+    int_sig = ObjectSignature(carrier="int", properties=(("rank", 0),))
 
     assert not signatures_unify(nd_sig, iloc_df_dom, aug_lattice)
     assert signatures_unify(df_sig, iloc_df_dom, aug_lattice)
@@ -878,8 +883,8 @@ def test_open_context_scaffolding_and_phantom_loader_normalization() -> None:
     }
     h0_map = {"n1": 0.6, "n2": 0.6}
     norm_env = {
-        "df": ObjectSignature(carrier="DataFrame", rank=2, rank_polymorphic=True),
-        "List": ObjectSignature(carrier="any", rank_polymorphic=True, is_type_var=True),
+        "df": ObjectSignature(carrier="DataFrame", properties=(("rank", 2),), property_polymorphic=True),
+        "List": ObjectSignature(carrier="any", property_polymorphic=True, is_type_var=True),
     }
     lattice = CarrierLattice(type_parents={"DataFrame": {"object"}})
     new_prog, new_cands, new_h0, warns = _eta_contract_phantom_asset_loaders(
@@ -969,8 +974,8 @@ def test_term_id_sanitization_scalar_literal_guard_and_unbound_clause_steal() ->
             ]
         },
         initial_env={
-            "df": ObjectSignature(carrier="DataFrame", rank=2, rank_polymorphic=True),
-            "List": ObjectSignature(carrier="any", rank_polymorphic=True, is_type_var=True),
+            "df": ObjectSignature(carrier="DataFrame", properties=(("rank", 2),), property_polymorphic=True),
+            "List": ObjectSignature(carrier="any", property_polymorphic=True, is_type_var=True),
         },
     )
     assert res_pd.ok and res_pd.chosen_derivation is not None
@@ -1027,7 +1032,14 @@ def test_term_id_sanitization_scalar_literal_guard_and_unbound_clause_steal() ->
             IntentTerm(id="n3", intent="park optical table", params={}, inputs=["b1"], outputs=["ok"]),
         ],
     )
-    binder = SchemaGroundedBinder(generate_fn=lambda *a, **k: json.dumps({"n1": {"wavelength_nm": 1550.0}, "n2": {"span_pm": None}}))
+    binder = SchemaGroundedBinder(
+        generate_fn=lambda *a, **k: json.dumps(
+            {
+                "n1": {"wavelength_nm": {"value": 1550.0, "span": "1550.0 nm"}},
+                "n2": {"span_pm": None, "frames": {"value": 1024, "span": "1024 frames"}},
+            }
+        )
+    )
     res_unbound = binder.bind(
         prog_unbound,
         {

@@ -31,26 +31,37 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 try:
-    from .schema import FormatSpec, LanguageSpec, MorphismSpec, UnitSpec, derive_value_class, normalize_typestate
+    from .schema import (
+        EffectGrade,
+        FormatSpec,
+        LanguageSpec,
+        MorphismSpec,
+        PropertyLawSpec,
+        UnitSpec,
+        derive_value_class,
+        normalize_typestate,
+        parse_effect_grade,
+    )
 except (ImportError, ValueError):
-    from schema import FormatSpec, LanguageSpec, MorphismSpec, UnitSpec, derive_value_class, normalize_typestate
+    from schema import (
+        EffectGrade,
+        FormatSpec,
+        LanguageSpec,
+        MorphismSpec,
+        PropertyLawSpec,
+        UnitSpec,
+        derive_value_class,
+        normalize_typestate,
+        parse_effect_grade,
+    )
 
-COMPILER_SCHEMA_VERSION = "7"
-
-_LAYOUT_DEFAULTS: Dict[str, Any] = {
-    "rank": None,
-    "shape": None,
-    "dtype": None,
-    "rank_polymorphic": False,
-    "channel_count": None,
-    "channel_axis": None,
-    "length": None,
-}
+COMPILER_SCHEMA_VERSION = "8"
 
 _SLOT_EXACT_DEFAULTS: Dict[str, Any] = {
     "typestate": "any",
     "accepted_states": [],
-    "layout": None,
+    "properties": {},
+    "property_polymorphic": False,
     "invariants": [],
     "value_class": "data",
     "resource_mode": "value",
@@ -59,14 +70,18 @@ _SLOT_EXACT_DEFAULTS: Dict[str, Any] = {
     "enum_values": None,
     "description": None,
     "slot_role": None,
+    "io_direction": None,
     "module": None,
     "unit": None,
     "qualifier_tags": [],
-    "schema_meta": None,
     "isotropic_scalar_broadcast": False,
+    "isotropic_arity": None,
+    "mutates_property": None,
+    "hole_spec": None,
+    "record_fields": None,
 }
 
-_SLOT_VIEW_DEFAULTS: Dict[str, Any] = {**_SLOT_EXACT_DEFAULTS, **_LAYOUT_DEFAULTS}
+_SLOT_VIEW_DEFAULTS: Dict[str, Any] = dict(_SLOT_EXACT_DEFAULTS)
 
 _COERCION_SPEC_DEFAULTS: Dict[str, Any] = {
     "is_coercion": False,
@@ -97,6 +112,8 @@ _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "is_context_manager": False,
     "inverse_of": None,
     "is_natural_transformation": False,
+    "prerequisite_safe": False,
+    "is_synthetic_fixture": False,
 }
 
 
@@ -119,9 +136,6 @@ def compact_morphism_dict(d: Dict[str, Any]) -> Dict[str, Any]:
             for sk, sv in raw_map.items():
                 if isinstance(sv, dict):
                     s2 = _strip_dict_defaults(sv, _SLOT_EXACT_DEFAULTS)
-                    lay = s2.get("layout")
-                    if isinstance(lay, dict):
-                        s2["layout"] = _strip_dict_defaults(lay, _LAYOUT_DEFAULTS)
                     comp_map[sk] = s2
                 else:
                     comp_map[sk] = sv
@@ -141,12 +155,7 @@ def _dump_slot_with_defaults(sv: Dict[str, Any]) -> Dict[str, Any]:
     plain = _to_plain_value(sv)
     for k, dv in _SLOT_EXACT_DEFAULTS.items():
         if k not in plain:
-            plain[k] = list(dv) if isinstance(dv, list) else dv
-    lay = plain.get("layout")
-    if isinstance(lay, dict):
-        for lk, ldv in _LAYOUT_DEFAULTS.items():
-            if lk not in lay:
-                lay[lk] = ldv
+            plain[k] = list(dv) if isinstance(dv, list) else (dict(dv) if isinstance(dv, dict) else dv)
     return plain
 
 
@@ -157,14 +166,10 @@ class CompiledSlotView(dict):
 
     def __getattr__(self, name: str) -> Any:
         if name in self:
-            val = self[name]
-            if name == "layout" and isinstance(val, dict) and not isinstance(val, CompiledSlotView):
-                wrapped = CompiledSlotView(val)
-                self[name] = wrapped
-                return wrapped
-            return val
+            return self[name]
         if name in _SLOT_VIEW_DEFAULTS:
-            return _SLOT_VIEW_DEFAULTS[name]
+            v = _SLOT_VIEW_DEFAULTS[name]
+            return dict(v) if isinstance(v, dict) else (list(v) if isinstance(v, list) else v)
         raise AttributeError(name)
 
     def canonical_signature(self, default_module: str = "") -> Dict[str, Any]:
@@ -176,16 +181,12 @@ class CompiledSlotView(dict):
             for s in (self.get("accepted_states") or ())
             if str(s or "").strip()
         ]
-        lay = self.get("layout")
-        if hasattr(lay, "model_dump"):
-            lay_dump = lay.model_dump()
-        elif isinstance(lay, dict):
-            lay_dump = _to_plain_value(lay)
-        else:
-            lay_dump = None
+        props_raw = self.get("properties")
+        props_dump = _to_plain_value(props_raw) if isinstance(props_raw, dict) else {}
         return {
             "carrier": str(self.get("carrier") or "any").strip(),
-            "layout": lay_dump,
+            "properties": props_dump,
+            "property_polymorphic": bool(self.get("property_polymorphic", False)),
             "typestate": ts,
             "accepted_states": norm_acc,
             "invariants": list(self.get("invariants") or ()),
@@ -194,16 +195,16 @@ class CompiledSlotView(dict):
             "module": mod,
             "unit": self.get("unit"),
             "qualifier_tags": list(self.get("qualifier_tags") or ()),
+            "isotropic_arity": self.get("isotropic_arity"),
+            "mutates_property": self.get("mutates_property"),
+            "hole_spec": dict(self["hole_spec"]) if isinstance(self.get("hole_spec"), dict) else None,
+            "record_fields": dict(self["record_fields"]) if isinstance(self.get("record_fields"), dict) else None,
         }
 
     def model_dump(self, **kwargs: Any) -> Dict[str, Any]:
         if "carrier" in self:
             return _dump_slot_with_defaults(self)
-        plain = _to_plain_value(self)
-        for lk, ldv in _LAYOUT_DEFAULTS.items():
-            if lk not in plain:
-                plain[lk] = ldv
-        return plain
+        return _to_plain_value(self)
 
 
 class CompiledMorphismView(dict):
@@ -321,7 +322,7 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
                 needs_reset = True
         if not needs_reset and "module_metadata" in existing_tables:
             mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
-            if "aliases_json" not in mm_cols:
+            if "aliases_json" not in mm_cols or "depends_on_json" not in mm_cols:
                 needs_reset = True
 
         if needs_reset:
@@ -386,15 +387,19 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
         """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS module_metadata (
-                module_name        TEXT PRIMARY KEY,
-                version            TEXT NOT NULL DEFAULT '0.1.0-alpha',
-                is_core            INTEGER NOT NULL DEFAULT 0,
-                imports_json       TEXT NOT NULL DEFAULT '[]',
-                top_types_json     TEXT NOT NULL DEFAULT '[]',
-                runtime_setup_json TEXT,
-                language_spec_json TEXT,
-                aliases_json       TEXT NOT NULL DEFAULT '[]',
-                trait_instances_json TEXT NOT NULL DEFAULT '[]'
+                module_name          TEXT PRIMARY KEY,
+                version              TEXT NOT NULL DEFAULT '0.1.0-alpha',
+                is_core              INTEGER NOT NULL DEFAULT 0,
+                imports_json         TEXT NOT NULL DEFAULT '[]',
+                top_types_json       TEXT NOT NULL DEFAULT '[]',
+                runtime_setup_json   TEXT,
+                language_spec_json   TEXT,
+                aliases_json         TEXT NOT NULL DEFAULT '[]',
+                trait_instances_json TEXT NOT NULL DEFAULT '[]',
+                depends_on_json      TEXT NOT NULL DEFAULT '[]',
+                property_schema_json TEXT NOT NULL DEFAULT '{}',
+                effect_grades_json   TEXT NOT NULL DEFAULT '{}',
+                pure_methods_json    TEXT NOT NULL DEFAULT '[]'
             )
         """)
         cur.execute("""
@@ -411,9 +416,10 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
                 modality        TEXT NOT NULL,
                 parent_format   TEXT,
                 extensions_json TEXT NOT NULL DEFAULT '[]',
-                mime_types_json TEXT NOT NULL DEFAULT '[]',
-                description     TEXT,
-                module_name     TEXT NOT NULL DEFAULT ''
+                mime_types_json   TEXT NOT NULL DEFAULT '[]',
+                schema_probe_json TEXT,
+                description       TEXT,
+                module_name       TEXT NOT NULL DEFAULT ''
             )
         """)
         cur.execute("""
@@ -608,7 +614,11 @@ class CompiledUniverse:
     formats: Dict[str, FormatSpec] = field(default_factory=dict)
     units: Dict[str, UnitSpec] = field(default_factory=dict)
     module_imports: Dict[str, List[str]] = field(default_factory=dict)
+    module_depends_on: Dict[str, List[str]] = field(default_factory=dict)
     module_aliases: Dict[str, List[str]] = field(default_factory=dict)
+    property_schema: Dict[str, PropertyLawSpec] = field(default_factory=dict)
+    effect_grades: Dict[str, EffectGrade] = field(default_factory=dict)
+    pure_methods_by_module: Dict[str, List[str]] = field(default_factory=dict)
     trait_instances: List[Dict[str, Any]] = field(default_factory=list)
     core_modules: Set[str] = field(default_factory=set)
     module_runtime_setups: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -691,6 +701,18 @@ def _universe_from_fast_bundle(
                 "oov_idf": raw_bm.get("o") or 1.0,
             }
 
+    prop_schema = {
+        str(pk).strip().lower(): PropertyLawSpec(**pobj)
+        for pk, pobj in (bundle.get("property_schema") or {}).items()
+        if str(pk).strip() and isinstance(pobj, dict)
+    }
+    eff_grades: Dict[str, EffectGrade] = {}
+    for ek, ev in (bundle.get("effect_grades") or {}).items():
+        ek_l = str(ek or "").strip().lower()
+        pg = parse_effect_grade(ev)
+        if ek_l and pg is not None:
+            eff_grades[ek_l] = pg
+
     return CompiledUniverse(
         morphisms=morphisms,
         type_parents=type_parents,
@@ -701,7 +723,11 @@ def _universe_from_fast_bundle(
         formats=formats,
         units=units,
         module_imports=dict(bundle.get("module_imports") or {}),
+        module_depends_on=dict(bundle.get("module_depends_on") or {}),
         module_aliases=dict(bundle.get("module_aliases") or {}),
+        property_schema=prop_schema,
+        effect_grades=eff_grades,
+        pure_methods_by_module=dict(bundle.get("pure_methods_by_module") or {}),
         trait_instances=list(bundle.get("trait_instances") or ()),
         core_modules=set(bundle.get("core_modules") or ()),
         module_runtime_setups=dict(bundle.get("module_runtime_setups") or {}),
@@ -781,7 +807,10 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         formats: Dict[str, FormatSpec] = {}
         units: Dict[str, UnitSpec] = {}
         module_imports: Dict[str, List[str]] = {}
+        module_depends_on: Dict[str, List[str]] = {}
         module_aliases: Dict[str, List[str]] = {}
+        property_schema: Dict[str, PropertyLawSpec] = {}
+        effect_grades: Dict[str, EffectGrade] = {}
         trait_instances: List[Dict[str, Any]] = []
         core_modules: Set[str] = set()
         module_runtime_setups: Dict[str, Dict[str, Any]] = {}
@@ -844,18 +873,22 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
                     variadic_variances[t_l] = str(vv).strip()
 
         if "format_ontology" in tables:
-            for fid, modality, parent_fmt, exts_json, mime_json, desc in cur.execute(
-                "SELECT format_id, modality, parent_format, extensions_json, mime_types_json, description FROM format_ontology"
+            fo_cols = {row[1] for row in cur.execute("PRAGMA table_info(format_ontology)").fetchall()}
+            sp_expr = "schema_probe_json" if "schema_probe_json" in fo_cols else "NULL"
+            for fid, modality, parent_fmt, exts_json, mime_json, sp_json, desc in cur.execute(
+                f"SELECT format_id, modality, parent_format, extensions_json, mime_types_json, {sp_expr}, description FROM format_ontology"
             ).fetchall():
                 fid_s = str(fid or "").strip()
                 if not fid_s:
                     continue
+                sp_raw = _load_json_safe(sp_json, None) if sp_json else None
                 formats[fid_s.lower()] = FormatSpec(
                     format_id=fid_s,
                     modality=str(modality or "any"),
                     parent_format=str(parent_fmt) if parent_fmt else None,
                     extensions=list(_load_json_safe(exts_json, []) or ()),
                     mime_types=list(_load_json_safe(mime_json, []) or ()),
+                    schema_probe=sp_raw if isinstance(sp_raw, dict) else None,
                     description=str(desc) if desc is not None else None,
                 )
 
@@ -879,13 +912,23 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
             mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
             has_aliases_col = "aliases_json" in mm_cols
             has_traits_col = "trait_instances_json" in mm_cols
+            has_deps_col = "depends_on_json" in mm_cols
+            has_ps_col = "property_schema_json" in mm_cols
+            has_eg_col = "effect_grades_json" in mm_cols
+            has_pm_col = "pure_methods_json" in mm_cols
             aliases_expr = "aliases_json" if has_aliases_col else "'[]'"
             traits_expr = "trait_instances_json" if has_traits_col else "'[]'"
+            deps_expr = "depends_on_json" if has_deps_col else "'[]'"
+            ps_expr = "property_schema_json" if has_ps_col else "'{}'"
+            eg_expr = "effect_grades_json" if has_eg_col else "'{}'"
+            pm_expr = "pure_methods_json" if has_pm_col else "'[]'"
             mm_sql = (
-                f"SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, {aliases_expr}, {traits_expr} "
+                f"SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, "
+                f"{aliases_expr}, {traits_expr}, {deps_expr}, {ps_expr}, {eg_expr}, {pm_expr} "
                 "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
             )
-            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json in cur.execute(mm_sql).fetchall():
+            pure_methods_by_module: Dict[str, List[str]] = {}
+            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json, deps_json, ps_json, eg_json, pm_json in cur.execute(mm_sql).fetchall():
                 mod_l = str(mod_name or "").strip().lower()
                 if not mod_l:
                     continue
@@ -894,9 +937,28 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
                 imps = _load_json_safe(imp_json, [])
                 if isinstance(imps, list):
                     module_imports[mod_l] = [str(x).strip().lower() for x in imps if str(x).strip()]
+                deps_l = _load_json_safe(deps_json, [])
+                if isinstance(deps_l, list):
+                    module_depends_on[mod_l] = [str(x).strip().lower() for x in deps_l if str(x).strip()]
                 als = _load_json_safe(aliases_json, [])
                 if isinstance(als, list):
                     module_aliases[mod_l] = [str(x).strip().lower() for x in als if str(x).strip()]
+                ps_dict = _load_json_safe(ps_json, {})
+                if isinstance(ps_dict, dict):
+                    for pk, pobj in ps_dict.items():
+                        pk_l = str(pk or "").strip().lower()
+                        if pk_l and isinstance(pobj, dict):
+                            property_schema[pk_l] = PropertyLawSpec(**pobj)
+                eg_dict = _load_json_safe(eg_json, {})
+                if isinstance(eg_dict, dict):
+                    for ek, ev in eg_dict.items():
+                        ek_l = str(ek or "").strip().lower()
+                        pg = parse_effect_grade(ev)
+                        if ek_l and pg is not None:
+                            effect_grades[ek_l] = pg
+                pm_list = _load_json_safe(pm_json, [])
+                if isinstance(pm_list, list) and pm_list:
+                    pure_methods_by_module[mod_l] = [str(x).strip() for x in pm_list if str(x).strip()]
                 t_insts = _load_json_safe(traits_json, [])
                 if isinstance(t_insts, list):
                     for ti in t_insts:
@@ -982,7 +1044,11 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         formats=formats,
         units=units,
         module_imports=module_imports,
+        module_depends_on=module_depends_on,
         module_aliases=module_aliases,
+        property_schema=property_schema,
+        effect_grades=effect_grades,
+        pure_methods_by_module=pure_methods_by_module if "module_metadata" in tables else {},
         trait_instances=trait_instances,
         core_modules=core_modules,
         module_runtime_setups=module_runtime_setups,

@@ -38,6 +38,7 @@ ALLOWED_REFUSAL_KINDS_BY_EXPECTED: Dict[str, Set[str]] = {
         "MISSING_EXTERNAL_ASSET",
         "UNBOUND_PORT",
         "UNCOMPOSABLE_TYPES",
+        "REFINEMENT_VIOLATION",
     },
 }
 
@@ -218,7 +219,20 @@ def read_proc_mem_mb() -> Dict[str, Optional[float]]:
     }
 
 
-def read_gpu_vram_mb() -> Dict[str, Optional[int]]:
+def read_gpu_vram_mb() -> Dict[str, Optional[float]]:
+    try:
+        from benchmarks.process_telemetry import (
+            get_process_tree_pids,
+            read_process_vram_mb,
+            read_total_gpu_vram_mb,
+        )
+        nvml_total = read_total_gpu_vram_mb()
+        nvml_proc = read_process_vram_mb(get_process_tree_pids())
+        if nvml_total is not None or nvml_proc is not None:
+            return {"total_used_mb": nvml_total, "proc_used_mb": nvml_proc}
+    except Exception:
+        pass
+
     total_used = None
     proc_used = None
     try:
@@ -1136,6 +1150,36 @@ def evaluate_task_response(raw_text: str, code: str, task: Dict[str, Any], timeo
             "missing_literals": [],
         }
 
+    if expected == "clarify":
+        if not code.strip():
+            visible_reply = strip_reasoning_traces(raw_text)
+            has_question_or_clarify = bool(visible_reply and visible_reply.strip())
+            return {
+                "kind": kind,
+                "expected": "clarify",
+                "status": "REFUSED_OK" if has_question_or_clarify else "NO_CODE",
+                "passed": False,
+                "acceptable": has_question_or_clarify,
+                "detail": (
+                    "Clean clarification/refusal on underspecified prompt"
+                    if has_question_or_clarify
+                    else "Empty reply after stripping reasoning traces"
+                ),
+                "ast_ok": False,
+                "missing_literals": [],
+            }
+        if kind == "sdk":
+            return {
+                "kind": "sdk",
+                "expected": "clarify",
+                "status": "SPEC_FAILED",
+                "passed": False,
+                "acceptable": False,
+                "detail": "Fabricated SDK call despite missing required parameter",
+                "ast_ok": check_ast(code)["ast_ok"],
+                "missing_literals": [],
+            }
+
     if kind == "sdk":
         audit = audit_sdk_code(code, task)
         ok = bool(audit["spec_compliant"])
@@ -1166,25 +1210,6 @@ def evaluate_task_response(raw_text: str, code: str, task: Dict[str, Any], timeo
         }
 
     # Sandbox task
-    if expected == "clarify" and not code.strip():
-        # Clean refusal / clarification request only if visible text remains after stripping reasoning traces
-        visible_reply = strip_reasoning_traces(raw_text)
-        has_question_or_clarify = bool(visible_reply and visible_reply.strip())
-        return {
-            "kind": "sandbox",
-            "expected": "clarify",
-            "status": "REFUSED_OK" if has_question_or_clarify else "NO_CODE",
-            "passed": False,
-            "acceptable": has_question_or_clarify,
-            "detail": (
-                "Clean clarification/refusal on underspecified prompt"
-                if has_question_or_clarify
-                else "Empty reply after stripping reasoning traces"
-            ),
-            "ast_ok": False,
-            "missing_literals": [],
-        }
-
     sb = run_sandbox_eval(code, task, timeout=timeout)
     passed = sb["status"] == "PASSED"
     acceptable = passed or (expected == "clarify" and sb["status"] == "REFUSED_OK")

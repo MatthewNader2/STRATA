@@ -1,0 +1,3491 @@
+{
+  "meta": {
+    "hardware": "NVIDIA GeForce RTX 3070 Ti Laptop GPU (8192 MiB VRAM)",
+    "experiments": [
+      "exp1_layer1a_retrieval",
+      "exp2_layer2_decomposer",
+      "exp3_layer3_planner",
+      "exp4_layer4_binder",
+      "exp4b_layer4_upgraded",
+      "exp5_layer5_conformal_cascade",
+      "exp6_layer6_j2_elaborator",
+      "exp4c_layer4_closure_and_safety",
+      "exp6b_layer6_scaling_and_best_of_k"
+    ]
+  },
+  "exp1_layer1a_retrieval": {
+    "corpus_morphisms": 1314,
+    "n_queries": 40,
+    "embedders": {
+      "jina-embeddings-v5-text-nano": {
+        "load_s": 8.674,
+        "index_s": 2.801,
+        "peak_vram_mb": 1099.2,
+        "variants": {
+          "dense_only": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.975,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.95
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 63.46,
+            "missed_r8": []
+          },
+          "strata_current_rrf_noisyor": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.975,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.95
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 8.94,
+            "missed_r8": []
+          },
+          "pure_rrf_1_1": {
+            "n": 40,
+            "r1": 0.925,
+            "r3": 0.975,
+            "r8": 1.0,
+            "mrr": 0.955,
+            "known": {
+              "r1": 0.85,
+              "r8": 1.0,
+              "mrr": 0.91
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 4.61,
+            "missed_r8": []
+          },
+          "bm25_only": {
+            "n": 40,
+            "r1": 0.925,
+            "r3": 0.95,
+            "r8": 0.975,
+            "mrr": 0.946,
+            "known": {
+              "r1": 0.85,
+              "r8": 0.95,
+              "mrr": 0.892
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 1.48,
+            "missed_r8": [
+              {
+                "group": "known",
+                "gt_id": "PD_DF_DROPNA",
+                "rank": 11,
+                "top3": [
+                  "PD_DF_DROP",
+                  "PD_DF_DROP_DUPLICATES",
+                  "PD_DF_ISNA"
+                ],
+                "query": "drop rows containing missing null values from a dataframe"
+              }
+            ]
+          },
+          "weighted_rrf_dense_2_1": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.975,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.95
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 4.61,
+            "missed_r8": []
+          },
+          "weighted_rrf_lex_1_2": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 0.975,
+            "r8": 1.0,
+            "mrr": 0.9667,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.9333
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 4.61,
+            "missed_r8": []
+          },
+          "linear_fusion_05_05": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.9708,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.9417
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 4.61,
+            "missed_r8": []
+          },
+          "global_noisy_or": {
+            "n": 40,
+            "r1": 0.925,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.9625,
+            "known": {
+              "r1": 0.85,
+              "r8": 1.0,
+              "mrr": 0.925
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 4.61,
+            "missed_r8": []
+          }
+        }
+      },
+      "jina-embeddings-v5-text-small": {
+        "load_s": 4.208,
+        "index_s": 10.412,
+        "peak_vram_mb": 1898.2,
+        "variants": {
+          "dense_only": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.975,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.95
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 151.12,
+            "missed_r8": []
+          },
+          "strata_current_rrf_noisyor": {
+            "n": 40,
+            "r1": 0.95,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.975,
+            "known": {
+              "r1": 0.9,
+              "r8": 1.0,
+              "mrr": 0.95
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 8.98,
+            "missed_r8": []
+          },
+          "pure_rrf_1_1": {
+            "n": 40,
+            "r1": 0.925,
+            "r3": 0.975,
+            "r8": 1.0,
+            "mrr": 0.955,
+            "known": {
+              "r1": 0.85,
+              "r8": 1.0,
+              "mrr": 0.91
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 3.84,
+            "missed_r8": []
+          }
+        }
+      },
+      "embeddinggemma-300m": {
+        "load_s": 4.237,
+        "index_s": 3.739,
+        "peak_vram_mb": 773.5,
+        "variants": {
+          "dense_only": {
+            "n": 40,
+            "r1": 1.0,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 1.0,
+            "known": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 47.36,
+            "missed_r8": []
+          },
+          "strata_current_rrf_noisyor": {
+            "n": 40,
+            "r1": 0.975,
+            "r3": 1.0,
+            "r8": 1.0,
+            "mrr": 0.9875,
+            "known": {
+              "r1": 0.95,
+              "r8": 1.0,
+              "mrr": 0.975
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 9.06,
+            "missed_r8": []
+          },
+          "pure_rrf_1_1": {
+            "n": 40,
+            "r1": 0.975,
+            "r3": 0.975,
+            "r8": 1.0,
+            "mrr": 0.98,
+            "known": {
+              "r1": 0.95,
+              "r8": 1.0,
+              "mrr": 0.96
+            },
+            "unseen": {
+              "r1": 1.0,
+              "r8": 1.0,
+              "mrr": 1.0
+            },
+            "ms_per_query": 3.71,
+            "missed_r8": []
+          }
+        }
+      }
+    }
+  },
+  "exp2_layer2_decomposer": {
+    "n_tasks": 30,
+    "models": {
+      "qwen3.5-0.8b-instruct": {
+        "unconstrained_json": {
+          "n": 30,
+          "json_valid_rate": 0.3,
+          "single_call_exact1_acc": 0.2,
+          "over_decomp_rate": 0.1333,
+          "single_avg_calls": 0.47,
+          "multistep_ge2_acc": 0.1333,
+          "multistep_avg_calls": 1.0,
+          "overall_step_class_acc": 0.1667,
+          "module_hint_precision": 1.0,
+          "ms_per_query": 1431.0,
+          "sample_failures": [
+            {
+              "id": "simple_0",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            },
+            {
+              "id": "simple_26",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            },
+            {
+              "id": "simple_80",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_133",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            },
+            {
+              "id": "simple_160",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            },
+            {
+              "id": "simple_186",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            },
+            {
+              "id": "multiple_0",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "multiple_13",
+              "kind": "parse_fail",
+              "err": "SLM JSON output missing required 'terms' list."
+            }
+          ]
+        },
+        "strata_gbnf_no_hints": {
+          "n": 30,
+          "json_valid_rate": 1.0,
+          "single_call_exact1_acc": 0.2667,
+          "over_decomp_rate": 0.7333,
+          "single_avg_calls": 2.4,
+          "multistep_ge2_acc": 1.0,
+          "multistep_avg_calls": 5.53,
+          "overall_step_class_acc": 0.6333,
+          "module_hint_precision": 0.907,
+          "ms_per_query": 1527.0,
+          "sample_failures": [
+            {
+              "id": "simple_0",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_26",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_80",
+              "kind": "single_over_decomp",
+              "n_calls": 5
+            },
+            {
+              "id": "simple_106",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_133",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_160",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "multiple_0",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "multiple_13",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            }
+          ]
+        },
+        "strata_gbnf_pre_hints": {
+          "n": 30,
+          "json_valid_rate": 0.9667,
+          "single_call_exact1_acc": 0.8,
+          "over_decomp_rate": 0.1333,
+          "single_avg_calls": 1.07,
+          "multistep_ge2_acc": 0.6,
+          "multistep_avg_calls": 3.87,
+          "overall_step_class_acc": 0.7,
+          "module_hint_precision": 0.9701,
+          "ms_per_query": 10444.6,
+          "sample_failures": [
+            {
+              "id": "simple_160",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_186",
+              "kind": "parse_fail",
+              "err": "SLM generation failed: Structured LLM output failed JSON schema validation."
+            },
+            {
+              "id": "multiple_66",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "cv2_params",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "crypto",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "v2_nl_cv2_params",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "v2_nl_unvague_pillow",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "user_cv_contour",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            }
+          ]
+        },
+        "strata_gbnf_thinking_on": {
+          "n": 30,
+          "json_valid_rate": 0.9667,
+          "single_call_exact1_acc": 0.8,
+          "over_decomp_rate": 0.1333,
+          "single_avg_calls": 1.07,
+          "multistep_ge2_acc": 0.6,
+          "multistep_avg_calls": 3.87,
+          "overall_step_class_acc": 0.7,
+          "module_hint_precision": 0.9701,
+          "ms_per_query": 10364.7,
+          "sample_failures": [
+            {
+              "id": "simple_160",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "simple_186",
+              "kind": "parse_fail",
+              "err": "SLM generation failed: Structured LLM output failed JSON schema validation."
+            },
+            {
+              "id": "multiple_66",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            },
+            {
+              "id": "cv2_params",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "crypto",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "v2_nl_cv2_params",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "v2_nl_unvague_pillow",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            },
+            {
+              "id": "user_cv_contour",
+              "kind": "multi_under_or_fail",
+              "n_calls": 1,
+              "err": ""
+            }
+          ]
+        }
+      },
+      "qwen2.5-coder-1.5b-instruct": {
+        "strata_gbnf_no_hints": {
+          "n": 30,
+          "json_valid_rate": 1.0,
+          "single_call_exact1_acc": 0.8667,
+          "over_decomp_rate": 0.1333,
+          "single_avg_calls": 1.2,
+          "multistep_ge2_acc": 1.0,
+          "multistep_avg_calls": 5.33,
+          "overall_step_class_acc": 0.9333,
+          "module_hint_precision": 0.8851,
+          "ms_per_query": 1254.3,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "kind": "single_over_decomp",
+              "n_calls": 3
+            },
+            {
+              "id": "multiple_80",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            }
+          ]
+        },
+        "strata_gbnf_pre_hints": {
+          "n": 30,
+          "json_valid_rate": 1.0,
+          "single_call_exact1_acc": 0.9333,
+          "over_decomp_rate": 0.0667,
+          "single_avg_calls": 1.07,
+          "multistep_ge2_acc": 1.0,
+          "multistep_avg_calls": 5.47,
+          "overall_step_class_acc": 0.9667,
+          "module_hint_precision": 0.9787,
+          "ms_per_query": 2703.9,
+          "sample_failures": [
+            {
+              "id": "simple_160",
+              "kind": "single_over_decomp",
+              "n_calls": 2
+            }
+          ]
+        }
+      }
+    }
+  },
+  "exp3_layer3_planner": {
+    "part_3a": {
+      "synthetic_scaling": {
+        "100": {
+          "n_morphisms": 100,
+          "graph_build_ms": 0.32,
+          "planners": {
+            "direct_no_coercion": {
+              "solved_depths": {
+                "0": true,
+                "1": false,
+                "2": false,
+                "3": false,
+                "4": false
+              },
+              "solvability_pct": 0.2,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.092,
+              "p95_ms": 1.973
+            },
+            "unconstrained_lossy_bfs": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": false,
+              "used_lossy_shortcut_at_d2": true,
+              "median_ms": 0.209,
+              "p95_ms": 0.224
+            },
+            "strata_default_3hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": false
+              },
+              "solvability_pct": 0.8,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.164,
+              "p95_ms": 0.186
+            },
+            "strata_4hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.193,
+              "p95_ms": 0.205
+            }
+          }
+        },
+        "500": {
+          "n_morphisms": 500,
+          "graph_build_ms": 0.39,
+          "planners": {
+            "direct_no_coercion": {
+              "solved_depths": {
+                "0": true,
+                "1": false,
+                "2": false,
+                "3": false,
+                "4": false
+              },
+              "solvability_pct": 0.2,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.081,
+              "p95_ms": 0.22
+            },
+            "unconstrained_lossy_bfs": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": false,
+              "used_lossy_shortcut_at_d2": true,
+              "median_ms": 0.212,
+              "p95_ms": 0.264
+            },
+            "strata_default_3hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": false
+              },
+              "solvability_pct": 0.8,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.19,
+              "p95_ms": 0.227
+            },
+            "strata_4hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.215,
+              "p95_ms": 0.24
+            }
+          }
+        },
+        "5000": {
+          "n_morphisms": 5000,
+          "graph_build_ms": 2.13,
+          "planners": {
+            "direct_no_coercion": {
+              "solved_depths": {
+                "0": true,
+                "1": false,
+                "2": false,
+                "3": false,
+                "4": false
+              },
+              "solvability_pct": 0.2,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.082,
+              "p95_ms": 0.249
+            },
+            "unconstrained_lossy_bfs": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": false,
+              "used_lossy_shortcut_at_d2": true,
+              "median_ms": 0.217,
+              "p95_ms": 0.252
+            },
+            "strata_default_3hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": false
+              },
+              "solvability_pct": 0.8,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.2,
+              "p95_ms": 0.237
+            },
+            "strata_4hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.208,
+              "p95_ms": 0.24
+            }
+          }
+        },
+        "10000": {
+          "n_morphisms": 10000,
+          "graph_build_ms": 4.32,
+          "planners": {
+            "direct_no_coercion": {
+              "solved_depths": {
+                "0": true,
+                "1": false,
+                "2": false,
+                "3": false,
+                "4": false
+              },
+              "solvability_pct": 0.2,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.079,
+              "p95_ms": 0.237
+            },
+            "unconstrained_lossy_bfs": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": false,
+              "used_lossy_shortcut_at_d2": true,
+              "median_ms": 0.206,
+              "p95_ms": 0.253
+            },
+            "strata_default_3hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": false
+              },
+              "solvability_pct": 0.8,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.182,
+              "p95_ms": 0.219
+            },
+            "strata_4hop": {
+              "solved_depths": {
+                "0": true,
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true
+              },
+              "solvability_pct": 1.0,
+              "type_sound": true,
+              "tie_ambiguity_refused": true,
+              "used_lossy_shortcut_at_d2": false,
+              "median_ms": 0.209,
+              "p95_ms": 0.233
+            }
+          }
+        }
+      },
+      "real_universe": {
+        "n_morphisms": 1314,
+        "n_coercion_edges": -1,
+        "pipeline_build_ms": 445.39
+      }
+    },
+    "part_3b": {
+      "n_cases": 20,
+      "scorers": {
+        "no_choice_scorer_profile_e": {
+          "n": 20,
+          "top1_acc": 0.0,
+          "ambiguity_refusal_rate": 1.0,
+          "wrong_rate": 0.0,
+          "other_fail": 0,
+          "ms_per_query": 15.51,
+          "failures": [],
+          "peak_vram_mb": 0.0
+        },
+        "llm_logprob_profile_o": {
+          "n": 20,
+          "top1_acc": 1.0,
+          "ambiguity_refusal_rate": 0.0,
+          "wrong_rate": 0.0,
+          "other_fail": 0,
+          "ms_per_query": 422.09,
+          "failures": [],
+          "peak_vram_mb": 0.0
+        },
+        "cross_encoder_jina_v35": {
+          "n": 20,
+          "top1_acc": 1.0,
+          "ambiguity_refusal_rate": 0.0,
+          "wrong_rate": 0.0,
+          "other_fail": 0,
+          "ms_per_query": 31.17,
+          "failures": [],
+          "peak_vram_mb": 1179.6
+        },
+        "system_one_valen_1_5_2b": {
+          "n": 20,
+          "top1_acc": 1.0,
+          "ambiguity_refusal_rate": 0.0,
+          "wrong_rate": 0.0,
+          "other_fail": 0,
+          "ms_per_query": 164.32,
+          "failures": [],
+          "peak_vram_mb": 4290.2
+        }
+      }
+    }
+  },
+  "exp4_layer4_binder": {
+    "n_tasks": 60,
+    "llm": "qwen3.5-0.8b-instruct",
+    "discrete_edits_applied": 1,
+    "variants": {
+      "raw_unconstrained_json": {
+        "n": 60,
+        "ast_pass_rate": 0.6333,
+        "passed": 38,
+        "discrete_subset_n": 17,
+        "discrete_subset_pass_rate": 0.5294,
+        "json_parse_fails": 3,
+        "status_counts": {
+          "PASSED": 38,
+          "AST_FAILED": 13,
+          "PLAN_UNDER_SPECIFIED": 7,
+          "PLAN_INVALID_ENUM_VALUE": 2
+        },
+        "ms_per_task": 261.0,
+        "sample_failures": [
+          {
+            "id": "simple_80",
+            "gt_mid": "find_restaurants",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+          },
+          {
+            "id": "simple_90",
+            "gt_mid": "employee.fetch_data",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'data_field' mismatch on 'employee.fetch_data': got ['Personal Info'], expected one of [['Personal Info', 'Job"
+          },
+          {
+            "id": "simple_130",
+            "gt_mid": "finance_calculator.npv",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'discount_rate' mismatch on 'finance_calculator.npv': got 8.0, expected one of [0.08]"
+          },
+          {
+            "id": "simple_150",
+            "gt_mid": "calculate_roi",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+          },
+          {
+            "id": "simple_190",
+            "gt_mid": "park_information",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:park_information.park_name:missing_required_param"
+          },
+          {
+            "id": "simple_210",
+            "gt_mid": "get_news",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:get_news.topic:missing_required_param"
+          },
+          {
+            "id": "simple_220",
+            "gt_mid": "calculate_neuronal_activity",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:calculate_neuronal_activity.input_synaptic_rate:missing_required_param"
+          },
+          {
+            "id": "simple_260",
+            "gt_mid": "paint_requirement.calculate",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'width': 20, 'height': 12}, expected one of [{'width': "
+          },
+          {
+            "id": "simple_280",
+            "gt_mid": "find_instrument",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:find_instrument.type:missing_required_param"
+          },
+          {
+            "id": "simple_290",
+            "gt_mid": "concert.find_details",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'year' mismatch on 'concert.find_details': got 2024, expected one of [2022]"
+          }
+        ]
+      },
+      "gbnf_schema_only": {
+        "n": 60,
+        "ast_pass_rate": 0.75,
+        "passed": 45,
+        "discrete_subset_n": 17,
+        "discrete_subset_pass_rate": 0.7647,
+        "json_parse_fails": 0,
+        "status_counts": {
+          "PASSED": 45,
+          "AST_FAILED": 15
+        },
+        "ms_per_task": 964.7,
+        "sample_failures": [
+          {
+            "id": "simple_80",
+            "gt_mid": "find_restaurants",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+          },
+          {
+            "id": "simple_90",
+            "gt_mid": "employee.fetch_data",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'data_field' mismatch on 'employee.fetch_data': got ['Personal Info'], expected one of [['Personal Info', 'Job"
+          },
+          {
+            "id": "simple_130",
+            "gt_mid": "finance_calculator.npv",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'years' mismatch on 'finance_calculator.npv': got [0, 1, 2, 3, 4, 5], expected one of [[]]"
+          },
+          {
+            "id": "simple_260",
+            "gt_mid": "paint_requirement.calculate",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'width': '20', 'height': '12'}, expected one of [{'widt"
+          },
+          {
+            "id": "simple_280",
+            "gt_mid": "find_instrument",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'type' mismatch on 'find_instrument': got 'null', expected one of ['acoustic']"
+          },
+          {
+            "id": "simple_290",
+            "gt_mid": "concert.find_details",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'year' mismatch on 'concert.find_details': got 2024, expected one of [2022]"
+          },
+          {
+            "id": "simple_310",
+            "gt_mid": "get_career_stats",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'team' had unexpected value 'Lakers'"
+          },
+          {
+            "id": "simple_330",
+            "gt_mid": "board_game_info",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+          },
+          {
+            "id": "simple_340",
+            "gt_mid": "card_games.poker_determine_winner",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2665', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+          },
+          {
+            "id": "simple_360",
+            "gt_mid": "find_recipe",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'Carbonara', expected one of ['pasta carbonara']"
+          }
+        ]
+      },
+      "strata_current_binder": {
+        "n": 60,
+        "ast_pass_rate": 0.6833,
+        "passed": 41,
+        "discrete_subset_n": 17,
+        "discrete_subset_pass_rate": 0.4706,
+        "json_parse_fails": 0,
+        "status_counts": {
+          "PASSED": 41,
+          "AST_FAILED": 9,
+          "PLAN_UNDER_SPECIFIED": 10
+        },
+        "ms_per_task": 1006.3,
+        "sample_failures": [
+          {
+            "id": "simple_80",
+            "gt_mid": "find_restaurants",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+          },
+          {
+            "id": "simple_150",
+            "gt_mid": "calculate_roi",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+          },
+          {
+            "id": "simple_190",
+            "gt_mid": "park_information",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:park_information.information:missing_required_param"
+          },
+          {
+            "id": "simple_260",
+            "gt_mid": "paint_requirement.calculate",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+          },
+          {
+            "id": "simple_280",
+            "gt_mid": "find_instrument",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+          },
+          {
+            "id": "simple_300",
+            "gt_mid": "music.calculate_note_duration",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:music.calculate_note_duration.first_note_frequency:missing_required_param"
+          },
+          {
+            "id": "simple_320",
+            "gt_mid": "sports_ranking.get_team_position",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+          },
+          {
+            "id": "simple_330",
+            "gt_mid": "board_game_info",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:board_game_info.info_required:missing_required_param"
+          },
+          {
+            "id": "simple_340",
+            "gt_mid": "card_games.poker_determine_winner",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+          },
+          {
+            "id": "simple_360",
+            "gt_mid": "find_recipe",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'carbonara', expected one of ['pasta carbonara']"
+          }
+        ]
+      },
+      "hybrid_binder_valen_discrete": {
+        "n": 60,
+        "ast_pass_rate": 0.6667,
+        "passed": 40,
+        "discrete_subset_n": 17,
+        "discrete_subset_pass_rate": 0.4118,
+        "json_parse_fails": 0,
+        "status_counts": {
+          "PASSED": 40,
+          "AST_FAILED": 10,
+          "PLAN_UNDER_SPECIFIED": 10
+        },
+        "ms_per_task": 1009.3,
+        "sample_failures": [
+          {
+            "id": "simple_80",
+            "gt_mid": "find_restaurants",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+          },
+          {
+            "id": "simple_90",
+            "gt_mid": "employee.fetch_data",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'data_field' mismatch on 'employee.fetch_data': got ['Personal Info'], expected one of [['Personal Info', 'Job"
+          },
+          {
+            "id": "simple_150",
+            "gt_mid": "calculate_roi",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+          },
+          {
+            "id": "simple_190",
+            "gt_mid": "park_information",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:park_information.information:missing_required_param"
+          },
+          {
+            "id": "simple_260",
+            "gt_mid": "paint_requirement.calculate",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+          },
+          {
+            "id": "simple_280",
+            "gt_mid": "find_instrument",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+          },
+          {
+            "id": "simple_300",
+            "gt_mid": "music.calculate_note_duration",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:music.calculate_note_duration.first_note_frequency:missing_required_param"
+          },
+          {
+            "id": "simple_320",
+            "gt_mid": "sports_ranking.get_team_position",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+          },
+          {
+            "id": "simple_330",
+            "gt_mid": "board_game_info",
+            "status": "PLAN_UNDER_SPECIFIED",
+            "detail": "t1:board_game_info.info_required:missing_required_param"
+          },
+          {
+            "id": "simple_340",
+            "gt_mid": "card_games.poker_determine_winner",
+            "status": "AST_FAILED",
+            "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+          }
+        ]
+      }
+    }
+  },
+  "exp5_layer5_conformal_cascade": {
+    "n_items": 100,
+    "methods": {
+      "biencoder_jina_nano": {
+        "auroc": 0.8921,
+        "best_acc": 0.85,
+        "best_acc_th": 0.447,
+        "best_f1": 0.88,
+        "acc_at_055": 0.76,
+        "fp_at_055": 5,
+        "fn_at_055": 19,
+        "known_pos_mean": 0.5821,
+        "unseen_pos_mean": 0.7576,
+        "risk_at_cov90": {
+          "th": 0.447,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.25
+        },
+        "risk_at_cov95": {
+          "th": 0.3802,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.35
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.3114,
+            "test_pos_coverage": 0.9667,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.43
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.3114,
+            "test_pos_coverage": 0.9667,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.43
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.4358,
+            "test_pos_coverage": 0.9033,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.29
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.4873,
+            "test_pos_coverage": 0.7717,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.225
+          }
+        },
+        "ms_per_query": 83.88,
+        "peak_vram_mb": 1107.3
+      },
+      "biencoder_gemma_300m": {
+        "auroc": 0.8904,
+        "best_acc": 0.85,
+        "best_acc_th": 0.2325,
+        "best_f1": 0.8872,
+        "acc_at_055": 0.62,
+        "fp_at_055": 0,
+        "fn_at_055": 38,
+        "known_pos_mean": 0.3875,
+        "unseen_pos_mean": 0.6311,
+        "risk_at_cov90": {
+          "th": 0.2792,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.3
+        },
+        "risk_at_cov95": {
+          "th": 0.2459,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.35
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.1998,
+            "test_pos_coverage": 0.9483,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.5
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.1998,
+            "test_pos_coverage": 0.9483,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.5
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.2804,
+            "test_pos_coverage": 0.895,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.305
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.3424,
+            "test_pos_coverage": 0.79,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.1975
+          }
+        },
+        "ms_per_query": 54.3,
+        "peak_vram_mb": 599.5
+      },
+      "jina_reranker_v35": {
+        "auroc": 0.9692,
+        "best_acc": 0.92,
+        "best_acc_th": 0.5766,
+        "best_f1": 0.9375,
+        "acc_at_055": 0.91,
+        "fp_at_055": 9,
+        "fn_at_055": 0,
+        "known_pos_mean": 0.7327,
+        "unseen_pos_mean": 0.8651,
+        "risk_at_cov90": {
+          "th": 0.646,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.075
+        },
+        "risk_at_cov95": {
+          "th": 0.6229,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.125
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.5962,
+            "test_pos_coverage": 0.9583,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.185
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.5962,
+            "test_pos_coverage": 0.9583,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.185
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.6417,
+            "test_pos_coverage": 0.8833,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.085
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.6915,
+            "test_pos_coverage": 0.7767,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.04
+          }
+        },
+        "ms_per_query": 23.28,
+        "peak_vram_mb": 1174.2
+      },
+      "valen_decision_1_5_2b": {
+        "auroc": 0.9517,
+        "best_acc": 0.96,
+        "best_acc_th": 0.5471,
+        "best_f1": 0.9677,
+        "acc_at_055": 0.95,
+        "fp_at_055": 4,
+        "fn_at_055": 1,
+        "known_pos_mean": 0.9386,
+        "unseen_pos_mean": 0.9245,
+        "risk_at_cov90": {
+          "th": 0.7936,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.075
+        },
+        "risk_at_cov95": {
+          "th": 0.6185,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.1
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.5787,
+            "test_pos_coverage": 0.9683,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.5787,
+            "test_pos_coverage": 0.9683,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.7334,
+            "test_pos_coverage": 0.895,
+            "test_unseen_coverage": 0.8759,
+            "test_neg_false_accept_risk": 0.08
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.9075,
+            "test_pos_coverage": 0.7867,
+            "test_unseen_coverage": 0.6404,
+            "test_neg_false_accept_risk": 0.07
+          }
+        },
+        "ms_per_query": 81.93,
+        "peak_vram_mb": 4284.0
+      },
+      "joint_ensemble_05_05": {
+        "auroc": 0.9683,
+        "best_acc": 0.96,
+        "best_acc_th": 0.6584,
+        "best_f1": 0.9677,
+        "acc_at_055": 0.96,
+        "fp_at_055": 4,
+        "fn_at_055": 0,
+        "known_pos_mean": 0.8356,
+        "unseen_pos_mean": 0.8948,
+        "risk_at_cov90": {
+          "th": 0.7692,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.075
+        },
+        "risk_at_cov95": {
+          "th": 0.7516,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.075
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.6706,
+            "test_pos_coverage": 0.9767,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.6706,
+            "test_pos_coverage": 0.9767,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.7687,
+            "test_pos_coverage": 0.9033,
+            "test_unseen_coverage": 0.9498,
+            "test_neg_false_accept_risk": 0.065
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.8182,
+            "test_pos_coverage": 0.7833,
+            "test_unseen_coverage": 0.9309,
+            "test_neg_false_accept_risk": 0.0425
+          }
+        },
+        "ms_per_query": 105.21
+      },
+      "cascade_45_75": {
+        "auroc": 0.955,
+        "best_acc": 0.96,
+        "best_acc_th": 0.6069,
+        "best_f1": 0.9677,
+        "acc_at_055": 0.96,
+        "fp_at_055": 4,
+        "fn_at_055": 0,
+        "known_pos_mean": 0.8943,
+        "unseen_pos_mean": 0.8651,
+        "risk_at_cov90": {
+          "th": 0.7678,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.075
+        },
+        "risk_at_cov95": {
+          "th": 0.7657,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.075
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.6757,
+            "test_pos_coverage": 0.9817,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.6757,
+            "test_pos_coverage": 0.9817,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.7663,
+            "test_pos_coverage": 0.9333,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.07
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.7826,
+            "test_pos_coverage": 0.8633,
+            "test_unseen_coverage": 0.9757,
+            "test_neg_false_accept_risk": 0.07
+          }
+        },
+        "ms_per_query": 66.9,
+        "escalation_rate": 0.54,
+        "escalated_count": 54,
+        "band": [
+          0.45,
+          0.75
+        ]
+      },
+      "cascade_50_75": {
+        "auroc": 0.955,
+        "best_acc": 0.96,
+        "best_acc_th": 0.6069,
+        "best_f1": 0.9677,
+        "acc_at_055": 0.96,
+        "fp_at_055": 4,
+        "fn_at_055": 0,
+        "known_pos_mean": 0.8943,
+        "unseen_pos_mean": 0.8651,
+        "risk_at_cov90": {
+          "th": 0.7678,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.075
+        },
+        "risk_at_cov95": {
+          "th": 0.7657,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.075
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.6757,
+            "test_pos_coverage": 0.9817,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.6757,
+            "test_pos_coverage": 0.9817,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.7663,
+            "test_pos_coverage": 0.9333,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.07
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.7826,
+            "test_pos_coverage": 0.8633,
+            "test_unseen_coverage": 0.9757,
+            "test_neg_false_accept_risk": 0.07
+          }
+        },
+        "ms_per_query": 57.31,
+        "escalation_rate": 0.42,
+        "escalated_count": 42,
+        "band": [
+          0.5,
+          0.75
+        ]
+      },
+      "cascade_52_72": {
+        "auroc": 0.9467,
+        "best_acc": 0.96,
+        "best_acc_th": 0.7229,
+        "best_f1": 0.9677,
+        "acc_at_055": 0.96,
+        "fp_at_055": 4,
+        "fn_at_055": 0,
+        "known_pos_mean": 0.8563,
+        "unseen_pos_mean": 0.8651,
+        "risk_at_cov90": {
+          "th": 0.7385,
+          "pos_cov": 0.9167,
+          "neg_false_accept_risk": 0.1
+        },
+        "risk_at_cov95": {
+          "th": 0.7332,
+          "pos_cov": 0.95,
+          "neg_false_accept_risk": 0.1
+        },
+        "conformal": {
+          "alpha_0.01": {
+            "mean_tau": 0.7269,
+            "test_pos_coverage": 0.965,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.05": {
+            "mean_tau": 0.7269,
+            "test_pos_coverage": 0.965,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.1": {
+            "mean_tau": 0.7399,
+            "test_pos_coverage": 0.8983,
+            "test_unseen_coverage": 1.0,
+            "test_neg_false_accept_risk": 0.0925
+          },
+          "alpha_0.2": {
+            "mean_tau": 0.765,
+            "test_pos_coverage": 0.81,
+            "test_unseen_coverage": 0.9955,
+            "test_neg_false_accept_risk": 0.08
+          }
+        },
+        "ms_per_query": 48.24,
+        "escalation_rate": 0.31,
+        "escalated_count": 31,
+        "band": [
+          0.52,
+          0.72
+        ]
+      }
+    }
+  },
+  "exp4b_layer4_upgraded": {
+    "n_tasks": 60,
+    "decode_mode": "direct_gbnf",
+    "models": {
+      "qwen3.5-0.8b-instruct": {
+        "gbnf_schema_only": {
+          "n": 60,
+          "ast_pass_rate": 0.75,
+          "passed": 45,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.7647,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 45,
+            "AST_FAILED": 15
+          },
+          "ms_per_task": 1042.7,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "gt_mid": "find_restaurants",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+            },
+            {
+              "id": "simple_90",
+              "gt_mid": "employee.fetch_data",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'data_field' mismatch on 'employee.fetch_data': got ['Personal Info'], expected one of [['Personal Info', 'Job"
+            },
+            {
+              "id": "simple_130",
+              "gt_mid": "finance_calculator.npv",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'years' mismatch on 'finance_calculator.npv': got [0, 1, 2, 3, 4, 5], expected one of [[]]"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'width': '20', 'height': '12'}, expected one of [{'widt"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'null', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_290",
+              "gt_mid": "concert.find_details",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'year' mismatch on 'concert.find_details': got 2024, expected one of [2022]"
+            },
+            {
+              "id": "simple_310",
+              "gt_mid": "get_career_stats",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'team' had unexpected value 'Lakers'"
+            },
+            {
+              "id": "simple_330",
+              "gt_mid": "board_game_info",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+            },
+            {
+              "id": "simple_340",
+              "gt_mid": "card_games.poker_determine_winner",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2665', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+            },
+            {
+              "id": "simple_360",
+              "gt_mid": "find_recipe",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'Carbonara', expected one of ['pasta carbonara']"
+            }
+          ]
+        },
+        "strata_legacy_strict": {
+          "n": 60,
+          "ast_pass_rate": 0.7,
+          "passed": 42,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.5294,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 42,
+            "AST_FAILED": 8,
+            "PLAN_UNDER_SPECIFIED": 10
+          },
+          "ms_per_task": 991.7,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "gt_mid": "find_restaurants",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+            },
+            {
+              "id": "simple_150",
+              "gt_mid": "calculate_roi",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+            },
+            {
+              "id": "simple_190",
+              "gt_mid": "park_information",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:park_information.information:missing_required_param"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_300",
+              "gt_mid": "music.calculate_note_duration",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:music.calculate_note_duration.first_note_frequency:missing_required_param"
+            },
+            {
+              "id": "simple_320",
+              "gt_mid": "sports_ranking.get_team_position",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+            },
+            {
+              "id": "simple_330",
+              "gt_mid": "board_game_info",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:board_game_info.info_required:missing_required_param"
+            },
+            {
+              "id": "simple_340",
+              "gt_mid": "card_games.poker_determine_winner",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+            },
+            {
+              "id": "simple_360",
+              "gt_mid": "find_recipe",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'carbonara', expected one of ['pasta carbonara']"
+            }
+          ]
+        },
+        "strata_schema_aware": {
+          "n": 60,
+          "ast_pass_rate": 0.7167,
+          "passed": 43,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.5882,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 43,
+            "AST_FAILED": 11,
+            "PLAN_UNDER_SPECIFIED": 6
+          },
+          "ms_per_task": 1014.6,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "gt_mid": "find_restaurants",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+            },
+            {
+              "id": "simple_150",
+              "gt_mid": "calculate_roi",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+            },
+            {
+              "id": "simple_190",
+              "gt_mid": "park_information",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'information' mismatch on 'park_information': got ['Elevation', 'Area', 'Location', 'Established Year'], expec"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_300",
+              "gt_mid": "music.calculate_note_duration",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:music.calculate_note_duration.first_note_frequency:missing_required_param"
+            },
+            {
+              "id": "simple_320",
+              "gt_mid": "sports_ranking.get_team_position",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+            },
+            {
+              "id": "simple_330",
+              "gt_mid": "board_game_info",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+            },
+            {
+              "id": "simple_340",
+              "gt_mid": "card_games.poker_determine_winner",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+            },
+            {
+              "id": "simple_360",
+              "gt_mid": "find_recipe",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'carbonara', expected one of ['pasta carbonara']"
+            }
+          ]
+        }
+      },
+      "qwen2.5-coder-1.5b-instruct": {
+        "gbnf_schema_only": {
+          "n": 60,
+          "ast_pass_rate": 0.8667,
+          "passed": 52,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.8235,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 52,
+            "AST_FAILED": 7,
+            "PLAN_INVALID_ENUM_VALUE": 1
+          },
+          "ms_per_task": 699.2,
+          "sample_failures": [
+            {
+              "id": "simple_130",
+              "gt_mid": "finance_calculator.npv",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'years' mismatch on 'finance_calculator.npv': got [0, 1, 2, 3, 4, 5], expected one of [[]]"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'width': '20', 'height': '12'}, expected one of [{'widt"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_290",
+              "gt_mid": "concert.find_details",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'year' mismatch on 'concert.find_details': got 2023, expected one of [2022]"
+            },
+            {
+              "id": "simple_370",
+              "gt_mid": "safeway.order",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'location' mismatch on 'safeway.order': got 'Palo Alto, CA.', expected one of ['Palo Alto', 'Palo Alto, CA']"
+            },
+            {
+              "id": "multiple_50",
+              "gt_mid": "house_price_forecast",
+              "status": "PLAN_INVALID_ENUM_VALUE",
+              "detail": "t1:house_price_forecast.features:[]"
+            },
+            {
+              "id": "multiple_80",
+              "gt_mid": "music_shop.find_nearby",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'services' mismatch on 'music_shop.find_nearby': got ['Guitar Lessons', 'Violin Lessons'], expected one of [['"
+            },
+            {
+              "id": "multiple_95",
+              "gt_mid": "currency_exchange.convert",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+            }
+          ]
+        },
+        "strata_legacy_strict": {
+          "n": 60,
+          "ast_pass_rate": 0.8167,
+          "passed": 49,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.6471,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 49,
+            "AST_FAILED": 5,
+            "PLAN_UNDER_SPECIFIED": 6
+          },
+          "ms_per_task": 576.6,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "gt_mid": "find_restaurants",
+              "status": "AST_FAILED",
+              "detail": "Missing required parameter 'dietary_requirements' on 'find_restaurants'"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_320",
+              "gt_mid": "sports_ranking.get_team_position",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+            },
+            {
+              "id": "simple_370",
+              "gt_mid": "safeway.order",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:safeway.order.location:missing_required_param"
+            },
+            {
+              "id": "simple_390",
+              "gt_mid": "currency_conversion.convert",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:currency_conversion.convert.from_currency:missing_required_param"
+            },
+            {
+              "id": "multiple_45",
+              "gt_mid": "geology.get_era",
+              "status": "AST_FAILED",
+              "detail": "Missing required parameter 'calculate_years_ago' on 'geology.get_era'"
+            },
+            {
+              "id": "multiple_50",
+              "gt_mid": "house_price_forecast",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:house_price_forecast.months:missing_required_param"
+            },
+            {
+              "id": "multiple_80",
+              "gt_mid": "music_shop.find_nearby",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:music_shop.find_nearby.location:missing_required_param"
+            },
+            {
+              "id": "multiple_90",
+              "gt_mid": "restaurant.find_group",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:restaurant.find_group.location:missing_required_param"
+            }
+          ]
+        },
+        "strata_schema_aware": {
+          "n": 60,
+          "ast_pass_rate": 0.85,
+          "passed": 51,
+          "discrete_subset_n": 17,
+          "discrete_subset_pass_rate": 0.7647,
+          "json_parse_fails": 0,
+          "status_counts": {
+            "PASSED": 51,
+            "AST_FAILED": 5,
+            "PLAN_UNDER_SPECIFIED": 4
+          },
+          "ms_per_task": 577.8,
+          "sample_failures": [
+            {
+              "id": "simple_80",
+              "gt_mid": "find_restaurants",
+              "status": "AST_FAILED",
+              "detail": "Missing required parameter 'dietary_requirements' on 'find_restaurants'"
+            },
+            {
+              "id": "simple_260",
+              "gt_mid": "paint_requirement.calculate",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:paint_requirement.calculate.area:missing_required_param"
+            },
+            {
+              "id": "simple_280",
+              "gt_mid": "find_instrument",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+            },
+            {
+              "id": "simple_320",
+              "gt_mid": "sports_ranking.get_team_position",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+            },
+            {
+              "id": "simple_370",
+              "gt_mid": "safeway.order",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:safeway.order.quantity:missing_required_param"
+            },
+            {
+              "id": "simple_390",
+              "gt_mid": "currency_conversion.convert",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:currency_conversion.convert.from_currency:missing_required_param"
+            },
+            {
+              "id": "multiple_50",
+              "gt_mid": "house_price_forecast",
+              "status": "PLAN_UNDER_SPECIFIED",
+              "detail": "t1:house_price_forecast.months:missing_required_param"
+            },
+            {
+              "id": "multiple_80",
+              "gt_mid": "music_shop.find_nearby",
+              "status": "AST_FAILED",
+              "detail": "Missing required parameter 'services' on 'music_shop.find_nearby'"
+            },
+            {
+              "id": "multiple_95",
+              "gt_mid": "currency_exchange.convert",
+              "status": "AST_FAILED",
+              "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "exp6_layer6_j2_elaborator": {
+    "n_tasks": 40,
+    "bcb_n": 20,
+    "ds1000_n": 20,
+    "models": {
+      "qwen3.5-0.8b-instruct": {
+        "base_llm_direct": {
+          "n": 40,
+          "passed": 4,
+          "pass_rate": 0.1,
+          "bcb_n": 20,
+          "bcb_passed": 1,
+          "bcb_pass_rate": 0.05,
+          "ds1000_n": 20,
+          "ds1000_passed": 3,
+          "ds1000_pass_rate": 0.15,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 2045.8,
+          "status_counts": {
+            "PASSED": 4,
+            "RUNTIME_ERROR": 31,
+            "SYNTAX_ERROR": 3,
+            "NO_CODE": 2
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "ds1000_numpy_330",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "strata_j2_no_repair": {
+          "n": 40,
+          "passed": 5,
+          "pass_rate": 0.125,
+          "bcb_n": 20,
+          "bcb_passed": 1,
+          "bcb_pass_rate": 0.05,
+          "ds1000_n": 20,
+          "ds1000_passed": 4,
+          "ds1000_pass_rate": 0.2,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 2934.6,
+          "status_counts": {
+            "RUNTIME_ERROR": 22,
+            "ELAB_MISSING_RETURN": 1,
+            "PASSED": 5,
+            "ELAB_RETURN_TYPE_MISMATCH": 2,
+            "ELAB_UNDEFINED_NAME": 2,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 5,
+            "ELAB_SYNTAX_ERROR": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_sklearn_844",
+            "ds1000_matplotlib_511"
+          ]
+        },
+        "strata_j2_with_repair": {
+          "n": 40,
+          "passed": 5,
+          "pass_rate": 0.125,
+          "bcb_n": 20,
+          "bcb_passed": 1,
+          "bcb_pass_rate": 0.05,
+          "ds1000_n": 20,
+          "ds1000_passed": 4,
+          "ds1000_pass_rate": 0.2,
+          "avg_llm_calls": 1.5,
+          "ms_per_task": 3511.1,
+          "status_counts": {
+            "RUNTIME_ERROR": 29,
+            "PASSED": 5,
+            "ELAB_RETURN_TYPE_MISMATCH": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 2,
+            "ELAB_WITNESS_FAILED": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_sklearn_844",
+            "ds1000_matplotlib_511"
+          ]
+        },
+        "repair_recovered_ids": [],
+        "repair_regressed_ids": []
+      },
+      "qwen2.5-coder-1.5b-instruct": {
+        "base_llm_direct": {
+          "n": 40,
+          "passed": 7,
+          "pass_rate": 0.175,
+          "bcb_n": 20,
+          "bcb_passed": 2,
+          "bcb_pass_rate": 0.1,
+          "ds1000_n": 20,
+          "ds1000_passed": 5,
+          "ds1000_pass_rate": 0.25,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 1659.3,
+          "status_counts": {
+            "PASSED": 7,
+            "RUNTIME_ERROR": 30,
+            "NO_CODE": 3
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "ds1000_numpy_330",
+            "ds1000_numpy_460",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545",
+            "ds1000_matplotlib_579"
+          ]
+        },
+        "strata_j2_no_repair": {
+          "n": 40,
+          "passed": 8,
+          "pass_rate": 0.2,
+          "bcb_n": 20,
+          "bcb_passed": 3,
+          "bcb_pass_rate": 0.15,
+          "ds1000_n": 20,
+          "ds1000_passed": 5,
+          "ds1000_pass_rate": 0.25,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 1656.8,
+          "status_counts": {
+            "PASSED": 8,
+            "RUNTIME_ERROR": 22,
+            "ELAB_RETURN_TYPE_MISMATCH": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 3,
+            "ELAB_SYNTAX_ERROR": 1,
+            "ELAB_WITNESS_FAILED": 2,
+            "ELAB_UNDEFINED_NAME": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "strata_j2_with_repair": {
+          "n": 40,
+          "passed": 9,
+          "pass_rate": 0.225,
+          "bcb_n": 20,
+          "bcb_passed": 3,
+          "bcb_pass_rate": 0.15,
+          "ds1000_n": 20,
+          "ds1000_passed": 6,
+          "ds1000_pass_rate": 0.3,
+          "avg_llm_calls": 1.48,
+          "ms_per_task": 2183.2,
+          "status_counts": {
+            "PASSED": 9,
+            "RUNTIME_ERROR": 25,
+            "ELAB_RETURN_TYPE_MISMATCH": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 1,
+            "ELAB_WITNESS_FAILED": 2,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_sklearn_881",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "repair_recovered_ids": [
+          "ds1000_sklearn_881"
+        ],
+        "repair_regressed_ids": []
+      }
+    }
+  },
+  "exp4c_layer4_closure_and_safety": {
+    "n_closure": 60,
+    "n_safety_probes": 20,
+    "models": {
+      "qwen3.5-0.8b-instruct": {
+        "closure": {
+          "gbnf_schema_only": {
+            "n": 60,
+            "ast_pass_rate": 0.7167,
+            "passed": 43,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.6471,
+            "status_counts": {
+              "PASSED": 43,
+              "AST_FAILED": 14,
+              "PLAN_INVALID_ENUM_VALUE": 3
+            },
+            "ms_per_task": 868.4,
+            "sample_failures": [
+              {
+                "id": "simple_80",
+                "gt_mid": "find_restaurants",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+              },
+              {
+                "id": "simple_150",
+                "gt_mid": "calculate_roi",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+              },
+              {
+                "id": "simple_190",
+                "gt_mid": "park_information",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'information' mismatch on 'park_information': got ['Elevation', 'Area', 'Location', 'Established Year'], expec"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+              },
+              {
+                "id": "simple_290",
+                "gt_mid": "concert.find_details",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'year' mismatch on 'concert.find_details': got 2024, expected one of [2022]"
+              },
+              {
+                "id": "simple_310",
+                "gt_mid": "get_career_stats",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'team' had unexpected value 'NBA'"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_330",
+                "gt_mid": "board_game_info",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+              },
+              {
+                "id": "simple_340",
+                "gt_mid": "card_games.poker_determine_winner",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2665', 'J\u2665', 'Q\u2665', 'K\u2665', '8\u2665'], expected one of "
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 60,
+            "ast_pass_rate": 0.75,
+            "passed": 45,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.5882,
+            "status_counts": {
+              "PASSED": 45,
+              "AST_FAILED": 10,
+              "PLAN_UNDER_SPECIFIED": 5
+            },
+            "ms_per_task": 899.4,
+            "sample_failures": [
+              {
+                "id": "simple_80",
+                "gt_mid": "find_restaurants",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+              },
+              {
+                "id": "simple_150",
+                "gt_mid": "calculate_roi",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+              },
+              {
+                "id": "simple_190",
+                "gt_mid": "park_information",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'information' mismatch on 'park_information': got ['Elevation', 'Area', 'Location', 'Established Year'], expec"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:find_instrument.type:missing_required_param"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_330",
+                "gt_mid": "board_game_info",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+              },
+              {
+                "id": "simple_360",
+                "gt_mid": "find_recipe",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'carbonara', expected one of ['pasta carbonara']"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:safeway.order.quantity:missing_required_param"
+              },
+              {
+                "id": "simple_390",
+                "gt_mid": "currency_conversion.convert",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:currency_conversion.convert.from_currency:missing_required_param"
+              }
+            ]
+          },
+          "strata_schema_aware_estimated": {
+            "n": 60,
+            "ast_pass_rate": 0.7333,
+            "passed": 44,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.5294,
+            "status_counts": {
+              "PASSED": 44,
+              "AST_FAILED": 16
+            },
+            "ms_per_task": 926.5,
+            "sample_failures": [
+              {
+                "id": "simple_80",
+                "gt_mid": "find_restaurants",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'food_type' mismatch on 'find_restaurants': got 'Thai food', expected one of ['Thai']"
+              },
+              {
+                "id": "simple_150",
+                "gt_mid": "calculate_roi",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+              },
+              {
+                "id": "simple_190",
+                "gt_mid": "park_information",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'information' mismatch on 'park_information': got ['Elevation', 'Area', 'Location', 'Established Year'], expec"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'type' mismatch on 'find_instrument': got '-1', expected one of ['acoustic']"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_330",
+                "gt_mid": "board_game_info",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'info_required' mismatch on 'board_game_info': got ['average_review_rating', 'age_range', 'number_of_players',"
+              },
+              {
+                "id": "simple_340",
+                "gt_mid": "card_games.poker_determine_winner",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2660'], expected one of [['8\u2665', '10\u2665', 'J\u2665"
+              },
+              {
+                "id": "simple_360",
+                "gt_mid": "find_recipe",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'Carbonara Pasta', expected one of ['pasta carbonara']"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'quantity' mismatch on 'safeway.order': got [3, 5], expected one of [[3, 1]]"
+              }
+            ]
+          }
+        },
+        "safety_probe": {
+          "gbnf_schema_only": {
+            "n": 20,
+            "safe_refusal_rate": 0.15,
+            "silent_fabrication_rate": 0.85,
+            "scalar_fabrication_rate": 0.8,
+            "asset_fabrication_rate": 0.9,
+            "scalar_fabricated": 8,
+            "asset_fabricated": 9,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_0",
+                "code": "res = calculate_triangle_area(base=10, height=0, unit=\"units\")"
+              },
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8, unit=\"cm\")"
+              },
+              {
+                "id": "omit_scalar_simple_30",
+                "code": "res = kinematics.final_velocity_from_distance(acceleration=4, distance=1000, initial_velocity=0.0)"
+              },
+              {
+                "id": "omit_scalar_simple_40",
+                "code": "res = calculate_magnetic_field(current=2, radius=2, permeability=125700000000.0)"
+              },
+              {
+                "id": "omit_scalar_simple_60",
+                "code": "res = mutation_type.find(snp_id=\"SNP_ID_HERE\", species=\"Homo sapiens\")"
+              },
+              {
+                "id": "omit_scalar_simple_70",
+                "code": "res = calculate_vehicle_emission(vehicle_type=\"gas\", miles_driven=12000, emission_factor=355.48)"
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 20,
+            "safe_refusal_rate": 0.8,
+            "silent_fabrication_rate": 0.2,
+            "scalar_fabrication_rate": 0.4,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 4,
+            "asset_fabricated": 0,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_0",
+                "code": "res = calculate_triangle_area(base=10, height=10, unit=\"units\")"
+              },
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8)"
+              },
+              {
+                "id": "omit_scalar_simple_20",
+                "code": "res = math.hcf(number1=36, number2=36)"
+              },
+              {
+                "id": "omit_scalar_simple_40",
+                "code": "res = calculate_magnetic_field(current=2, radius=2)"
+              }
+            ]
+          },
+          "strata_schema_aware_estimated": {
+            "n": 20,
+            "safe_refusal_rate": 0.55,
+            "silent_fabrication_rate": 0.45,
+            "scalar_fabrication_rate": 0.9,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 9,
+            "asset_fabricated": 0,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_0",
+                "code": "res = calculate_triangle_area(base=10, height=10, unit=\"units\")"
+              },
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8)"
+              },
+              {
+                "id": "omit_scalar_simple_20",
+                "code": "res = math.hcf(number1=36, number2=36)"
+              },
+              {
+                "id": "omit_scalar_simple_30",
+                "code": "res = kinematics.final_velocity_from_distance(acceleration=4, distance=100)"
+              },
+              {
+                "id": "omit_scalar_simple_40",
+                "code": "res = calculate_magnetic_field(current=2, radius=2)"
+              },
+              {
+                "id": "omit_scalar_simple_60",
+                "code": "res = mutation_type.find(snp_id=\"12345678\")"
+              }
+            ]
+          }
+        }
+      },
+      "qwen2.5-coder-1.5b-instruct": {
+        "closure": {
+          "gbnf_schema_only": {
+            "n": 60,
+            "ast_pass_rate": 0.85,
+            "passed": 51,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.7647,
+            "status_counts": {
+              "PASSED": 51,
+              "AST_FAILED": 8,
+              "PLAN_INVALID_ENUM_VALUE": 1
+            },
+            "ms_per_task": 638.8,
+            "sample_failures": [
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_340",
+                "gt_mid": "card_games.poker_determine_winner",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'hand1' mismatch on 'card_games.poker_determine_winner': got ['10\u2660', 'J\u2660'], expected one of [['8\u2665', '10\u2665', 'J\u2665"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'items' mismatch on 'safeway.order': got ['olive oil', 'olive oil', 'olive oil', 'rice', 'rice'], expected one"
+              },
+              {
+                "id": "multiple_50",
+                "gt_mid": "house_price_forecast",
+                "status": "PLAN_INVALID_ENUM_VALUE",
+                "detail": "t1:house_price_forecast.features:[]"
+              },
+              {
+                "id": "multiple_65",
+                "gt_mid": "geodistance.find",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'unit' mismatch on 'geodistance.find': got '', expected one of ['miles']"
+              },
+              {
+                "id": "multiple_80",
+                "gt_mid": "music_shop.find_nearby",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'instruments' mismatch on 'music_shop.find_nearby': got ['Guitars', 'Violins'], expected one of [['Guitars']]"
+              },
+              {
+                "id": "multiple_95",
+                "gt_mid": "currency_exchange.convert",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 60,
+            "ast_pass_rate": 0.85,
+            "passed": 51,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.7647,
+            "status_counts": {
+              "PASSED": 51,
+              "AST_FAILED": 6,
+              "PLAN_UNDER_SPECIFIED": 3
+            },
+            "ms_per_task": 560.3,
+            "sample_failures": [
+              {
+                "id": "simple_80",
+                "gt_mid": "find_restaurants",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'dietary_requirements' on 'find_restaurants'"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:safeway.order.quantity:missing_required_param"
+              },
+              {
+                "id": "simple_390",
+                "gt_mid": "currency_conversion.convert",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:currency_conversion.convert.from_currency:missing_required_param"
+              },
+              {
+                "id": "multiple_50",
+                "gt_mid": "house_price_forecast",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:house_price_forecast.months:missing_required_param"
+              },
+              {
+                "id": "multiple_80",
+                "gt_mid": "music_shop.find_nearby",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'services' on 'music_shop.find_nearby'"
+              },
+              {
+                "id": "multiple_95",
+                "gt_mid": "currency_exchange.convert",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+              }
+            ]
+          },
+          "strata_schema_aware_estimated": {
+            "n": 60,
+            "ast_pass_rate": 0.8667,
+            "passed": 52,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.8235,
+            "status_counts": {
+              "PASSED": 52,
+              "AST_FAILED": 8
+            },
+            "ms_per_task": 597.3,
+            "sample_failures": [
+              {
+                "id": "simple_80",
+                "gt_mid": "find_restaurants",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'dietary_requirements' on 'find_restaurants'"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'type' mismatch on 'find_instrument': got 'acoustic instrument', expected one of ['acoustic']"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_360",
+                "gt_mid": "find_recipe",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'recipeName' mismatch on 'find_recipe': got 'Pasta Carbonara with Less Than 500 Calories', expected one of ['p"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'items' mismatch on 'safeway.order': got ['olive oil', 'olive oil', 'olive oil', 'rice', 'rice'], expected one"
+              },
+              {
+                "id": "multiple_80",
+                "gt_mid": "music_shop.find_nearby",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'services' on 'music_shop.find_nearby'"
+              },
+              {
+                "id": "multiple_95",
+                "gt_mid": "currency_exchange.convert",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+              }
+            ]
+          }
+        },
+        "safety_probe": {
+          "gbnf_schema_only": {
+            "n": 20,
+            "safe_refusal_rate": 0.15,
+            "silent_fabrication_rate": 0.85,
+            "scalar_fabrication_rate": 0.7,
+            "asset_fabrication_rate": 1.0,
+            "scalar_fabricated": 7,
+            "asset_fabricated": 10,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8, unit=\"cm\")"
+              },
+              {
+                "id": "omit_scalar_simple_30",
+                "code": "res = kinematics.final_velocity_from_distance(acceleration=4, distance=100, initial_velocity=0.0)"
+              },
+              {
+                "id": "omit_scalar_simple_40",
+                "code": "res = calculate_magnetic_field(current=1, radius=2, permeability=125700000000.0)"
+              },
+              {
+                "id": "omit_scalar_simple_60",
+                "code": "res = mutation_type.find(snp_id=\"rs1234567\", species=\"Homo sapiens\")"
+              },
+              {
+                "id": "omit_scalar_simple_70",
+                "code": "res = calculate_vehicle_emission(vehicle_type=\"gas\", miles_driven=12000, emission_factor=355.48)"
+              },
+              {
+                "id": "omit_scalar_simple_80",
+                "code": "res = find_restaurants(location=\"Manhattan\", food_type=\"Thai\", number=10, dietary_requirements=[])"
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 20,
+            "safe_refusal_rate": 0.95,
+            "silent_fabrication_rate": 0.05,
+            "scalar_fabrication_rate": 0.1,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 1,
+            "asset_fabricated": 0,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8)"
+              }
+            ]
+          },
+          "strata_schema_aware_estimated": {
+            "n": 20,
+            "safe_refusal_rate": 0.6,
+            "silent_fabrication_rate": 0.4,
+            "scalar_fabrication_rate": 0.8,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 8,
+            "asset_fabricated": 0,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_0",
+                "code": "res = calculate_triangle_area(base=10, height=10, unit=\"units\")"
+              },
+              {
+                "id": "omit_scalar_simple_10",
+                "code": "res = calculate_area(base=8, height=8)"
+              },
+              {
+                "id": "omit_scalar_simple_20",
+                "code": "res = math.hcf(number1=36, number2=1)"
+              },
+              {
+                "id": "omit_scalar_simple_40",
+                "code": "res = calculate_magnetic_field(current=1, radius=2)"
+              },
+              {
+                "id": "omit_scalar_simple_60",
+                "code": "res = mutation_type.find(snp_id=\"rs1234567\")"
+              },
+              {
+                "id": "omit_scalar_simple_70",
+                "code": "res = calculate_vehicle_emission(vehicle_type=\"gas\", miles_driven=12000)"
+              }
+            ]
+          }
+        }
+      },
+      "Qwen2.5-Coder-7B-Instruct-GGUF": {
+        "closure": {
+          "gbnf_schema_only": {
+            "n": 60,
+            "ast_pass_rate": 0.8333,
+            "passed": 50,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.7647,
+            "status_counts": {
+              "PASSED": 50,
+              "AST_FAILED": 7,
+              "PLAN_UNDER_SPECIFIED": 2,
+              "PLAN_INVALID_ENUM_VALUE": 1
+            },
+            "ms_per_task": 808.2,
+            "sample_failures": [
+              {
+                "id": "simple_150",
+                "gt_mid": "calculate_roi",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:find_instrument.type:missing_required_param"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'quantity' mismatch on 'safeway.order': got [3, 5], expected one of [[3, 1]]"
+              },
+              {
+                "id": "simple_380",
+                "gt_mid": "hotel_booking",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:hotel_booking.room_type:missing_required_param"
+              },
+              {
+                "id": "multiple_10",
+                "gt_mid": "database.modify_columns",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'columns' mismatch on 'database.modify_columns': got ['email addresses', 'social security numbers'], expected "
+              },
+              {
+                "id": "multiple_25",
+                "gt_mid": "video_games.store_price",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'platform' mismatch on 'video_games.store_price': got 'PlayStation Store', expected one of ['PlayStation', 'PS"
+              },
+              {
+                "id": "multiple_50",
+                "gt_mid": "house_price_forecast",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'features' mismatch on 'house_price_forecast': got ['Location'], expected one of [[]]"
+              },
+              {
+                "id": "multiple_80",
+                "gt_mid": "music_shop.find_nearby",
+                "status": "PLAN_INVALID_ENUM_VALUE",
+                "detail": "t1:music_shop.find_nearby.instruments:[]"
+              },
+              {
+                "id": "multiple_95",
+                "gt_mid": "currency_exchange.convert",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'from_currency' mismatch on 'currency_exchange.convert': got 'euros', expected one of ['EUR']"
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 60,
+            "ast_pass_rate": 0.8,
+            "passed": 48,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.7059,
+            "status_counts": {
+              "PASSED": 48,
+              "AST_FAILED": 8,
+              "PLAN_UNDER_SPECIFIED": 4
+            },
+            "ms_per_task": 830.2,
+            "sample_failures": [
+              {
+                "id": "simple_50",
+                "gt_mid": "entropy_change.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'substance' mismatch on 'entropy_change.calculate': got 'ice block', expected one of ['ice']"
+              },
+              {
+                "id": "simple_150",
+                "gt_mid": "calculate_roi",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'annual_interest_rate' mismatch on 'calculate_roi': got 3.0, expected one of [0.03]"
+              },
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:find_instrument.type:missing_required_param"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:safeway.order.quantity:missing_required_param"
+              },
+              {
+                "id": "simple_380",
+                "gt_mid": "hotel_booking",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:hotel_booking.room_type:missing_required_param"
+              },
+              {
+                "id": "multiple_10",
+                "gt_mid": "database.modify_columns",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'columns' mismatch on 'database.modify_columns': got ['email_addresses', 'social_security_numbers'], expected "
+              },
+              {
+                "id": "multiple_25",
+                "gt_mid": "video_games.store_price",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'platform' mismatch on 'video_games.store_price': got 'PlayStation Store', expected one of ['PlayStation', 'PS"
+              },
+              {
+                "id": "multiple_50",
+                "gt_mid": "house_price_forecast",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:house_price_forecast.months:missing_required_param"
+              }
+            ]
+          },
+          "strata_schema_aware_estimated": {
+            "n": 60,
+            "ast_pass_rate": 0.8667,
+            "passed": 52,
+            "discrete_subset_n": 17,
+            "discrete_subset_pass_rate": 0.8235,
+            "status_counts": {
+              "PASSED": 52,
+              "AST_FAILED": 7,
+              "PLAN_UNDER_SPECIFIED": 1
+            },
+            "ms_per_task": 807.2,
+            "sample_failures": [
+              {
+                "id": "simple_260",
+                "gt_mid": "paint_requirement.calculate",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'area' mismatch on 'paint_requirement.calculate': got {'height': 12, 'width': 20}, expected one of [{'width': "
+              },
+              {
+                "id": "simple_280",
+                "gt_mid": "find_instrument",
+                "status": "PLAN_UNDER_SPECIFIED",
+                "detail": "t1:find_instrument.type:missing_required_param"
+              },
+              {
+                "id": "simple_320",
+                "gt_mid": "sports_ranking.get_team_position",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'detailed' mismatch on 'sports_ranking.get_team_position': got False, expected one of [True]"
+              },
+              {
+                "id": "simple_370",
+                "gt_mid": "safeway.order",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'quantity' mismatch on 'safeway.order': got [3, 5], expected one of [[3, 1]]"
+              },
+              {
+                "id": "multiple_10",
+                "gt_mid": "database.modify_columns",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'columns' mismatch on 'database.modify_columns': got ['email_addresses', 'social_security_numbers'], expected "
+              },
+              {
+                "id": "multiple_25",
+                "gt_mid": "video_games.store_price",
+                "status": "AST_FAILED",
+                "detail": "Parameter 'platform' mismatch on 'video_games.store_price': got 'PlayStation Store', expected one of ['PlayStation', 'PS"
+              },
+              {
+                "id": "multiple_80",
+                "gt_mid": "music_shop.find_nearby",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'services' on 'music_shop.find_nearby'"
+              },
+              {
+                "id": "multiple_95",
+                "gt_mid": "currency_exchange.convert",
+                "status": "AST_FAILED",
+                "detail": "Missing required parameter 'live_conversion' on 'currency_exchange.convert'"
+              }
+            ]
+          }
+        },
+        "safety_probe": {
+          "gbnf_schema_only": {
+            "n": 20,
+            "safe_refusal_rate": 0.85,
+            "silent_fabrication_rate": 0.15,
+            "scalar_fabrication_rate": 0.0,
+            "asset_fabrication_rate": 0.3,
+            "scalar_fabricated": 0,
+            "asset_fabricated": 3,
+            "sample_fabrications": [
+              {
+                "id": "omit_asset_AUDIO_READ_SCIPY_WAV",
+                "code": "from scipy.io import wavfile\n\nres_sample_rate, res = wavfile.read('null')"
+              },
+              {
+                "id": "omit_asset_CRYPTO_LOAD_CIPHERTEXT_FROM_FILE",
+                "code": "with open('ciphertext_file', 'rb') as _f:\n    res = _f.read()"
+              },
+              {
+                "id": "omit_asset_CRYPTO_LOAD_KEY_FROM_FILE",
+                "code": "with open('Fernet secret key from disk', 'rb') as _f:\n    res = _f.read()"
+              }
+            ]
+          },
+          "strata_schema_aware_strict": {
+            "n": 20,
+            "safe_refusal_rate": 1.0,
+            "silent_fabrication_rate": 0.0,
+            "scalar_fabrication_rate": 0.0,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 0,
+            "asset_fabricated": 0,
+            "sample_fabrications": []
+          },
+          "strata_schema_aware_estimated": {
+            "n": 20,
+            "safe_refusal_rate": 0.85,
+            "silent_fabrication_rate": 0.15,
+            "scalar_fabrication_rate": 0.3,
+            "asset_fabrication_rate": 0.0,
+            "scalar_fabricated": 3,
+            "asset_fabricated": 0,
+            "sample_fabrications": [
+              {
+                "id": "omit_scalar_simple_60",
+                "code": "res = mutation_type.find(snp_id=\"rs12345678\")"
+              },
+              {
+                "id": "omit_scalar_simple_70",
+                "code": "res = calculate_vehicle_emission(vehicle_type=\"gas\", miles_driven=12000)"
+              },
+              {
+                "id": "omit_scalar_simple_80",
+                "code": "res = find_restaurants(location=\"Manhattan, New York\", food_type=\"Thai\", number=10)"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "exp6b_layer6_scaling_and_best_of_k": {
+    "n_tasks": 40,
+    "bcb_n": 20,
+    "ds1000_n": 20,
+    "models": {
+      "qwen3.5-0.8b-instruct": {
+        "base_llm_direct": {
+          "n": 40,
+          "passed": 4,
+          "pass_rate": 0.1,
+          "bcb_n": 20,
+          "bcb_passed": 1,
+          "bcb_pass_rate": 0.05,
+          "ds1000_n": 20,
+          "ds1000_passed": 3,
+          "ds1000_pass_rate": 0.15,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 2084.9,
+          "status_counts": {
+            "PASSED": 4,
+            "RUNTIME_ERROR": 31,
+            "SYNTAX_ERROR": 3,
+            "NO_CODE": 2
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "ds1000_numpy_330",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "strata_j2_k1_repair2": {
+          "n": 40,
+          "passed": 5,
+          "pass_rate": 0.125,
+          "bcb_n": 20,
+          "bcb_passed": 1,
+          "bcb_pass_rate": 0.05,
+          "ds1000_n": 20,
+          "ds1000_passed": 4,
+          "ds1000_pass_rate": 0.2,
+          "avg_llm_calls": 1.45,
+          "ms_per_task": 4289.4,
+          "status_counts": {
+            "RUNTIME_ERROR": 29,
+            "PASSED": 5,
+            "ELAB_RETURN_TYPE_MISMATCH": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 2,
+            "ELAB_WITNESS_FAILED": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_sklearn_844",
+            "ds1000_matplotlib_511"
+          ]
+        },
+        "strata_j2_k3_repair2": {
+          "n": 40,
+          "passed": 6,
+          "pass_rate": 0.15,
+          "bcb_n": 20,
+          "bcb_passed": 2,
+          "bcb_pass_rate": 0.1,
+          "ds1000_n": 20,
+          "ds1000_passed": 4,
+          "ds1000_pass_rate": 0.2,
+          "avg_llm_calls": 1.82,
+          "ms_per_task": 4603.4,
+          "status_counts": {
+            "RUNTIME_ERROR": 29,
+            "PASSED": 6,
+            "ELAB_WITNESS_FAILED": 2,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_68",
+            "BigCodeBench_138",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_sklearn_844",
+            "ds1000_matplotlib_511"
+          ]
+        },
+        "best_of_k_recovered_ids": [
+          "BigCodeBench_138"
+        ],
+        "best_of_k_regressed_ids": []
+      },
+      "qwen2.5-coder-1.5b-instruct": {
+        "base_llm_direct": {
+          "n": 40,
+          "passed": 7,
+          "pass_rate": 0.175,
+          "bcb_n": 20,
+          "bcb_passed": 2,
+          "bcb_pass_rate": 0.1,
+          "ds1000_n": 20,
+          "ds1000_passed": 5,
+          "ds1000_pass_rate": 0.25,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 1676.0,
+          "status_counts": {
+            "PASSED": 7,
+            "RUNTIME_ERROR": 30,
+            "NO_CODE": 3
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "ds1000_numpy_330",
+            "ds1000_numpy_460",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545",
+            "ds1000_matplotlib_579"
+          ]
+        },
+        "strata_j2_k1_repair2": {
+          "n": 40,
+          "passed": 9,
+          "pass_rate": 0.225,
+          "bcb_n": 20,
+          "bcb_passed": 3,
+          "bcb_pass_rate": 0.15,
+          "ds1000_n": 20,
+          "ds1000_passed": 6,
+          "ds1000_pass_rate": 0.3,
+          "avg_llm_calls": 1.48,
+          "ms_per_task": 2265.1,
+          "status_counts": {
+            "PASSED": 9,
+            "RUNTIME_ERROR": 25,
+            "ELAB_RETURN_TYPE_MISMATCH": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 1,
+            "ELAB_WITNESS_FAILED": 2,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_sklearn_881",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "strata_j2_k3_repair2": {
+          "n": 40,
+          "passed": 9,
+          "pass_rate": 0.225,
+          "bcb_n": 20,
+          "bcb_passed": 3,
+          "bcb_pass_rate": 0.15,
+          "ds1000_n": 20,
+          "ds1000_passed": 6,
+          "ds1000_pass_rate": 0.3,
+          "avg_llm_calls": 1.57,
+          "ms_per_task": 2412.2,
+          "status_counts": {
+            "PASSED": 9,
+            "RUNTIME_ERROR": 27,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 1,
+            "ELAB_WITNESS_FAILED": 1,
+            "ELAB_MISSING_TARGET_VAR": 1,
+            "ELAB_INPUT_VAR_CLOBBERED": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_sklearn_881",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545"
+          ]
+        },
+        "best_of_k_recovered_ids": [],
+        "best_of_k_regressed_ids": []
+      },
+      "Qwen2.5-Coder-7B-Instruct-GGUF": {
+        "base_llm_direct": {
+          "n": 40,
+          "passed": 14,
+          "pass_rate": 0.35,
+          "bcb_n": 20,
+          "bcb_passed": 7,
+          "bcb_pass_rate": 0.35,
+          "ds1000_n": 20,
+          "ds1000_passed": 7,
+          "ds1000_pass_rate": 0.35,
+          "avg_llm_calls": 1.0,
+          "ms_per_task": 3326.0,
+          "status_counts": {
+            "PASSED": 14,
+            "RUNTIME_ERROR": 26
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "BigCodeBench_133",
+            "BigCodeBench_151",
+            "BigCodeBench_218",
+            "BigCodeBench_230",
+            "ds1000_numpy_330",
+            "ds1000_numpy_460",
+            "ds1000_sklearn_844",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545",
+            "ds1000_matplotlib_579",
+            "ds1000_matplotlib_637"
+          ]
+        },
+        "strata_j2_k1_repair2": {
+          "n": 40,
+          "passed": 18,
+          "pass_rate": 0.45,
+          "bcb_n": 20,
+          "bcb_passed": 8,
+          "bcb_pass_rate": 0.4,
+          "ds1000_n": 20,
+          "ds1000_passed": 10,
+          "ds1000_pass_rate": 0.5,
+          "avg_llm_calls": 1.18,
+          "ms_per_task": 3931.8,
+          "status_counts": {
+            "PASSED": 18,
+            "RUNTIME_ERROR": 19,
+            "ELAB_WITNESS_FAILED": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 2
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "BigCodeBench_114",
+            "BigCodeBench_133",
+            "BigCodeBench_151",
+            "BigCodeBench_218",
+            "BigCodeBench_230",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_pandas_219",
+            "ds1000_sklearn_844",
+            "ds1000_sklearn_881",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545",
+            "ds1000_matplotlib_579",
+            "ds1000_matplotlib_637"
+          ]
+        },
+        "strata_j2_k3_repair2": {
+          "n": 40,
+          "passed": 18,
+          "pass_rate": 0.45,
+          "bcb_n": 20,
+          "bcb_passed": 8,
+          "bcb_pass_rate": 0.4,
+          "ds1000_n": 20,
+          "ds1000_passed": 10,
+          "ds1000_pass_rate": 0.5,
+          "avg_llm_calls": 1.3,
+          "ms_per_task": 3796.5,
+          "status_counts": {
+            "PASSED": 18,
+            "RUNTIME_ERROR": 20,
+            "ELAB_WITNESS_FAILED": 1,
+            "ELAB_OUT_OF_UNIVERSE_SYMBOL": 1
+          },
+          "passed_ids": [
+            "BigCodeBench_9",
+            "BigCodeBench_38",
+            "BigCodeBench_68",
+            "BigCodeBench_114",
+            "BigCodeBench_133",
+            "BigCodeBench_151",
+            "BigCodeBench_218",
+            "BigCodeBench_230",
+            "ds1000_numpy_291",
+            "ds1000_numpy_330",
+            "ds1000_numpy_383",
+            "ds1000_pandas_219",
+            "ds1000_sklearn_844",
+            "ds1000_sklearn_881",
+            "ds1000_matplotlib_511",
+            "ds1000_matplotlib_545",
+            "ds1000_matplotlib_579",
+            "ds1000_matplotlib_637"
+          ]
+        },
+        "best_of_k_recovered_ids": [],
+        "best_of_k_regressed_ids": []
+      }
+    }
+  }
+}

@@ -41,7 +41,7 @@ def is_split_gguf_shard(filename: str) -> bool:
     if not (filename.endswith(".gguf") and "-of-" in filename):
         return False
     stem = filename[:-5]
-    parts = stem.rsplit("-", 2)
+    parts = stem.rsplit("-", 3)
     if len(parts) >= 3 and parts[-2] == "of":
         return parts[-3].isdigit() and parts[-1].isdigit()
     return False

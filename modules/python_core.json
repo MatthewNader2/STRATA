@@ -3,7 +3,60 @@
   "version": "1.0.0",
   "description": "Standard Python algorithmic morphisms and data structure utilities.",
   "is_core": true,
+  "depends_on": [],
   "imports": [],
+  "trait_instances": [
+    {
+      "carrier": "list",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "tuple",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "sequence",
+      "trait": "SequenceLike",
+      "priority": 8
+    },
+    {
+      "carrier": "str",
+      "trait": "SequenceLike",
+      "priority": 5
+    },
+    {
+      "carrier": "dict",
+      "trait": "MappingLike",
+      "priority": 10
+    },
+    {
+      "carrier": "mapping",
+      "trait": "MappingLike",
+      "priority": 8
+    },
+    {
+      "carrier": "int",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "float",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "numeric",
+      "trait": "NumericLike",
+      "priority": 8
+    },
+    {
+      "carrier": "number",
+      "trait": "NumericLike",
+      "priority": 8
+    }
+  ],
   "types": {
     "any": {
       "parent": null,
@@ -453,8 +506,37 @@
     "top",
     "unknown",
     "generic",
-    "\u22a4"
+    "⊤"
   ],
+  "property_schema": {
+    "rank": {
+      "law": "discrete_eq",
+      "description": "Structural tensor/container rank."
+    },
+    "shape": {
+      "law": "shape",
+      "arity_property": "rank",
+      "description": "Symbolic or concrete dimension tuple."
+    },
+    "dtype": {
+      "law": "discrete_eq",
+      "description": "Element data type identifier."
+    },
+    "length": {
+      "law": "discrete_eq",
+      "description": "Fixed tuple or sequence length."
+    },
+    "fields": {
+      "law": "superset_of",
+      "runtime_accessor": "{var}",
+      "description": "Required record field names."
+    }
+  },
+  "effect_grades": {
+    "io_write": "external_io",
+    "io_network": "external_io",
+    "process_exit": "external_io"
+  },
   "typestates": {
     "module": "python_core",
     "states": [
@@ -723,2320 +805,6 @@
     "initial_state": null,
     "terminal_states": []
   },
-  "morphisms": [
-    {
-      "morphism_id": "PYTHON_LIST_INIT",
-      "module_name": "python_core",
-      "docstring": "Construct a Python list from an optional iterable.",
-      "code_template": "{output_var} = list({iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "()",
-          "description": "Source iterable of elements to materialize into a list.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "list",
-          "typestate": "python_core::initialized_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Newly initialized Python list containing elements of the iterable.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_SET_INIT",
-      "module_name": "python_core",
-      "docstring": "Construct a Python set from an optional iterable.",
-      "code_template": "{output_var} = set({iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "()",
-          "description": "Source iterable of hashable elements to collect into a set.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "set",
-          "typestate": "python_core::initialized_set",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Newly initialized Python set containing unique elements.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_TUPLE_INIT",
-      "module_name": "python_core",
-      "docstring": "Construct a Python tuple from an optional iterable.",
-      "code_template": "{output_var} = tuple({iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "()",
-          "description": "Source iterable of elements to freeze into a tuple.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "tuple",
-          "typestate": "python_core::initialized_tuple",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Newly initialized immutable Python tuple.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_SORTED",
-      "module_name": "python_core",
-      "docstring": "Return a new sorted list from the items in an iterable.",
-      "code_template": "{output_var} = sorted({iterable}, reverse={reverse})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Source iterable whose items will be ordered.",
-          "slot_role": "data_input"
-        },
-        "reverse": {
-          "carrier": "bool",
-          "typestate": "python_core::boolean_expression",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": false,
-          "description": "When True, sorts elements in descending order.",
-          "slot_role": "configuration"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "list",
-          "typestate": "python_core::sorted_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "New sorted list containing all elements from the iterable.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_LEN",
-      "module_name": "python_core",
-      "docstring": "Return the number of items in a container or sequence.",
-      "code_template": "{output_var} = len({obj})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "obj": {
-          "carrier": "collection",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Sized container or collection whose length is queried.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "int",
-          "typestate": "python_core::length_value",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Non-negative integer count of items in the container.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "obj",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_RANGE",
-      "module_name": "python_core",
-      "docstring": "Construct an arithmetic progression range from start to stop by step.",
-      "code_template": "{output_var} = range({start}, {stop}, {step})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "start": {
-          "carrier": "int",
-          "typestate": "python_core::range_bound",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": 0,
-          "description": "Inclusive integer lower bound of the sequence.",
-          "slot_role": "literal_parameter"
-        },
-        "stop": {
-          "carrier": "int",
-          "typestate": "python_core::range_bound",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Exclusive integer upper bound of the sequence.",
-          "slot_role": "literal_parameter"
-        },
-        "step": {
-          "carrier": "int",
-          "typestate": "python_core::range_step",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": 1,
-          "description": "Non-zero integer increment between consecutive elements.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "range",
-          "typestate": "python_core::range_seq",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Arithmetic progression range object.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "stop",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_ENUMERATE",
-      "module_name": "python_core",
-      "docstring": "Return an enumerate object yielding index-element pairs over an iterable.",
-      "code_template": "{output_var} = enumerate({iterable}, start={start})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Source iterable to traverse with positional indices.",
-          "slot_role": "data_input"
-        },
-        "start": {
-          "carrier": "int",
-          "typestate": "python_core::range_bound",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": 0,
-          "description": "Starting integer counter offset for index pairs.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "iterator",
-          "typestate": "python_core::enumerated_pairs",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Lazy iterator yielding (index, element) tuples.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_ZIP",
-      "module_name": "python_core",
-      "docstring": "Aggregate elements from two iterables into a tuple iterator.",
-      "code_template": "{output_var} = zip({iter_a}, {iter_b})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iter_a": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "First input iterable paired element-wise.",
-          "slot_role": "data_input"
-        },
-        "iter_b": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Second input iterable paired element-wise.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "iterator",
-          "typestate": "python_core::zipped_pairs",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Lazy iterator yielding tuples pairing corresponding items.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iter_a",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_MAP",
-      "module_name": "python_core",
-      "docstring": "Apply a callable function to every item of an iterable lazily.",
-      "code_template": "{output_var} = map({func}, {iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "func": {
-          "carrier": "callable",
-          "typestate": "python_core::transform_callable",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Unary callable transformation applied to each element.",
-          "slot_role": "functional_operator"
-        },
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Input iterable whose elements are transformed.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "iterator",
-          "typestate": "python_core::mapped_stream",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Lazy iterator yielding transformed elements.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_FILTER",
-      "module_name": "python_core",
-      "docstring": "Construct an iterator from elements of an iterable for which a predicate returns true.",
-      "code_template": "{output_var} = filter({func}, {iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "func": {
-          "carrier": "callable",
-          "typestate": "python_core::predicate_callable",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Boolean predicate callable deciding element retention.",
-          "slot_role": "functional_operator"
-        },
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Input iterable filtered element-by-element.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "iterator",
-          "typestate": "python_core::filtered_stream",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Lazy iterator yielding elements satisfying the predicate.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_SUM",
-      "module_name": "python_core",
-      "docstring": "Sum the items of a numeric iterable from left to right plus start.",
-      "code_template": "{output_var} = sum({iterable}, start={start})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Iterable of numeric values to sum.",
-          "slot_role": "data_input"
-        },
-        "start": {
-          "carrier": "float",
-          "typestate": "python_core::range_bound",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": 0,
-          "description": "Initial numeric accumulator offset added to the sum.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "float",
-          "typestate": "python_core::aggregated_scalar",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Total accumulated numeric sum.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_MIN",
-      "module_name": "python_core",
-      "docstring": "Return the smallest item in an iterable.",
-      "code_template": "{output_var} = min({iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Non-empty iterable of comparable elements.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "python_core::extremum_item",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Minimum element ordered within the iterable.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_MAX",
-      "module_name": "python_core",
-      "docstring": "Return the largest item in an iterable.",
-      "code_template": "{output_var} = max({iterable})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "iterable": {
-          "carrier": "iterable",
-          "typestate": "python_core::raw_collection",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Non-empty iterable of comparable elements.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "python_core::extremum_item",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Maximum element ordered within the iterable.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "iterable",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_HEAPQ_HEAPPUSH",
-      "module_name": "python_core",
-      "docstring": "Push an item onto a binary min-heap list while maintaining the heap invariant.",
-      "code_template": "heapq.heappush({heap}, {item})\n{out_heap} = {heap}",
-      "code_templates": {},
-      "dependencies": [
-        "import heapq"
-      ],
-      "domain": {
-        "heap": {
-          "carrier": "list",
-          "typestate": "python_core::heap_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Existing min-heap list modified in place.",
-          "slot_role": "data_input"
-        },
-        "item": {
-          "carrier": "object",
-          "typestate": "python_core::heap_item",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Comparable item inserted into the min-heap.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "out_heap": {
-          "carrier": "list",
-          "typestate": "python_core::heap_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Updated min-heap list preserving the heap invariant.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "heap",
-      "primary_codomain_slot": "out_heap",
-      "effects": [
-        "mutates_heap"
-      ],
-      "mutation_type": "in_place",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_HEAPQ_HEAPPOP",
-      "module_name": "python_core",
-      "docstring": "Pop and return the smallest item from a binary min-heap list.",
-      "code_template": "{item} = heapq.heappop({heap})",
-      "code_templates": {},
-      "dependencies": [
-        "import heapq"
-      ],
-      "domain": {
-        "heap": {
-          "carrier": "list",
-          "typestate": "python_core::heap_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Non-empty min-heap list from which the smallest item is popped.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "item": {
-          "carrier": "object",
-          "typestate": "python_core::popped_item",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Smallest item removed from the top of the min-heap.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "heap",
-      "primary_codomain_slot": "item",
-      "effects": [
-        "mutates_heap"
-      ],
-      "mutation_type": "in_place",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_BISECT_LEFT",
-      "module_name": "python_core",
-      "docstring": "Locate the leftmost insertion point for a value in a sorted sequence to maintain sorted order.",
-      "code_template": "{index} = bisect.bisect_left({seq}, {value})",
-      "code_templates": {},
-      "dependencies": [
-        "import bisect"
-      ],
-      "domain": {
-        "seq": {
-          "carrier": "sequence",
-          "typestate": "python_core::sorted_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": [
-              "N"
-            ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Pre-sorted random-access sequence searched via binary search.",
-          "slot_role": "data_input"
-        },
-        "value": {
-          "carrier": "object",
-          "typestate": "python_core::query",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "object",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Target value whose leftmost insertion index is located.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "index": {
-          "carrier": "int",
-          "typestate": "python_core::insertion_index",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Leftmost insertion index preserving sorted sequence order.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "seq",
-      "primary_codomain_slot": "index",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_DICT_INIT",
-      "module_name": "python_core",
-      "docstring": "Initialize a Python dictionary state container.",
-      "code_template": "{output_var} = dict()",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {},
-      "codomain": {
-        "output_var": {
-          "carrier": "dict",
-          "typestate": "python_core::initialized_dict",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Newly initialized empty Python dictionary."
-        }
-      },
-      "primary_domain_slot": null,
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_DICT_GET",
-      "module_name": "python_core",
-      "docstring": "Project a value from a dictionary by key (Categorial Lens Getter).",
-      "code_template": "{output_var} = {mapping}.get({key})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "mapping": {
-          "carrier": "dict",
-          "typestate": "python_core::initialized_dict",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Source dictionary inspected by key.",
-          "slot_role": "data_input"
-        },
-        "key": {
-          "carrier": "str",
-          "typestate": "python_core::key_name",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "String key whose associated value is retrieved.",
-          "slot_role": "key"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "python_core::extracted_value",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Extracted value mapped to key, or None if absent."
-        }
-      },
-      "primary_domain_slot": "mapping",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_DICT_SET",
-      "module_name": "python_core",
-      "docstring": "Update a key in a dictionary with a new value (Categorical Lens Setter).",
-      "code_template": "{output_var} = dict({mapping})\n{output_var}[{key}] = {value}",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "mapping": {
-          "carrier": "dict",
-          "typestate": "python_core::initialized_dict",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Target dictionary updated in place with key and value.",
-          "slot_role": "data_input"
-        },
-        "key": {
-          "carrier": "str",
-          "typestate": "python_core::key_name",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Dictionary key inserted or overwritten.",
-          "slot_role": "key"
-        },
-        "value": {
-          "carrier": "object",
-          "typestate": "python_core::extracted_value",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Value stored at the specified dictionary key.",
-          "slot_role": "assigned_value"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "dict",
-          "typestate": "python_core::initialized_dict",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Reference to the updated dictionary."
-        }
-      },
-      "primary_domain_slot": "mapping",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_LIST_APPEND",
-      "module_name": "python_core",
-      "docstring": "Append an element to a list and return the updated list.",
-      "code_template": "{output_var} = list({items}) + [{element}]",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "items": {
-          "carrier": "list",
-          "typestate": "python_core::raw_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Target list appended in place with element.",
-          "slot_role": "data_input"
-        },
-        "element": {
-          "carrier": "object",
-          "typestate": "python_core::extracted_value",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Item appended to the tail of the list.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "list",
-          "typestate": "python_core::raw_list",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": null,
-            "dtype": "any",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Reference to the extended list."
-        }
-      },
-      "primary_domain_slot": "items",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_GETITEM",
-      "module_name": "python_core",
-      "docstring": "Index or project an item from a container by key or integer position.",
-      "code_template": "{output_var} = {container}[{key}]",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "container": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Indexable container or mapping object.",
-          "slot_role": "data_input"
-        },
-        "key": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Key, column label, or integer index.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "python_core::extracted_value",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Extracted element or projection at key.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "container",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_SLICE",
-      "module_name": "python_core",
-      "docstring": "Extract a subsequence slice from a sequence using start, stop, and step bounds.",
-      "code_template": "{output_var} = {container}[{start}:{stop}:{step}]",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "container": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Sliceable sequence or ordered container.",
-          "slot_role": "data_input"
-        },
-        "start": {
-          "carrier": "int",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "description": "Optional inclusive start index.",
-          "slot_role": "literal_parameter"
-        },
-        "stop": {
-          "carrier": "int",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "description": "Optional exclusive stop index.",
-          "slot_role": "literal_parameter"
-        },
-        "step": {
-          "carrier": "int",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "description": "Optional slice stride step.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Subsequence produced by slicing.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "container",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_SETITEM",
-      "module_name": "python_core",
-      "docstring": "Return a shallow copy of a mutable container with entry at key updated to value.",
-      "code_template": "{output_var} = {container}.copy()\n{output_var}[{key}] = {value}",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "container": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Copyable subscriptable container.",
-          "slot_role": "data_input"
-        },
-        "key": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Target key or index to assign.",
-          "slot_role": "literal_parameter"
-        },
-        "value": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Value stored at key.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Updated container copy.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "container",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_GETATTR",
-      "module_name": "python_core",
-      "docstring": "Read a named attribute field from an object.",
-      "code_template": "{output_var} = getattr({obj}, {attr})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "obj": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Target object exposing named attributes.",
-          "slot_role": "data_input"
-        },
-        "attr": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Attribute field identifier string.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "python_core::extracted_value",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Attribute value retrieved from object.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "obj",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_IS_EMPTY",
-      "module_name": "python_core",
-      "docstring": "Evaluate whether a sized collection contains zero elements.",
-      "code_template": "{output_var} = len({container}) == 0",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "container": {
-          "carrier": "collection",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 1,
-            "shape": null,
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Sized collection to inspect.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "bool",
-          "typestate": "python_core::boolean_expression",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Boolean indicator that container is empty.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "container",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_COMPARE",
-      "module_name": "python_core",
-      "docstring": "Compare two values using a relational operator and return a boolean result.",
-      "code_template": "{output_var} = ({lhs} == {rhs} if {op} == '==' else ({lhs} != {rhs} if {op} == '!=' else ({lhs} < {rhs} if {op} == '<' else ({lhs} <= {rhs} if {op} == '<=' else ({lhs} > {rhs} if {op} == '>' else {lhs} >= {rhs})))))",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "lhs": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Left-hand operand.",
-          "slot_role": "data_input"
-        },
-        "op": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "enum",
-          "resource_mode": "value",
-          "required": true,
-          "enum_values": [
-            "==",
-            "!=",
-            "<",
-            "<=",
-            ">",
-            ">="
-          ],
-          "description": "Relational comparison operator.",
-          "slot_role": "literal_parameter"
-        },
-        "rhs": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Right-hand operand.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "bool",
-          "typestate": "python_core::boolean_expression",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Boolean comparison result.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "lhs",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_ARITH",
-      "module_name": "python_core",
-      "docstring": "Apply a binary arithmetic operation to two numeric or algebraic values.",
-      "code_template": "{output_var} = ({lhs} + {rhs} if {op} == '+' else ({lhs} - {rhs} if {op} == '-' else ({lhs} * {rhs} if {op} == '*' else ({lhs} / {rhs} if {op} == '/' else ({lhs} // {rhs} if {op} == '//' else ({lhs} % {rhs} if {op} == '%' else {lhs} ** {rhs}))))))",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "lhs": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Left-hand arithmetic operand.",
-          "slot_role": "data_input"
-        },
-        "op": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "enum",
-          "resource_mode": "value",
-          "required": true,
-          "enum_values": [
-            "+",
-            "-",
-            "*",
-            "/",
-            "//",
-            "%",
-            "**"
-          ],
-          "description": "Binary arithmetic operator.",
-          "slot_role": "literal_parameter"
-        },
-        "rhs": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Right-hand arithmetic operand.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "object",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": null,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Computed arithmetic value.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "lhs",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_BOOL_NOT",
-      "module_name": "python_core",
-      "docstring": "Compute the logical negation of a boolean condition value.",
-      "code_template": "{output_var} = not bool({value})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "value": {
-          "carrier": "bool",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Boolean expression to negate.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "bool",
-          "typestate": "python_core::boolean_expression",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Negated boolean result.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "value",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_BOOL_OP",
-      "module_name": "python_core",
-      "docstring": "Combine two boolean values with logical conjunction or disjunction.",
-      "code_template": "{output_var} = (bool({lhs}) and bool({rhs})) if {op} == 'and' else (bool({lhs}) or bool({rhs}))",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "lhs": {
-          "carrier": "bool",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Left-hand boolean operand.",
-          "slot_role": "data_input"
-        },
-        "op": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "enum",
-          "resource_mode": "value",
-          "required": true,
-          "enum_values": [
-            "and",
-            "or"
-          ],
-          "description": "Logical combinator operator.",
-          "slot_role": "literal_parameter"
-        },
-        "rhs": {
-          "carrier": "bool",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Right-hand boolean operand.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "output_var": {
-          "carrier": "bool",
-          "typestate": "python_core::boolean_expression",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Combined boolean result.",
-          "slot_role": "result"
-        }
-      },
-      "primary_domain_slot": "lhs",
-      "primary_codomain_slot": "output_var",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "PYTHON_RAISE_VALUE_ERROR",
-      "module_name": "python_core",
-      "docstring": "Raise a value validation exception with a diagnostic message string.",
-      "code_template": "raise ValueError({message})",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "message": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "literal",
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "Invalid input",
-          "description": "Exception message describing invalid input.",
-          "slot_role": "literal_parameter"
-        }
-      },
-      "codomain": {},
-      "primary_domain_slot": "message",
-      "primary_codomain_slot": null,
-      "effects": [
-        {
-          "target": "exception"
-        }
-      ],
-      "mutation_type": "sink",
-      "is_context_manager": false
-    },
-    {
-      "morphism_id": "CORE_STR_TO_BYTES",
-      "module_name": "python_core",
-      "docstring": "Encode a Unicode string to UTF-8 bytes.",
-      "code_template": "{out} = {data}.encode('utf-8')",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "data": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [
-            "any"
-          ],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Input string to UTF-8 encode.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "out": {
-          "carrier": "bytes",
-          "typestate": "python_core::raw_bytes",
-          "accepted_states": [
-            "python_core::raw_bytes"
-          ],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "UTF-8 encoded byte sequence.",
-          "slot_role": "data_output"
-        }
-      },
-      "primary_domain_slot": "data",
-      "primary_codomain_slot": "out",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false,
-      "coercion_spec": {
-        "is_coercion": true,
-        "delta_axes": [
-          "carrier"
-        ],
-        "cost_tier": 1.0,
-        "lossy": false,
-        "requires_intent": false
-      }
-    },
-    {
-      "morphism_id": "CORE_BYTES_TO_STR",
-      "module_name": "python_core",
-      "docstring": "Decode UTF-8 bytes to a Unicode string.",
-      "code_template": "{out} = {data}.decode('utf-8')",
-      "code_templates": {},
-      "dependencies": [],
-      "domain": {
-        "data": {
-          "carrier": "bytes",
-          "typestate": "any",
-          "accepted_states": [
-            "any"
-          ],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Input UTF-8 byte sequence.",
-          "slot_role": "data_input"
-        }
-      },
-      "codomain": {
-        "out": {
-          "carrier": "str",
-          "typestate": "any",
-          "accepted_states": [
-            "any"
-          ],
-          "layout": {
-            "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
-          },
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "value",
-          "required": true,
-          "description": "Decoded Unicode string.",
-          "slot_role": "data_output"
-        }
-      },
-      "primary_domain_slot": "data",
-      "primary_codomain_slot": "out",
-      "effects": [],
-      "mutation_type": "pure",
-      "is_context_manager": false,
-      "coercion_spec": {
-        "is_coercion": true,
-        "delta_axes": [
-          "carrier"
-        ],
-        "cost_tier": 1.0,
-        "lossy": false,
-        "requires_intent": false
-      }
-    }
-  ],
   "formats": {
     "txt": {
       "format_id": "txt",
@@ -3066,6 +834,10 @@
         "application/json",
         "application/x-ndjson"
       ],
+      "schema_probe": {
+        "kind": "json_keys",
+        "property_name": "keys"
+      },
       "description": "JSON document or line-delimited JSON stream."
     },
     "binary": {
@@ -3147,8 +919,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5s",
-        "\u03bcs",
+        "µs",
+        "μs",
         "usec",
         "microsecond",
         "microseconds"
@@ -3238,8 +1010,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5A",
-        "\u03bcA",
+        "µA",
+        "μA",
         "microamp",
         "microamps",
         "microampere"
@@ -3276,8 +1048,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5m",
-        "\u03bcm",
+        "µm",
+        "μm",
         "micrometer",
         "micrometers",
         "micron"
@@ -3421,29 +1193,65 @@
       "delattr"
     ],
     "permitted_builtins": [
-      "len",
-      "range",
-      "min",
-      "max",
-      "sum",
       "abs",
-      "round",
-      "int",
-      "float",
-      "str",
-      "bool",
-      "list",
-      "tuple",
-      "dict",
-      "set",
-      "enumerate",
-      "zip",
-      "sorted",
-      "reversed",
-      "any",
       "all",
+      "any",
+      "ascii",
+      "bin",
+      "bool",
+      "bytearray",
+      "bytes",
+      "callable",
+      "chr",
+      "complex",
+      "dict",
+      "divmod",
+      "enumerate",
+      "filter",
+      "float",
+      "format",
+      "hasattr",
+      "hash",
+      "hex",
+      "int",
+      "isinstance",
+      "issubclass",
+      "iter",
+      "len",
+      "list",
       "map",
-      "filter"
+      "max",
+      "min",
+      "next",
+      "object",
+      "oct",
+      "ord",
+      "pow",
+      "print",
+      "range",
+      "repr",
+      "reversed",
+      "round",
+      "set",
+      "slice",
+      "sorted",
+      "str",
+      "sum",
+      "tuple",
+      "type",
+      "zip",
+      "True",
+      "False",
+      "None",
+      "Exception",
+      "ValueError",
+      "TypeError",
+      "KeyError",
+      "IndexError",
+      "RuntimeError",
+      "ZeroDivisionError",
+      "AssertionError",
+      "StopIteration"
     ],
     "variadic_markers": [
       "*",
@@ -3578,58 +1386,2106 @@
       "boolean": "bool",
       "string": "str",
       "array": "list"
-    }
+    },
+    "driver": "python",
+    "fence_aliases": [
+      "python",
+      "py"
+    ],
+    "import_template": "import {dep}",
+    "sample_literals": {
+      "bool": "True",
+      "int": "5",
+      "float": "1.5",
+      "str": "'sample'",
+      "bytes": "b'sample'",
+      "slice": "slice(0, 2)",
+      "top": "[1, 2, 3]",
+      "dict": "{'a': 1, 'b': 2}",
+      "set": "{1, 2}",
+      "list": "[1, 2, 3]",
+      "tuple": "(1, 2)"
+    },
+    "lambda_template": "lambda {params}: {body}",
+    "logical_operators": [
+      "and",
+      "or",
+      "not",
+      "in",
+      "is"
+    ],
+    "iterable_carriers": [
+      "list",
+      "tuple",
+      "set",
+      "sequence",
+      "iterable",
+      "iterator",
+      "collection"
+    ]
   },
-  "trait_instances": [
+  "morphisms": [
     {
-      "carrier": "list",
-      "trait": "SequenceLike",
-      "priority": 10
+      "morphism_id": "PYTHON_LIST_INIT",
+      "module_name": "python_core",
+      "docstring": "Construct a Python list from an optional iterable.",
+      "code_template": "{output_var} = list({iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "()",
+          "description": "Source iterable of elements to materialize into a list.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "list",
+          "typestate": "python_core::initialized_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Newly initialized Python list containing elements of the iterable.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "tuple",
-      "trait": "SequenceLike",
-      "priority": 10
+      "morphism_id": "PYTHON_SET_INIT",
+      "module_name": "python_core",
+      "docstring": "Construct a Python set from an optional iterable.",
+      "code_template": "{output_var} = set({iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "()",
+          "description": "Source iterable of hashable elements to collect into a set.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "set",
+          "typestate": "python_core::initialized_set",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Newly initialized Python set containing unique elements.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "sequence",
-      "trait": "SequenceLike",
-      "priority": 8
+      "morphism_id": "PYTHON_TUPLE_INIT",
+      "module_name": "python_core",
+      "docstring": "Construct a Python tuple from an optional iterable.",
+      "code_template": "{output_var} = tuple({iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "()",
+          "description": "Source iterable of elements to freeze into a tuple.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "tuple",
+          "typestate": "python_core::initialized_tuple",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Newly initialized immutable Python tuple.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "str",
-      "trait": "SequenceLike",
-      "priority": 5
+      "morphism_id": "PYTHON_SORTED",
+      "module_name": "python_core",
+      "docstring": "Return a new sorted list from the items in an iterable.",
+      "code_template": "{output_var} = sorted({iterable}, reverse={reverse})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source iterable whose items will be ordered.",
+          "slot_role": "data_input"
+        },
+        "reverse": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "When True, sorts elements in descending order.",
+          "slot_role": "configuration"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "list",
+          "typestate": "python_core::sorted_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New sorted list containing all elements from the iterable.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "dict",
-      "trait": "MappingLike",
-      "priority": 10
+      "morphism_id": "PYTHON_LEN",
+      "module_name": "python_core",
+      "docstring": "Return the number of items in a container or sequence.",
+      "code_template": "{output_var} = len({obj})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "obj": {
+          "carrier": "collection",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sized container or collection whose length is queried.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "int",
+          "typestate": "python_core::length_value",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Non-negative integer count of items in the container.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "mapping",
-      "trait": "MappingLike",
-      "priority": 8
+      "morphism_id": "PYTHON_RANGE",
+      "module_name": "python_core",
+      "docstring": "Construct an arithmetic progression range from start to stop by step.",
+      "code_template": "{output_var} = range({start}, {stop}, {step})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "start": {
+          "carrier": "int",
+          "typestate": "python_core::range_bound",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Inclusive integer lower bound of the sequence.",
+          "slot_role": "literal_parameter"
+        },
+        "stop": {
+          "carrier": "int",
+          "typestate": "python_core::range_bound",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Exclusive integer upper bound of the sequence.",
+          "slot_role": "literal_parameter"
+        },
+        "step": {
+          "carrier": "int",
+          "typestate": "python_core::range_step",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1,
+          "description": "Non-zero integer increment between consecutive elements.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "range",
+          "typestate": "python_core::range_seq",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Arithmetic progression range object.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "stop",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "int",
-      "trait": "NumericLike",
-      "priority": 10
+      "morphism_id": "PYTHON_ENUMERATE",
+      "module_name": "python_core",
+      "docstring": "Return an enumerate object yielding index-element pairs over an iterable.",
+      "code_template": "{output_var} = enumerate({iterable}, start={start})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source iterable to traverse with positional indices.",
+          "slot_role": "data_input"
+        },
+        "start": {
+          "carrier": "int",
+          "typestate": "python_core::range_bound",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Starting integer counter offset for index pairs.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "iterator",
+          "typestate": "python_core::enumerated_pairs",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lazy iterator yielding (index, element) tuples.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "float",
-      "trait": "NumericLike",
-      "priority": 10
+      "morphism_id": "PYTHON_ZIP",
+      "module_name": "python_core",
+      "docstring": "Aggregate elements from two iterables into a tuple iterator.",
+      "code_template": "{output_var} = zip({iter_a}, {iter_b})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iter_a": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First input iterable paired element-wise.",
+          "slot_role": "data_input"
+        },
+        "iter_b": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second input iterable paired element-wise.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "iterator",
+          "typestate": "python_core::zipped_pairs",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lazy iterator yielding tuples pairing corresponding items.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iter_a",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "numeric",
-      "trait": "NumericLike",
-      "priority": 8
+      "morphism_id": "PYTHON_MAP",
+      "module_name": "python_core",
+      "docstring": "Apply a callable function to every item of an iterable lazily.",
+      "code_template": "{output_var} = map({func}, {iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "func": {
+          "carrier": "callable",
+          "typestate": "python_core::transform_callable",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Unary callable transformation applied to each element.",
+          "slot_role": "functional_operator"
+        },
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input iterable whose elements are transformed.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "iterator",
+          "typestate": "python_core::mapped_stream",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lazy iterator yielding transformed elements.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     },
     {
-      "carrier": "number",
-      "trait": "NumericLike",
-      "priority": 8
+      "morphism_id": "PYTHON_FILTER",
+      "module_name": "python_core",
+      "docstring": "Construct an iterator from elements of an iterable for which a predicate returns true.",
+      "code_template": "{output_var} = filter({func}, {iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "func": {
+          "carrier": "callable",
+          "typestate": "python_core::predicate_callable",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean predicate callable deciding element retention.",
+          "slot_role": "functional_operator"
+        },
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input iterable filtered element-by-element.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "iterator",
+          "typestate": "python_core::filtered_stream",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lazy iterator yielding elements satisfying the predicate.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_SUM",
+      "module_name": "python_core",
+      "docstring": "Sum the items of a numeric iterable from left to right plus start.",
+      "code_template": "{output_var} = sum({iterable}, start={start})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Iterable of numeric values to sum.",
+          "slot_role": "data_input"
+        },
+        "start": {
+          "carrier": "float",
+          "typestate": "python_core::range_bound",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Initial numeric accumulator offset added to the sum.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "float",
+          "typestate": "python_core::aggregated_scalar",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Total accumulated numeric sum.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_MIN",
+      "module_name": "python_core",
+      "docstring": "Return the smallest item in an iterable.",
+      "code_template": "{output_var} = min({iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Non-empty iterable of comparable elements.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extremum_item",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Minimum element ordered within the iterable.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_MAX",
+      "module_name": "python_core",
+      "docstring": "Return the largest item in an iterable.",
+      "code_template": "{output_var} = max({iterable})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "iterable": {
+          "carrier": "iterable",
+          "typestate": "python_core::raw_collection",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Non-empty iterable of comparable elements.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extremum_item",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Maximum element ordered within the iterable.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_HEAPQ_HEAPPUSH",
+      "module_name": "python_core",
+      "docstring": "Push an item onto a binary min-heap list while maintaining the heap invariant.",
+      "code_template": "heapq.heappush({heap}, {item})\n{out_heap} = {heap}",
+      "code_templates": {},
+      "dependencies": [
+        "import heapq"
+      ],
+      "domain": {
+        "heap": {
+          "carrier": "list",
+          "typestate": "python_core::heap_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Existing min-heap list modified in place.",
+          "slot_role": "data_input"
+        },
+        "item": {
+          "carrier": "object",
+          "typestate": "python_core::heap_item",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Comparable item inserted into the min-heap.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_heap": {
+          "carrier": "list",
+          "typestate": "python_core::heap_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated min-heap list preserving the heap invariant.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "heap",
+      "primary_codomain_slot": "out_heap",
+      "effects": [
+        "mutates_heap"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_HEAPQ_HEAPPOP",
+      "module_name": "python_core",
+      "docstring": "Pop and return the smallest item from a binary min-heap list.",
+      "code_template": "{item} = heapq.heappop({heap})",
+      "code_templates": {},
+      "dependencies": [
+        "import heapq"
+      ],
+      "domain": {
+        "heap": {
+          "carrier": "list",
+          "typestate": "python_core::heap_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Non-empty min-heap list from which the smallest item is popped.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "item": {
+          "carrier": "object",
+          "typestate": "python_core::popped_item",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Smallest item removed from the top of the min-heap.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "heap",
+      "primary_codomain_slot": "item",
+      "effects": [
+        "mutates_heap"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_BISECT_LEFT",
+      "module_name": "python_core",
+      "docstring": "Locate the leftmost insertion point for a value in a sorted sequence to maintain sorted order.",
+      "code_template": "{index} = bisect.bisect_left({seq}, {value})",
+      "code_templates": {},
+      "dependencies": [
+        "import bisect"
+      ],
+      "domain": {
+        "seq": {
+          "carrier": "sequence",
+          "typestate": "python_core::sorted_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pre-sorted random-access sequence searched via binary search.",
+          "slot_role": "data_input"
+        },
+        "value": {
+          "carrier": "object",
+          "typestate": "python_core::query",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "object"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target value whose leftmost insertion index is located.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "index": {
+          "carrier": "int",
+          "typestate": "python_core::insertion_index",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Leftmost insertion index preserving sorted sequence order.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "seq",
+      "primary_codomain_slot": "index",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_DICT_INIT",
+      "module_name": "python_core",
+      "docstring": "Initialize a Python dictionary state container.",
+      "code_template": "{output_var} = dict()",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {},
+      "codomain": {
+        "output_var": {
+          "carrier": "dict",
+          "typestate": "python_core::initialized_dict",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Newly initialized empty Python dictionary."
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_DICT_GET",
+      "module_name": "python_core",
+      "docstring": "Project a value from a dictionary by key (Categorial Lens Getter).",
+      "code_template": "{output_var} = {mapping}.get({key})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "mapping": {
+          "carrier": "dict",
+          "typestate": "python_core::initialized_dict",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source dictionary inspected by key.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "str",
+          "typestate": "python_core::key_name",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "String key whose associated value is retrieved.",
+          "slot_role": "key"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "any"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extracted value mapped to key, or None if absent."
+        }
+      },
+      "primary_domain_slot": "mapping",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_DICT_SET",
+      "module_name": "python_core",
+      "docstring": "Update a key in a dictionary with a new value (Categorical Lens Setter).",
+      "code_template": "{output_var} = dict({mapping})\n{output_var}[{key}] = {value}",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "mapping": {
+          "carrier": "dict",
+          "typestate": "python_core::initialized_dict",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target dictionary updated in place with key and value.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "str",
+          "typestate": "python_core::key_name",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Dictionary key inserted or overwritten.",
+          "slot_role": "key"
+        },
+        "value": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "any"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Value stored at the specified dictionary key.",
+          "slot_role": "assigned_value"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "dict",
+          "typestate": "python_core::initialized_dict",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reference to the updated dictionary."
+        }
+      },
+      "primary_domain_slot": "mapping",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_LIST_APPEND",
+      "module_name": "python_core",
+      "docstring": "Append an element to a list and return the updated list.",
+      "code_template": "{output_var} = list({items}) + [{element}]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "items": {
+          "carrier": "list",
+          "typestate": "python_core::raw_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "any"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target list appended in place with element.",
+          "slot_role": "data_input"
+        },
+        "element": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "any"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Item appended to the tail of the list.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "list",
+          "typestate": "python_core::raw_list",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "any"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reference to the extended list."
+        }
+      },
+      "primary_domain_slot": "items",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_GETITEM",
+      "module_name": "python_core",
+      "docstring": "Index or project an item from a container by key or integer position.",
+      "code_template": "{output_var} = {container}[{key}]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Indexable container or mapping object.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Key, column label, or integer index.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Extracted element or projection at key.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_SLICE",
+      "module_name": "python_core",
+      "docstring": "Extract a subsequence slice from a sequence using start, stop, and step bounds.",
+      "code_template": "{output_var} = {container}[{start}:{stop}:{step}]",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sliceable sequence or ordered container.",
+          "slot_role": "data_input"
+        },
+        "start": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional inclusive start index.",
+          "slot_role": "literal_parameter"
+        },
+        "stop": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional exclusive stop index.",
+          "slot_role": "literal_parameter"
+        },
+        "step": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional slice stride step.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Subsequence produced by slicing.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_SETITEM",
+      "module_name": "python_core",
+      "docstring": "Return a shallow copy of a mutable container with entry at key updated to value.",
+      "code_template": "{output_var} = {container}.copy()\n{output_var}[{key}] = {value}",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Copyable subscriptable container.",
+          "slot_role": "data_input"
+        },
+        "key": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target key or index to assign.",
+          "slot_role": "literal_parameter"
+        },
+        "value": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Value stored at key.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Updated container copy.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_GETATTR",
+      "module_name": "python_core",
+      "docstring": "Read a named attribute field from an object.",
+      "code_template": "{output_var} = getattr({obj}, {attr})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "obj": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target object exposing named attributes.",
+          "slot_role": "data_input"
+        },
+        "attr": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Attribute field identifier string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "python_core::extracted_value",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Attribute value retrieved from object.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_IS_EMPTY",
+      "module_name": "python_core",
+      "docstring": "Evaluate whether a sized collection contains zero elements.",
+      "code_template": "{output_var} = len({container}) == 0",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "container": {
+          "carrier": "collection",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sized collection to inspect.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean indicator that container is empty.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "container",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_COMPARE",
+      "module_name": "python_core",
+      "docstring": "Compare two values using a relational operator and return a boolean result.",
+      "code_template": "{output_var} = ({lhs} == {rhs} if {op} == '==' else ({lhs} != {rhs} if {op} == '!=' else ({lhs} < {rhs} if {op} == '<' else ({lhs} <= {rhs} if {op} == '<=' else ({lhs} > {rhs} if {op} == '>' else {lhs} >= {rhs})))))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "description": "Relational comparison operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_ARITH",
+      "module_name": "python_core",
+      "docstring": "Apply a binary arithmetic operation to two numeric or algebraic values.",
+      "code_template": "{output_var} = ({lhs} + {rhs} if {op} == '+' else ({lhs} - {rhs} if {op} == '-' else ({lhs} * {rhs} if {op} == '*' else ({lhs} / {rhs} if {op} == '/' else ({lhs} // {rhs} if {op} == '//' else ({lhs} % {rhs} if {op} == '%' else {lhs} ** {rhs}))))))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand arithmetic operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "+",
+            "-",
+            "*",
+            "/",
+            "//",
+            "%",
+            "**"
+          ],
+          "description": "Binary arithmetic operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand arithmetic operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "object",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Computed arithmetic value.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_BOOL_NOT",
+      "module_name": "python_core",
+      "docstring": "Compute the logical negation of a boolean condition value.",
+      "code_template": "{output_var} = not bool({value})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "value": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean expression to negate.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Negated boolean result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "value",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_BOOL_OP",
+      "module_name": "python_core",
+      "docstring": "Combine two boolean values with logical conjunction or disjunction.",
+      "code_template": "{output_var} = (bool({lhs}) and bool({rhs})) if {op} == 'and' else (bool({lhs}) or bool({rhs}))",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "lhs": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Left-hand boolean operand.",
+          "slot_role": "data_input"
+        },
+        "op": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "and",
+            "or"
+          ],
+          "description": "Logical combinator operator.",
+          "slot_role": "literal_parameter"
+        },
+        "rhs": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand boolean operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "bool",
+          "typestate": "python_core::boolean_expression",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Combined boolean result.",
+          "slot_role": "result"
+        }
+      },
+      "primary_domain_slot": "lhs",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYTHON_RAISE_VALUE_ERROR",
+      "module_name": "python_core",
+      "docstring": "Raise a value validation exception with a diagnostic message string.",
+      "code_template": "raise ValueError({message})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "message": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "Invalid input",
+          "description": "Exception message describing invalid input.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "message",
+      "primary_codomain_slot": null,
+      "effects": [
+        {
+          "target": "exception"
+        }
+      ],
+      "mutation_type": "sink",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "CORE_STR_TO_BYTES",
+      "module_name": "python_core",
+      "docstring": "Encode a Unicode string to UTF-8 bytes.",
+      "code_template": "{out} = {data}.encode('utf-8')",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "data": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input string to UTF-8 encode.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "bytes",
+          "typestate": "python_core::raw_bytes",
+          "accepted_states": [
+            "python_core::raw_bytes"
+          ],
+          "properties": {
+            "rank": 0,
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "UTF-8 encoded byte sequence.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
+    },
+    {
+      "morphism_id": "CORE_BYTES_TO_STR",
+      "module_name": "python_core",
+      "docstring": "Decode UTF-8 bytes to a Unicode string.",
+      "code_template": "{out} = {data}.decode('utf-8')",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "data": {
+          "carrier": "bytes",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {
+            "rank": 0,
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input UTF-8 byte sequence.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Decoded Unicode string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "delta_axes": [
+          "carrier"
+        ],
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
     }
   ]
 }

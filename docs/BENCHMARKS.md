@@ -1,5 +1,42 @@
 # STRATA (`0.1.0-alpha`) Benchmarks & Evaluation Guide
 
+## Latest Unified Two-Tier STRATA Evaluation (`v8_clean`, Seed `42`)
+
+Measured on branch `feat/strata-unified-peer-review` after all Round-2 + `v8_clean` architectural hygiene fixes & upgrades (`154/154` unit tests, `20/20` linted & strict-audited manifests, `1,284` compiled morphisms / `1,336` including `5` blind SDK fixtures):
+
+- **Unified Two-Tier Gradual Verification (`certificate_tier`):** Tier 1 (`CERTIFIED_SMC`, closed-world proof-carrying SMC composition under Profile `O`/`E`) and Tier 2 (`BOUNDARY_VERIFIED`, open-world bidirectional elaboration with `llm_context_length=8192`, per-call thinking control, direct routing for named functions and `public_spec` open-context completions in Profile E, union/structural early-guard return verification, AST constructor-provenance `.fit()` typestate updates, call-site overload narrowing with parametric `T` codomain substitution, and retriever-assisted CEGIS fallback). Refusals emit `REFUSED`.
+- **Clean Structural & Categorical Design (`v8_clean`):** Uses zero English word sets in `src/` (`_allows_synthetic_fixture` matches only manifest-declared identifiers/suffixes), zero GraphRAG/BM25 magic float bonuses (`_solve_typed_hole` uses normalized BM25 + lexical coverage), zero arbitrary J1 length/punctuation heuristics, dynamic `lattice.is_subtype(..., "numeric")` repair checks, structural `_block_always_exits` guard tracking, DAG-wide 2-hop coercion + prerequisite categorical reachability in `MorphismRetriever`, `anyOf` object normalization in `_normalize_json_to_schema`, `WITNESS_INAPPLICABLE` confinement handling on public witnesses, and universe split-conformal $H_\varnothing$ bounds ($\alpha = 0.05$).
+- **Held-Out Unseen Blind SDKs (`heldout_unseen`, `N = 10`):** Two newly authored SDKs (`quasarfleet`, `bioreactorx`) evaluated zero-shot across explicit composition, implicit prerequisite bridging (`PrerequisiteGraph` over $\mathcal{C}_{\text{prereq}}$), 1.3K-op multi-domain haystacks, cross-domain Pandas composition, missing-parameter clarification refusals, and unavailable-domain traps.
+- **Hardware & Models:** Local RTX 3070 Ti (8 GiB VRAM), \$0 compute, using existing local models (`qwen3.5-0.8b-instruct` `0.8B`, `Qwen2.5-Coder-7B-Instruct-GGUF` `7.6B`, `jina-embeddings-v5-text-nano`, `jina-reranker-v3.5`). Logs saved under `test_logs/final_eval_v8_clean/` (with prior `v7_final`, `v6_unified`, and `v5b` logs preserved under `test_logs/final_eval_*`).
+
+### `v8_clean` Synchronized Summary (`0.8B` & `7B`, Seed `42`)
+
+| Suite & Scope | Arm / Profile | `0.8B` Metric | `0.8B` Tiers (`SMC / BV / REF`) | `7B` Metric | `7B` Tiers (`SMC / BV / REF`) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **`heldout_unseen` (`n=10`)** | **STRATA Profile O [RR]** | `7/10 (70.0% acc)` (`4 PASSED`, `3 REFUSED_OK`) | `6 / 0 / 4` | **10/10 (100.0% acc)** (`7 PASSED`, `3 REFUSED_OK`) | `7 / 0 / 3` |
+| | `SKILL.md` baseline (`v6`) | `2/10 (20.0% acc)` (`1 PASSED`, `1 REFUSED_OK`) | `0 / 0 / 0` (`NONE`) | `4/10 (40.0% acc)` (`3 PASSED`, `1 REFUSED_OK`) | `0 / 0 / 0` (`NONE`) |
+| | `Pure` baseline (`v6`) | `0/10 (0.0% acc)` | `0 / 0 / 0` (`NONE`) | `1/10 (10.0% acc)` (`0 PASSED`, `1 REFUSED_OK`) | `0 / 0 / 0` (`NONE`) |
+| **`internal_full` (`n=30`)** | **STRATA Profile O [RR]** | **24/30 (80.0% acc)** (`17 PASSED`, `7 REFUSED_OK`) | `17 / 1 / 12` | **23/30 (76.7% acc)** (`15 PASSED`, `8 REFUSED_OK`) | `15 / 1 / 14` |
+| **`BFCL v3` (`n=120`, 40×3 splits)** | **STRATA Profile O [RR]** | **91/120 (75.8% acc)** (`54 PASSED`, `37/40 irrelevance`) | `72 / 0 / 48` | — | — |
+| **`BigCodeBench` (`n=40`, `basis_complete`)** | **STRATA Profile E [RR]** | `0/40 (0.0% pass)` | `0 / 34 / 6` | `11/40 (27.5% pass)` | `0 / 37 / 3` |
+| | `Pure` baseline (`v7_final`, task-matched) | **2/40 (5.0% pass)** | `0 / 0 / 0` (`NONE`) | **16/40 (40.0% pass)** | `0 / 0 / 0` (`NONE`) |
+| **`DS-1000` (`n=40`, `basis_complete`)** | **STRATA Profile E [RR]** | **6/40 (15.0% pass)** (`+7.5 pp` vs Pure) | `3 / 29 / 8` | **21/40 (52.5% pass)** (`+20.0 pp` vs Pure) | `3 / 34 / 3` |
+| | `Pure` baseline (`v7_final`, task-matched) | `3/40 (7.5% pass)` | `0 / 0 / 0` (`NONE`) | `13/40 (32.5% pass)` | `0 / 0 / 0` (`NONE`) |
+
+#### Progression (`v6_unified → v7_final → v8_clean`, Seed `42`)
+
+| Suite | `0.8B` (`v6` → `v7_final` → `v8_clean`) | `7B` (`v6` → `v7_final` → `v8_clean`) | Notes |
+| :--- | :---: | :---: | :--- |
+| `heldout_unseen` (`n=10`) | `8/10 → 8/10 → 7/10` | `10/10 → 10/10 → 10/10` | Held-out `quasarfleet` & `bioreactorx` SDKs (`7B` 100.0%) |
+| `internal_full` (`n=30`) | `24/30 → 24/30 → 24/30` | `21/30 → 24/30 → 23/30` | `0.8B` hits `17/30` strict `PASSED` (**+1** vs `v7`), gaining `crypto` & `v2_wrong_domain_cryo_not_loaded` |
+| `BFCL v3` (`n=120`) | `91/120 → 89/120 → 91/120` (**+2**) | — | `simple 26/40`, `multiple 28/40`, `irrelevance 37/40` after fixing `anyOf` object schema normalization |
+| `BigCodeBench` (`n=40`, E+RR) | `2/40 → 3/40 → 0/40` | `11/40 → 13/40 → 11/40` | `7B` gains `BigCodeBench_38` and drops refusals `5 → 3`; `0.8B` limited by J2 logic errors (`34 RUNTIME_ERROR`) |
+| `DS-1000` (`n=40`, E+RR) | `5/40 → 3/40 → 6/40` (**+3**) | `16/40 → 22/40 → 21/40` | `0.8B` doubles `Pure` (`6/40` vs `3/40`); `7B` leads `Pure` by **+20.0 pp** (`21/40` vs `13/40`) with `34 BV / 3 REF` |
+
+---
+
+## Historical Phase 8/9 Archive (Pre-Unified Closed-World Baseline)
+
 Complete verified Phase 8/9 methodology, matched **\$0 local compute** comparisons (leading with primary `0.8B` `qwen3.5-0.8b-instruct` + `jina-embeddings-v5-text-nano` + `jina-reranker-v3.5`, alongside `Qwen2.5-Coder-7B-Instruct-GGUF` scale reference), external public benchmarks (**BFCL v3**, **filtered `--filter-mode in_domain` DS-1000** & **BigCodeBench-Instruct**), axis-by-axis ablations, multi-language Rust + HTML5 verification, and empirical failure-case taxonomy.
 
 > [!IMPORTANT]

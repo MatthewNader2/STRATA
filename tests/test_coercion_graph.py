@@ -14,13 +14,13 @@ from type_system import CarrierLattice, UnificationEnv
 
 def test_strict_layout_rejects_unverified_none_rank_and_allows_rank_polymorphic() -> None:
     lat = CarrierLattice()
-    prod_none = ObjectSignature(carrier="ndarray", rank=None, rank_polymorphic=False)
-    cons_poly = ObjectSignature(carrier="ndarray", rank=None, rank_polymorphic=True)
-    prod_bgr = ObjectSignature(carrier="ndarray", rank=3, channel_count=3)
-    cons_2d = ObjectSignature(carrier="ndarray", rank=2, channel_count=1)
+    prod_none = ObjectSignature(carrier="ndarray", property_polymorphic=False)
+    cons_poly = ObjectSignature(carrier="ndarray", property_polymorphic=True)
+    prod_bgr = ObjectSignature(carrier="ndarray", properties=(("channel_count", 3), ("rank", 3)))
+    cons_2d = ObjectSignature(carrier="ndarray", properties=(("channel_count", 1), ("rank", 2)))
 
     assert signatures_unify(prod_none, cons_2d, lat, strict_layout=True) is False
-    # rank_polymorphic is a CONSUMER property (top of layout): accepts any producer rank, incl. unverified None
+    # property_polymorphic is a CONSUMER property (top of property algebra): accepts any producer property, incl. unverified
     assert signatures_unify(prod_none, cons_poly, lat, strict_layout=True) is True
     assert signatures_unify(prod_bgr, cons_poly, lat, strict_layout=True) is True
     assert signatures_unify(prod_bgr, cons_2d, lat, strict_layout=True) is False
@@ -51,16 +51,24 @@ def test_coercion_subcategory_discovery_tiers_and_allowed_modules(compiled_unive
         type_variances=compiled_universe.type_variances,
         variadic_variances=compiled_universe.variadic_variances,
         formats=compiled_universe.formats,
+        property_schema=compiled_universe.property_schema,
+        effect_grades=compiled_universe.effect_grades,
     )
     cg = CoercionSubcategory.build(compiled_universe.morphisms, lat)
     assert len(cg.edges) >= 16
 
     src_bgr = ObjectSignature(
-        carrier="ndarray", typestate="numpy::color_bgr", module="cv2", rank=3, dtype="uint8",
-        channel_count=3, channel_axis=-1, invariants=("dtype=uint8",),
+        carrier="ndarray",
+        typestate="numpy::color_bgr",
+        module="cv2",
+        properties=(("channel_axis", -1), ("channel_count", 3), ("dtype", "uint8"), ("rank", 3)),
+        invariants=("dtype=uint8",),
     )
     dst_gray = ObjectSignature(
-        carrier="ndarray", typestate="numpy::gray", module="cv2", rank=2, dtype="uint8",
+        carrier="ndarray",
+        typestate="numpy::gray",
+        module="cv2",
+        properties=(("dtype", "uint8"), ("rank", 2)),
         invariants=("dtype=uint8",),
     )
 
@@ -69,12 +77,17 @@ def test_coercion_subcategory_discovery_tiers_and_allowed_modules(compiled_unive
     assert any(p.morphism_ids == ("CV2_CVT_COLOR_BGR2GRAY",) for p in bgr_to_gray)
 
     src_pil = ObjectSignature(
-        carrier="Image", typestate="pillow::mode_rgb", module="pillow", rank=3, shape=("H", "W", 3), dtype="uint8",
-        channel_count=3, channel_axis=-1,
+        carrier="Image",
+        typestate="pillow::mode_rgb",
+        module="pillow",
+        properties=(("channel_axis", -1), ("channel_count", 3), ("dtype", "uint8"), ("rank", 3), ("shape", ("H", "W", 3))),
     )
     pil_to_gray = cg.find_coercions(src_pil, dst_gray, max_hops=3)
     assert pil_to_gray
-    assert any(p.morphism_ids == ("PILLOW_RGB_TO_NDARRAY_BGR_ORDER", "CV2_CVT_COLOR_BGR2GRAY") for p in pil_to_gray)
+    assert any(
+        p.morphism_ids == ("PILLOW_RGB_TO_NDARRAY_RGB_ORDER", "CV2_CVT_COLOR_RGB2BGR", "CV2_CVT_COLOR_BGR2GRAY")
+        for p in pil_to_gray
+    )
 
     assert cg.find_coercions(src_pil, dst_gray, max_hops=3, allowed_modules={"cv2"}) == []
 
@@ -85,10 +98,13 @@ def test_coercion_subcategory_discovery_tiers_and_allowed_modules(compiled_unive
 
 def test_coercion_endpoint_key_prevents_layout_collision(compiled_universe) -> None:
     sig_3ch = ObjectSignature(
-        carrier="ndarray", typestate="numpy::color_bgr", module="cv2", rank=3, dtype="uint8",
-        channel_count=3, channel_axis=-1, invariants=("dtype=uint8",),
+        carrier="ndarray",
+        typestate="numpy::color_bgr",
+        module="cv2",
+        properties=(("channel_axis", -1), ("channel_count", 3), ("dtype", "uint8"), ("rank", 3)),
+        invariants=("dtype=uint8",),
     )
-    sig_unshaped = ObjectSignature(carrier="ndarray", typestate="numpy::color_bgr", module="cv2", rank=None)
+    sig_unshaped = ObjectSignature(carrier="ndarray", typestate="numpy::color_bgr", module="cv2")
     assert sig_3ch.endpoint_key() != sig_unshaped.endpoint_key()
 
     lat = CarrierLattice(
@@ -98,6 +114,8 @@ def test_coercion_endpoint_key_prevents_layout_collision(compiled_universe) -> N
         type_variances=compiled_universe.type_variances,
         variadic_variances=compiled_universe.variadic_variances,
         formats=compiled_universe.formats,
+        property_schema=compiled_universe.property_schema,
+        effect_grades=compiled_universe.effect_grades,
     )
     cg_plain = CoercionSubcategory.build(compiled_universe.morphisms, lat)
     cg_pre = CoercionSubcategory.build(
@@ -107,7 +125,10 @@ def test_coercion_endpoint_key_prevents_layout_collision(compiled_universe) -> N
     )
 
     dst_gray = ObjectSignature(
-        carrier="ndarray", typestate="numpy::gray", module="cv2", rank=2, dtype="uint8",
+        carrier="ndarray",
+        typestate="numpy::gray",
+        module="cv2",
+        properties=(("dtype", "uint8"), ("rank", 2)),
         invariants=("dtype=uint8",),
     )
     plain_ids = [p.morphism_ids for p in cg_plain.find_coercions(sig_3ch, dst_gray, max_hops=3)]
@@ -193,16 +214,19 @@ def test_phase12_schema_meta_natural_transformation_and_iso_roundtrip_contractio
     from schema import MorphismSpec, SlotSpec
     from type_system import CarrierLattice
 
-    lat = CarrierLattice(type_variances={"Box": ["+"], "Vec": ["+"]})
-    # 1. 6th axis schema_meta column check
+    lat = CarrierLattice(
+        type_variances={"Box": ["+"], "Vec": ["+"]},
+        property_schema={"columns": {"law": "superset_of"}},
+    )
+    # 1. Axis-2 property algebra superset_of check
     prod_df = ObjectSignature.from_slot(
-        SlotSpec(carrier="DataFrame", schema_meta={"columns": ["id", "price"]}), "pandas"
+        SlotSpec(carrier="DataFrame", properties={"columns": ["id", "price"]}), "pandas"
     )
     cons_ok = ObjectSignature.from_slot(
-        SlotSpec(carrier="DataFrame", schema_meta={"required_columns": ["id"]}), "pandas"
+        SlotSpec(carrier="DataFrame", properties={"columns": ["id"]}), "pandas"
     )
     cons_missing = ObjectSignature.from_slot(
-        SlotSpec(carrier="DataFrame", schema_meta={"required_columns": ["missing_col"]}), "pandas"
+        SlotSpec(carrier="DataFrame", properties={"columns": ["missing_col"]}), "pandas"
     )
     cons_no_meta = ObjectSignature.from_slot(SlotSpec(carrier="DataFrame"), "pandas")
     assert signatures_unify(prod_df, cons_ok, lat) is True

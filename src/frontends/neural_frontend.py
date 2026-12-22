@@ -15,9 +15,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 import inspect
 import json
-import keyword
 import math
-import re
+import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
@@ -66,23 +65,42 @@ _SCALAR_OR_LIST_SCHEMA: Dict[str, Any] = {
     ]
 }
 
-_TERM_JSON_SCHEMA: Dict[str, Any] = {
+_CALL_EXPR_BIND_TERM_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "required": ["id", "intent"],
     "additionalProperties": False,
     "properties": {
         "id": {"type": "string"},
-        "kind": {"type": "string", "enum": ["call", "loop", "branch", "expr", "bind"]},
+        "kind": {"type": "string", "enum": ["call", "expr", "bind"]},
         "intent": {"type": "string"},
         "module_hint": {"type": ["string", "null"]},
         "inputs": {"type": "array", "maxItems": 8, "items": {"type": "string"}},
         "outputs": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
         "params": {"type": "object", "maxProperties": 12, "additionalProperties": _SCALAR_OR_LIST_SCHEMA},
-        "condition": {"type": ["string", "null"]},
         "expr": {"type": ["string", "null"]},
-        "body": {"type": "array", "maxItems": 8, "items": {"type": "object"}},
+    },
+}
+
+_CONTROL_TERM_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["id", "kind", "intent", "condition", "body"],
+    "additionalProperties": False,
+    "properties": {
+        "id": {"type": "string"},
+        "kind": {"type": "string", "enum": ["loop", "branch"]},
+        "intent": {"type": "string"},
+        "module_hint": {"type": ["string", "null"]},
+        "inputs": {"type": "array", "maxItems": 8, "items": {"type": "string"}},
+        "outputs": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
+        "params": {"type": "object", "maxProperties": 12, "additionalProperties": _SCALAR_OR_LIST_SCHEMA},
+        "condition": {"type": "string", "minLength": 1},
+        "body": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object"}},
         "else_body": {"type": "array", "maxItems": 8, "items": {"type": "object"}},
     },
+}
+
+_TERM_JSON_SCHEMA: Dict[str, Any] = {
+    "anyOf": [_CALL_EXPR_BIND_TERM_SCHEMA, _CONTROL_TERM_SCHEMA]
 }
 
 SLM_PROGRAM_JSON_SCHEMA: Dict[str, Any] = {
@@ -127,7 +145,7 @@ Output ONLY one valid JSON object with:
   - "inputs": list of ONLY earlier term "outputs" names or "assets" keys used by this step (every "assets" key MUST be referenced in "inputs")
   - "outputs": list of 1 short output variable name produced by this step (fresh name distinct from inputs)
   - "params": object containing EVERY explicitly stated number, quantity with physical measurement unit verbatim when stated (e.g. "2.5 kg", "40 cm"), quoted tag/string, or tuple from that clause; preserve numbers verbatim when unitless; NEVER invent unstated parameters
-- "deliverable": final output variable name (or null)
+- "deliverable": graph sink annotation naming the existing step output variable to return (or null); NEVER create an extra leaf step solely to return, print, or output an earlier step's result
 - "ambiguities": list of ambiguity reasons (or [])"""
 
 SLM_FEW_SHOT_MESSAGES: List[Dict[str, str]] = [
@@ -204,20 +222,44 @@ You extract concrete parameter values from the user request into typed operation
 Rules:
 1. Return ONLY a valid JSON object mapping each step id to an object of slot bindings.
 2. Output null for ANY slot whose value is NOT explicitly stated in the user request — NEVER guess, invent, or fill defaults yourself.
-3. If a slot shows a unit (e.g. unit="kg") and the user request states a quantity with a unit (e.g. "2500 g" or "2.5 kilograms"), copy that quantity string verbatim without manual unit conversion.
-4. For pair/tuple slots when the user gives a single square/isotropic integer N (e.g. size 5 for (width, height)), return [N, N].
-5. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step's clause onto an unrelated or teardown step (output null instead).
-6. For identifier/column/key slots, ONLY bind names explicitly named as identifiers or quoted in the user request — NEVER bind ordinary prose adjectives or nouns (output null instead)."""
+3. For boolean slots whose value is stated in the request, output {"value": true|false, "span": "<exact verbatim substring>"}; for all other stated slots, output the typed value directly.
+4. If a slot shows a unit (e.g. unit="kg") and the user request states a quantity with a unit (e.g. "2500 g"), copy that quantity string verbatim (e.g. "2500 g").
+5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
+6. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step or onto teardown steps (output null).
+7. For identifier slots, ONLY bind names explicitly named as identifiers or quoted in the user request (otherwise output null)."""
 
 _SCHEMA_BINDER_ESTIMATE_SYSTEM_PROMPT = """\
 You extract concrete parameter values from the user request into typed operation slots.
 Rules:
 1. Return ONLY a valid JSON object mapping each step id to an object of slot bindings.
-2. Copy EVERY explicitly stated value or unit quantity from the user request verbatim.
-3. ONLY for slots marked `required` (no default value) whose value is omitted in the user request, propose a sensible carrier- and constraint-valid value. NEVER invent filenames, URLs, or asset paths (output null if omitted).
+2. For boolean slots whose value is stated in the request, output {"value": true|false, "span": "<exact verbatim substring>"}; for all other stated slots, output the typed value directly.
+3. ONLY for slots marked `required` (no default value) omitted from the user request, propose a carrier- and constraint-valid value (for boolean slots, set "span" to the closest relevant phrase). NEVER invent filenames, URLs, or asset paths (output null if omitted).
 4. For optional slots with defaults, output null unless explicitly stated in the user request.
-5. For pair/tuple slots when the user gives a single square/isotropic integer N (e.g. size 5 for (width, height)), return [N, N].
+5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
 6. Only bind a parameter to Step nK if relevant to Step nK itself; NEVER copy unrelated parameters onto teardown steps."""
+
+_SCHEMA_BINDER_SCHEMA_AWARE_SYSTEM_PROMPT = """\
+You extract concrete parameter values from the user request into typed operation slots.
+Rules:
+1. Return ONLY a valid JSON object mapping each step id to an object of slot bindings.
+2. Output null for ANY slot whose value is NOT explicitly stated in the user request — NEVER guess, invent, or fill defaults yourself.
+3. Output the typed value directly for every stated slot (including true or false directly for boolean slots — do NOT wrap booleans in objects).
+4. If a slot shows a unit (e.g. unit="kg") and the user request states a quantity with a unit (e.g. "2500 g"), copy that quantity string verbatim (e.g. "2500 g").
+5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
+6. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step or onto teardown steps (output null).
+7. For identifier slots, ONLY bind names explicitly named as identifiers or quoted in the user request (otherwise output null).
+8. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request."""
+
+_SCHEMA_BINDER_SCHEMA_AWARE_ESTIMATE_SYSTEM_PROMPT = """\
+You extract concrete parameter values from the user request into typed operation slots.
+Rules:
+1. Return ONLY a valid JSON object mapping each step id to an object of slot bindings.
+2. Output the typed value directly for every stated slot (including true or false directly for boolean slots — do NOT wrap booleans in objects).
+3. ONLY for slots marked `required` (no default value) omitted from the user request, propose a carrier- and constraint-valid value. NEVER invent filenames, URLs, or asset paths (output null if omitted).
+4. For optional slots with defaults, output null unless explicitly stated in the user request.
+5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
+6. Only bind a parameter to Step nK if relevant to Step nK itself; NEVER copy unrelated parameters onto teardown steps.
+7. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request."""
 
 
 @dataclass
@@ -226,6 +268,7 @@ class FrontendCompileResult:
     term: Optional[ProgramTerm]
     error: Optional[str] = None
     warnings: List[str] = field(default_factory=list)
+    error_code: Optional[str] = None
 
 
 @dataclass
@@ -235,26 +278,12 @@ class SchemaBindResult:
     invoked: bool = False
 
 
-_NUM_WORD_ONES: Dict[str, int] = {
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
-    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
-    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
-}
-_NUM_WORD_TENS: Dict[str, int] = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-}
-_NUM_WORD_SCALES: Dict[str, int] = {
-    "hundred": 100,
-    "thousand": 1000,
-    "million": 1000000,
-}
-_CURRENCY_CHARS = "$€£¥"
+def _is_currency_char(ch: str) -> bool:
+    return bool(ch) and unicodedata.category(ch) == "Sc"
 
 
 def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
-    """Scan numeric literals (including thousands commas, currency, %, and base-10 numeral words)."""
+    """Scan numeric literals (including thousands commas, currency, %, and scientific notation)."""
     s = str(raw_prompt or "")
     n = len(s)
     nums: List[float] = []
@@ -268,7 +297,7 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
                 (i + 1 < n and (s[i + 1].isdigit() or (s[i + 1] == "." and i + 2 < n and s[i + 2].isdigit())))
                 or (
                     i + 2 < n
-                    and s[i + 1] in _CURRENCY_CHARS
+                    and _is_currency_char(s[i + 1])
                     and (s[i + 2].isdigit() or (s[i + 2] == "." and i + 3 < n and s[i + 3].isdigit()))
                 )
             )
@@ -286,7 +315,7 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
         start = i
         if is_unary_sign:
             i += 1
-            if i < n and s[i] in _CURRENCY_CHARS:
+            if i < n and _is_currency_char(s[i]):
                 i += 1
         while i < n and s[i].isdigit():
             i += 1
@@ -311,7 +340,7 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
                 while i < n and s[i].isdigit():
                     i += 1
 
-        tok = "".join(c for c in s[start:i] if c not in _CURRENCY_CHARS and c != ",")
+        tok = "".join(c for c in s[start:i] if not _is_currency_char(c) and c != ",")
         try:
             fval = float(tok)
             if math.isfinite(fval):
@@ -320,42 +349,6 @@ def _extract_prompt_numbers(raw_prompt: str) -> List[float]:
                     nums.append(fval / 100.0)
         except ValueError:
             pass
-
-    # Standard base-10 mathematical numeral words (e.g. "two", "twenty-five", "two hundred")
-    raw_words: List[str] = []
-    for chunk in s.lower().split():
-        for part in chunk.split("-"):
-            cleaned = part.strip(".,;:!?()'\"[]{}$€£¥%")
-            if cleaned:
-                raw_words.append(cleaned)
-    active = False
-    total_acc = 0
-    cur_acc = 0
-    for w in raw_words:
-        if w in _NUM_WORD_ONES:
-            cur_acc += _NUM_WORD_ONES[w]
-            active = True
-        elif w in _NUM_WORD_TENS:
-            cur_acc += _NUM_WORD_TENS[w]
-            active = True
-        elif w in _NUM_WORD_SCALES:
-            scale = _NUM_WORD_SCALES[w]
-            if scale >= 1000:
-                total_acc += (cur_acc or 1) * scale
-                cur_acc = 0
-            else:
-                cur_acc = (cur_acc or 1) * scale
-            active = True
-        elif w == "and" and active:
-            continue
-        else:
-            if active:
-                nums.append(float(total_acc + cur_acc))
-                active = False
-                total_acc = 0
-                cur_acc = 0
-    if active:
-        nums.append(float(total_acc + cur_acc))
 
     return nums
 
@@ -459,10 +452,6 @@ def _enum_variants_for_grounding(v_str: str, enum_values: Iterable[Any]) -> Set[
         variants.add(base)
         variants.add(base.replace(" ", "_"))
         variants.add(base.replace(" ", "-"))
-        if base.endswith("s") and len(base) > 3:
-            variants.add(base[:-1])
-        elif len(base) >= 3:
-            variants.add(base + "s")
     return {x for x in variants if x}
 
 
@@ -484,6 +473,28 @@ def _normalize_span_text(text: str) -> str:
         else:
             chars.append(" ")
     return " ".join("".join(chars).split())
+
+
+def _is_span_in_prompt(span: Any, raw_prompt: str) -> bool:
+    """Verify language-agnostically that `span` appears verbatim (case/punctuation-normalized) in `raw_prompt`."""
+    if not isinstance(span, str) or not raw_prompt:
+        return False
+    s_raw = span.strip()
+    if not s_raw:
+        return False
+    if s_raw.lower() in raw_prompt.lower():
+        if len(s_raw) <= 2 and s_raw.isalnum() and s_raw.isascii():
+            return _contains_bounded_token(raw_prompt.lower(), s_raw.lower())
+        return True
+    norm_s = _normalize_span_text(s_raw)
+    norm_p = _normalize_span_text(raw_prompt)
+    if not norm_s or not norm_p:
+        return False
+    if len(norm_s) <= 2 and norm_s.isalnum() and norm_s.isascii():
+        return _contains_bounded_token(norm_p, norm_s)
+    if norm_s.isascii():
+        return f" {norm_s} " in f" {norm_p} "
+    return norm_s in norm_p
 
 
 def _is_grounded_in_prompt(
@@ -542,10 +553,53 @@ def _is_grounded_in_prompt(
             return _is_syntactically_grounded_identifier(
                 v_str, raw_prompt, known_identifiers=known_identifiers
             )
+        if v_str.replace(",", "").replace("-", "").replace(".", "").isdigit():
+            try:
+                f_str = float(v_str.replace(",", ""))
+                if math.isfinite(f_str) and any(abs(f_str - pn) <= 1e-9 for pn in prompt_nums):
+                    return True
+            except ValueError:
+                pass
         v_low = v_str.lower()
         if len(v_low) <= 4 and v_low.isalnum() and v_low.isascii():
-            return _contains_bounded_token(prompt_low, v_low)
-        if v_low in prompt_low:
+            if _contains_bounded_token(prompt_low, v_low):
+                return True
+            if allow_normalized_span and v_low.isalpha():
+                p_alpha: List[str] = []
+                cur_a: List[str] = []
+                for ch in prompt_low:
+                    if "a" <= ch <= "z":
+                        cur_a.append(ch)
+                    elif cur_a:
+                        p_alpha.append("".join(cur_a))
+                        cur_a = []
+                if cur_a:
+                    p_alpha.append("".join(cur_a))
+                if len(v_low) == 3 and any(len(pt) >= 4 and pt.startswith(v_low) for pt in p_alpha):
+                    return True
+                if v_str.isupper() and 2 <= len(v_low) <= 4:
+                    k_len = len(v_low)
+                    for i_tok in range(len(p_alpha) - k_len + 1):
+                        if "".join(p_alpha[i_tok + j][0] for j in range(k_len)) == v_low:
+                            return True
+                    if k_len == 3:
+                        for i_tok in range(len(p_alpha) - 1):
+                            if p_alpha[i_tok].startswith(v_low[:2]) and p_alpha[i_tok + 1].startswith(v_low[2]):
+                                return True
+                    cur_w: List[str] = []
+                    for ch in raw_prompt:
+                        if ch.isalpha():
+                            cur_w.append(ch)
+                        elif cur_w:
+                            if len(cur_w) >= 2 and any(c.islower() for c in cur_w):
+                                caps = "".join(c for c in cur_w if c.isupper())
+                                if caps == v_str:
+                                    return True
+                            cur_w = []
+                    if cur_w and len(cur_w) >= 2 and any(c.islower() for c in cur_w):
+                        if "".join(c for c in cur_w if c.isupper()) == v_str:
+                            return True
+        elif v_low in prompt_low:
             return True
         if TemporalAlgebra.is_date_grounded_in_prompt(v_str, raw_prompt):
             return True
@@ -575,13 +629,6 @@ def _is_grounded_in_prompt(
                         return True
                 elif evar in prompt_low:
                     return True
-        if v_str.replace(",", "").replace("-", "").replace(".", "").isdigit():
-            try:
-                f_str = float(v_str)
-                if math.isfinite(f_str) and any(abs(f_str - pn) <= 1e-9 for pn in prompt_nums):
-                    return True
-            except ValueError:
-                pass
         return False
 
     if isinstance(value, (list, tuple)):
@@ -600,7 +647,89 @@ def _is_grounded_in_prompt(
             )
             for item in value
         )
+    if isinstance(value, dict):
+        non_null_items = [(k, v) for k, v in value.items() if v is not None]
+        return bool(non_null_items) and all(
+            _is_grounded_in_prompt(
+                v_item,
+                raw_prompt,
+                unit_algebra=unit_algebra,
+                slot_unit=slot_unit,
+                require_syntactic_identifier=require_syntactic_identifier,
+                allow_normalized_span=allow_normalized_span,
+                slot_name=str(k_item),
+                enum_values=None,
+                known_identifiers=known_identifiers,
+                _prompt_nums=prompt_nums,
+            )
+            for k_item, v_item in non_null_items
+        )
     return False
+
+
+def _is_schema_documented_grounded(
+    value: Any,
+    raw_prompt: str,
+    slot_desc: str,
+    *,
+    unit_algebra: Any = None,
+    slot_unit: Optional[str] = None,
+    slot_name: Optional[str] = None,
+    enum_values: Optional[Iterable[Any]] = None,
+    known_identifiers: Optional[Iterable[str]] = None,
+    prompt_nums: Optional[List[float]] = None,
+) -> bool:
+    """Accept required option strings documented in `slot_desc` when prompt tokens corroborate them."""
+    if not raw_prompt or not slot_desc:
+        return False
+    items = list(value) if isinstance(value, (list, tuple)) else ([value] if isinstance(value, str) else [])
+    if not items or not all(isinstance(x, str) and x.strip() for x in items):
+        return False
+    desc_low = str(slot_desc).lower()
+    desc_norm = _normalize_span_text(desc_low)
+    norm_p = _normalize_span_text(raw_prompt)
+    if not norm_p:
+        return False
+    p_tokens = set(norm_p.split())
+    for item in items:
+        if _is_grounded_in_prompt(
+            item,
+            raw_prompt,
+            unit_algebra=unit_algebra,
+            slot_unit=slot_unit,
+            allow_normalized_span=True,
+            slot_name=slot_name,
+            enum_values=enum_values,
+            known_identifiers=known_identifiers,
+            _prompt_nums=prompt_nums,
+        ):
+            continue
+        item_low = item.strip().lower()
+        item_norm = _normalize_span_text(item_low)
+        in_desc = (item_low in desc_low) or (bool(item_norm) and len(item_norm) >= 3 and item_norm in desc_norm)
+        if not in_desc:
+            return False
+        item_toks = [
+            tok for tok in item_norm.split()
+            if len(tok) >= 3 or any(ord(c) > 127 for c in tok)
+        ]
+        if not item_toks:
+            return False
+        matched_prompt = any(
+            (
+                (tok in p_tokens)
+                or (
+                    len(tok) >= 4
+                    and any(len(pt) >= 4 and (pt.startswith(tok) or tok.startswith(pt)) for pt in p_tokens)
+                )
+            )
+            if tok.isascii()
+            else (tok in norm_p)
+            for tok in item_toks
+        )
+        if not matched_prompt:
+            return False
+    return True
 
 
 def _has_valid_file_extension(seg: str) -> bool:
@@ -626,6 +755,23 @@ def _is_path_or_uri_shape(s: str) -> bool:
         return bool(scheme) and scheme[0].isascii() and scheme[0].isalpha() and all(
             ch.isalnum() or ch in "+-." for ch in scheme
         )
+    if (
+        len(s) >= 3
+        and s.startswith(":")
+        and s.endswith(":")
+        and s[1:-1].replace("_", "").replace("-", "").isalnum()
+    ):
+        return True
+    if ":" in s and not (len(s) >= 2 and s[1] == ":"):
+        scheme, rest = s.split(":", 1)
+        if (
+            len(scheme) >= 2
+            and scheme[0].isascii()
+            and scheme[0].isalpha()
+            and all(ch.isalnum() or ch in "+-." for ch in scheme)
+            and any(mark in rest for mark in ("/", "\\", ".", "?", "="))
+        ):
+            return True
     if len(s) >= 3 and s[0].isascii() and s[0].isalpha() and s[1] == ":" and s[2] in ("/", "\\"):
         return any(ch.isalnum() for ch in s[3:])
     if "/" in s or "\\" in s:
@@ -822,13 +968,6 @@ def _normalize_param(
         return TermArg(value=None, provenance="missing", value_class=v_cls)
 
     grounded = _is_grounded_in_prompt(val, raw_prompt, slot_name=param_key)
-    if grounded:
-        if isinstance(val, bool):
-            pol = _bool_polarity_from_prompt(param_key, raw_prompt.lower())
-            if pol is not None:
-                val = pol
-        else:
-            val = _restore_prompt_surface(val, raw_prompt)
     if raw_prov == "prompt" and not grounded:
         warnings.append(f"Downgraded ungrounded parameter '{param_key}'={val!r} from prompt to estimated.")
         prov = "estimated"
@@ -840,57 +979,6 @@ def _normalize_param(
     return TermArg(value=val, provenance=prov, value_class=v_cls)
 
 
-def _restore_prompt_surface(val: Any, raw_prompt: str) -> Any:
-    """Rewrite a separator/case-normalized string to the exact surface span found in the prompt."""
-    if not isinstance(val, str) or not val.strip() or not raw_prompt:
-        return val
-    if val in raw_prompt:
-        return val
-    norm_v = _normalize_span_text(val)
-    if not norm_v or len(norm_v) <= 2:
-        return val
-    chars: List[str] = []
-    idx_map: List[int] = []
-    prev_space = True
-    for i, ch in enumerate(raw_prompt):
-        if ch.isalnum() or (ord(ch) > 127 and not ch.isspace()):
-            chars.append(ch.lower())
-            idx_map.append(i)
-            prev_space = False
-        elif not prev_space:
-            chars.append(" ")
-            idx_map.append(i)
-            prev_space = True
-    norm_p = "".join(chars)
-    pos = f" {norm_p} ".find(f" {norm_v} ")
-    if pos < 0:
-        return val
-    start_n, end_n = pos, pos + len(norm_v) - 1
-    if end_n >= len(idx_map):
-        return val
-    return raw_prompt[idx_map[start_n] : idx_map[end_n] + 1]
-
-
-_NEGATOR_TOKENS: Set[str] = {
-    "no", "not", "without", "never", "non", "disable", "disabled", "exclude", "excluding", "skip", "omit", "dont", "don't",
-}
-
-
-def _bool_polarity_from_prompt(slot_name: str, prompt_low: str) -> Optional[bool]:
-    """Affirmative polarity unless a negator precedes the slot-name mention; None if explicitly stated or unmentioned."""
-    if not slot_name or _contains_bounded_token(prompt_low, "true") or _contains_bounded_token(prompt_low, "false"):
-        return None
-    s_stems = {_inflection_stem(s) for s in _identifier_segments(slot_name, min_len=3) if len(s) >= 4}
-    s_stems = {st for st in s_stems if len(st) >= 4}
-    if not s_stems:
-        return None
-    toks = re.findall(r"[a-z0-9']+", prompt_low)
-    for i, tok in enumerate(toks):
-        if len(tok) >= 4 and _inflection_stem(tok) in s_stems:
-            return not any(t in _NEGATOR_TOKENS for t in toks[max(0, i - 3) : i])
-    return None
-
-
 def _sanitize_output_ident(raw_out: str, fallback: str) -> str:
     """Coerce an arbitrary string into a valid non-empty identifier."""
     cleaned = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in str(raw_out or "")).strip("_")
@@ -898,7 +986,9 @@ def _sanitize_output_ident(raw_out: str, fallback: str) -> str:
         return fallback
     if cleaned[0].isdigit():
         cleaned = f"v_{cleaned}"
-    if keyword.iskeyword(cleaned) or cleaned in ("True", "False", "None"):
+    backend = get_active_language_backend()
+    reserved = set(backend.reserved_keywords) | set(backend.bool_literals) | {backend.null_literal}
+    if cleaned in reserved:
         return fallback
     return cleaned if cleaned.isidentifier() else fallback
 
@@ -1335,7 +1425,12 @@ def parse_slm_json_to_program_term(
             return FrontendCompileResult(ok=False, term=None, error=f"Term entry at index {idx - 1} is not a JSON object.")
         term_obj = _build_intent_term(rt, str(idx), raw_prompt, assets_out, warnings, grounded_val_to_key, output_remap)
         if not term_obj.intent:
-            return FrontendCompileResult(ok=False, term=None, error=f"IntentTerm '{term_obj.id}' has empty intent.")
+            return FrontendCompileResult(
+                ok=False,
+                term=None,
+                error=f"IntentTerm '{term_obj.id}' has empty intent.",
+                error_code="STRUCTURAL_DAG_INVALID",
+            )
         if term_obj.id in seen_term_ids:
             fresh_tid = f"n{idx}"
             suf = 2
@@ -1438,7 +1533,27 @@ def parse_slm_json_to_program_term(
 
     dag_errs = prog.validate_dag()
     if dag_errs:
-        return FrontendCompileResult(ok=False, term=None, error="; ".join(dag_errs), warnings=warnings)
+        return FrontendCompileResult(
+            ok=False,
+            term=None,
+            error="; ".join(dag_errs),
+            warnings=warnings,
+            error_code="STRUCTURAL_DAG_INVALID",
+        )
+
+    for ft in prog.flatten_terms():
+        if ft.kind in ("loop", "branch"):
+            if not str(ft.condition or "").strip() or not ft.body:
+                return FrontendCompileResult(
+                    ok=False,
+                    term=None,
+                    error=(
+                        f"Control term '{ft.id}' (kind='{ft.kind}') requires both a non-empty "
+                        "'condition' and a non-empty 'body' list of child terms."
+                    ),
+                    warnings=warnings,
+                    error_code="STRUCTURAL_DAG_INVALID",
+                )
 
     return FrontendCompileResult(ok=True, term=prog, error=None, warnings=warnings)
 
@@ -1571,21 +1686,26 @@ def compile_neural_program_term(
             f"{str(repair_feedback).strip()}"
         )
     accepts_few_shot = False
+    accepts_hint_flag = False
     try:
         sig = inspect.signature(generate_fn)
-        accepts_few_shot = "few_shot" in sig.parameters or any(
-            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-        )
+        has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        accepts_few_shot = "few_shot" in sig.parameters or has_varkw
+        accepts_hint_flag = "attach_schema_hint" in sig.parameters or has_varkw
     except (TypeError, ValueError):
         accepts_few_shot = False
+        accepts_hint_flag = False
     active_schema = SLM_PROGRAM_TUPLE_JSON_SCHEMA if (function_name or return_vars) else SLM_PROGRAM_JSON_SCHEMA
     active_few_shot: List[Dict[str, str]] = []
+    call_kw: Dict[str, Any] = {}
+    if accepts_hint_flag:
+        call_kw["attach_schema_hint"] = False
     try:
         if accepts_few_shot:
             active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
-            raw_resp = generate_fn(user_input, active_schema, sys_prompt, few_shot=active_few_shot)
+            raw_resp = generate_fn(user_input, active_schema, sys_prompt, few_shot=active_few_shot, **call_kw)
         else:
-            raw_resp = generate_fn(user_input, active_schema, sys_prompt)
+            raw_resp = generate_fn(user_input, active_schema, sys_prompt, **call_kw)
     except Exception as exc:
         return FrontendCompileResult(ok=False, term=None, error=f"SLM generation failed: {exc}")
     first_res = parse_slm_json_to_program_term(
@@ -1605,7 +1725,7 @@ def compile_neural_program_term(
         and _has_few_shot_contamination(first_res.term, text)
     ):
         try:
-            raw_retry = generate_fn(user_input, active_schema, sys_prompt, few_shot=[])
+            raw_retry = generate_fn(user_input, active_schema, sys_prompt, few_shot=[], **call_kw)
             retry_res = parse_slm_json_to_program_term(
                 raw_retry,
                 text,
@@ -1662,9 +1782,18 @@ class IntentDecomposer:
 
 
 def _slot_elem_json_type(elem_carrier: str, *, lattice: Any = None, backend: Any = None) -> Optional[str]:
-    """Map an atomic carrier to a JSON Schema primitive type dynamically via LanguageBackend & CarrierLattice."""
-    b = backend or get_active_language_backend()
+    """Map an atomic carrier or JSON Schema primitive name to a JSON Schema type."""
     head = parse_carrier(elem_carrier).head
+    head_l = str(head or "").strip().lower()
+    json_prim_map = {
+        "boolean": "boolean",
+        "integer": "integer",
+        "number": "number",
+        "string": "string",
+    }
+    if head_l in json_prim_map:
+        return json_prim_map[head_l]
+    b = backend or get_active_language_backend()
     canon = b.canonical_type_head(head, lattice)
     if b._is_bool_carrier(canon, lattice):
         return "boolean"
@@ -1714,6 +1843,15 @@ def _slot_to_nullable_json_schema(
         if None not in opts:
             opts.append(None)
         return {"enum": opts}
+    if ct.head == "union" and ct.args:
+        arm_schemas = [
+            _slot_to_nullable_json_schema({"carrier": format_carrier(arg)}, lattice=lattice, backend=b)
+            for arg in ct.args
+        ]
+        folded = arm_schemas[0]
+        for nxt_arm in arm_schemas[1:]:
+            folded = _merge_nullable_schemas(folded, nxt_arm)
+        return folded
     if get_attr(slot_obj, "unit", None) and b._is_numeric_carrier(canon, lattice):
         return {"type": ["number", "string", "null"]}
     if b._is_bool_carrier(canon, lattice):
@@ -1738,8 +1876,8 @@ def _slot_to_nullable_json_schema(
     if b._is_sub_head("str", canon, lattice) and canon not in ("any", "object"):
         return {"type": ["string", "null"]}
     if b._is_sequence_carrier(canon, lattice):
-        layout = get_attr(slot_obj, "layout", None)
-        layout_len = get_attr(layout, "length", None)
+        raw_props = get_attr(slot_obj, "properties", None)
+        layout_len = raw_props.get("length") if isinstance(raw_props, dict) else None
         elem_json_t: Optional[str] = None
         exact_len: Optional[int] = None
         non_ellip = [a for a in ct.args if not a.is_ellipsis]
@@ -1778,8 +1916,10 @@ def _slot_to_nullable_json_schema(
         else canon in ("dict", "mapping")
     )
     if is_mapping and canon not in ("any", "object"):
-        s_meta = get_attr(slot_obj, "schema_meta", None)
-        sub_props = s_meta.get("properties") if isinstance(s_meta, dict) else None
+        sub_props = get_attr(slot_obj, "record_fields", None)
+        if not isinstance(sub_props, dict):
+            raw_props = get_attr(slot_obj, "properties", None)
+            sub_props = raw_props.get("record_fields") if isinstance(raw_props, dict) else None
         if isinstance(sub_props, dict) and 1 <= len(sub_props) <= 6:
             prop_schemas = {
                 str(pk): {"type": [_slot_elem_json_type(str(pt), lattice=lattice, backend=b) or "string", "null"]}
@@ -1787,13 +1927,16 @@ def _slot_to_nullable_json_schema(
             }
             return {
                 "anyOf": [
-                    {"type": "object", "properties": prop_schemas, "additionalProperties": True},
+                    {
+                        "type": "object",
+                        "properties": prop_schemas,
+                        "required": list(prop_schemas.keys()),
+                        "additionalProperties": False,
+                    },
                     {"type": "null"},
                 ]
             }
         return {"type": ["object", "null"]}
-    if canon == "axis":
-        return {"type": ["integer", "string", "null"]}
     return {"type": ["string", "number", "integer", "boolean", "null"]}
 
 
@@ -1834,11 +1977,59 @@ def _merge_nullable_schemas(s1: Dict[str, Any], s2: Dict[str, Any]) -> Dict[str,
     if t1 and t2 and "items" not in s1 and "items" not in s2:
         types1 = [t1] if isinstance(t1, str) else list(t1)
         types2 = [t2] if isinstance(t2, str) else list(t2)
-        union_t = list(dict.fromkeys(types1 + types2))
-        if "null" not in union_t:
-            union_t.append("null")
+        union_t = [t for t in dict.fromkeys(types1 + types2) if t != "null"]
+        union_t.append("null")
         return {"type": union_t}
     return s1
+
+
+def _strip_null_from_schema(sch: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a non-nullable copy of a slot JSON Schema for evidence-span wrapping."""
+    if not isinstance(sch, dict):
+        return {"type": "string"}
+    if "enum" in sch:
+        opts = [x for x in (sch.get("enum") or ()) if x is not None]
+        return {"enum": opts} if opts else {"type": "string"}
+    any_of = sch.get("anyOf")
+    if isinstance(any_of, list):
+        non_null = [b for b in any_of if isinstance(b, dict) and b.get("type") != "null"]
+        if len(non_null) == 1:
+            return dict(non_null[0])
+        if non_null:
+            return {"anyOf": non_null}
+    out = dict(sch)
+    t = out.get("type")
+    if isinstance(t, list):
+        ts = [x for x in t if x != "null"]
+        out["type"] = ts[0] if len(ts) == 1 else (ts or "string")
+    elif t == "null":
+        out["type"] = "string"
+    return out
+
+
+def _is_boolean_slot_schema(sch: Dict[str, Any]) -> bool:
+    """Return True iff the stripped non-null JSON Schema has type `boolean`."""
+    base = _strip_null_from_schema(sch)
+    return base.get("type") == "boolean"
+
+
+def _wrap_evidence_span_schema(sch: Dict[str, Any]) -> Dict[str, Any]:
+    """Wrap a nullable slot schema into `null | {value, span}` for language-agnostic provenance."""
+    val_sch = _strip_null_from_schema(sch)
+    return {
+        "anyOf": [
+            {"type": "null"},
+            {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["value", "span"],
+                "properties": {
+                    "value": val_sch,
+                    "span": {"type": "string"},
+                },
+            },
+        ]
+    }
 
 
 def _update_terms_params(
@@ -1912,32 +2103,9 @@ def _count_num_in_multiset(val_f: float, nums: Sequence[float]) -> int:
 
 
 def _identifier_segments(text: str, *, min_len: int = 2) -> Set[str]:
-    """Extract lowercase alphanumeric identifier segments with minimal plural normalization."""
+    """Extract lowercase alphanumeric identifier segments cleanly without language-specific stemming."""
     cleaned = "".join(ch if ch.isalnum() else " " for ch in str(text or "").lower())
-    stems: Set[str] = set()
-    for tok in cleaned.split():
-        if len(tok) < min_len:
-            continue
-        st = tok
-        if len(st) > 4 and st.endswith(("sses", "shes", "ches", "xes", "zes", "oes")):
-            st = st[:-2]
-        elif len(st) > 3 and st.endswith("s") and not st.endswith(("ss", "us", "is")):
-            st = st[:-1]
-        if len(st) >= min_len:
-            stems.add(st)
-    return stems
-
-
-def _inflection_stem(tok: str) -> str:
-    """Normalize common English inflectional suffixes when the remaining stem has >= 4 chars."""
-    w = str(tok or "").strip().lower()
-    for suf in ("ing", "ed", "es", "ly", "s", "d"):
-        if w.endswith(suf) and len(w) - len(suf) >= 4:
-            w = w[: -len(suf)]
-            break
-    if w.endswith("e") and len(w) >= 5:
-        w = w[:-1]
-    return w
+    return {tok for tok in cleaned.split() if len(tok) >= min_len}
 
 
 def _slot_name_in_prompt(slot_name: str, prompt_low: str) -> bool:
@@ -1948,15 +2116,7 @@ def _slot_name_in_prompt(slot_name: str, prompt_low: str) -> bool:
             return True
     s_segs = _identifier_segments(slot_name, min_len=3)
     p_segs = _identifier_segments(prompt_low, min_len=3)
-    if s_segs and (s_segs & p_segs):
-        return True
-    s_stems = {_inflection_stem(s) for s in s_segs if len(s) >= 4}
-    p_stems = {_inflection_stem(p) for p in p_segs if len(p) >= 4}
-    s_stems = {st for st in s_stems if len(st) >= 4}
-    p_stems = {st for st in p_stems if len(st) >= 4}
-    if s_stems and (s_stems & p_stems):
-        return True
-    return False
+    return bool(s_segs and (s_segs & p_segs))
 
 
 class SchemaGroundedBinder:
@@ -1974,14 +2134,18 @@ class SchemaGroundedBinder:
         *,
         top_m: int = 3,
         max_slots_per_term: int = 12,
-        max_batch_leaves: int = 36,
+        max_batch_leaves: int = 24,
         allow_estimated_scalars: Optional[bool] = None,
+        grounding_mode: Optional[str] = None,
+        decision_slot_fn: Optional[Callable[[str, Dict[str, Dict[str, Any]]], Dict[str, Dict[str, Any]]]] = None,
     ) -> None:
         self.generate_fn = generate_fn
         self.top_m = max(1, int(top_m))
         self.max_slots_per_term = max(1, int(max_slots_per_term))
         self.max_batch_leaves = max(1, int(max_batch_leaves))
         self.allow_estimated_scalars = allow_estimated_scalars
+        self.grounding_mode = grounding_mode
+        self.decision_slot_fn = decision_slot_fn
 
     @staticmethod
     def _prompt_arg_compatible_with_slot(
@@ -2073,37 +2237,73 @@ class SchemaGroundedBinder:
         unit_algebra: Any = None,
         allow_estimated_scalars: Optional[bool] = None,
         lattice: Any = None,
+        prior_used_strings: Optional[Dict[str, int]] = None,
+        prior_used_numbers: Optional[Sequence[float]] = None,
     ) -> SchemaBindResult:
         if program.source_mode != "slm_compiled" or not program.raw_prompt:
             return SchemaBindResult(program=program, invoked=False)
 
+        eff_gmode = str(
+            self.grounding_mode
+            if self.grounding_mode is not None
+            else (getattr(settings, "binder_grounding_mode", "schema_aware") or "schema_aware")
+        ).strip().lower()
         if allow_estimated_scalars is not None:
             eff_est = bool(allow_estimated_scalars)
         elif self.allow_estimated_scalars is not None:
             eff_est = bool(self.allow_estimated_scalars)
         else:
-            eff_est = bool(settings.allow_model_estimated_scalars)
+            eff_est = bool(settings.allow_model_estimated_scalars) or (eff_gmode == "schema_aware_estimated")
         eff_ua = unit_algebra if unit_algebra is not None else UnitAlgebra()
         eff_backend = get_active_language_backend()
         raw_prompt = program.raw_prompt
         prompt_nums = _extract_prompt_numbers(raw_prompt)
+        all_flat_terms = program.flatten_terms()
         grounded_asset_vals = {
             str(v).strip().lower()
             for v in program.grounded_assets().values()
             if v is not None and str(v).strip()
         }
+        for _ft in all_flat_terms:
+            for _pv in (_ft.params or {}).values():
+                if (
+                    _pv is not None
+                    and _pv.value is not None
+                    and str(_pv.provenance or "").strip().lower() == "prompt"
+                    and str(_pv.value_class or "").strip().lower() == "external_asset"
+                ):
+                    _av = str(_pv.value).strip().lower()
+                    if _av:
+                        grounded_asset_vals.add(_av)
+        for _pa in _extract_prompt_assets(raw_prompt):
+            _pal = _pa.strip().lower()
+            if _pal:
+                grounded_asset_vals.add(_pal)
         warnings: List[str] = []
         pre_aligned_updates: Dict[str, Dict[str, TermArg]] = {}
         drops_by_term: Dict[str, Set[str]] = {}
         inputs_adds_by_term: Dict[str, List[str]] = {}
         non_data_slots_by_term: Dict[str, Set[str]] = {}
+        term_has_ext_asset: Dict[str, bool] = {}
         known_data_symbols: Set[str] = {
             str(k).strip().lstrip("$")
             for k in (getattr(program, "initial_context", None) or {}).keys()
             if str(k).strip()
         }
 
-        all_flat_terms = program.flatten_terms()
+        track_cross_term_budget = (prior_used_strings is not None) or (prior_used_numbers is not None)
+        prior_nums_acc: List[float] = [float(x) for x in (prior_used_numbers or ())]
+        prior_strs_acc: Dict[str, int] = {}
+        for pk_s, cnt_s in (prior_used_strings or {}).items():
+            if not cnt_s or int(cnt_s) <= 0:
+                continue
+            k_raw = str(pk_s or "").strip().lower()
+            if not k_raw:
+                continue
+            prior_strs_acc[k_raw] = max(prior_strs_acc.get(k_raw, 0), int(cnt_s))
+            k_norm = _normalize_span_text(k_raw)
+            if k_norm:
+                prior_strs_acc[k_norm] = max(prior_strs_acc.get(k_norm, 0), int(cnt_s))
 
         # Build per-term ordered candidate slot specifications
         term_specs: List[Tuple[IntentTerm, Dict[str, Dict[str, Any]]]] = []
@@ -2132,6 +2332,8 @@ class SchemaGroundedBinder:
                 for sname, s_obj in raw_dom.items():
                     s_key = str(sname)
                     vc = derive_value_class(s_obj)
+                    if vc == "external_asset":
+                        term_has_ext_asset[term.id] = True
                     if vc == "data":
                         data_slot_candidates.add(s_key)
                         continue
@@ -2189,8 +2391,31 @@ class SchemaGroundedBinder:
                             warnings.append(
                                 f"Stripped ungrounded Stage-1 prose identifier '{term.id}.{s_key}'={existing.value!r}."
                             )
+                    carrier = str(get_attr(s_obj, "carrier", None) or "any").strip()
+                    desc = str(get_attr(s_obj, "description", "") or "").strip()
+                    enum_vals = list(get_attr(s_obj, "enum_values", None) or ())
+                    needs_schema_canon = False
+                    if (
+                        eff_gmode != "legacy_strict"
+                        and vc in ("literal", "enum")
+                        and existing is not None
+                        and isinstance(existing.value, str)
+                        and existing.value.strip()
+                        and s_key not in pre_aligned_updates.get(term.id, {})
+                    ):
+                        ex_s = existing.value.strip()
+                        if enum_vals and ex_s.lower() not in {str(e).strip().lower() for e in enum_vals}:
+                            needs_schema_canon = True
+                        elif (
+                            desc
+                            and eff_backend._is_sub_head("str", carrier, lattice)
+                            and f"'{ex_s}'" not in raw_prompt
+                            and f'"{ex_s}"' not in raw_prompt
+                        ):
+                            needs_schema_canon = True
                     if (
                         s_key not in (drops_by_term.get(term.id) or set())
+                        and not needs_schema_canon
                         and (
                             s_key in pre_aligned_updates.get(term.id, {})
                             or self._already_prompt_bound_compatible(
@@ -2212,9 +2437,6 @@ class SchemaGroundedBinder:
                     is_req = bool(get_attr(s_obj, "required", True))
                     def_val = get_attr(s_obj, "default_value", None)
                     slot_unit = get_attr(s_obj, "unit", None)
-                    carrier = str(get_attr(s_obj, "carrier", None) or "any").strip()
-                    desc = str(get_attr(s_obj, "description", "") or "").strip()
-                    enum_vals = list(get_attr(s_obj, "enum_values", None) or ())
                     invs = list(get_attr(s_obj, "invariants", None) or ())
 
                     rec = slot_records.get(s_key)
@@ -2431,14 +2653,111 @@ class SchemaGroundedBinder:
             non_data_slots_by_term[term.id] = set(non_data_slot_candidates)
             term_specs.append((term, term_slots))
 
+        # Optional single-pass System-One shared_state resolution for bool & single-value closed-enum slots
+        dec_invoked = False
+        if self.decision_slot_fn is not None and term_specs:
+            slot_questions: Dict[str, Dict[str, Any]] = {}
+            q_meta: Dict[str, Tuple[IntentTerm, Dict[str, Dict[str, Any]], str, bool]] = {}
+            for term, term_slots in term_specs:
+                for sk, srec in term_slots.items():
+                    desc_txt = str(srec.get("description") or "").strip()
+                    is_bool = _is_boolean_slot_schema(srec["schema"]) and srec["value_class"] == "literal"
+                    enum_vals = srec.get("enum_values") or []
+                    car_l = str(srec.get("carrier") or "").strip().lower()
+                    is_single_enum = (
+                        bool(enum_vals)
+                        and srec["value_class"] in ("enum", "literal")
+                        and not car_l.startswith(("list", "sequence", "array"))
+                    )
+                    if is_bool:
+                        qkey = f"{term.id}::{sk}"
+                        slot_questions[qkey] = {
+                            "type": "choice",
+                            "instructions": f"Determine the value of boolean option '{sk}' from the user request.",
+                            "criteria": {
+                                "true": f"The user request explicitly asks to enable or set '{sk}' to true. {desc_txt}".strip(),
+                                "false": f"The user request explicitly asks to disable or set '{sk}' to false. {desc_txt}".strip(),
+                                "__unspecified__": "The user request does not specify this boolean option.",
+                            },
+                        }
+                        q_meta[qkey] = (term, term_slots, sk, True)
+                    elif is_single_enum:
+                        criteria: Dict[str, str] = {}
+                        for ev in enum_vals:
+                            ek = str(ev)
+                            if ek and ek != "__unspecified__":
+                                criteria[ek] = f"Select '{ek}' for '{sk}'. {desc_txt}".strip()
+                        criteria["__unspecified__"] = "The user request does not specify a value for this option."
+                        if 2 <= len(criteria) <= 255:
+                            qkey = f"{term.id}::{sk}"
+                            slot_questions[qkey] = {
+                                "type": "choice",
+                                "instructions": f"Select the value of option '{sk}' stated in the user request.",
+                                "criteria": criteria,
+                            }
+                            q_meta[qkey] = (term, term_slots, sk, False)
+            if slot_questions:
+                dec_invoked = True
+                try:
+                    answers = self.decision_slot_fn(raw_prompt, slot_questions) or {}
+                except Exception as dec_exc:
+                    warnings.append(f"Decision-model slot pass skipped: {dec_exc}")
+                    answers = {}
+                conf_thr = float(getattr(settings, "decision_slot_confidence", 0.75))
+                for qkey, (term, term_slots, sk, is_bool_q) in q_meta.items():
+                    ans = answers.get(qkey)
+                    if not isinstance(ans, dict):
+                        continue
+                    probs_map = ans.get("probabilities")
+                    if not isinstance(probs_map, dict) or not probs_map:
+                        continue
+                    best_k, best_p = max(probs_map.items(), key=lambda kv: float(kv[1]))
+                    if float(best_p) < conf_thr:
+                        continue
+                    srec = term_slots.get(sk)
+                    if srec is None:
+                        continue
+                    if best_k == "__unspecified__":
+                        if not (srec["required"] and srec["default_value"] is None):
+                            term_slots.pop(sk, None)
+                        continue
+                    if is_bool_q:
+                        dec_val: Any = (best_k == "true")
+                    else:
+                        dec_val = _canonicalize_enum_value(best_k, srec["enum_values"])
+                    compat_ok = False
+                    for s_obj_d in srec["slot_objs"]:
+                        try:
+                            coerced_d = coerce_literal_for_slot(
+                                dec_val, s_obj_d, unit_algebra=eff_ua, lattice=lattice, backend=eff_backend
+                            )
+                        except ValueError:
+                            continue
+                        if is_value_compatible_with_primitive_carrier(
+                            coerced_d, s_obj_d, lattice=lattice, backend=eff_backend
+                        ):
+                            compat_ok = True
+                            break
+                    if compat_ok:
+                        pre_aligned_updates.setdefault(term.id, {})[sk] = TermArg(
+                            value=dec_val,
+                            provenance="prompt",
+                            value_class=srec["value_class"],
+                        )
+                        term_slots.pop(sk, None)
+                        warnings.append(
+                            f"Decision-model bound '{term.id}.{sk}'={dec_val!r} (p={float(best_p):.3f})."
+                        )
+                term_specs = [(t, ts) for t, ts in term_specs if ts]
+
         if not term_specs:
             if pre_aligned_updates or drops_by_term or inputs_adds_by_term:
                 updated_terms = _update_terms_params(
                     program.terms, pre_aligned_updates, drops_by_term, inputs_adds_by_term
                 )
                 updated_prog = program.model_copy(update={"terms": updated_terms})
-                return SchemaBindResult(program=updated_prog, warnings=warnings, invoked=False)
-            return SchemaBindResult(program=program, warnings=[], invoked=False)
+                return SchemaBindResult(program=updated_prog, warnings=warnings, invoked=dec_invoked)
+            return SchemaBindResult(program=program, warnings=[], invoked=dec_invoked)
 
         # Partition terms into batched GBNF calls bounded by max_batch_leaves
         batches: List[List[Tuple[IntentTerm, Dict[str, Dict[str, Any]]]]] = []
@@ -2464,7 +2783,15 @@ class SchemaGroundedBinder:
 
             for term, term_slots in batch:
                 t_drops = drops_by_term.get(term.id) or set()
-                slot_props = {sk: srec["schema"] for sk, srec in term_slots.items()}
+                use_bool_span_wrap = eff_gmode == "legacy_strict"
+                slot_props = {
+                    sk: (
+                        _wrap_evidence_span_schema(srec["schema"])
+                        if (use_bool_span_wrap and _is_boolean_slot_schema(srec["schema"]))
+                        else srec["schema"]
+                    )
+                    for sk, srec in term_slots.items()
+                }
                 batch_props[term.id] = {
                     "type": "object",
                     "additionalProperties": False,
@@ -2506,11 +2833,27 @@ class SchemaGroundedBinder:
                 "required": [term.id for term, _ in batch],
             }
             user_msg = "\n".join(prompt_sections)
-            sys_prompt_stage2 = (
-                _SCHEMA_BINDER_ESTIMATE_SYSTEM_PROMPT if eff_est else _SCHEMA_BINDER_SYSTEM_PROMPT
-            )
+            if eff_gmode == "legacy_strict":
+                sys_prompt_stage2 = (
+                    _SCHEMA_BINDER_ESTIMATE_SYSTEM_PROMPT if eff_est else _SCHEMA_BINDER_SYSTEM_PROMPT
+                )
+            else:
+                sys_prompt_stage2 = (
+                    _SCHEMA_BINDER_SCHEMA_AWARE_ESTIMATE_SYSTEM_PROMPT
+                    if eff_est
+                    else _SCHEMA_BINDER_SCHEMA_AWARE_SYSTEM_PROMPT
+                )
             try:
-                raw_out = self.generate_fn(user_msg, batch_schema, sys_prompt_stage2)
+                stage2_kw: Dict[str, Any] = {}
+                try:
+                    s2_sig = inspect.signature(self.generate_fn)
+                    if "attach_schema_hint" in s2_sig.parameters or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in s2_sig.parameters.values()
+                    ):
+                        stage2_kw["attach_schema_hint"] = True
+                except (TypeError, ValueError):
+                    pass
+                raw_out = self.generate_fn(user_msg, batch_schema, sys_prompt_stage2, **stage2_kw)
             except Exception as exc:
                 warnings.append(f"Stage-2 schema binding failed: {exc}")
                 continue
@@ -2525,8 +2868,8 @@ class SchemaGroundedBinder:
                 if not isinstance(t_raw, dict):
                     continue
                 t_updates: Dict[str, TermArg] = {}
-                used_num_counts: List[float] = []
-                used_str_counts: Dict[str, int] = {}
+                used_num_counts: List[float] = list(prior_nums_acc)
+                used_str_counts: Dict[str, int] = dict(prior_strs_acc)
                 prompt_low = raw_prompt.lower()
                 valid_schema_slots = non_data_slots_by_term.get(term.id, set())
                 prior_term_params: Dict[str, TermArg] = {}
@@ -2546,11 +2889,39 @@ class SchemaGroundedBinder:
                         v_p = str(prev_arg.value).strip().lower()
                         if v_p:
                             used_str_counts[v_p] = used_str_counts.get(v_p, 0) + 1
-                for sk, srec in term_slots.items():
-                    raw_val = t_raw.get(sk)
-                    if raw_val is None:
+                            v_p_norm = _normalize_span_text(v_p)
+                            if v_p_norm and v_p_norm != v_p:
+                                used_str_counts[v_p_norm] = used_str_counts.get(v_p_norm, 0) + 1
+                remaining_numeric_claims: Dict[str, float] = {}
+                for sk_n, srec_n in term_slots.items():
+                    if not eff_backend._is_numeric_carrier(srec_n["carrier"], lattice):
                         continue
-                    val = raw_val
+                    raw_n = t_raw.get(sk_n)
+                    if isinstance(raw_n, dict) and "value" in raw_n:
+                        raw_n = raw_n.get("value")
+                    f_n = _numeric_scalar_value(raw_n)
+                    if f_n is not None:
+                        remaining_numeric_claims[sk_n] = f_n
+                for sk, srec in term_slots.items():
+                    remaining_numeric_claims.pop(sk, None)
+                    raw_entry = t_raw.get(sk)
+                    if raw_entry is None:
+                        continue
+                    evidence_span: Optional[str] = None
+                    if isinstance(raw_entry, dict) and "value" in raw_entry and "span" in raw_entry:
+                        raw_val = raw_entry.get("value")
+                        raw_span = raw_entry.get("span")
+                        if raw_val is None:
+                            continue
+                        evidence_span = str(raw_span).strip() if isinstance(raw_span, str) else ""
+                    else:
+                        raw_val = raw_entry
+                    if isinstance(raw_val, dict):
+                        val = {dk: dv for dk, dv in raw_val.items() if dv is not None}
+                        if not val:
+                            continue
+                    else:
+                        val = raw_val
                     if (
                         isinstance(val, str)
                         and not srec["unit"]
@@ -2564,47 +2935,161 @@ class SchemaGroundedBinder:
                                 break
                     if srec["enum_values"]:
                         val = _canonicalize_enum_value(val, srec["enum_values"])
-                    if grounded_asset_vals and _contains_grounded_asset_value(val, grounded_asset_vals):
+                    is_req_no_def = bool(srec["required"]) and srec["default_value"] is None
+                    term_owned_asset_vals: Set[str] = set()
+                    if grounded_asset_vals and (program.assets or {}):
+                        t_inps = set(term.inputs or ())
+                        t_pvals = {
+                            str(pv.value).strip()
+                            for pv in (term.params or {}).values()
+                            if pv is not None and pv.value is not None
+                        }
+                        t_pkeys = {pv.lstrip("$") for pv in t_pvals if pv.startswith("$")}
+                        t_plows = {pv.lower() for pv in t_pvals}
+                        for ak, av in (program.assets or {}).items():
+                            if av is None or av.value is None:
+                                continue
+                            av_low = str(av.value).strip().lower()
+                            if not av_low:
+                                continue
+                            if ak in t_inps or ak in t_pkeys or av_low in t_plows:
+                                term_owned_asset_vals.add(av_low)
+                    if (
+                        srec["value_class"] != "external_asset"
+                        and grounded_asset_vals
+                        and _contains_grounded_asset_value(val, grounded_asset_vals)
+                        and not (
+                            not term_has_ext_asset.get(term.id, False)
+                            and is_req_no_def
+                            and eff_backend._is_sub_head("str", srec["carrier"], lattice)
+                            and _contains_grounded_asset_value(val, term_owned_asset_vals)
+                        )
+                    ):
                         warnings.append(
                             f"Rejected Stage-2 asset-channel leakage '{term.id}.{sk}'={val!r} already bound as external asset."
                         )
                         continue
-                    is_req_no_def = bool(srec["required"]) and srec["default_value"] is None
                     slot_unit = srec["unit"]
                     is_ident_slot = srec["value_class"] == "identifier"
-                    is_grounded = _is_grounded_in_prompt(
-                        val,
-                        raw_prompt,
-                        unit_algebra=eff_ua,
-                        slot_unit=slot_unit,
-                        require_syntactic_identifier=is_ident_slot,
-                        allow_normalized_span=(is_req_no_def and not is_ident_slot),
-                        slot_name=sk,
-                        enum_values=srec["enum_values"],
-                        known_identifiers=known_data_symbols,
-                        _prompt_nums=prompt_nums,
-                    )
-                    if is_grounded:
-                        if isinstance(val, bool):
-                            pol_s2 = _bool_polarity_from_prompt(sk, prompt_low)
-                            if pol_s2 is not None:
-                                val = pol_s2
+                    if evidence_span is not None:
+                        span_ok = _is_span_in_prompt(evidence_span, raw_prompt)
+                        if span_ok and not is_req_no_def:
+                            norm_ev = _normalize_span_text(evidence_span)
+                            if not norm_ev or (len(norm_ev) < 2 and norm_ev.isalpha() and norm_ev.isascii()):
+                                span_ok = False
+                        if is_ident_slot:
+                            is_grounded = span_ok and _is_syntactically_grounded_identifier(
+                                str(val), raw_prompt, known_identifiers=known_data_symbols
+                            )
+                        elif srec["value_class"] == "external_asset":
+                            is_grounded = _is_concrete_external_asset(val, raw_prompt)
                         else:
-                            val = _restore_prompt_surface(val, raw_prompt)
+                            is_grounded = span_ok
+                    else:
+                        is_grounded = _is_grounded_in_prompt(
+                            val,
+                            raw_prompt,
+                            unit_algebra=eff_ua,
+                            slot_unit=slot_unit,
+                            require_syntactic_identifier=is_ident_slot,
+                            allow_normalized_span=(is_req_no_def and not is_ident_slot),
+                            slot_name=sk,
+                            enum_values=srec["enum_values"],
+                            known_identifiers=known_data_symbols,
+                            _prompt_nums=prompt_nums,
+                        )
+                        if not is_grounded and eff_gmode != "legacy_strict":
+                            if isinstance(val, bool) and is_req_no_def:
+                                is_grounded = True
+                            elif (
+                                is_req_no_def
+                                and srec["enum_values"]
+                                and not is_ident_slot
+                                and srec["value_class"] != "external_asset"
+                            ):
+                                allowed_e_l = {
+                                    str(e).strip().lower()
+                                    for e in srec["enum_values"]
+                                    if isinstance(e, str) and len(e.strip()) >= 2 and _numeric_scalar_value(e) is None
+                                }
+                                if allowed_e_l:
+                                    if isinstance(val, (list, tuple)):
+                                        is_grounded = bool(val) and all(
+                                            isinstance(item, str)
+                                            and len(item.strip()) >= 2
+                                            and _numeric_scalar_value(item) is None
+                                            and item.strip().lower() in allowed_e_l
+                                            for item in val
+                                        )
+                                    elif isinstance(val, str) and len(val.strip()) >= 2 and _numeric_scalar_value(val) is None:
+                                        is_grounded = val.strip().lower() in allowed_e_l
+                            if (
+                                not is_grounded
+                                and is_req_no_def
+                                and not is_ident_slot
+                                and srec["value_class"] != "external_asset"
+                            ):
+                                is_grounded = _is_schema_documented_grounded(
+                                    val,
+                                    raw_prompt,
+                                    srec["description"],
+                                    unit_algebra=eff_ua,
+                                    slot_unit=slot_unit,
+                                    slot_name=sk,
+                                    enum_values=srec["enum_values"],
+                                    known_identifiers=known_data_symbols,
+                                    prompt_nums=prompt_nums,
+                                )
                     if is_grounded and not isinstance(val, bool):
                         f_cur = _numeric_scalar_value(val)
                         v_cur_s = str(val).strip().lower()
-                        if f_cur is not None and not is_req_no_def:
+                        is_num_slot = eff_backend._is_numeric_carrier(srec["carrier"], lattice)
+                        if (
+                            isinstance(val, str)
+                            and not is_num_slot
+                            and not slot_unit
+                            and f_cur is not None
+                        ):
                             avail_n = _count_num_in_multiset(f_cur, prompt_nums)
-                            used_n = _count_num_in_multiset(f_cur, used_num_counts)
-                            if used_n >= avail_n:
+                            claimed_n = _count_num_in_multiset(f_cur, used_num_counts) + _count_num_in_multiset(
+                                f_cur, list(remaining_numeric_claims.values())
+                            )
+                            val_tok = val.strip()
+                            explicitly_quoted = (f"'{val_tok}'" in raw_prompt) or (f'"{val_tok}"' in raw_prompt)
+                            if avail_n > 0 and claimed_n >= avail_n and not explicitly_quoted:
                                 warnings.append(
-                                    f"Skipped duplicate optional Stage-2 numeric binding '{term.id}.{sk}'={val!r} (prompt multiset capacity {used_n}/{avail_n} exhausted)."
+                                    f"Rejected numeric-to-string double-spend '{term.id}.{sk}'={val!r} already claimed by numeric slot."
                                 )
                                 continue
+                        if f_cur is not None and (not is_req_no_def or _count_num_in_multiset(f_cur, prior_nums_acc) > 0):
+                            avail_n = _count_num_in_multiset(f_cur, prompt_nums)
+                            used_n = _count_num_in_multiset(f_cur, used_num_counts)
+                            if avail_n > 0 and used_n >= avail_n:
+                                warnings.append(
+                                    f"Skipped duplicate Stage-2 numeric binding '{term.id}.{sk}'={val!r} (prompt multiset capacity {used_n}/{avail_n} exhausted)."
+                                )
+                                continue
+                            if avail_n == 0 and evidence_span:
+                                ev_norm = _normalize_span_text(evidence_span)
+                                avail_ev = max(1, _normalize_span_text(raw_prompt).count(ev_norm)) if ev_norm else 1
+                                if ev_norm and used_str_counts.get(ev_norm, 0) >= avail_ev:
+                                    warnings.append(
+                                        f"Skipped duplicate Stage-2 evidence span '{term.id}.{sk}'={evidence_span!r}."
+                                    )
+                                    continue
                         elif f_cur is None and v_cur_s:
-                            avail_s = max(1, prompt_low.count(v_cur_s))
-                            used_s = used_str_counts.get(v_cur_s, 0)
+                            v_norm_s = _normalize_span_text(v_cur_s)
+                            span_check_s = _normalize_span_text(evidence_span) if evidence_span else (v_norm_s or v_cur_s)
+                            avail_s = (
+                                max(1, _normalize_span_text(raw_prompt).count(span_check_s))
+                                if (evidence_span or v_norm_s)
+                                else max(1, prompt_low.count(v_cur_s))
+                            )
+                            used_s = max(
+                                used_str_counts.get(span_check_s, 0),
+                                used_str_counts.get(v_cur_s, 0),
+                                used_str_counts.get(v_norm_s, 0) if v_norm_s else 0,
+                            )
                             if used_s > 0 and used_s >= avail_s:
                                 warnings.append(
                                     f"Skipped duplicate Stage-2 string binding '{term.id}.{sk}'={val!r} (prompt span capacity {used_s}/{avail_s} exhausted)."
@@ -2674,10 +3159,15 @@ class SchemaGroundedBinder:
                         f_bound = _numeric_scalar_value(val)
                         if f_bound is not None:
                             used_num_counts.append(f_bound)
+                            if track_cross_term_budget:
+                                prior_nums_acc.append(f_bound)
                         elif val is not None:
-                            v_b = str(val).strip().lower()
-                            if v_b:
-                                used_str_counts[v_b] = used_str_counts.get(v_b, 0) + 1
+                            v_b_raw = str(val).strip().lower()
+                            v_b_norm = _normalize_span_text(evidence_span) if evidence_span else _normalize_span_text(v_b_raw)
+                            for k_b in {k for k in (v_b_raw, v_b_norm) if k}:
+                                used_str_counts[k_b] = used_str_counts.get(k_b, 0) + 1
+                                if track_cross_term_budget:
+                                    prior_strs_acc[k_b] = prior_strs_acc.get(k_b, 0) + 1
                     t_updates[sk] = TermArg(
                         value=val,
                         provenance=prov_str,
@@ -2704,6 +3194,8 @@ def bind_program_to_schemas(
     unit_algebra: Any = None,
     allow_estimated_scalars: Optional[bool] = None,
     lattice: Any = None,
+    prior_used_strings: Optional[Dict[str, int]] = None,
+    prior_used_numbers: Optional[Sequence[float]] = None,
 ) -> SchemaBindResult:
     """Functional helper executing Stage 2 closed-loop schema-grounded binding."""
     return SchemaGroundedBinder(generate_fn, allow_estimated_scalars=allow_estimated_scalars).bind(
@@ -2712,6 +3204,8 @@ def bind_program_to_schemas(
         unit_algebra=unit_algebra,
         allow_estimated_scalars=allow_estimated_scalars,
         lattice=lattice,
+        prior_used_strings=prior_used_strings,
+        prior_used_numbers=prior_used_numbers,
     )
 
 

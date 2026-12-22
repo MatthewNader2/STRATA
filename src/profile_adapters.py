@@ -11,14 +11,18 @@ import os
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 try:
-    from .config import settings
+    from .config import parse_decision_roles, settings
     from .embedding_cache import wrap_persistent_embed_fn
     from .frontends.neural_frontend import SchemaGroundedBinder
+    from .morphism_retriever import build_morphism_document
+    from .schema import get_attr
     from .strata_pipeline import StrataPipeline
 except (ImportError, ValueError):
-    from config import settings
+    from config import parse_decision_roles, settings
     from embedding_cache import wrap_persistent_embed_fn
     from frontends.neural_frontend import SchemaGroundedBinder
+    from morphism_retriever import build_morphism_document
+    from schema import get_attr
     from strata_pipeline import StrataPipeline
 
 
@@ -45,6 +49,10 @@ def make_rerank_fn(reranker: Any) -> Optional[Callable[[str, List[str]], List[fl
     def _rerank(query: str, docs: List[str]) -> List[float]:
         return reranker.score_documents(query, list(docs))
 
+    if callable(getattr(reranker, "set_dynamic_band", None)):
+        _rerank.set_dynamic_band = reranker.set_dynamic_band  # type: ignore[attr-defined]
+    if callable(getattr(reranker, "set_secondary_alignment", None)):
+        _rerank.set_secondary_alignment = reranker.set_secondary_alignment  # type: ignore[attr-defined]
     return _rerank
 
 
@@ -58,7 +66,32 @@ def make_rerank_batch_fn(
     def _rerank_batch(items: Sequence[Tuple[str, List[str]]]) -> List[List[float]]:
         return reranker.score_batch(items)
 
+    if callable(getattr(reranker, "set_dynamic_band", None)):
+        _rerank_batch.set_dynamic_band = reranker.set_dynamic_band  # type: ignore[attr-defined]
+    if callable(getattr(reranker, "score_primary_batch", None)):
+        _rerank_batch.score_primary_batch = reranker.score_primary_batch  # type: ignore[attr-defined]
+    if callable(getattr(reranker, "score_secondary_batch", None)):
+        _rerank_batch.score_secondary_batch = reranker.score_secondary_batch  # type: ignore[attr-defined]
+    if callable(getattr(reranker, "set_secondary_alignment", None)):
+        _rerank_batch.set_secondary_alignment = reranker.set_secondary_alignment  # type: ignore[attr-defined]
     return _rerank_batch
+
+
+def make_rerank_entailment_fn(
+    reranker: Any,
+) -> Optional[Callable[[str, List[str]], List[float]]]:
+    """Build an independent prompt-to-operation entailment scorer callback when supported."""
+    if reranker is None or getattr(reranker, "model", None) is None or not hasattr(reranker, "score_entailment"):
+        return None
+
+    def _rerank_entailment(query: str, docs: List[str]) -> List[float]:
+        return reranker.score_entailment(query, list(docs))
+
+    if callable(getattr(reranker, "set_dynamic_band", None)):
+        _rerank_entailment.set_dynamic_band = reranker.set_dynamic_band  # type: ignore[attr-defined]
+    if callable(getattr(reranker, "set_secondary_alignment", None)):
+        _rerank_entailment.set_secondary_alignment = reranker.set_secondary_alignment  # type: ignore[attr-defined]
+    return _rerank_entailment
 
 
 def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
@@ -67,36 +100,57 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
         return None
 
     accepts_few_shot = False
+    accepts_disable_thinking = False
+    accepts_temperature = False
+    accepts_seed = False
+    accepts_attach_schema_hint = False
     gen_method = getattr(model_manager, "generate_text", None)
     if callable(gen_method):
         try:
             sig = inspect.signature(gen_method)
-            accepts_few_shot = "few_shot" in sig.parameters or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            )
+            has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            accepts_few_shot = "few_shot" in sig.parameters or has_varkw
+            accepts_disable_thinking = "disable_thinking" in sig.parameters or has_varkw
+            accepts_temperature = "temperature" in sig.parameters or has_varkw
+            accepts_seed = "seed" in sig.parameters or has_varkw
+            accepts_attach_schema_hint = "attach_schema_hint" in sig.parameters or has_varkw
         except (TypeError, ValueError):
             accepts_few_shot = False
+            accepts_disable_thinking = False
+            accepts_temperature = False
+            accepts_seed = False
+            accepts_attach_schema_hint = False
 
     def _generate(
         user_prompt: str,
         json_schema: Optional[Dict[str, Any]] = None,
         system_prompt: str = "",
         few_shot: Optional[List[Dict[str, str]]] = None,
+        *,
+        max_tokens: Optional[int] = None,
+        disable_thinking: Optional[bool] = None,
+        temperature: Optional[float] = None,
+        seed: Optional[int] = None,
+        attach_schema_hint: Optional[bool] = None,
     ) -> str:
-        eff_max_tokens = int(getattr(settings, "llm_max_tokens", 1024) or 1024)
+        eff_max_tokens = int(max_tokens if max_tokens is not None else (getattr(settings, "llm_max_tokens", 1024) or 1024))
+        extra_kw: Dict[str, Any] = {}
         if accepts_few_shot and few_shot is not None:
-            return model_manager.generate_text(
-                user_prompt,
-                max_tokens=eff_max_tokens,
-                schema=json_schema,
-                system_prompt=system_prompt,
-                few_shot=few_shot,
-            )
+            extra_kw["few_shot"] = few_shot
+        if accepts_disable_thinking and disable_thinking is not None:
+            extra_kw["disable_thinking"] = disable_thinking
+        if accepts_temperature and temperature is not None:
+            extra_kw["temperature"] = float(temperature)
+        if accepts_seed and seed is not None:
+            extra_kw["seed"] = int(seed)
+        if accepts_attach_schema_hint and attach_schema_hint is not None:
+            extra_kw["attach_schema_hint"] = bool(attach_schema_hint)
         return model_manager.generate_text(
             user_prompt,
             max_tokens=eff_max_tokens,
             schema=json_schema,
             system_prompt=system_prompt,
+            **extra_kw,
         )
 
     return _generate
@@ -115,16 +169,158 @@ def make_choice_scorer_fn(model_manager: Any) -> Optional[Callable[[str, List[st
     return _score_choices
 
 
+def _resolve_configured_decision_model(decision_model: Any = None) -> Any:
+    """Resolve an explicit or configured opt-in System-One decision model instance."""
+    if decision_model is not None:
+        return decision_model
+    model_name = str(getattr(settings, "decision_model", None) or "").strip()
+    if not model_name:
+        return None
+    try:
+        from .reranker import LocalReranker
+    except (ImportError, ValueError):
+        from reranker import LocalReranker
+    try:
+        return LocalReranker.get_shared(model_name_or_path=model_name)
+    except Exception:
+        return None
+
+
+def make_decision_choice_scorer_fn(
+    decision_model: Any,
+    morphism_docs: Optional[Dict[str, str]] = None,
+) -> Optional[Callable[..., List[float]]]:
+    """Build a native System-One Layer-2 `choice` scorer over real morphism IDs."""
+    if (
+        decision_model is None
+        or getattr(decision_model, "model", None) is None
+        or not getattr(decision_model, "is_decision_model", False)
+        or not callable(getattr(decision_model, "score_typed_choices", None))
+    ):
+        return None
+    docs_map = morphism_docs or {}
+
+    def _score_choices(
+        prompt: str,
+        candidates: List[str],
+        *,
+        prev_morphism_id: Optional[str] = None,
+        goal_hint: Optional[str] = None,
+    ) -> List[float]:
+        del prev_morphism_id
+        cand_list = list(candidates)
+        if not cand_list:
+            return []
+        if len(cand_list) == 1:
+            return [1.0]
+        state = str(prompt or "").strip()
+        if goal_hint and goal_hint.strip() and goal_hint.strip().lower() not in state.lower():
+            state = f"{state}\nSubgoal context: {goal_hint.strip()[:300]}"
+        choices = {cid: docs_map.get(cid, cid) for cid in cand_list}
+        probs = decision_model.score_typed_choices(
+            state,
+            choices,
+            instructions="Select the single candidate operation that best matches the user's intent for this step.",
+        )
+        return [float(probs.get(cid, 0.0)) for cid in cand_list]
+
+    return _score_choices
+
+
+def make_decision_entailment_fn(
+    decision_model: Any,
+) -> Optional[Callable[[str, str], Tuple[bool, str]]]:
+    """Build a native System-One Layer-3.5 binary entailment verifier callback."""
+    if (
+        decision_model is None
+        or getattr(decision_model, "model", None) is None
+        or not getattr(decision_model, "is_decision_model", False)
+        or not callable(getattr(decision_model, "verify_entailment", None))
+    ):
+        return None
+
+    def _verify(prompt: str, pipeline_summary: str) -> Tuple[bool, str]:
+        prob = decision_model.verify_entailment(prompt, pipeline_summary)
+        if prob is None:
+            return True, ""
+        thr = float(getattr(settings, "decision_entailment_threshold", 0.5))
+        if float(prob) < thr:
+            return False, f"Decision model rejected semantic entailment (p={float(prob):.3f} < {thr:.2f})."
+        return True, ""
+
+    return _verify
+
+
+def make_decision_slot_fn(
+    decision_model: Any,
+) -> Optional[Callable[[str, Dict[str, Dict[str, Any]]], Dict[str, Dict[str, Any]]]]:
+    """Build a native System-One single-pass `shared_state` bool/enum slot binder callback."""
+    if (
+        decision_model is None
+        or getattr(decision_model, "model", None) is None
+        or not getattr(decision_model, "is_decision_model", False)
+        or not callable(getattr(decision_model, "decide_slots_shared_state", None))
+    ):
+        return None
+    return decision_model.decide_slots_shared_state
+
+
+def make_reranker_choice_scorer_fn(
+    reranker: Any,
+    morphism_docs: Optional[Dict[str, str]] = None,
+) -> Optional[Callable[..., List[float]]]:
+    """Build a zero-VRAM-overhead Layer-3 choice scorer delegating to the active Layer-1 reranker."""
+    if reranker is None or getattr(reranker, "model", None) is None or not hasattr(reranker, "score_documents"):
+        return None
+    primary_candidate = getattr(reranker, "primary", None)
+    scorer_target = primary_candidate if callable(getattr(primary_candidate, "score_documents", None)) else reranker
+    docs_map = morphism_docs or {}
+
+    if (
+        getattr(scorer_target, "is_decision_model", False)
+        and callable(getattr(scorer_target, "score_typed_choices", None))
+    ):
+        return make_decision_choice_scorer_fn(scorer_target, morphism_docs=docs_map)
+
+    def _score_choices(
+        prompt: str,
+        candidates: List[str],
+        *,
+        prev_morphism_id: Optional[str] = None,
+        goal_hint: Optional[str] = None,
+    ) -> List[float]:
+        del prev_morphism_id
+        cand_list = list(candidates)
+        if not cand_list:
+            return []
+        if len(cand_list) == 1:
+            return [1.0]
+        docs = [docs_map.get(cid, cid) for cid in cand_list]
+        q = str(prompt or "").strip()
+        if goal_hint and goal_hint.strip() and goal_hint.strip().lower() not in q.lower():
+            q = f"{q} | context: {goal_hint.strip()[:300]}"
+        return [float(s) for s in scorer_target.score_documents(q, docs)]
+
+    return _score_choices
+
+
 def make_schema_binder_fn(
     model_manager: Any,
     *,
     allow_estimated_scalars: Optional[bool] = None,
+    grounding_mode: Optional[str] = None,
+    decision_slot_fn: Optional[Callable[[str, Dict[str, Dict[str, Any]]], Dict[str, Dict[str, Any]]]] = None,
 ) -> Optional[Callable[..., Any]]:
     """Build a closed-loop batched Stage-2 schema-grounded GBNF parameter binder callback."""
     gen_fn = make_generate_fn(model_manager)
     if gen_fn is None:
         return None
-    binder = SchemaGroundedBinder(gen_fn, allow_estimated_scalars=allow_estimated_scalars)
+    binder = SchemaGroundedBinder(
+        gen_fn,
+        allow_estimated_scalars=allow_estimated_scalars,
+        grounding_mode=grounding_mode,
+        decision_slot_fn=decision_slot_fn,
+    )
     return binder.bind
 
 
@@ -156,10 +352,12 @@ def _resolve_profile_callbacks(
     model_manager: Any = None,
     *,
     reranker: Any = None,
+    decision_model: Any = None,
     sandbox: Any = None,
     timeout: float = 30.0,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
     allow_model_estimated_scalars: Optional[bool] = None,
+    morphism_docs: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Resolve capability-gated callbacks from a ProfileSpec."""
     has_llm = bool(getattr(profile_spec, "uses_llm", False))
@@ -168,24 +366,76 @@ def _resolve_profile_callbacks(
         if (embed_fn_override is not None and getattr(profile_spec, "uses_embedder", False))
         else (make_embed_fn(model_manager) if getattr(profile_spec, "uses_embedder", False) else None)
     )
+    cs_mode = str(getattr(settings, "choice_scorer_mode", "auto") or "auto").strip().lower()
+    dec_mod = _resolve_configured_decision_model(decision_model)
+    dec_roles = (
+        parse_decision_roles(getattr(settings, "decision_roles", "choice,entailment"))
+        if (dec_mod is not None and getattr(dec_mod, "is_decision_model", False))
+        else set()
+    )
+    dec_choice = (
+        make_decision_choice_scorer_fn(dec_mod, morphism_docs=morphism_docs)
+        if (dec_mod is not None and ("choice" in dec_roles or cs_mode == "decision"))
+        else None
+    )
+    rr_choice = (
+        make_reranker_choice_scorer_fn(reranker, morphism_docs=morphism_docs)
+        if (getattr(profile_spec, "uses_reranker", False) and reranker is not None)
+        else None
+    )
+    llm_choice = make_choice_scorer_fn(model_manager) if getattr(profile_spec, "uses_choice_scorer", False) else None
+    if cs_mode == "none":
+        choice_fn = None
+    elif cs_mode == "decision":
+        choice_fn = dec_choice
+    elif cs_mode == "llm":
+        choice_fn = llm_choice
+    elif cs_mode == "reranker":
+        choice_fn = rr_choice
+    else:
+        choice_fn = dec_choice if dec_choice is not None else (rr_choice if rr_choice is not None else llm_choice)
+    entailment_verify_fn = make_decision_entailment_fn(dec_mod) if "entailment" in dec_roles else None
+    decision_slot_fn = make_decision_slot_fn(dec_mod) if "slots" in dec_roles else None
     return {
         "has_llm": has_llm,
         "embed_fn": embed_fn,
         "rerank_fn": make_rerank_fn(reranker) if getattr(profile_spec, "uses_reranker", False) else None,
         "rerank_batch_fn": make_rerank_batch_fn(reranker) if getattr(profile_spec, "uses_reranker", False) else None,
+        "rerank_entailment_fn": make_rerank_entailment_fn(reranker) if getattr(profile_spec, "uses_reranker", False) else None,
         "generate_fn": make_generate_fn(model_manager) if has_llm else None,
         "schema_bind_fn": (
-            make_schema_binder_fn(model_manager, allow_estimated_scalars=allow_model_estimated_scalars)
+            make_schema_binder_fn(
+                model_manager,
+                allow_estimated_scalars=allow_model_estimated_scalars,
+                decision_slot_fn=decision_slot_fn,
+            )
             if getattr(profile_spec, "uses_slot_fill", False)
             else None
         ),
-        "choice_scorer_fn": (
-            make_choice_scorer_fn(model_manager)
-            if getattr(profile_spec, "uses_choice_scorer", False)
-            else None
-        ),
+        "choice_scorer_fn": choice_fn,
+        "entailment_verify_fn": entailment_verify_fn,
         "sandbox_exec_fn": make_sandbox_exec_fn(sandbox, timeout=timeout),
     }
+
+
+def _collect_morphism_docs_from_compiled(compiled: Any) -> Dict[str, str]:
+    docs: Dict[str, str] = {}
+    for m in getattr(compiled, "morphisms", ()) or ():
+        mid = str(get_attr(m, "morphism_id", "") or "").strip()
+        if mid:
+            docs[mid] = build_morphism_document(m)
+    return docs
+
+
+def _collect_morphism_docs_from_modules(modules: Iterable[Any]) -> Tuple[List[Any], Dict[str, str]]:
+    mod_list = list(modules)
+    docs: Dict[str, str] = {}
+    for mod in mod_list:
+        for m in get_attr(mod, "morphisms", None) or ():
+            mid = str(get_attr(m, "morphism_id", "") or "").strip()
+            if mid:
+                docs[mid] = build_morphism_document(m)
+    return mod_list, docs
 
 
 def build_strata_pipeline_for_profile(
@@ -194,6 +444,7 @@ def build_strata_pipeline_for_profile(
     model_manager: Any = None,
     *,
     reranker: Any = None,
+    decision_model: Any = None,
     sandbox: Any = None,
     timeout: float = 30.0,
     max_coercion_hops: Optional[int] = None,
@@ -203,14 +454,17 @@ def build_strata_pipeline_for_profile(
     allow_model_estimated_scalars: Optional[bool] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline wired strictly according to ProfileSpec capability flags."""
+    morphism_docs = _collect_morphism_docs_from_compiled(compiled)
     callbacks = _resolve_profile_callbacks(
         profile_spec,
         model_manager=model_manager,
         reranker=reranker,
+        decision_model=decision_model,
         sandbox=sandbox,
         timeout=timeout,
         embed_fn_override=embed_fn_override,
         allow_model_estimated_scalars=allow_model_estimated_scalars,
+        morphism_docs=morphism_docs,
     )
     return StrataPipeline.from_compiled_universe(
         compiled,
@@ -228,6 +482,7 @@ def build_strata_pipeline_from_modules(
     model_manager: Any = None,
     *,
     reranker: Any = None,
+    decision_model: Any = None,
     sandbox: Any = None,
     timeout: float = 30.0,
     max_coercion_hops: Optional[int] = None,
@@ -237,17 +492,20 @@ def build_strata_pipeline_from_modules(
     allow_model_estimated_scalars: Optional[bool] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline from explicit module manifests strictly according to ProfileSpec flags."""
+    mod_list, morphism_docs = _collect_morphism_docs_from_modules(modules)
     callbacks = _resolve_profile_callbacks(
         profile_spec,
         model_manager=model_manager,
         reranker=reranker,
+        decision_model=decision_model,
         sandbox=sandbox,
         timeout=timeout,
         embed_fn_override=embed_fn_override,
         allow_model_estimated_scalars=allow_model_estimated_scalars,
+        morphism_docs=morphism_docs,
     )
     return StrataPipeline.from_modules(
-        modules,
+        mod_list,
         max_coercion_hops=max_coercion_hops,
         enable_prerequisite_planning=enable_prerequisite_planning,
         max_prerequisite_hops=max_prerequisite_hops,
@@ -260,6 +518,8 @@ __all__ = [
     "make_embed_fn",
     "make_rerank_fn",
     "make_rerank_batch_fn",
+    "make_rerank_entailment_fn",
+    "make_reranker_choice_scorer_fn",
     "make_generate_fn",
     "make_choice_scorer_fn",
     "make_schema_binder_fn",

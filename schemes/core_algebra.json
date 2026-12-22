@@ -16,17 +16,23 @@
     "Sliceable": {
       "name": "Sliceable",
       "description": "Ordered containers supporting contiguous start/stop/step slicing.",
-      "super_traits": ["Indexable"]
+      "super_traits": [
+        "Indexable"
+      ]
     },
     "SequenceLike": {
       "name": "SequenceLike",
       "description": "Finite ordered iterable sequences.",
-      "super_traits": ["Sliceable"]
+      "super_traits": [
+        "Sliceable"
+      ]
     },
     "MappingLike": {
       "name": "MappingLike",
       "description": "Key-value associative mappings.",
-      "super_traits": ["Indexable"]
+      "super_traits": [
+        "Indexable"
+      ]
     },
     "NumericLike": {
       "name": "NumericLike",
@@ -36,12 +42,18 @@
     "TensorLike": {
       "name": "TensorLike",
       "description": "Multi-dimensional dense numeric arrays supporting shape, slicing, and rank reductions.",
-      "super_traits": ["Sliceable", "HasShape"]
+      "super_traits": [
+        "Sliceable",
+        "HasShape"
+      ]
     },
     "Tabular": {
       "name": "Tabular",
       "description": "Indexed relational tables and column vectors with row/column axes.",
-      "super_traits": ["Indexable", "HasShape"]
+      "super_traits": [
+        "Indexable",
+        "HasShape"
+      ]
     }
   },
   "trait_instances": [],
@@ -50,13 +62,22 @@
       "scheme_id": "ALG_SHAPE_OF",
       "algebra_family": "tensor_algebra",
       "docstring": "Get the dimensions or shape tuple of a shaped container.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "HasShape"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "HasShape"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true,
           "description": "Shaped object."
         }
@@ -64,8 +85,16 @@
       "codomain": {
         "out": {
           "carrier": "Tuple[int, ...]",
-          "layout": {"rank": 1, "dtype": "int64"},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
@@ -84,13 +113,22 @@
       "scheme_id": "ALG_LEN_OF",
       "algebra_family": "index_algebra",
       "docstring": "Return the number of top-level items in an indexable container or sequence.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "Indexable"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "Indexable"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true,
           "description": "Indexable object."
         }
@@ -98,8 +136,16 @@
       "codomain": {
         "out": {
           "carrier": "int",
-          "layout": {"rank": 0, "dtype": "int64"},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
@@ -118,20 +164,34 @@
       "scheme_id": "ALG_INDEX_SELECT",
       "algebra_family": "index_algebra",
       "docstring": "Index or lookup elements by position, key, or index sequence.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "Indexable"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "Indexable"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true,
           "description": "Indexable container."
         },
         "key": {
           "carrier": "Union[int, str, slice, list, ndarray]",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true,
           "description": "Index, key, or positional indexer."
         }
@@ -139,8 +199,13 @@
       "codomain": {
         "out": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
@@ -159,46 +224,78 @@
       "scheme_id": "ALG_SLICE_STEP",
       "algebra_family": "index_algebra",
       "docstring": "Slice an ordered sequence or array along its leading axis with optional start, stop, and step bounds.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "Sliceable"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "Sliceable"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "start": {
           "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
-          "required": false,
-          "default_value": null
+          "resource_mode": "value",
+          "required": false
         },
         "stop": {
           "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
-          "required": false,
-          "default_value": null
+          "resource_mode": "value",
+          "required": false
         },
         "step": {
           "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
-          "required": false,
-          "default_value": null
+          "resource_mode": "value",
+          "required": false
         }
       },
       "codomain": {
         "out": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "polymorphic_propagation": {
-        "preserves_layout": false,
-        "preserves_dtype": true,
+        "preserves_properties": false,
+        "preserved_property_keys": [
+          "dtype"
+        ],
         "preserves_typestate": false,
+        "preserves_semantics": false,
         "preserves_nominal": true,
         "source_slot": "obj"
       },
@@ -217,27 +314,42 @@
       "scheme_id": "ALG_REVERSE_ORDER",
       "algebra_family": "index_algebra",
       "docstring": "Reverse element ordering along the leading axis.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "Sliceable"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "Sliceable"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "codomain": {
         "out": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "polymorphic_propagation": {
-        "preserves_layout": true,
-        "preserves_dtype": true,
+        "preserves_properties": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
         "preserves_nominal": true,
         "source_slot": "obj"
       },
@@ -256,33 +368,57 @@
       "scheme_id": "ALG_BOOL_MASK",
       "algebra_family": "relational_algebra",
       "docstring": "Filter elements or entries of a container using a boolean mask or selector.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "Indexable"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "Indexable"
+      },
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "mask": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "codomain": {
         "out": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "polymorphic_propagation": {
+        "preserves_properties": false,
+        "preserved_property_keys": [
+          "dtype"
+        ],
+        "preserves_typestate": false,
+        "preserves_semantics": false,
         "preserves_nominal": true,
-        "preserves_dtype": true,
         "source_slot": "obj"
       },
       "realizations": [
@@ -300,32 +436,53 @@
       "scheme_id": "ALG_POWER",
       "algebra_family": "arithmetic_algebra",
       "docstring": "Raise a numeric value or elementwise numeric structure to an exponent power.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "NumericLike"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "NumericLike"
+      },
       "domain": {
         "base": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "exponent": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "codomain": {
         "out": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
         "preserves_nominal": true,
         "source_slot": "base"
       },
@@ -344,38 +501,72 @@
       "scheme_id": "ALG_BINARY_ARITH",
       "algebra_family": "arithmetic_algebra",
       "docstring": "Apply an elementwise binary arithmetic operator (add, sub, mul, truediv, floordiv, mod) to two numeric operands.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "NumericLike"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "NumericLike"
+      },
       "domain": {
         "lhs": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "rhs": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "op": {
           "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "enum",
-          "enum_values": ["add", "sub", "mul", "truediv", "floordiv", "mod"],
-          "required": true
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "add",
+            "sub",
+            "mul",
+            "truediv",
+            "floordiv",
+            "mod"
+          ]
         }
       },
       "codomain": {
         "out": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "polymorphic_propagation": {
-        "preserves_layout": true,
+        "preserves_properties": true,
+        "preserves_typestate": false,
+        "preserves_semantics": false,
         "preserves_nominal": true,
         "source_slot": "lhs"
       },
@@ -384,7 +575,9 @@
           "target_trait": "NumericLike",
           "language": "python",
           "code_template": "{out} = getattr(operator, {op})({lhs}, {rhs})",
-          "dependencies": ["import operator"],
+          "dependencies": [
+            "import operator"
+          ],
           "required_modules": [],
           "priority": 10
         }
@@ -394,33 +587,65 @@
       "scheme_id": "ALG_COMPARE_PRED",
       "algebra_family": "arithmetic_algebra",
       "docstring": "Compare two numeric operands using eq, ne, lt, le, gt, or ge comparison operator.",
-      "type_params": ["T"],
-      "trait_constraints": {"T": "NumericLike"},
+      "type_params": [
+        "T"
+      ],
+      "trait_constraints": {
+        "T": "NumericLike"
+      },
       "domain": {
         "lhs": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "rhs": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "op": {
           "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "enum",
-          "enum_values": ["eq", "ne", "lt", "le", "gt", "ge"],
-          "required": true
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge"
+          ]
         }
       },
       "codomain": {
         "out": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
@@ -429,7 +654,9 @@
           "target_trait": "NumericLike",
           "language": "python",
           "code_template": "{out} = getattr(operator, {op})({lhs}, {rhs})",
-          "dependencies": ["import operator"],
+          "dependencies": [
+            "import operator"
+          ],
           "required_modules": [],
           "priority": 10
         }
@@ -439,18 +666,34 @@
       "scheme_id": "ALG_MAP_COMP",
       "algebra_family": "ccc_combinator",
       "docstring": "Transform each element x of a sequence via a typed pure element expression into a list.",
-      "type_params": ["A", "B"],
-      "trait_constraints": {"A": "SequenceLike"},
+      "type_params": [
+        "A",
+        "B"
+      ],
+      "trait_constraints": {
+        "A": "SequenceLike"
+      },
       "domain": {
         "seq": {
           "carrier": "A",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "elem_expr": {
           "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
+          "resource_mode": "value",
           "required": false,
           "slot_role": "functional_operator",
           "description": "Pure expression over bound element variable x."
@@ -459,15 +702,24 @@
       "codomain": {
         "out": {
           "carrier": "list",
-          "layout": {"rank": 1},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "holes": {
         "elem_expr": {
           "slot_name": "elem_expr",
-          "bound_vars": ["x"],
+          "bound_vars": [
+            "x"
+          ],
           "expected_carrier": "any",
           "pure": true,
           "description": "Transform element x into target output element."
@@ -488,18 +740,33 @@
       "scheme_id": "ALG_FILTER_COMP",
       "algebra_family": "ccc_combinator",
       "docstring": "Filter elements x of a sequence satisfying a typed boolean predicate expression.",
-      "type_params": ["A"],
-      "trait_constraints": {"A": "SequenceLike"},
+      "type_params": [
+        "A"
+      ],
+      "trait_constraints": {
+        "A": "SequenceLike"
+      },
       "domain": {
         "seq": {
           "carrier": "A",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "pred_expr": {
           "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
+          "resource_mode": "value",
           "required": false,
           "slot_role": "functional_operator",
           "description": "Pure boolean predicate over bound element variable x."
@@ -508,15 +775,24 @@
       "codomain": {
         "out": {
           "carrier": "list",
-          "layout": {"rank": 1},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "holes": {
         "pred_expr": {
           "slot_name": "pred_expr",
-          "bound_vars": ["x"],
+          "bound_vars": [
+            "x"
+          ],
           "expected_carrier": "bool",
           "pure": true,
           "description": "Boolean predicate deciding whether element x is kept."
@@ -537,18 +813,34 @@
       "scheme_id": "ALG_DICT_BUILD",
       "algebra_family": "ccc_combinator",
       "docstring": "Construct a dictionary mapping each key k (at position i) of a sequence to a value expression.",
-      "type_params": ["K", "V"],
-      "trait_constraints": {"K": "SequenceLike"},
+      "type_params": [
+        "K",
+        "V"
+      ],
+      "trait_constraints": {
+        "K": "SequenceLike"
+      },
       "domain": {
         "keys": {
           "carrier": "K",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "val_expr": {
           "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "literal",
+          "resource_mode": "value",
           "required": false,
           "slot_role": "functional_operator",
           "description": "Pure value expression over loop index i and key k."
@@ -557,15 +849,25 @@
       "codomain": {
         "out": {
           "carrier": "dict",
-          "layout": {"rank": 1},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "holes": {
         "val_expr": {
           "slot_name": "val_expr",
-          "bound_vars": ["i", "k"],
+          "bound_vars": [
+            "i",
+            "k"
+          ],
           "expected_carrier": "any",
           "pure": true,
           "description": "Value mapped for key k at index i."
@@ -586,27 +888,48 @@
       "scheme_id": "ALG_TUPLE_PAIR",
       "algebra_family": "ccc_combinator",
       "docstring": "Pair two computed values into a 2-tuple product object.",
-      "type_params": ["A", "B"],
+      "type_params": [
+        "A",
+        "B"
+      ],
       "trait_constraints": {},
       "domain": {
         "first": {
           "carrier": "A",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "second": {
           "carrier": "B",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
       "codomain": {
         "out": {
           "carrier": "tuple",
-          "layout": {"rank": 1, "length": 2},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "length": 2
+          },
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
@@ -625,28 +948,46 @@
       "scheme_id": "ALG_ATTR_PROJ",
       "algebra_family": "ccc_combinator",
       "docstring": "Project a named attribute property from a structured object.",
-      "type_params": ["T"],
+      "type_params": [
+        "T"
+      ],
       "trait_constraints": {},
       "domain": {
         "obj": {
           "carrier": "T",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         },
         "attr_name": {
           "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
           "value_class": "identifier",
-          "slot_role": "source_identifier",
+          "resource_mode": "value",
           "required": true,
+          "slot_role": "source_identifier",
           "description": "Attribute identifier to project from obj."
         }
       },
       "codomain": {
         "out": {
           "carrier": "any",
-          "layout": {"rank_polymorphic": true},
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
           "value_class": "data",
+          "resource_mode": "value",
           "required": true
         }
       },
