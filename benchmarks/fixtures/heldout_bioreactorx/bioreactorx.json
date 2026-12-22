@@ -3,11 +3,6 @@
   "version": "1.0.0",
   "description": "BioreactorX fermentation SDK: vessel acquisition, culture inoculation, thermal jacket regulation, dissolved-oxygen probing, DataFrame harvest summary, batch log export, and vessel sterilization.",
   "is_core": false,
-  "aliases": [],
-  "depends_on": [
-    "python_core",
-    "pandas"
-  ],
   "imports": [
     "pandas",
     "python_core"
@@ -182,9 +177,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 50.0,
           "description": "Working volume in liters.",
-          "slot_role": "config",
-          "default_value": 50.0
+          "slot_role": "config"
         }
       },
       "codomain": {
@@ -268,9 +263,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 0.25,
           "description": "Initial optical density.",
-          "slot_role": "config",
-          "default_value": 0.25
+          "slot_role": "config"
         }
       },
       "codomain": {
@@ -336,9 +331,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 37.0,
           "description": "Target temperature in Celsius.",
           "slot_role": "config",
-          "default_value": 37.0,
           "unit": "C"
         }
       },
@@ -406,9 +401,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 10.0,
           "description": "Sampling cadence in seconds.",
           "slot_role": "config",
-          "default_value": 10.0,
           "unit": "s"
         }
       },
@@ -473,14 +468,14 @@
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
-          "description": "Harvest operating mode.",
-          "slot_role": "config",
           "default_value": "batch",
           "enum_values": [
             "batch",
             "fed_batch",
             "perfusion"
-          ]
+          ],
+          "description": "Harvest operating mode.",
+          "slot_role": "config"
         }
       },
       "codomain": {
@@ -667,5 +662,9 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "depends_on": [
+    "python_core",
+    "pandas"
   ]
 }

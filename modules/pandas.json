@@ -3,33 +3,9 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "pd"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy"
-  ],
   "imports": [
     "numpy",
     "python_core"
-  ],
-  "trait_instances": [
-    {
-      "carrier": "DataFrame",
-      "trait": "Tabular",
-      "priority": 25
-    },
-    {
-      "carrier": "Series",
-      "trait": "Tabular",
-      "priority": 20
-    },
-    {
-      "carrier": "Series",
-      "trait": "NumericLike",
-      "priority": 15
-    }
   ],
   "types": {
     "Engine": {
@@ -126,20 +102,6 @@
     }
   },
   "top_types": [],
-  "property_schema": {
-    "columns": {
-      "law": "superset_of",
-      "runtime_accessor": "{var}.columns",
-      "description": "Required column identifiers on tabular structures."
-    }
-  },
-  "effect_grades": {
-    "clean": "mutating",
-    "component_transform": "mutating",
-    "dedup": "mutating",
-    "extent_mutation": "mutating",
-    "schema_removal": "mutating"
-  },
   "typestates": {
     "module": "pandas",
     "states": [
@@ -2275,81 +2237,6 @@
       "exported",
       "serialized"
     ]
-  },
-  "formats": {
-    "csv": {
-      "format_id": "csv",
-      "modality": "tabular",
-      "parent_format": "tabular_format",
-      "extensions": [
-        ".csv",
-        ".tsv"
-      ],
-      "mime_types": [
-        "text/csv"
-      ],
-      "schema_probe": {
-        "kind": "delimited_header",
-        "property_name": "columns"
-      },
-      "description": "Comma-separated or delimited tabular text file."
-    },
-    "excel": {
-      "format_id": "excel",
-      "modality": "tabular",
-      "parent_format": "tabular_format",
-      "extensions": [
-        ".xlsx",
-        ".xls",
-        ".xlsm"
-      ],
-      "mime_types": [
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-      ],
-      "description": "Microsoft Excel spreadsheet workbook."
-    },
-    "feather": {
-      "format_id": "feather",
-      "modality": "tabular",
-      "parent_format": "tabular_format",
-      "extensions": [
-        ".feather",
-        ".ft"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Apache Arrow Feather columnar file."
-    },
-    "parquet": {
-      "format_id": "parquet",
-      "modality": "tabular",
-      "parent_format": "tabular_format",
-      "extensions": [
-        ".parquet",
-        ".pq"
-      ],
-      "mime_types": [
-        "application/vnd.apache.parquet"
-      ],
-      "description": "Apache Parquet compressed columnar storage file."
-    },
-    "jsonformat": {
-      "format_id": "jsonformat",
-      "modality": "tabular",
-      "parent_format": "tabular_format",
-      "extensions": [
-        ".json"
-      ],
-      "mime_types": [
-        "application/json"
-      ],
-      "schema_probe": {
-        "kind": "json_keys",
-        "property_name": "keys"
-      },
-      "description": "Record-oriented or columnar JSON table document."
-    }
   },
   "morphisms": [
     {
@@ -10745,12 +10632,12 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
           "enum_values": [
             "start",
             "end"
           ],
-          "resource_mode": "value",
-          "required": false,
           "description": "Parameter how.",
           "slot_role": "data_input"
         }
@@ -13524,13 +13411,13 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "pearson",
-          "description": "Parameter method.",
-          "slot_role": "literal_parameter",
           "enum_values": [
             "pearson",
             "kendall",
             "spearman"
-          ]
+          ],
+          "description": "Parameter method.",
+          "slot_role": "literal_parameter"
         },
         "min_periods": {
           "carrier": "int",
@@ -14674,6 +14561,9 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "average",
           "enum_values": [
             "average",
             "min",
@@ -14681,9 +14571,6 @@
             "first",
             "dense"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "average",
           "description": "Parameter method.",
           "slot_role": "literal_parameter"
         }
@@ -15524,6 +15411,9 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "dict",
           "enum_values": [
             "dict",
             "list",
@@ -15533,9 +15423,6 @@
             "records",
             "index"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "dict",
           "description": "Parameter orient.",
           "slot_role": "literal_parameter"
         },
@@ -16887,11 +16774,11 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
           "enum_values": [
             "ignore"
           ],
-          "resource_mode": "value",
-          "required": false,
           "description": "Parameter na_action.",
           "slot_role": "data_input"
         }
@@ -16983,12 +16870,12 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
-          "enum_values": [
-            "compat"
-          ],
           "resource_mode": "value",
           "required": false,
           "default_value": "compat",
+          "enum_values": [
+            "compat"
+          ],
           "description": "Parameter by_row.",
           "slot_role": "literal_parameter"
         }
@@ -17220,6 +17107,9 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "average",
           "enum_values": [
             "average",
             "min",
@@ -17227,9 +17117,6 @@
             "first",
             "dense"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "average",
           "description": "Parameter method.",
           "slot_role": "literal_parameter"
         }
@@ -17429,15 +17316,15 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "both",
           "enum_values": [
             "both",
             "neither",
             "left",
             "right"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "both",
           "description": "Parameter inclusive.",
           "slot_role": "literal_parameter"
         }
@@ -17514,14 +17401,14 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "first",
           "enum_values": [
             "first",
             "last",
             "all"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "first",
           "description": "Parameter keep.",
           "slot_role": "literal_parameter"
         }
@@ -17598,14 +17485,14 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "first",
           "enum_values": [
             "first",
             "last",
             "all"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "first",
           "description": "Parameter keep.",
           "slot_role": "literal_parameter"
         }
@@ -19591,5 +19478,118 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
-  ]
+  ],
+  "formats": {
+    "csv": {
+      "format_id": "csv",
+      "modality": "tabular",
+      "parent_format": "tabular_format",
+      "extensions": [
+        ".csv",
+        ".tsv"
+      ],
+      "mime_types": [
+        "text/csv"
+      ],
+      "schema_probe": {
+        "kind": "delimited_header",
+        "property_name": "columns"
+      },
+      "description": "Comma-separated or delimited tabular text file."
+    },
+    "excel": {
+      "format_id": "excel",
+      "modality": "tabular",
+      "parent_format": "tabular_format",
+      "extensions": [
+        ".xlsx",
+        ".xls",
+        ".xlsm"
+      ],
+      "mime_types": [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      ],
+      "description": "Microsoft Excel spreadsheet workbook."
+    },
+    "feather": {
+      "format_id": "feather",
+      "modality": "tabular",
+      "parent_format": "tabular_format",
+      "extensions": [
+        ".feather",
+        ".ft"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Apache Arrow Feather columnar file."
+    },
+    "parquet": {
+      "format_id": "parquet",
+      "modality": "tabular",
+      "parent_format": "tabular_format",
+      "extensions": [
+        ".parquet",
+        ".pq"
+      ],
+      "mime_types": [
+        "application/vnd.apache.parquet"
+      ],
+      "description": "Apache Parquet compressed columnar storage file."
+    },
+    "jsonformat": {
+      "format_id": "jsonformat",
+      "modality": "tabular",
+      "parent_format": "tabular_format",
+      "extensions": [
+        ".json"
+      ],
+      "mime_types": [
+        "application/json"
+      ],
+      "schema_probe": {
+        "kind": "json_keys",
+        "property_name": "keys"
+      },
+      "description": "Record-oriented or columnar JSON table document."
+    }
+  },
+  "aliases": [
+    "pd"
+  ],
+  "trait_instances": [
+    {
+      "carrier": "DataFrame",
+      "trait": "Tabular",
+      "priority": 25
+    },
+    {
+      "carrier": "Series",
+      "trait": "Tabular",
+      "priority": 20
+    },
+    {
+      "carrier": "Series",
+      "trait": "NumericLike",
+      "priority": 15
+    }
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
+  ],
+  "property_schema": {
+    "columns": {
+      "law": "superset_of",
+      "runtime_accessor": "{var}.columns",
+      "description": "Required column identifiers on tabular structures."
+    }
+  },
+  "effect_grades": {
+    "clean": "mutating",
+    "component_transform": "mutating",
+    "dedup": "mutating",
+    "extent_mutation": "mutating",
+    "schema_removal": "mutating"
+  }
 }

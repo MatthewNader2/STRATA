@@ -3,15 +3,6 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "mpl",
-    "pyplot",
-    "plt"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy"
-  ],
   "imports": [
     "numpy",
     "python_core"
@@ -839,59 +830,6 @@
       "figure_saved",
       "figure_closed"
     ]
-  },
-  "formats": {
-    "svg": {
-      "format_id": "svg",
-      "modality": "plot",
-      "parent_format": "plot_format",
-      "extensions": [
-        ".svg"
-      ],
-      "mime_types": [
-        "image/svg+xml"
-      ],
-      "description": "Scalable Vector Graphics rendered plot."
-    },
-    "pdf": {
-      "format_id": "pdf",
-      "modality": "plot",
-      "parent_format": "plot_format",
-      "extensions": [
-        ".pdf"
-      ],
-      "mime_types": [
-        "application/pdf"
-      ],
-      "description": "Portable Document Format vector figure export."
-    },
-    "plot_raster": {
-      "format_id": "plot_raster",
-      "modality": "plot",
-      "parent_format": "plot_format",
-      "extensions": [
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".tif",
-        ".tiff",
-        ".webp"
-      ],
-      "mime_types": [
-        "image/png",
-        "image/jpeg",
-        "image/tiff",
-        "image/webp"
-      ],
-      "description": "Raster plot image output formats supported by plotting backends."
-    }
-  },
-  "runtime_setup": {
-    "env_vars": {
-      "MPLBACKEND": "Agg"
-    },
-    "pre_exec_hooks": [],
-    "notes": "Headless Agg backend for non-interactive Matplotlib rendering."
   },
   "morphisms": [
     {
@@ -7479,13 +7417,13 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
           "enum_values": [
             "center",
             "left",
             "right"
           ],
-          "resource_mode": "value",
-          "required": false,
           "description": "Parameter loc.",
           "slot_role": "data_input"
         }
@@ -7718,14 +7656,14 @@
           "property_polymorphic": false,
           "invariants": [],
           "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "major",
           "enum_values": [
             "major",
             "minor",
             "both"
           ],
-          "resource_mode": "value",
-          "required": false,
-          "default_value": "major",
           "description": "Parameter which.",
           "slot_role": "literal_parameter"
         }
@@ -9302,5 +9240,67 @@
       "mutation_type": "in_place",
       "is_context_manager": false
     }
+  ],
+  "formats": {
+    "svg": {
+      "format_id": "svg",
+      "modality": "plot",
+      "parent_format": "plot_format",
+      "extensions": [
+        ".svg"
+      ],
+      "mime_types": [
+        "image/svg+xml"
+      ],
+      "description": "Scalable Vector Graphics rendered plot."
+    },
+    "pdf": {
+      "format_id": "pdf",
+      "modality": "plot",
+      "parent_format": "plot_format",
+      "extensions": [
+        ".pdf"
+      ],
+      "mime_types": [
+        "application/pdf"
+      ],
+      "description": "Portable Document Format vector figure export."
+    },
+    "plot_raster": {
+      "format_id": "plot_raster",
+      "modality": "plot",
+      "parent_format": "plot_format",
+      "extensions": [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".tif",
+        ".tiff",
+        ".webp"
+      ],
+      "mime_types": [
+        "image/png",
+        "image/jpeg",
+        "image/tiff",
+        "image/webp"
+      ],
+      "description": "Raster plot image output formats supported by plotting backends."
+    }
+  },
+  "runtime_setup": {
+    "env_vars": {
+      "MPLBACKEND": "Agg"
+    },
+    "pre_exec_hooks": [],
+    "notes": "Headless Agg backend for non-interactive Matplotlib rendering."
+  },
+  "aliases": [
+    "mpl",
+    "pyplot",
+    "plt"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
   ]
 }

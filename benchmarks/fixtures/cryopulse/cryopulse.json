@@ -3,9 +3,6 @@
   "version": "1.0.0",
   "description": "CryoPulse cryogenic dilution-refrigerator telemetry, SQUID flux sampling, quadrature IQ demodulation, TLS defect noise quenching, pi-pulse schedule compilation, and binary cryo-manifest export morphisms.",
   "is_core": false,
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -30,10 +27,6 @@
     }
   },
   "top_types": [],
-  "effect_grades": {
-    "io_write": "external_io",
-    "lifecycle_close": "mutating"
-  },
   "typestates": {
     "module": "cryopulse",
     "states": [
@@ -905,5 +898,12 @@
       "mutation_type": "sink",
       "is_context_manager": false
     }
-  ]
+  ],
+  "depends_on": [
+    "python_core"
+  ],
+  "effect_grades": {
+    "io_write": "external_io",
+    "lifecycle_close": "mutating"
+  }
 }

@@ -3,14 +3,6 @@
   "version": "1.0.0",
   "description": "Audio waveform ingestion, sample rate conversion, spectral transforms, normalization, and audio synthesis morphisms.",
   "is_core": false,
-  "aliases": [
-    "soundfile",
-    "scipy_audio"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy"
-  ],
   "imports": [
     "matplotlib",
     "numpy",
@@ -34,9 +26,6 @@
     }
   },
   "top_types": [],
-  "effect_grades": {
-    "io_write": "external_io"
-  },
   "typestates": {
     "module": "audio",
     "states": [
@@ -208,56 +197,6 @@
     "transitions": [],
     "initial_state": null,
     "terminal_states": []
-  },
-  "formats": {
-    "wav": {
-      "format_id": "wav",
-      "modality": "audio",
-      "parent_format": "audio_format",
-      "extensions": [
-        ".wav"
-      ],
-      "mime_types": [
-        "audio/wav"
-      ],
-      "description": "Waveform uncompressed PCM audio file."
-    },
-    "mp3": {
-      "format_id": "mp3",
-      "modality": "audio",
-      "parent_format": "audio_format",
-      "extensions": [
-        ".mp3"
-      ],
-      "mime_types": [
-        "audio/mpeg"
-      ],
-      "description": "MPEG Audio Layer III compressed file."
-    },
-    "flac": {
-      "format_id": "flac",
-      "modality": "audio",
-      "parent_format": "audio_format",
-      "extensions": [
-        ".flac"
-      ],
-      "mime_types": [
-        "audio/flac"
-      ],
-      "description": "Free Lossless Audio Codec file."
-    },
-    "ogg": {
-      "format_id": "ogg",
-      "modality": "audio",
-      "parent_format": "audio_format",
-      "extensions": [
-        ".ogg"
-      ],
-      "mime_types": [
-        "audio/ogg"
-      ],
-      "description": "Ogg Vorbis/Opus compressed audio container."
-    }
   },
   "morphisms": [
     {
@@ -3850,5 +3789,66 @@
       "mutation_type": "io",
       "is_context_manager": false
     }
-  ]
+  ],
+  "formats": {
+    "wav": {
+      "format_id": "wav",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".wav"
+      ],
+      "mime_types": [
+        "audio/wav"
+      ],
+      "description": "Waveform uncompressed PCM audio file."
+    },
+    "mp3": {
+      "format_id": "mp3",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".mp3"
+      ],
+      "mime_types": [
+        "audio/mpeg"
+      ],
+      "description": "MPEG Audio Layer III compressed file."
+    },
+    "flac": {
+      "format_id": "flac",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".flac"
+      ],
+      "mime_types": [
+        "audio/flac"
+      ],
+      "description": "Free Lossless Audio Codec file."
+    },
+    "ogg": {
+      "format_id": "ogg",
+      "modality": "audio",
+      "parent_format": "audio_format",
+      "extensions": [
+        ".ogg"
+      ],
+      "mime_types": [
+        "audio/ogg"
+      ],
+      "description": "Ogg Vorbis/Opus compressed audio container."
+    }
+  },
+  "aliases": [
+    "soundfile",
+    "scipy_audio"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
+  ],
+  "effect_grades": {
+    "io_write": "external_io"
+  }
 }

@@ -3,13 +3,6 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "pil"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy"
-  ],
   "imports": [
     "numpy",
     "python_core"
@@ -1596,82 +1589,6 @@
       "displayed",
       "closed"
     ]
-  },
-  "formats": {
-    "png": {
-      "format_id": "png",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".png"
-      ],
-      "mime_types": [
-        "image/png"
-      ],
-      "description": "Portable Network Graphics lossless raster image."
-    },
-    "jpeg": {
-      "format_id": "jpeg",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".jpg",
-        ".jpeg"
-      ],
-      "mime_types": [
-        "image/jpeg"
-      ],
-      "description": "JPEG compressed raster photograph."
-    },
-    "gif": {
-      "format_id": "gif",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".gif"
-      ],
-      "mime_types": [
-        "image/gif"
-      ],
-      "description": "Graphics Interchange Format raster or animated image."
-    },
-    "webp": {
-      "format_id": "webp",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".webp"
-      ],
-      "mime_types": [
-        "image/webp"
-      ],
-      "description": "WebP raster image format."
-    },
-    "bmp": {
-      "format_id": "bmp",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".bmp"
-      ],
-      "mime_types": [
-        "image/bmp"
-      ],
-      "description": "Windows Bitmap uncompressed raster image."
-    },
-    "tiff": {
-      "format_id": "tiff",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".tif",
-        ".tiff"
-      ],
-      "mime_types": [
-        "image/tiff"
-      ],
-      "description": "Tagged Image File Format raster image."
-    }
   },
   "morphisms": [
     {
@@ -8810,5 +8727,88 @@
         "inverse_morphism_id": "PILLOW_RGB_TO_NDARRAY_RGB_ORDER"
       }
     }
+  ],
+  "formats": {
+    "png": {
+      "format_id": "png",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".png"
+      ],
+      "mime_types": [
+        "image/png"
+      ],
+      "description": "Portable Network Graphics lossless raster image."
+    },
+    "jpeg": {
+      "format_id": "jpeg",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".jpg",
+        ".jpeg"
+      ],
+      "mime_types": [
+        "image/jpeg"
+      ],
+      "description": "JPEG compressed raster photograph."
+    },
+    "gif": {
+      "format_id": "gif",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".gif"
+      ],
+      "mime_types": [
+        "image/gif"
+      ],
+      "description": "Graphics Interchange Format raster or animated image."
+    },
+    "webp": {
+      "format_id": "webp",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".webp"
+      ],
+      "mime_types": [
+        "image/webp"
+      ],
+      "description": "WebP raster image format."
+    },
+    "bmp": {
+      "format_id": "bmp",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".bmp"
+      ],
+      "mime_types": [
+        "image/bmp"
+      ],
+      "description": "Windows Bitmap uncompressed raster image."
+    },
+    "tiff": {
+      "format_id": "tiff",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".tif",
+        ".tiff"
+      ],
+      "mime_types": [
+        "image/tiff"
+      ],
+      "description": "Tagged Image File Format raster image."
+    }
+  },
+  "aliases": [
+    "pil"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
   ]
 }

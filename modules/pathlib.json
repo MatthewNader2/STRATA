@@ -3,12 +3,6 @@
   "version": "1.0.0",
   "description": "Object-oriented filesystem paths, directory navigation, file inspection, and file tree manipulation morphisms.",
   "is_core": false,
-  "aliases": [
-    "path"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -4113,5 +4107,11 @@
       "mutation_type": "io",
       "is_context_manager": false
     }
+  ],
+  "aliases": [
+    "path"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

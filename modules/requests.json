@@ -3,12 +3,6 @@
   "version": "1.1.0",
   "description": "HTTP client, REST API querying, session pooling, streaming downloads, and payload serialization morphisms.",
   "is_core": false,
-  "aliases": [
-    "http"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -4842,5 +4836,11 @@
       "mutation_type": "io",
       "is_context_manager": false
     }
+  ],
+  "aliases": [
+    "http"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

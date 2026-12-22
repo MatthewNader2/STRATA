@@ -3,60 +3,7 @@
   "version": "1.0.0",
   "description": "Standard Python algorithmic morphisms and data structure utilities.",
   "is_core": true,
-  "depends_on": [],
   "imports": [],
-  "trait_instances": [
-    {
-      "carrier": "list",
-      "trait": "SequenceLike",
-      "priority": 10
-    },
-    {
-      "carrier": "tuple",
-      "trait": "SequenceLike",
-      "priority": 10
-    },
-    {
-      "carrier": "sequence",
-      "trait": "SequenceLike",
-      "priority": 8
-    },
-    {
-      "carrier": "str",
-      "trait": "SequenceLike",
-      "priority": 5
-    },
-    {
-      "carrier": "dict",
-      "trait": "MappingLike",
-      "priority": 10
-    },
-    {
-      "carrier": "mapping",
-      "trait": "MappingLike",
-      "priority": 8
-    },
-    {
-      "carrier": "int",
-      "trait": "NumericLike",
-      "priority": 10
-    },
-    {
-      "carrier": "float",
-      "trait": "NumericLike",
-      "priority": 10
-    },
-    {
-      "carrier": "numeric",
-      "trait": "NumericLike",
-      "priority": 8
-    },
-    {
-      "carrier": "number",
-      "trait": "NumericLike",
-      "priority": 8
-    }
-  ],
   "types": {
     "any": {
       "parent": null,
@@ -506,37 +453,8 @@
     "top",
     "unknown",
     "generic",
-    "⊤"
+    "\u22a4"
   ],
-  "property_schema": {
-    "rank": {
-      "law": "discrete_eq",
-      "description": "Structural tensor/container rank."
-    },
-    "shape": {
-      "law": "shape",
-      "arity_property": "rank",
-      "description": "Symbolic or concrete dimension tuple."
-    },
-    "dtype": {
-      "law": "discrete_eq",
-      "description": "Element data type identifier."
-    },
-    "length": {
-      "law": "discrete_eq",
-      "description": "Fixed tuple or sequence length."
-    },
-    "fields": {
-      "law": "superset_of",
-      "runtime_accessor": "{var}",
-      "description": "Required record field names."
-    }
-  },
-  "effect_grades": {
-    "io_write": "external_io",
-    "io_network": "external_io",
-    "process_exit": "external_io"
-  },
   "typestates": {
     "module": "python_core",
     "states": [
@@ -804,625 +722,6 @@
     "transitions": [],
     "initial_state": null,
     "terminal_states": []
-  },
-  "formats": {
-    "txt": {
-      "format_id": "txt",
-      "modality": "text",
-      "parent_format": "text_format",
-      "extensions": [
-        ".txt",
-        ".text",
-        ".log",
-        ".md"
-      ],
-      "mime_types": [
-        "text/plain"
-      ],
-      "description": "Plain UTF-8 text file."
-    },
-    "json": {
-      "format_id": "json",
-      "modality": "text",
-      "parent_format": "text_format",
-      "extensions": [
-        ".json",
-        ".jsonl",
-        ".ndjson"
-      ],
-      "mime_types": [
-        "application/json",
-        "application/x-ndjson"
-      ],
-      "schema_probe": {
-        "kind": "json_keys",
-        "property_name": "keys"
-      },
-      "description": "JSON document or line-delimited JSON stream."
-    },
-    "binary": {
-      "format_id": "binary",
-      "modality": "binary",
-      "parent_format": "binary_format",
-      "extensions": [
-        ".bin",
-        ".dat"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Raw binary byte stream file."
-    }
-  },
-  "units": {
-    "K": {
-      "symbol": "K",
-      "dimension": "temperature",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "kelvin",
-        "kelvins"
-      ],
-      "description": "Kelvin absolute temperature."
-    },
-    "mK": {
-      "symbol": "mK",
-      "dimension": "temperature",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "millikelvin",
-        "millikelvins"
-      ],
-      "description": "Millikelvin (10^-3 K)."
-    },
-    "C": {
-      "symbol": "C",
-      "dimension": "temperature",
-      "scale_to_base": 1.0,
-      "offset_to_base": 273.15,
-      "aliases": [
-        "degC",
-        "celsius"
-      ],
-      "description": "Degrees Celsius."
-    },
-    "s": {
-      "symbol": "s",
-      "dimension": "time",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "sec",
-        "secs",
-        "second",
-        "seconds"
-      ],
-      "description": "Second."
-    },
-    "ms": {
-      "symbol": "ms",
-      "dimension": "time",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "msec",
-        "millisecond",
-        "milliseconds"
-      ],
-      "description": "Millisecond (10^-3 s)."
-    },
-    "us": {
-      "symbol": "us",
-      "dimension": "time",
-      "scale_to_base": 1e-06,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "µs",
-        "μs",
-        "usec",
-        "microsecond",
-        "microseconds"
-      ],
-      "description": "Microsecond (10^-6 s)."
-    },
-    "ns": {
-      "symbol": "ns",
-      "dimension": "time",
-      "scale_to_base": 1e-09,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "nsec",
-        "nanosecond",
-        "nanoseconds"
-      ],
-      "description": "Nanosecond (10^-9 s)."
-    },
-    "Hz": {
-      "symbol": "Hz",
-      "dimension": "frequency",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "hertz"
-      ],
-      "description": "Hertz."
-    },
-    "kHz": {
-      "symbol": "kHz",
-      "dimension": "frequency",
-      "scale_to_base": 1000.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "kilohertz"
-      ],
-      "description": "Kilohertz (10^3 Hz)."
-    },
-    "MHz": {
-      "symbol": "MHz",
-      "dimension": "frequency",
-      "scale_to_base": 1000000.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "megahertz"
-      ],
-      "description": "Megahertz (10^6 Hz)."
-    },
-    "GHz": {
-      "symbol": "GHz",
-      "dimension": "frequency",
-      "scale_to_base": 1000000000.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "gigahertz"
-      ],
-      "description": "Gigahertz (10^9 Hz)."
-    },
-    "A": {
-      "symbol": "A",
-      "dimension": "electric_current",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "amp",
-        "amps",
-        "ampere",
-        "amperes"
-      ],
-      "description": "Ampere."
-    },
-    "mA": {
-      "symbol": "mA",
-      "dimension": "electric_current",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "milliamp",
-        "milliamps",
-        "milliampere"
-      ],
-      "description": "Milliampere (10^-3 A)."
-    },
-    "uA": {
-      "symbol": "uA",
-      "dimension": "electric_current",
-      "scale_to_base": 1e-06,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "µA",
-        "μA",
-        "microamp",
-        "microamps",
-        "microampere"
-      ],
-      "description": "Microampere (10^-6 A)."
-    },
-    "m": {
-      "symbol": "m",
-      "dimension": "length",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "meter",
-        "meters",
-        "metre",
-        "metres"
-      ],
-      "description": "Meter."
-    },
-    "mm": {
-      "symbol": "mm",
-      "dimension": "length",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "millimeter",
-        "millimeters"
-      ],
-      "description": "Millimeter (10^-3 m)."
-    },
-    "um": {
-      "symbol": "um",
-      "dimension": "length",
-      "scale_to_base": 1e-06,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "µm",
-        "μm",
-        "micrometer",
-        "micrometers",
-        "micron"
-      ],
-      "description": "Micrometer (10^-6 m)."
-    },
-    "nm": {
-      "symbol": "nm",
-      "dimension": "length",
-      "scale_to_base": 1e-09,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "nanometer",
-        "nanometers"
-      ],
-      "description": "Nanometer (10^-9 m)."
-    },
-    "pm": {
-      "symbol": "pm",
-      "dimension": "length",
-      "scale_to_base": 1e-12,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "picometer",
-        "picometers"
-      ],
-      "description": "Picometer (10^-12 m)."
-    },
-    "W": {
-      "symbol": "W",
-      "dimension": "power",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "watt",
-        "watts"
-      ],
-      "description": "Watt."
-    },
-    "mW": {
-      "symbol": "mW",
-      "dimension": "power",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "milliwatt",
-        "milliwatts"
-      ],
-      "description": "Milliwatt (10^-3 W)."
-    },
-    "V": {
-      "symbol": "V",
-      "dimension": "voltage",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "volt",
-        "volts"
-      ],
-      "description": "Volt."
-    },
-    "mV": {
-      "symbol": "mV",
-      "dimension": "voltage",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "millivolt",
-        "millivolts"
-      ],
-      "description": "Millivolt (10^-3 V)."
-    },
-    "rad": {
-      "symbol": "rad",
-      "dimension": "angle",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "radian",
-        "radians"
-      ],
-      "description": "Radian."
-    },
-    "deg": {
-      "symbol": "deg",
-      "dimension": "angle",
-      "scale_to_base": 0.017453292519943295,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "degree",
-        "degrees"
-      ],
-      "description": "Degree (pi/180 rad)."
-    }
-  },
-  "language_spec": {
-    "name": "python",
-    "file_extension": ".py",
-    "ast_backend": "python_ast",
-    "runtime": "python",
-    "assignment_operator": "=",
-    "statement_terminator": "",
-    "line_comment": "#",
-    "dependency_prefixes": [
-      "import ",
-      "from "
-    ],
-    "declaration_prefixes": [],
-    "function_keyword": "def ",
-    "catch_keyword": "except",
-    "subscript_open": "[",
-    "subscript_close": "]",
-    "attr_separator": ".",
-    "block_keywords": [
-      "def",
-      "class",
-      "with",
-      "for",
-      "while",
-      "if",
-      "try"
-    ],
-    "sandbox_driver": "python",
-    "forbidden_constructs": [
-      "rmtree"
-    ],
-    "forbidden_identifiers": [
-      "eval",
-      "exec",
-      "compile",
-      "__import__",
-      "open",
-      "system",
-      "popen",
-      "subprocess",
-      "globals",
-      "locals",
-      "vars",
-      "getattr",
-      "setattr",
-      "delattr"
-    ],
-    "permitted_builtins": [
-      "abs",
-      "all",
-      "any",
-      "ascii",
-      "bin",
-      "bool",
-      "bytearray",
-      "bytes",
-      "callable",
-      "chr",
-      "complex",
-      "dict",
-      "divmod",
-      "enumerate",
-      "filter",
-      "float",
-      "format",
-      "hasattr",
-      "hash",
-      "hex",
-      "int",
-      "isinstance",
-      "issubclass",
-      "iter",
-      "len",
-      "list",
-      "map",
-      "max",
-      "min",
-      "next",
-      "object",
-      "oct",
-      "ord",
-      "pow",
-      "print",
-      "range",
-      "repr",
-      "reversed",
-      "round",
-      "set",
-      "slice",
-      "sorted",
-      "str",
-      "sum",
-      "tuple",
-      "type",
-      "zip",
-      "True",
-      "False",
-      "None",
-      "Exception",
-      "ValueError",
-      "TypeError",
-      "KeyError",
-      "IndexError",
-      "RuntimeError",
-      "ZeroDivisionError",
-      "AssertionError",
-      "StopIteration"
-    ],
-    "variadic_markers": [
-      "*",
-      "**",
-      "..."
-    ],
-    "null_literal": "None",
-    "bool_literals": [
-      "True",
-      "False"
-    ],
-    "empty_collection_literals": [
-      "[]",
-      "()"
-    ],
-    "method_receiver_names": [
-      "self",
-      "cls"
-    ],
-    "debug_builtins": [
-      "print"
-    ],
-    "union_type_constructors": [
-      "Union"
-    ],
-    "noop_statement": "pass",
-    "return_keyword": "return",
-    "loop_keyword": "for",
-    "loop_in_keyword": "in",
-    "block_suffix": ":",
-    "container_constructors": {
-      "set": "set",
-      "dict": "dict",
-      "list": "list",
-      "tuple": "tuple"
-    },
-    "collection_append_templates": {
-      "set": "{container}.add({item})",
-      "dict": "{container}[{key}] = {item}",
-      "list": "{container}.append({item})"
-    },
-    "reserved_keywords": [
-      "False",
-      "None",
-      "True",
-      "and",
-      "as",
-      "assert",
-      "async",
-      "await",
-      "break",
-      "class",
-      "continue",
-      "def",
-      "del",
-      "elif",
-      "else",
-      "except",
-      "finally",
-      "for",
-      "from",
-      "global",
-      "if",
-      "import",
-      "in",
-      "is",
-      "lambda",
-      "nonlocal",
-      "not",
-      "or",
-      "pass",
-      "raise",
-      "return",
-      "try",
-      "while",
-      "with",
-      "yield"
-    ],
-    "import_keywords": [
-      "import"
-    ],
-    "from_import_keywords": [
-      "from"
-    ],
-    "alias_keyword": "as",
-    "literal_formatters": {
-      "null": "None",
-      "bool_true": "True",
-      "bool_false": "False"
-    },
-    "generic_variance_defaults": {
-      "list": [
-        "="
-      ],
-      "dict": [
-        "=",
-        "="
-      ],
-      "set": [
-        "="
-      ],
-      "sequence": [
-        "+"
-      ],
-      "iterable": [
-        "+"
-      ],
-      "iterator": [
-        "+"
-      ],
-      "collection": [
-        "+"
-      ],
-      "mapping": [
-        "=",
-        "+"
-      ],
-      "file": [
-        "+",
-        "+"
-      ],
-      "contextmanager": [
-        "+"
-      ],
-      "type": [
-        "+"
-      ]
-    },
-    "type_aliases": {
-      "integer": "int",
-      "number": "float",
-      "boolean": "bool",
-      "string": "str",
-      "array": "list"
-    },
-    "driver": "python",
-    "fence_aliases": [
-      "python",
-      "py"
-    ],
-    "import_template": "import {dep}",
-    "sample_literals": {
-      "bool": "True",
-      "int": "5",
-      "float": "1.5",
-      "str": "'sample'",
-      "bytes": "b'sample'",
-      "slice": "slice(0, 2)",
-      "top": "[1, 2, 3]",
-      "dict": "{'a': 1, 'b': 2}",
-      "set": "{1, 2}",
-      "list": "[1, 2, 3]",
-      "tuple": "(1, 2)"
-    },
-    "lambda_template": "lambda {params}: {body}",
-    "logical_operators": [
-      "and",
-      "or",
-      "not",
-      "in",
-      "is"
-    ],
-    "iterable_carriers": [
-      "list",
-      "tuple",
-      "set",
-      "sequence",
-      "iterable",
-      "iterator",
-      "collection"
-    ]
   },
   "morphisms": [
     {
@@ -3487,5 +2786,706 @@
         "requires_intent": false
       }
     }
-  ]
+  ],
+  "formats": {
+    "txt": {
+      "format_id": "txt",
+      "modality": "text",
+      "parent_format": "text_format",
+      "extensions": [
+        ".txt",
+        ".text",
+        ".log",
+        ".md"
+      ],
+      "mime_types": [
+        "text/plain"
+      ],
+      "description": "Plain UTF-8 text file."
+    },
+    "json": {
+      "format_id": "json",
+      "modality": "text",
+      "parent_format": "text_format",
+      "extensions": [
+        ".json",
+        ".jsonl",
+        ".ndjson"
+      ],
+      "mime_types": [
+        "application/json",
+        "application/x-ndjson"
+      ],
+      "schema_probe": {
+        "kind": "json_keys",
+        "property_name": "keys"
+      },
+      "description": "JSON document or line-delimited JSON stream."
+    },
+    "binary": {
+      "format_id": "binary",
+      "modality": "binary",
+      "parent_format": "binary_format",
+      "extensions": [
+        ".bin",
+        ".dat"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Raw binary byte stream file."
+    }
+  },
+  "units": {
+    "K": {
+      "symbol": "K",
+      "dimension": "temperature",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "kelvin",
+        "kelvins"
+      ],
+      "description": "Kelvin absolute temperature."
+    },
+    "mK": {
+      "symbol": "mK",
+      "dimension": "temperature",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "millikelvin",
+        "millikelvins"
+      ],
+      "description": "Millikelvin (10^-3 K)."
+    },
+    "C": {
+      "symbol": "C",
+      "dimension": "temperature",
+      "scale_to_base": 1.0,
+      "offset_to_base": 273.15,
+      "aliases": [
+        "degC",
+        "celsius"
+      ],
+      "description": "Degrees Celsius."
+    },
+    "s": {
+      "symbol": "s",
+      "dimension": "time",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "sec",
+        "secs",
+        "second",
+        "seconds"
+      ],
+      "description": "Second."
+    },
+    "ms": {
+      "symbol": "ms",
+      "dimension": "time",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "msec",
+        "millisecond",
+        "milliseconds"
+      ],
+      "description": "Millisecond (10^-3 s)."
+    },
+    "us": {
+      "symbol": "us",
+      "dimension": "time",
+      "scale_to_base": 1e-06,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "\u00b5s",
+        "\u03bcs",
+        "usec",
+        "microsecond",
+        "microseconds"
+      ],
+      "description": "Microsecond (10^-6 s)."
+    },
+    "ns": {
+      "symbol": "ns",
+      "dimension": "time",
+      "scale_to_base": 1e-09,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "nsec",
+        "nanosecond",
+        "nanoseconds"
+      ],
+      "description": "Nanosecond (10^-9 s)."
+    },
+    "Hz": {
+      "symbol": "Hz",
+      "dimension": "frequency",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "hertz"
+      ],
+      "description": "Hertz."
+    },
+    "kHz": {
+      "symbol": "kHz",
+      "dimension": "frequency",
+      "scale_to_base": 1000.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "kilohertz"
+      ],
+      "description": "Kilohertz (10^3 Hz)."
+    },
+    "MHz": {
+      "symbol": "MHz",
+      "dimension": "frequency",
+      "scale_to_base": 1000000.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "megahertz"
+      ],
+      "description": "Megahertz (10^6 Hz)."
+    },
+    "GHz": {
+      "symbol": "GHz",
+      "dimension": "frequency",
+      "scale_to_base": 1000000000.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "gigahertz"
+      ],
+      "description": "Gigahertz (10^9 Hz)."
+    },
+    "A": {
+      "symbol": "A",
+      "dimension": "electric_current",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "amp",
+        "amps",
+        "ampere",
+        "amperes"
+      ],
+      "description": "Ampere."
+    },
+    "mA": {
+      "symbol": "mA",
+      "dimension": "electric_current",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "milliamp",
+        "milliamps",
+        "milliampere"
+      ],
+      "description": "Milliampere (10^-3 A)."
+    },
+    "uA": {
+      "symbol": "uA",
+      "dimension": "electric_current",
+      "scale_to_base": 1e-06,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "\u00b5A",
+        "\u03bcA",
+        "microamp",
+        "microamps",
+        "microampere"
+      ],
+      "description": "Microampere (10^-6 A)."
+    },
+    "m": {
+      "symbol": "m",
+      "dimension": "length",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "meter",
+        "meters",
+        "metre",
+        "metres"
+      ],
+      "description": "Meter."
+    },
+    "mm": {
+      "symbol": "mm",
+      "dimension": "length",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "millimeter",
+        "millimeters"
+      ],
+      "description": "Millimeter (10^-3 m)."
+    },
+    "um": {
+      "symbol": "um",
+      "dimension": "length",
+      "scale_to_base": 1e-06,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "\u00b5m",
+        "\u03bcm",
+        "micrometer",
+        "micrometers",
+        "micron"
+      ],
+      "description": "Micrometer (10^-6 m)."
+    },
+    "nm": {
+      "symbol": "nm",
+      "dimension": "length",
+      "scale_to_base": 1e-09,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "nanometer",
+        "nanometers"
+      ],
+      "description": "Nanometer (10^-9 m)."
+    },
+    "pm": {
+      "symbol": "pm",
+      "dimension": "length",
+      "scale_to_base": 1e-12,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "picometer",
+        "picometers"
+      ],
+      "description": "Picometer (10^-12 m)."
+    },
+    "W": {
+      "symbol": "W",
+      "dimension": "power",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "watt",
+        "watts"
+      ],
+      "description": "Watt."
+    },
+    "mW": {
+      "symbol": "mW",
+      "dimension": "power",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "milliwatt",
+        "milliwatts"
+      ],
+      "description": "Milliwatt (10^-3 W)."
+    },
+    "V": {
+      "symbol": "V",
+      "dimension": "voltage",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "volt",
+        "volts"
+      ],
+      "description": "Volt."
+    },
+    "mV": {
+      "symbol": "mV",
+      "dimension": "voltage",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "millivolt",
+        "millivolts"
+      ],
+      "description": "Millivolt (10^-3 V)."
+    },
+    "rad": {
+      "symbol": "rad",
+      "dimension": "angle",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "radian",
+        "radians"
+      ],
+      "description": "Radian."
+    },
+    "deg": {
+      "symbol": "deg",
+      "dimension": "angle",
+      "scale_to_base": 0.017453292519943295,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "degree",
+        "degrees"
+      ],
+      "description": "Degree (pi/180 rad)."
+    }
+  },
+  "language_spec": {
+    "name": "python",
+    "file_extension": ".py",
+    "ast_backend": "python_ast",
+    "runtime": "python",
+    "assignment_operator": "=",
+    "statement_terminator": "",
+    "line_comment": "#",
+    "dependency_prefixes": [
+      "import ",
+      "from "
+    ],
+    "declaration_prefixes": [],
+    "function_keyword": "def ",
+    "catch_keyword": "except",
+    "subscript_open": "[",
+    "subscript_close": "]",
+    "attr_separator": ".",
+    "block_keywords": [
+      "def",
+      "class",
+      "with",
+      "for",
+      "while",
+      "if",
+      "try"
+    ],
+    "sandbox_driver": "python",
+    "forbidden_constructs": [
+      "rmtree"
+    ],
+    "forbidden_identifiers": [
+      "eval",
+      "exec",
+      "compile",
+      "__import__",
+      "open",
+      "system",
+      "popen",
+      "subprocess",
+      "globals",
+      "locals",
+      "vars",
+      "getattr",
+      "setattr",
+      "delattr"
+    ],
+    "permitted_builtins": [
+      "abs",
+      "all",
+      "any",
+      "ascii",
+      "bin",
+      "bool",
+      "bytearray",
+      "bytes",
+      "callable",
+      "chr",
+      "complex",
+      "dict",
+      "divmod",
+      "enumerate",
+      "filter",
+      "float",
+      "format",
+      "hasattr",
+      "hash",
+      "hex",
+      "int",
+      "isinstance",
+      "issubclass",
+      "iter",
+      "len",
+      "list",
+      "map",
+      "max",
+      "min",
+      "next",
+      "object",
+      "oct",
+      "ord",
+      "pow",
+      "print",
+      "range",
+      "repr",
+      "reversed",
+      "round",
+      "set",
+      "slice",
+      "sorted",
+      "str",
+      "sum",
+      "tuple",
+      "type",
+      "zip",
+      "True",
+      "False",
+      "None",
+      "Exception",
+      "ValueError",
+      "TypeError",
+      "KeyError",
+      "IndexError",
+      "RuntimeError",
+      "ZeroDivisionError",
+      "AssertionError",
+      "StopIteration"
+    ],
+    "variadic_markers": [
+      "*",
+      "**",
+      "..."
+    ],
+    "null_literal": "None",
+    "bool_literals": [
+      "True",
+      "False"
+    ],
+    "empty_collection_literals": [
+      "[]",
+      "()"
+    ],
+    "method_receiver_names": [
+      "self",
+      "cls"
+    ],
+    "debug_builtins": [
+      "print"
+    ],
+    "union_type_constructors": [
+      "Union"
+    ],
+    "noop_statement": "pass",
+    "return_keyword": "return",
+    "loop_keyword": "for",
+    "loop_in_keyword": "in",
+    "block_suffix": ":",
+    "container_constructors": {
+      "set": "set",
+      "dict": "dict",
+      "list": "list",
+      "tuple": "tuple"
+    },
+    "collection_append_templates": {
+      "set": "{container}.add({item})",
+      "dict": "{container}[{key}] = {item}",
+      "list": "{container}.append({item})"
+    },
+    "reserved_keywords": [
+      "False",
+      "None",
+      "True",
+      "and",
+      "as",
+      "assert",
+      "async",
+      "await",
+      "break",
+      "class",
+      "continue",
+      "def",
+      "del",
+      "elif",
+      "else",
+      "except",
+      "finally",
+      "for",
+      "from",
+      "global",
+      "if",
+      "import",
+      "in",
+      "is",
+      "lambda",
+      "nonlocal",
+      "not",
+      "or",
+      "pass",
+      "raise",
+      "return",
+      "try",
+      "while",
+      "with",
+      "yield"
+    ],
+    "import_keywords": [
+      "import"
+    ],
+    "from_import_keywords": [
+      "from"
+    ],
+    "alias_keyword": "as",
+    "literal_formatters": {
+      "null": "None",
+      "bool_true": "True",
+      "bool_false": "False"
+    },
+    "generic_variance_defaults": {
+      "list": [
+        "="
+      ],
+      "dict": [
+        "=",
+        "="
+      ],
+      "set": [
+        "="
+      ],
+      "sequence": [
+        "+"
+      ],
+      "iterable": [
+        "+"
+      ],
+      "iterator": [
+        "+"
+      ],
+      "collection": [
+        "+"
+      ],
+      "mapping": [
+        "=",
+        "+"
+      ],
+      "file": [
+        "+",
+        "+"
+      ],
+      "contextmanager": [
+        "+"
+      ],
+      "type": [
+        "+"
+      ]
+    },
+    "type_aliases": {
+      "integer": "int",
+      "number": "float",
+      "boolean": "bool",
+      "string": "str",
+      "array": "list"
+    },
+    "driver": "python",
+    "fence_aliases": [
+      "python",
+      "py"
+    ],
+    "import_template": "import {dep}",
+    "sample_literals": {
+      "bool": "True",
+      "int": "5",
+      "float": "1.5",
+      "str": "'sample'",
+      "bytes": "b'sample'",
+      "slice": "slice(0, 2)",
+      "top": "[1, 2, 3]",
+      "dict": "{'a': 1, 'b': 2}",
+      "set": "{1, 2}",
+      "list": "[1, 2, 3]",
+      "tuple": "(1, 2)"
+    },
+    "lambda_template": "lambda {params}: {body}",
+    "logical_operators": [
+      "and",
+      "or",
+      "not",
+      "in",
+      "is"
+    ],
+    "iterable_carriers": [
+      "list",
+      "tuple",
+      "set",
+      "sequence",
+      "iterable",
+      "iterator",
+      "collection"
+    ]
+  },
+  "trait_instances": [
+    {
+      "carrier": "list",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "tuple",
+      "trait": "SequenceLike",
+      "priority": 10
+    },
+    {
+      "carrier": "sequence",
+      "trait": "SequenceLike",
+      "priority": 8
+    },
+    {
+      "carrier": "str",
+      "trait": "SequenceLike",
+      "priority": 5
+    },
+    {
+      "carrier": "dict",
+      "trait": "MappingLike",
+      "priority": 10
+    },
+    {
+      "carrier": "mapping",
+      "trait": "MappingLike",
+      "priority": 8
+    },
+    {
+      "carrier": "int",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "float",
+      "trait": "NumericLike",
+      "priority": 10
+    },
+    {
+      "carrier": "numeric",
+      "trait": "NumericLike",
+      "priority": 8
+    },
+    {
+      "carrier": "number",
+      "trait": "NumericLike",
+      "priority": 8
+    }
+  ],
+  "depends_on": [],
+  "property_schema": {
+    "rank": {
+      "law": "discrete_eq",
+      "description": "Structural tensor/container rank."
+    },
+    "shape": {
+      "law": "shape",
+      "arity_property": "rank",
+      "description": "Symbolic or concrete dimension tuple."
+    },
+    "dtype": {
+      "law": "discrete_eq",
+      "description": "Element data type identifier."
+    },
+    "length": {
+      "law": "discrete_eq",
+      "description": "Fixed tuple or sequence length."
+    },
+    "fields": {
+      "law": "superset_of",
+      "runtime_accessor": "{var}",
+      "description": "Required record field names."
+    }
+  },
+  "effect_grades": {
+    "io_write": "external_io",
+    "io_network": "external_io",
+    "process_exit": "external_io"
+  }
 }

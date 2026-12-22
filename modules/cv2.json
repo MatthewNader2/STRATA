@@ -3,14 +3,6 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "opencv",
-    "opencv-python"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy"
-  ],
   "imports": [
     "numpy",
     "python_core"
@@ -1381,82 +1373,6 @@
       "displayed",
       "released"
     ]
-  },
-  "formats": {
-    "png": {
-      "format_id": "png",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".png"
-      ],
-      "mime_types": [
-        "image/png"
-      ],
-      "description": "Portable Network Graphics lossless raster image."
-    },
-    "jpeg": {
-      "format_id": "jpeg",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".jpg",
-        ".jpeg"
-      ],
-      "mime_types": [
-        "image/jpeg"
-      ],
-      "description": "JPEG compressed raster photograph."
-    },
-    "gif": {
-      "format_id": "gif",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".gif"
-      ],
-      "mime_types": [
-        "image/gif"
-      ],
-      "description": "Graphics Interchange Format raster or animated image."
-    },
-    "webp": {
-      "format_id": "webp",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".webp"
-      ],
-      "mime_types": [
-        "image/webp"
-      ],
-      "description": "WebP raster image format."
-    },
-    "bmp": {
-      "format_id": "bmp",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".bmp"
-      ],
-      "mime_types": [
-        "image/bmp"
-      ],
-      "description": "Windows Bitmap uncompressed raster image."
-    },
-    "tiff": {
-      "format_id": "tiff",
-      "modality": "image",
-      "parent_format": "image_format",
-      "extensions": [
-        ".tif",
-        ".tiff"
-      ],
-      "mime_types": [
-        "image/tiff"
-      ],
-      "description": "Tagged Image File Format raster image."
-    }
   },
   "morphisms": [
     {
@@ -2896,11 +2812,11 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "isotropic_arity": 2,
           "description": "Gaussian kernel size (width, height). Both must be positive and odd integers.",
           "slot_role": "configuration",
           "module": "cv2",
-          "isotropic_scalar_broadcast": true
+          "isotropic_scalar_broadcast": true,
+          "isotropic_arity": 2
         },
         "sigma_x": {
           "carrier": "float",
@@ -4166,11 +4082,11 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": true,
-          "isotropic_arity": 2,
           "description": "Size of the structuring element kernel (width, height).",
           "slot_role": "configuration",
           "module": "cv2",
-          "isotropic_scalar_broadcast": true
+          "isotropic_scalar_broadcast": true,
+          "isotropic_arity": 2
         }
       },
       "codomain": {
@@ -6524,14 +6440,14 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": false,
-          "isotropic_arity": 2,
           "default_value": [
             8,
             8
           ],
           "description": "Size of grid for histogram equalization (columns, rows).",
           "module": "cv2",
-          "isotropic_scalar_broadcast": true
+          "isotropic_scalar_broadcast": true,
+          "isotropic_arity": 2
         }
       },
       "codomain": {
@@ -10284,5 +10200,89 @@
         "inverse_morphism_id": "CV2_CVT_COLOR_BGR2RGB"
       }
     }
+  ],
+  "formats": {
+    "png": {
+      "format_id": "png",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".png"
+      ],
+      "mime_types": [
+        "image/png"
+      ],
+      "description": "Portable Network Graphics lossless raster image."
+    },
+    "jpeg": {
+      "format_id": "jpeg",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".jpg",
+        ".jpeg"
+      ],
+      "mime_types": [
+        "image/jpeg"
+      ],
+      "description": "JPEG compressed raster photograph."
+    },
+    "gif": {
+      "format_id": "gif",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".gif"
+      ],
+      "mime_types": [
+        "image/gif"
+      ],
+      "description": "Graphics Interchange Format raster or animated image."
+    },
+    "webp": {
+      "format_id": "webp",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".webp"
+      ],
+      "mime_types": [
+        "image/webp"
+      ],
+      "description": "WebP raster image format."
+    },
+    "bmp": {
+      "format_id": "bmp",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".bmp"
+      ],
+      "mime_types": [
+        "image/bmp"
+      ],
+      "description": "Windows Bitmap uncompressed raster image."
+    },
+    "tiff": {
+      "format_id": "tiff",
+      "modality": "image",
+      "parent_format": "image_format",
+      "extensions": [
+        ".tif",
+        ".tiff"
+      ],
+      "mime_types": [
+        "image/tiff"
+      ],
+      "description": "Tagged Image File Format raster image."
+    }
+  },
+  "aliases": [
+    "opencv",
+    "opencv-python"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
   ]
 }

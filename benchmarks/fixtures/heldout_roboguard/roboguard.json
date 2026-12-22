@@ -3,10 +3,6 @@
   "version": "1.0.0",
   "description": "RoboGuard safety-critical manipulator interlock FSM SDK: linear ArmController lifecycle, mandatory safety-token interlock verification, torque/clearance refinement bounds, trajectory execution, audit logging, and controller release.",
   "is_core": false,
-  "aliases": [],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -122,30 +118,6 @@
       "audit_log_path"
     ]
   },
-  "units": {
-    "Nm": {
-      "symbol": "Nm",
-      "dimension": "torque",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "nm",
-        "N*m"
-      ],
-      "description": "Joint torque in Newton-meters."
-    },
-    "mm": {
-      "symbol": "mm",
-      "dimension": "length",
-      "scale_to_base": 0.001,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "millimeter",
-        "millimeters"
-      ],
-      "description": "Obstacle clearance distance in millimeters."
-    }
-  },
   "morphisms": [
     {
       "morphism_id": "ROBOGUARD_INIT_CONTROLLER",
@@ -191,9 +163,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 25.0,
           "description": "Maximum allowed joint torque in Nm.",
           "slot_role": "config",
-          "default_value": 25.0,
           "unit": "Nm"
         }
       },
@@ -260,9 +232,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 25.0,
           "description": "Minimum obstacle clearance in mm.",
           "slot_role": "config",
-          "default_value": 25.0,
           "unit": "mm"
         },
         "safety_token": {
@@ -305,8 +277,8 @@
       "primary_codomain_slot": "interlock",
       "effects": [],
       "mutation_type": "pure",
-      "prerequisite_safe": true,
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "ROBOGUARD_ARM_TRAJECTORY",
@@ -367,9 +339,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 15.0,
           "description": "Commanded trajectory torque in Nm.",
           "slot_role": "config",
-          "default_value": 15.0,
           "unit": "Nm"
         }
       },
@@ -394,8 +366,8 @@
       "primary_codomain_slot": "plan",
       "effects": [],
       "mutation_type": "pure",
-      "prerequisite_safe": true,
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "ROBOGUARD_EXECUTE_MOTION",
@@ -649,5 +621,32 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "units": {
+    "Nm": {
+      "symbol": "Nm",
+      "dimension": "torque",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "nm",
+        "N*m"
+      ],
+      "description": "Joint torque in Newton-meters."
+    },
+    "mm": {
+      "symbol": "mm",
+      "dimension": "length",
+      "scale_to_base": 0.001,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "millimeter",
+        "millimeters"
+      ],
+      "description": "Obstacle clearance distance in millimeters."
+    }
+  },
+  "depends_on": [
+    "python_core"
   ]
 }

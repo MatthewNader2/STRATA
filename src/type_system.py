@@ -1313,12 +1313,12 @@ class RefinementAlgebra:
         unknown_preds: Set[str] = set()
         unsat_reasons: List[str] = []
 
-        _NUMERIC_OR_BOOL_KV_KEYS = frozenset({
+        _NUMERIC_OR_BOOL_KV_KEYS: Set[str] = {
             "min", "gte", "ge", "gt", "max", "lte", "le", "lt", "eq", "ne", "neq",
             "range", "nonzero", "non_zero", "non_empty", "nonempty", "finite",
             "odd", "even", "divisible_by", "multiple_of",
             "len_min", "min_len", "min_length", "len_max", "max_len", "max_length", "len", "length",
-        })
+        }
 
         _REL_BIN_RE = re.compile(r"^(lt|lte|le|gt|gte|ge|eq|ne|neq)\s*[:=]\s*@\s*([a-z_][a-z0-9_]*)$")
         _REL_ARITH_RE = re.compile(

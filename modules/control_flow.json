@@ -3,9 +3,6 @@
   "version": "1.0.0",
   "description": "Higher-Order Lattice Combinators (Cartesian Closed Category morphisms) for modular, language-agnostic control flow synthesis in STRATA.",
   "is_core": false,
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -3052,5 +3049,8 @@
       "mutation_type": "combinator",
       "is_context_manager": false
     }
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

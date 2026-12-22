@@ -3,12 +3,6 @@
   "version": "1.0.0",
   "description": "Relational database operations, cursor transactions, parameterized queries, and persistence morphisms.",
   "is_core": false,
-  "aliases": [
-    "sqlite"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -257,26 +251,6 @@
     "transitions": [],
     "initial_state": null,
     "terminal_states": []
-  },
-  "formats": {
-    "sqlite": {
-      "format_id": "sqlite",
-      "modality": "database",
-      "parent_format": "database_format",
-      "extensions": [
-        ".db",
-        ".sqlite",
-        ".sqlite3"
-      ],
-      "mime_types": [
-        "application/vnd.sqlite3"
-      ],
-      "schema_probe": {
-        "kind": "sqlite_catalog",
-        "property_name": "tables"
-      },
-      "description": "SQLite embedded relational database file."
-    }
   },
   "morphisms": [
     {
@@ -3348,5 +3322,31 @@
       "mutation_type": "io",
       "is_context_manager": false
     }
+  ],
+  "formats": {
+    "sqlite": {
+      "format_id": "sqlite",
+      "modality": "database",
+      "parent_format": "database_format",
+      "extensions": [
+        ".db",
+        ".sqlite",
+        ".sqlite3"
+      ],
+      "mime_types": [
+        "application/vnd.sqlite3"
+      ],
+      "schema_probe": {
+        "kind": "sqlite_catalog",
+        "property_name": "tables"
+      },
+      "description": "SQLite embedded relational database file."
+    }
+  },
+  "aliases": [
+    "sqlite"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

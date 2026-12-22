@@ -230,6 +230,9 @@ def _canonicalize_slot(
     if role is not None and str(role).strip():
         clean_slot["slot_role"] = str(role).strip()
 
+    if sv.get("io_direction") is not None and str(sv["io_direction"]).strip():
+        clean_slot["io_direction"] = str(sv["io_direction"]).strip()
+
     if sv.get("module") is not None and str(sv["module"]).strip():
         clean_slot["module"] = str(sv["module"]).strip().lower()
 
@@ -360,6 +363,10 @@ def _canonicalize_morphism(morph: Dict[str, Any], mod: str) -> Dict[str, Any]:
         "mutation_type": mut,
         "is_context_manager": bool(morph.get("is_context_manager", False)),
     }
+    if morph.get("inverse_of") is not None and str(morph["inverse_of"]).strip():
+        clean_morph["inverse_of"] = str(morph["inverse_of"]).strip()
+    if bool(morph.get("is_natural_transformation", False)):
+        clean_morph["is_natural_transformation"] = True
     if morph.get("prerequisite_safe"):
         clean_morph["prerequisite_safe"] = True
     if bool(morph.get("is_synthetic_fixture", False)):
@@ -475,6 +482,29 @@ def _canonicalize_manifest(data: Dict[str, Any], mod: str, imports_list: List[st
     raw_traits = data.get("trait_instances")
     if isinstance(raw_traits, list) and raw_traits:
         clean_manifest["trait_instances"] = list(raw_traits)
+
+    if "depends_on" in data:
+        clean_manifest["depends_on"] = [
+            str(x).strip().lower() for x in (data.get("depends_on") or ()) if str(x or "").strip()
+        ]
+
+    raw_ps = data.get("property_schema")
+    if isinstance(raw_ps, dict) and raw_ps:
+        clean_ps = {
+            str(pk): {k: pv[k] for k in _CANONICAL_PROPERTY_LAW_KEYS if k in pv}
+            for pk, pv in raw_ps.items()
+            if isinstance(pv, dict)
+        }
+        if clean_ps:
+            clean_manifest["property_schema"] = clean_ps
+
+    raw_eg = data.get("effect_grades")
+    if isinstance(raw_eg, dict) and raw_eg:
+        clean_manifest["effect_grades"] = dict(raw_eg)
+
+    raw_pm = data.get("pure_methods")
+    if isinstance(raw_pm, list) and raw_pm:
+        clean_manifest["pure_methods"] = [str(x).strip() for x in raw_pm if str(x or "").strip()]
 
     ModuleManifest(**clean_manifest)
     return clean_manifest

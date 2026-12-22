@@ -3,26 +3,8 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "np"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
-  ],
-  "trait_instances": [
-    {
-      "carrier": "ndarray",
-      "trait": "TensorLike",
-      "priority": 25
-    },
-    {
-      "carrier": "ndarray",
-      "trait": "NumericLike",
-      "priority": 20
-    }
   ],
   "types": {
     "Array": {
@@ -97,47 +79,6 @@
     }
   },
   "top_types": [],
-  "property_schema": {
-    "channel_count": {
-      "law": "discrete_eq",
-      "description": "Channel count for multi-channel arrays."
-    },
-    "channel_axis": {
-      "law": "discrete_eq",
-      "description": "Axis index storing channels."
-    }
-  },
-  "pure_methods": [
-    "abs",
-    "all",
-    "any",
-    "argmax",
-    "argmin",
-    "argsort",
-    "astype",
-    "clip",
-    "conjugate",
-    "copy",
-    "cumprod",
-    "cumsum",
-    "flatten",
-    "imag",
-    "item",
-    "max",
-    "mean",
-    "min",
-    "prod",
-    "ravel",
-    "real",
-    "reshape",
-    "round",
-    "squeeze",
-    "std",
-    "sum",
-    "tolist",
-    "transpose",
-    "var"
-  ],
   "typestates": {
     "module": "numpy",
     "states": [
@@ -1421,32 +1362,6 @@
       "saved_npz",
       "exported_buffer"
     ]
-  },
-  "formats": {
-    "npy": {
-      "format_id": "npy",
-      "modality": "array",
-      "parent_format": "array_format",
-      "extensions": [
-        ".npy"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "NumPy single binary array file (.npy)."
-    },
-    "npz": {
-      "format_id": "npz",
-      "modality": "array",
-      "parent_format": "array_format",
-      "extensions": [
-        ".npz"
-      ],
-      "mime_types": [
-        "application/zip"
-      ],
-      "description": "NumPy zipped multi-array archive (.npz)."
-    }
   },
   "morphisms": [
     {
@@ -13053,5 +12968,90 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "formats": {
+    "npy": {
+      "format_id": "npy",
+      "modality": "array",
+      "parent_format": "array_format",
+      "extensions": [
+        ".npy"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "NumPy single binary array file (.npy)."
+    },
+    "npz": {
+      "format_id": "npz",
+      "modality": "array",
+      "parent_format": "array_format",
+      "extensions": [
+        ".npz"
+      ],
+      "mime_types": [
+        "application/zip"
+      ],
+      "description": "NumPy zipped multi-array archive (.npz)."
+    }
+  },
+  "aliases": [
+    "np"
+  ],
+  "trait_instances": [
+    {
+      "carrier": "ndarray",
+      "trait": "TensorLike",
+      "priority": 25
+    },
+    {
+      "carrier": "ndarray",
+      "trait": "NumericLike",
+      "priority": 20
+    }
+  ],
+  "depends_on": [
+    "python_core"
+  ],
+  "property_schema": {
+    "channel_count": {
+      "law": "discrete_eq",
+      "description": "Channel count for multi-channel arrays."
+    },
+    "channel_axis": {
+      "law": "discrete_eq",
+      "description": "Axis index storing channels."
+    }
+  },
+  "pure_methods": [
+    "abs",
+    "all",
+    "any",
+    "argmax",
+    "argmin",
+    "argsort",
+    "astype",
+    "clip",
+    "conjugate",
+    "copy",
+    "cumprod",
+    "cumsum",
+    "flatten",
+    "imag",
+    "item",
+    "max",
+    "mean",
+    "min",
+    "prod",
+    "ravel",
+    "real",
+    "reshape",
+    "round",
+    "squeeze",
+    "std",
+    "sum",
+    "tolist",
+    "transpose",
+    "var"
   ]
 }

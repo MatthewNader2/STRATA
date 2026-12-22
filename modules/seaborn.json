@@ -3,15 +3,6 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "sns"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy",
-    "matplotlib",
-    "pandas"
-  ],
   "imports": [
     "matplotlib",
     "pandas",
@@ -445,13 +436,6 @@
       "figure_saved",
       "figure_closed"
     ]
-  },
-  "runtime_setup": {
-    "env_vars": {
-      "MPLBACKEND": "Agg"
-    },
-    "pre_exec_hooks": [],
-    "notes": "Headless Agg backend for non-interactive Seaborn/Matplotlib rendering."
   },
   "morphisms": [
     {
@@ -7132,5 +7116,21 @@
         "requires_intent": true
       }
     }
+  ],
+  "runtime_setup": {
+    "env_vars": {
+      "MPLBACKEND": "Agg"
+    },
+    "pre_exec_hooks": [],
+    "notes": "Headless Agg backend for non-interactive Seaborn/Matplotlib rendering."
+  },
+  "aliases": [
+    "sns"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy",
+    "matplotlib",
+    "pandas"
   ]
 }

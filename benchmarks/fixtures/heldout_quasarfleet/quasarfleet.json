@@ -3,10 +3,6 @@
   "version": "1.0.0",
   "description": "QuasarFleet optical satellite relay SDK: terminal lifecycle, gimbal alignment, beacon lock, telemetry modulation, checksum verification, downlink export, and terminal stow.",
   "is_core": false,
-  "aliases": [],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -153,28 +149,6 @@
       "downlink_exported"
     ]
   },
-  "units": {
-    "Mbps": {
-      "symbol": "Mbps",
-      "dimension": "data_rate",
-      "scale_to_base": 1.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "mbps"
-      ],
-      "description": "Megabits per second."
-    },
-    "Gbps": {
-      "symbol": "Gbps",
-      "dimension": "data_rate",
-      "scale_to_base": 1000.0,
-      "offset_to_base": 0.0,
-      "aliases": [
-        "gbps"
-      ],
-      "description": "Gigabits per second."
-    }
-  },
   "morphisms": [
     {
       "morphism_id": "QUASARFLEET_OPEN_RELAY_TERMINAL",
@@ -219,9 +193,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 250.0,
           "description": "Power budget in mW.",
           "slot_role": "config",
-          "default_value": 250.0,
           "unit": "mW"
         }
       },
@@ -289,9 +263,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 0.0,
           "description": "Gimbal azimuth in degrees.",
           "slot_role": "config",
-          "default_value": 0.0,
           "unit": "deg"
         },
         "elevation_deg": {
@@ -310,9 +284,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 45.0,
           "description": "Gimbal elevation in degrees.",
           "slot_role": "config",
-          "default_value": 45.0,
           "unit": "deg"
         }
       },
@@ -379,9 +353,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 1550.0,
           "description": "Optical carrier wavelength in nm.",
           "slot_role": "config",
-          "default_value": 1550.0,
           "unit": "nm"
         }
       },
@@ -449,9 +423,9 @@
           "value_class": "literal",
           "resource_mode": "value",
           "required": false,
+          "default_value": 120.0,
           "description": "Downlink rate in Mbps.",
           "slot_role": "config",
-          "default_value": 120.0,
           "unit": "Mbps"
         },
         "coding": {
@@ -467,14 +441,14 @@
           "value_class": "enum",
           "resource_mode": "value",
           "required": false,
-          "description": "FEC coding mode.",
-          "slot_role": "config",
           "default_value": "ldpc",
           "enum_values": [
             "ldpc",
             "turbo",
             "polar"
-          ]
+          ],
+          "description": "FEC coding mode.",
+          "slot_role": "config"
         }
       },
       "codomain": {
@@ -753,5 +727,30 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "units": {
+    "Mbps": {
+      "symbol": "Mbps",
+      "dimension": "data_rate",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "mbps"
+      ],
+      "description": "Megabits per second."
+    },
+    "Gbps": {
+      "symbol": "Gbps",
+      "dimension": "data_rate",
+      "scale_to_base": 1000.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "gbps"
+      ],
+      "description": "Gigabits per second."
+    }
+  },
+  "depends_on": [
+    "python_core"
   ]
 }

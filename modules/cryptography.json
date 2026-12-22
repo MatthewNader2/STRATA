@@ -3,12 +3,6 @@
   "version": "1.0.0",
   "description": "Symmetric/asymmetric encryption, SHA/HMAC cryptographic hashing, key derivation, and token verification morphisms.",
   "is_core": false,
-  "aliases": [
-    "crypto"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -518,58 +512,6 @@
     "transitions": [],
     "initial_state": null,
     "terminal_states": []
-  },
-  "formats": {
-    "pem_file": {
-      "format_id": "pem_file",
-      "modality": "binary",
-      "parent_format": "binary_format",
-      "extensions": [
-        ".pem",
-        ".crt"
-      ],
-      "mime_types": [
-        "application/x-pem-file"
-      ],
-      "description": "Privacy-Enhanced Mail ASCII-armored key or certificate file."
-    },
-    "key_file": {
-      "format_id": "key_file",
-      "modality": "binary",
-      "parent_format": "binary_format",
-      "extensions": [
-        ".key"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Serialized symmetric or asymmetric cryptographic key file."
-    },
-    "sig_file": {
-      "format_id": "sig_file",
-      "modality": "binary",
-      "parent_format": "binary_format",
-      "extensions": [
-        ".sig"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Detached digital cryptographic signature file."
-    },
-    "ciphertext_file": {
-      "format_id": "ciphertext_file",
-      "modality": "binary",
-      "parent_format": "binary_format",
-      "extensions": [
-        ".enc",
-        ".bin"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Authenticated encrypted ciphertext file."
-    }
   },
   "morphisms": [
     {
@@ -5353,5 +5295,63 @@
       "mutation_type": "io",
       "is_context_manager": false
     }
+  ],
+  "formats": {
+    "pem_file": {
+      "format_id": "pem_file",
+      "modality": "binary",
+      "parent_format": "binary_format",
+      "extensions": [
+        ".pem",
+        ".crt"
+      ],
+      "mime_types": [
+        "application/x-pem-file"
+      ],
+      "description": "Privacy-Enhanced Mail ASCII-armored key or certificate file."
+    },
+    "key_file": {
+      "format_id": "key_file",
+      "modality": "binary",
+      "parent_format": "binary_format",
+      "extensions": [
+        ".key"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Serialized symmetric or asymmetric cryptographic key file."
+    },
+    "sig_file": {
+      "format_id": "sig_file",
+      "modality": "binary",
+      "parent_format": "binary_format",
+      "extensions": [
+        ".sig"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Detached digital cryptographic signature file."
+    },
+    "ciphertext_file": {
+      "format_id": "ciphertext_file",
+      "modality": "binary",
+      "parent_format": "binary_format",
+      "extensions": [
+        ".enc",
+        ".bin"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Authenticated encrypted ciphertext file."
+    }
+  },
+  "aliases": [
+    "crypto"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

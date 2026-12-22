@@ -3,9 +3,6 @@
   "version": "1.0.0",
   "description": "HelioFlux orbital solar-sail attitude and thermal radiator telemetry SDK: sail bus initialization, vane array deployment, flux sensor sampling, thermal radiator load balancing, binary .hfx log export, and bus sealing.",
   "is_core": false,
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -776,5 +773,8 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

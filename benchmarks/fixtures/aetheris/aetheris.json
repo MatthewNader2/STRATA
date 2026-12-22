@@ -3,9 +3,6 @@
   "version": "1.0.0",
   "description": "Aetheris photonic phase-array interferometry SDK: optical bench initialization, cavity locking, phase modulator arming, fringe sweep capture, branch-cut residue unwrapping, Zernike wavefront solving, and .ael LUT export.",
   "is_core": false,
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -42,11 +39,6 @@
     }
   },
   "top_types": [],
-  "effect_grades": {
-    "hardware_shutdown": "external_io",
-    "io_write": "external_io",
-    "sensor_read": "alloc"
-  },
   "typestates": {
     "module": "aetheris",
     "states": [
@@ -1217,5 +1209,13 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
-  ]
+  ],
+  "depends_on": [
+    "python_core"
+  ],
+  "effect_grades": {
+    "hardware_shutdown": "external_io",
+    "io_write": "external_io",
+    "sensor_read": "alloc"
+  }
 }

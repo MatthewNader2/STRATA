@@ -3,12 +3,6 @@
   "version": "1.1.0",
   "description": "2D game loops, rendering surfaces, geometry, event handling, timers, sound, and collision morphisms.",
   "is_core": false,
-  "aliases": [
-    "sdl"
-  ],
-  "depends_on": [
-    "python_core"
-  ],
   "imports": [
     "python_core"
   ],
@@ -237,16 +231,6 @@
     "transitions": [],
     "initial_state": null,
     "terminal_states": []
-  },
-  "runtime_setup": {
-    "env_vars": {
-      "SDL_VIDEODRIVER": "dummy",
-      "SDL_AUDIODRIVER": "dummy"
-    },
-    "pre_exec_hooks": [
-      "pygame.sysfont.initsysfonts"
-    ],
-    "notes": "Headless SDL display/audio drivers and read-only sysfont index preload."
   },
   "morphisms": [
     {
@@ -6470,5 +6454,21 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "runtime_setup": {
+    "env_vars": {
+      "SDL_VIDEODRIVER": "dummy",
+      "SDL_AUDIODRIVER": "dummy"
+    },
+    "pre_exec_hooks": [
+      "pygame.sysfont.initsysfonts"
+    ],
+    "notes": "Headless SDL display/audio drivers and read-only sysfont index preload."
+  },
+  "aliases": [
+    "sdl"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

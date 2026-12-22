@@ -3,15 +3,6 @@
   "version": "1.1.0",
   "description": "",
   "is_core": false,
-  "aliases": [
-    "scikit-learn",
-    "scikit_learn"
-  ],
-  "depends_on": [
-    "python_core",
-    "numpy",
-    "pandas"
-  ],
   "imports": [
     "numpy",
     "pandas",
@@ -1593,21 +1584,6 @@
       "saved_model",
       "serialized_pipeline"
     ]
-  },
-  "formats": {
-    "joblib": {
-      "format_id": "joblib",
-      "modality": "model",
-      "parent_format": "model_format",
-      "extensions": [
-        ".joblib",
-        ".pkl"
-      ],
-      "mime_types": [
-        "application/octet-stream"
-      ],
-      "description": "Serialized scikit-learn estimator artifact (.joblib/.pkl)."
-    }
   },
   "morphisms": [
     {
@@ -13991,5 +13967,29 @@
       "mutation_type": "pure",
       "is_context_manager": false
     }
+  ],
+  "formats": {
+    "joblib": {
+      "format_id": "joblib",
+      "modality": "model",
+      "parent_format": "model_format",
+      "extensions": [
+        ".joblib",
+        ".pkl"
+      ],
+      "mime_types": [
+        "application/octet-stream"
+      ],
+      "description": "Serialized scikit-learn estimator artifact (.joblib/.pkl)."
+    }
+  },
+  "aliases": [
+    "scikit-learn",
+    "scikit_learn"
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy",
+    "pandas"
   ]
 }
