@@ -759,8 +759,12 @@ def test_visualize_headline_and_ablation_layouts(tmp_path) -> None:
     import ast as _ast
 
     readme_txt = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
-    assert "<img" not in readme_txt
-    assert not _re.search(r"!\[[^\]]*\]\([^)]+\.png\)", readme_txt)
+    for ref_path in _re.findall(r'(?:src|srcset)="(docs/figures/[^"]+\.png)"', readme_txt):
+        assert (ROOT_DIR / ref_path).is_file(), f"README.md references missing figure: {ref_path}"
+        if ref_path.endswith("_light.png"):
+            assert (ROOT_DIR / ref_path.replace("_light.png", "_dark.png")).is_file(), f"Missing dark pair for {ref_path}"
+        elif ref_path.endswith("_dark.png"):
+            assert (ROOT_DIR / ref_path.replace("_dark.png", "_light.png")).is_file(), f"Missing light pair for {ref_path}"
 
     for doc_rel in ("README.md", "docs/BENCHMARKS.md"):
         content = (ROOT_DIR / doc_rel).read_text(encoding="utf-8")
