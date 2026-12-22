@@ -1,0 +1,670 @@
+{
+  "module": "bioreactorx",
+  "version": "1.0.0",
+  "description": "BioreactorX fermentation SDK: vessel acquisition, culture inoculation, thermal jacket regulation, dissolved-oxygen probing, DataFrame harvest summary, batch log export, and vessel sterilization.",
+  "is_core": false,
+  "imports": [
+    "pandas",
+    "python_core"
+  ],
+  "types": {
+    "ReactorVessel": {
+      "parent": "object"
+    },
+    "CultureState": {
+      "parent": "object"
+    },
+    "ThermalCulture": {
+      "parent": "object"
+    },
+    "OxygenSeries": {
+      "parent": "object"
+    },
+    "LegacyCulture": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "bioreactorx",
+    "states": [
+      {
+        "name": "bioreactorx::batch_id",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Fermentation batch identifier.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::volume_l",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Working bioreactor volume in liters.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::vessel_open",
+        "parent_state": null,
+        "carrier_type": "ReactorVessel",
+        "description": "Active sterile ReactorVessel handle.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::strain_code",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Microbial inoculum strain identifier.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::density_od",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Initial optical density.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::culture_inoculated",
+        "parent_state": null,
+        "carrier_type": "CultureState",
+        "description": "Inoculated microbial culture state.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::target_c",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Thermal jacket temperature target in Celsius.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::thermal_regulated",
+        "parent_state": null,
+        "carrier_type": "ThermalCulture",
+        "description": "Thermally regulated culture state.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::cadence_s",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Probe sampling cadence in seconds.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::probe_sampled",
+        "parent_state": null,
+        "carrier_type": "OxygenSeries",
+        "description": "Dissolved-oxygen probe time series.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::harvest_mode",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Fermentation harvest mode.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::batch_path",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Destination batch log path.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::batch_exported",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Written batch log path.",
+        "properties": {}
+      },
+      {
+        "name": "bioreactorx::legacy_culture",
+        "parent_state": null,
+        "carrier_type": "LegacyCulture",
+        "description": "Deprecated v1.x culture handle.",
+        "properties": {}
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": [
+      "batch_exported"
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "BIOREACTORX_OPEN_VESSEL",
+      "module_name": "bioreactorx",
+      "docstring": "Opens and acquires a sterile ReactorVessel handle for batch_id with working volume_l.",
+      "code_template": "{vessel} = bioreactorx.open_vessel(batch_id={batch_id}, volume_l={volume_l})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "batch_id": {
+          "carrier": "str",
+          "typestate": "bioreactorx::batch_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fermentation batch ID.",
+          "slot_role": "config"
+        },
+        "volume_l": {
+          "carrier": "float",
+          "typestate": "bioreactorx::volume_l",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 50.0,
+          "description": "Working volume in liters.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "vessel": {
+          "carrier": "ReactorVessel",
+          "typestate": "bioreactorx::vessel_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Opened ReactorVessel handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "batch_id",
+      "primary_codomain_slot": "vessel",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_INOCULATE_CULTURE",
+      "module_name": "bioreactorx",
+      "docstring": "Inoculates a borrowed ReactorVessel with required strain and initial density_od.",
+      "code_template": "{culture} = bioreactorx.inoculate_culture({vessel}, strain={strain}, density_od={density_od})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "vessel": {
+          "carrier": "ReactorVessel",
+          "typestate": "bioreactorx::vessel_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Opened ReactorVessel handle.",
+          "slot_role": "data_input"
+        },
+        "strain": {
+          "carrier": "str",
+          "typestate": "bioreactorx::strain_code",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Microbial strain code.",
+          "slot_role": "config"
+        },
+        "density_od": {
+          "carrier": "float",
+          "typestate": "bioreactorx::density_od",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.25,
+          "description": "Initial optical density.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "culture": {
+          "carrier": "CultureState",
+          "typestate": "bioreactorx::culture_inoculated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Inoculated CultureState.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": "culture",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_REGULATE_THERMAL_JACKET",
+      "module_name": "bioreactorx",
+      "docstring": "Regulates bioreactor thermal jacket for CultureState at target_c (Celsius or Kelvin).",
+      "code_template": "{thermal_culture} = bioreactorx.regulate_thermal_jacket({culture}, target_c={target_c})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "culture": {
+          "carrier": "CultureState",
+          "typestate": "bioreactorx::culture_inoculated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Inoculated CultureState.",
+          "slot_role": "data_input"
+        },
+        "target_c": {
+          "carrier": "float",
+          "typestate": "bioreactorx::target_c",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 37.0,
+          "description": "Target temperature in Celsius.",
+          "slot_role": "config",
+          "unit": "C"
+        }
+      },
+      "codomain": {
+        "thermal_culture": {
+          "carrier": "ThermalCulture",
+          "typestate": "bioreactorx::thermal_regulated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Thermally regulated culture.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "culture",
+      "primary_codomain_slot": "thermal_culture",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "prerequisite_safe": true
+    },
+    {
+      "morphism_id": "BIOREACTORX_SAMPLE_DO_PROBE",
+      "module_name": "bioreactorx",
+      "docstring": "Samples dissolved-oxygen probe trace on a borrowed ReactorVessel at cadence_s.",
+      "code_template": "{series} = bioreactorx.sample_do_probe({vessel}, cadence_s={cadence_s})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "vessel": {
+          "carrier": "ReactorVessel",
+          "typestate": "bioreactorx::vessel_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Opened ReactorVessel handle.",
+          "slot_role": "data_input"
+        },
+        "cadence_s": {
+          "carrier": "float",
+          "typestate": "bioreactorx::cadence_s",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 10.0,
+          "description": "Sampling cadence in seconds.",
+          "slot_role": "config",
+          "unit": "s"
+        }
+      },
+      "codomain": {
+        "series": {
+          "carrier": "OxygenSeries",
+          "typestate": "bioreactorx::probe_sampled",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Borrowed OxygenSeries trace.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": "series",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_HARVEST_SUMMARY",
+      "module_name": "bioreactorx",
+      "docstring": "Harvests ThermalCulture telemetry into a pandas DataFrame summary.",
+      "code_template": "{summary} = bioreactorx.harvest_summary({thermal_culture}, mode={mode})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "thermal_culture": {
+          "carrier": "ThermalCulture",
+          "typestate": "bioreactorx::thermal_regulated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Thermally regulated culture.",
+          "slot_role": "data_input"
+        },
+        "mode": {
+          "carrier": "str",
+          "typestate": "bioreactorx::harvest_mode",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "batch",
+          "enum_values": [
+            "batch",
+            "fed_batch",
+            "perfusion"
+          ],
+          "description": "Harvest operating mode.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "summary": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::raw",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Harvest summary DataFrame.",
+          "slot_role": "data_output",
+          "module": "pandas"
+        }
+      },
+      "primary_domain_slot": "thermal_culture",
+      "primary_codomain_slot": "summary",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_EXPORT_BATCH_LOG",
+      "module_name": "bioreactorx",
+      "docstring": "Exports harvest summary DataFrame to destination out_path.",
+      "code_template": "{out_file} = bioreactorx.export_batch_log({summary}, out_path={out_path})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "summary": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::raw",
+          "accepted_states": [
+            "pandas::raw",
+            "pandas::cleaned",
+            "pandas::dataframe_2d_generic"
+          ],
+          "properties": {
+            "rank": 2,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Harvest summary DataFrame.",
+          "slot_role": "data_input",
+          "module": "pandas"
+        },
+        "out_path": {
+          "carrier": "str",
+          "typestate": "bioreactorx::batch_path",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination batch log path.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "out_file": {
+          "carrier": "str",
+          "typestate": "bioreactorx::batch_exported",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Written batch log path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "summary",
+      "primary_codomain_slot": "out_file",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_STERILIZE_VESSEL",
+      "module_name": "bioreactorx",
+      "docstring": "Sterilizes and releases an opened ReactorVessel handle.",
+      "code_template": "bioreactorx.sterilize_vessel({vessel})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "vessel": {
+          "carrier": "ReactorVessel",
+          "typestate": "bioreactorx::vessel_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Active ReactorVessel handle to release.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "vessel",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "BIOREACTORX_LEGACY_SEED",
+      "module_name": "bioreactorx",
+      "docstring": "DEPRECATED v1.x helper returning LegacyCulture incompatible with inoculate_culture.",
+      "code_template": "{legacy} = bioreactorx.legacy_seed(batch_id={batch_id})",
+      "code_templates": {},
+      "dependencies": [
+        "import bioreactorx"
+      ],
+      "domain": {
+        "batch_id": {
+          "carrier": "str",
+          "typestate": "bioreactorx::batch_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fermentation batch ID.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "legacy": {
+          "carrier": "LegacyCulture",
+          "typestate": "bioreactorx::legacy_culture",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deprecated LegacyCulture handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "batch_id",
+      "primary_codomain_slot": "legacy",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
+  ],
+  "depends_on": [
+    "python_core",
+    "pandas"
+  ]
+}

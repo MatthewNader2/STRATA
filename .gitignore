@@ -48,6 +48,8 @@ trees/*.bak
 modules/*.db
 modules/*.backup
 modules/*.bak
+schemes/*.db
+data/bfcl_cache/
 .strata_cache/
 harvests/
 backup/

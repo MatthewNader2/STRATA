@@ -29,9 +29,9 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from schema import (  # noqa: E402
     AmbientEffectSpec,
     FormatSpec,
-    LayoutContract,
     ModuleManifest,
     MorphismSpec,
+    PropertyLawSpec,
     SlotSpec,
     TOP_STATES,
     UnitSpec,
@@ -41,7 +41,7 @@ from type_system import CarrierLattice, RefinementAlgebra  # noqa: E402
 CANONICAL_MANIFEST_KEYS: Set[str] = set(ModuleManifest.model_fields.keys())
 CANONICAL_MORPHISM_KEYS: Set[str] = set(MorphismSpec.model_fields.keys())
 CANONICAL_SLOT_KEYS: Set[str] = set(SlotSpec.model_fields.keys())
-CANONICAL_LAYOUT_KEYS: Set[str] = set(LayoutContract.model_fields.keys())
+CANONICAL_PROPERTY_LAW_KEYS: Set[str] = set(PropertyLawSpec.model_fields.keys())
 CANONICAL_FORMAT_KEYS: Set[str] = set(FormatSpec.model_fields.keys())
 CANONICAL_UNIT_KEYS: Set[str] = set(UnitSpec.model_fields.keys())
 CANONICAL_AMBIENT_KEYS: Set[str] = set(AmbientEffectSpec.model_fields.keys())
@@ -125,11 +125,11 @@ def _check_raw_canonical_keys(raw_data: Any, rel_path: str) -> List[str]:
                 extra_slot = sorted(set(sval.keys()) - CANONICAL_SLOT_KEYS)
                 if extra_slot:
                     errs.append(f"[{rel_path}] {mid}.{side}:{sname}: non-canonical slot key(s): {extra_slot}")
-                layout = sval.get("layout")
-                if isinstance(layout, dict):
-                    extra_layout = sorted(set(layout.keys()) - CANONICAL_LAYOUT_KEYS)
-                    if extra_layout:
-                        errs.append(f"[{rel_path}] {mid}.{side}:{sname}.layout: non-canonical key(s): {extra_layout}")
+                raw_carrier = str(sval.get("carrier") or "").strip().lower()
+                if raw_carrier == "literal":
+                    errs.append(
+                        f"[{rel_path}] {mid}.{side}:{sname}: bare unparameterized carrier 'Literal' is forbidden; use a concrete runtime carrier (e.g. 'str') with enum_values"
+                    )
     return errs
 
 
@@ -433,10 +433,21 @@ def lint_module_file(path: str) -> List[str]:
         return [f"[{rel_path}] ModuleManifest validation error: {exc}"]
 
     module_low = str(manifest.module or "").strip().lower()
-    is_python_lang = manifest.language_spec is None or str(manifest.language_spec.ast_backend).strip().lower() == "python_ast"
-
     registered_states, state_props_map = _extract_state_decls(data)
-    imported_modules = _load_imported_module_dicts(Path(path), list(manifest.imports or ()))
+    imported_modules = _load_imported_module_dicts(Path(path), list(dict.fromkeys(list(manifest.imports or ()) + list(manifest.depends_on or ()))))
+    eff_ls = manifest.language_spec
+    if eff_ls is None:
+        for imp_raw in imported_modules.values():
+            raw_ls = imp_raw.get("language_spec")
+            if isinstance(raw_ls, dict):
+                eff_ls = raw_ls
+                break
+    eff_backend = (
+        getattr(eff_ls, "ast_backend", None)
+        if not isinstance(eff_ls, dict)
+        else eff_ls.get("ast_backend")
+    )
+    is_python_lang = eff_ls is None or str(eff_backend or "python_ast").strip().lower() == "python_ast"
     imported_by_mod, imported_props_by_mod = _load_imported_typestates(imported_modules)
     all_imported_states: Set[str] = set().union(*imported_by_mod.values()) if imported_by_mod else set()
     type_kind_map = _extract_type_kinds(manifest.types)
@@ -468,7 +479,7 @@ def lint_module_file(path: str) -> List[str]:
                 c_ast = ast.parse(san)
                 if any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in ast.walk(c_ast)):
                     violations.append(f"[{rel_path}] {mid}: morphism code_template contains inline import (declare imports in 'dependencies')")
-                if not is_combinator and module_low != "control_flow":
+                if not is_combinator:
                     if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(c_ast)):
                         violations.append(f"[{rel_path}] {mid}: library morphism code_template defines inline 'def'")
                     if len(c_ast.body) > 2:
@@ -520,8 +531,8 @@ def lint_module_file(path: str) -> List[str]:
             for s_name, slot in slots.items():
                 s_loc = f"[{rel_path}] {mid}.{side_lbl}:{s_name}"
 
-                if slot.layout is not None and not isinstance(slot.layout, LayoutContract):
-                    violations.append(f"{s_loc}: layout must be a LayoutContract instance")
+                if slot.properties is not None and not isinstance(slot.properties, dict):
+                    violations.append(f"{s_loc}: properties must be a dict")
 
                 # Validate primary typestate & accepted_states declarations (own or transitive imports)
                 state_checks = [("typestate", slot.typestate)] + [
@@ -545,8 +556,9 @@ def lint_module_file(path: str) -> List[str]:
 
                 carrier = str(slot.carrier or "").strip()
                 carrier_low = carrier.lower()
-                rank = slot.layout.rank if slot.layout is not None else None
-                is_poly = bool(slot.layout.rank_polymorphic) if slot.layout is not None else False
+                s_props = slot.properties if isinstance(slot.properties, dict) else {}
+                rank = s_props.get("rank")
+                is_poly = bool(slot.property_polymorphic)
 
                 is_coll = (
                     type_kind_map.get(carrier_low) == "collection"
@@ -554,7 +566,7 @@ def lint_module_file(path: str) -> List[str]:
                     or carrier_low in ("list", "sequence")
                 )
                 if is_coll and rank == 0:
-                    violations.append(f"{s_loc}: collection carrier '{carrier}' cannot have layout.rank == 0")
+                    violations.append(f"{s_loc}: collection carrier '{carrier}' cannot have properties.rank == 0")
                 if is_coll and slot.resource_mode == "acquire":
                     violations.append(f"{s_loc}: collection carrier '{carrier}' cannot have resource_mode 'acquire'")
 
@@ -596,7 +608,7 @@ def main() -> int:
 
     module_files = sorted(glob.glob(str(REPO_ROOT / "modules" / "*.json")))
     if args.include_fixtures:
-        fixture_files = sorted(glob.glob(str(REPO_ROOT / "benchmarks" / "fixtures" / "*" / "*.json")))
+        fixture_files = sorted(glob.glob(str(REPO_ROOT / "benchmarks" / "fixtures" / "**" / "*.json"), recursive=True))
         seen = {str(Path(p).resolve()) for p in module_files}
         for fp in fixture_files:
             if str(Path(fp).resolve()) not in seen:

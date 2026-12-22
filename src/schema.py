@@ -1,10 +1,12 @@
 """
-src/schema.py — Canonical pre-alpha module-agnostic STRATA manifest, morphism, slot, and language specification schemas,
+src/schema.py — Canonical STRATA manifest, morphism, slot, and language specification schemas,
 plus single-source structural type/state helpers shared across the unified engine.
 """
 from __future__ import annotations
 
-from typing import Any, Collection, Dict, List, Literal, Optional, Sequence, Set, Tuple, Union
+from enum import IntEnum
+import sys
+from typing import Any, Dict, List, Literal, Optional, Sequence, Set, Tuple, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -13,17 +15,54 @@ TOP_STATES: Tuple[str, ...] = ("", "any", "*", "default", "top", "unregistered",
 UNIVERSAL_TOP_SYMBOLS: Tuple[str, ...] = ("any", "*", "top", "unknown", "generic", "\u22a4")
 DEFAULT_STATE_SYMBOLS: Tuple[str, ...] = TOP_STATES
 UNIVERSAL_BOTTOM_SYMBOLS: Tuple[str, ...] = ("void", "unit", "never", "bottom", "\u22a5")
-
-EXTENT_EFFECT_KINDS: Tuple[str, ...] = ("extent_mutation", "dedup", "schema_removal")
-COMPONENT_CLEAN_EFFECT_KINDS: Tuple[str, ...] = ("clean", "component_transform")
-DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS: Tuple[str, ...] = ("clean", "dedup", "extent_mutation", "schema_removal")
-
-_CONFIG_SLOT_ROLES: Tuple[str, ...] = ("config", "configuration", "literal_parameter", "parameter", "dim_size")
-_LITERAL_CARRIER_BASES: Tuple[str, ...] = ("int", "float", "bool", "str", "tuple")
-_ENFORCED_PRIMITIVE_CARRIER_BASES: Tuple[str, ...] = (
-    "int", "integer", "float", "number", "bool", "boolean", "str", "string", "list", "tuple", "dict"
+VOID_CARRIERS: Tuple[str, ...] = ("void", "unit", "none", "nonetype", "never", "bottom")
+VOID_OR_EMPTY_CARRIERS: Tuple[str, ...] = ("", "void", "unit", "none", "nonetype", "never", "bottom")
+SCALAR_CARRIER_BASES: Tuple[str, ...] = ("int", "integer", "float", "number", "scalar", "bool", "boolean", "str", "string")
+CORE_STDLIB_MODULES: Tuple[str, ...] = tuple(
+    sorted(str(m) for m in getattr(sys, "stdlib_module_names", ()) if not str(m).startswith("_"))
 )
-_NUMERIC_CARRIER_BASES: Tuple[str, ...] = ("int", "integer", "float", "number", "scalar")
+
+
+class EffectGrade(IntEnum):
+    """Universal 4-grade algebraic effect semilattice: PURE < ALLOC < MUTATING < EXTERNAL_IO."""
+
+    PURE = 0
+    ALLOC = 1
+    MUTATING = 2
+    EXTERNAL_IO = 3
+
+
+_EFFECT_GRADE_NAMES: Dict[str, EffectGrade] = {
+    "pure": EffectGrade.PURE,
+    "immutable": EffectGrade.PURE,
+    "combinator": EffectGrade.PURE,
+    "alloc": EffectGrade.ALLOC,
+    "stateful_allocation": EffectGrade.ALLOC,
+    "stateful": EffectGrade.ALLOC,
+    "mutating": EffectGrade.MUTATING,
+    "in_place": EffectGrade.MUTATING,
+    "ambient_state": EffectGrade.MUTATING,
+    "side_effect": EffectGrade.MUTATING,
+    "sink": EffectGrade.MUTATING,
+    "external_io": EffectGrade.EXTERNAL_IO,
+    "io": EffectGrade.EXTERNAL_IO,
+}
+
+
+def parse_effect_grade(raw: Any) -> Optional[EffectGrade]:
+    """Parse canonical effect grade token or integer into `EffectGrade`."""
+    if isinstance(raw, EffectGrade):
+        return raw
+    if isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= 3:
+        return EffectGrade(raw)
+    s = str(raw or "").strip().lower()
+    if not s:
+        return None
+    return _EFFECT_GRADE_NAMES.get(s)
+
+
+_CONFIG_SLOT_ROLES: Tuple[str, ...] = ("config", "configuration", "literal_parameter", "parameter")
+_LITERAL_CARRIER_BASES: Tuple[str, ...] = ("int", "float", "bool", "str", "tuple")
 
 
 def get_attr(obj: Any, key: str, default: Any = None) -> Any:
@@ -83,13 +122,10 @@ def derive_value_class(slot: Any) -> str:
     if enum_vals:
         return "enum"
     role = str(get_attr(slot, "slot_role", None) or "").strip().lower()
-    layout = get_attr(slot, "layout", None)
-    rank = get_attr(layout, "rank", None)
-    dtype = str(get_attr(layout, "dtype", None) or "").strip().lower()
     res_mode = str(get_attr(slot, "resource_mode", "value") or "value").strip().lower()
     if role in _CONFIG_SLOT_ROLES and res_mode == "value":
         carrier = get_attr(slot, "carrier", None)
-        if is_literal_config_carrier(carrier) or (rank == 0 and dtype != "composite_record"):
+        if is_literal_config_carrier(carrier):
             return "literal"
     return "data"
 
@@ -103,43 +139,130 @@ def _looks_like_quantity_text(text: str) -> bool:
     return bool(s) and (s[0].isdigit() or (s[0] == "." and len(s) > 1 and s[1].isdigit()))
 
 
-def _value_compatible_with_slot(val: Any, s_obj: Any) -> bool:
-    """Return True iff Python runtime value `val` is carrier-compatible with `s_obj`."""
-    car = str(get_attr(s_obj, "carrier", None) or "").strip()
-    base = car.split("[", 1)[0].strip().lower()
-    if base in TOP_CARRIERS:
+def _split_top_level_type_args(inner: str) -> List[str]:
+    """Split type parameter list at bracket depth 0."""
+    parts: List[str] = []
+    cur: List[str] = []
+    depth = 0
+    for ch in inner:
+        if ch in ("[", "("):
+            depth += 1
+        elif ch in ("]", ")") and depth > 0:
+            depth -= 1
+        elif ch == "," and depth == 0:
+            item = "".join(cur).strip()
+            if item:
+                parts.append(item)
+            cur = []
+            continue
+        cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _get_backend_helper(backend: Any = None) -> Any:
+    if backend is not None:
+        return backend
+    try:
+        from .language_backend import get_active_language_backend
+    except (ImportError, ValueError):
+        from language_backend import get_active_language_backend
+    return get_active_language_backend()
+
+
+def _parse_carrier_head(car_str: Any) -> str:
+    try:
+        from .type_system import parse_carrier
+    except (ImportError, ValueError):
+        from type_system import parse_carrier
+    return parse_carrier(str(car_str or "")).head
+
+
+def _value_compatible_for_carrier(
+    val: Any,
+    car_str: Any,
+    slot_unit: Any = None,
+    *,
+    lattice: Any = None,
+    backend: Any = None,
+) -> bool:
+    """Return True iff runtime value `val` is compatible with parameterized carrier `car_str`."""
+    car = str(car_str or "").strip()
+    if not car:
         return True
-    if isinstance(val, bool):
-        return base in ("bool", "boolean")
-    if isinstance(val, (int, float)):
-        if base in ("int", "integer"):
-            return isinstance(val, int) or float(val).is_integer()
-        if base == "axis":
-            return isinstance(val, int) or float(val).is_integer()
-        return base in ("float", "number", "scalar")
-    if isinstance(val, str):
-        if base in _NUMERIC_CARRIER_BASES and get_attr(s_obj, "unit", None):
-            return _looks_like_quantity_text(val)
-        return base in ("str", "string", "axis")
-    if isinstance(val, (list, tuple)):
-        return base in ("list", "tuple", "sequence", "array", "ndarray")
-    if isinstance(val, dict):
-        return base in ("dict", "mapping", "object")
-    return True
-
-
-def is_value_compatible_with_slot(val: Any, s_obj: Any) -> bool:
-    """Return True iff Python runtime value `val` is carrier-compatible with slot `s_obj`."""
-    return _value_compatible_with_slot(val, s_obj)
-
-
-def is_value_compatible_with_primitive_carrier(val: Any, s_obj: Any) -> bool:
-    """Enforce Python value compatibility on primitive/container carriers while permitting custom subtypes."""
-    car = str(get_attr(s_obj, "carrier", None) or "").strip()
-    base = car.split("[", 1)[0].strip().lower()
-    if base not in _ENFORCED_PRIMITIVE_CARRIER_BASES:
+    b = _get_backend_helper(backend)
+    head = _parse_carrier_head(car)
+    canon = b.canonical_type_head(head, lattice)
+    if canon in TOP_CARRIERS:
         return True
-    return _value_compatible_with_slot(val, s_obj)
+    if isinstance(val, str) and slot_unit and b._is_numeric_carrier(canon, lattice):
+        return _looks_like_quantity_text(val)
+    allow_lit = b._is_sequence_carrier(canon, lattice)
+    ok, _ = b.coerce_value_to_carrier(val, car, lattice, allow_literal_parse=allow_lit)
+    return ok
+
+
+def _value_compatible_with_slot(
+    val: Any,
+    s_obj: Any,
+    *,
+    lattice: Any = None,
+    backend: Any = None,
+) -> bool:
+    """Return True iff runtime value `val` is carrier-compatible with `s_obj`."""
+    return _value_compatible_for_carrier(
+        val,
+        get_attr(s_obj, "carrier", None),
+        slot_unit=get_attr(s_obj, "unit", None),
+        lattice=lattice,
+        backend=backend,
+    )
+
+
+def is_value_compatible_with_slot(
+    val: Any,
+    s_obj: Any,
+    *,
+    lattice: Any = None,
+    backend: Any = None,
+) -> bool:
+    """Return True iff runtime value `val` is carrier-compatible with slot `s_obj`."""
+    return _value_compatible_with_slot(val, s_obj, lattice=lattice, backend=backend)
+
+
+def is_value_compatible_with_primitive_carrier(
+    val: Any,
+    s_obj: Any,
+    *,
+    lattice: Any = None,
+    backend: Any = None,
+) -> bool:
+    """Enforce runtime compatibility on scalar/collection carriers while permitting opaque handles."""
+    car = str(get_attr(s_obj, "carrier", None) or "").strip()
+    if not car:
+        return True
+    b = _get_backend_helper(backend)
+    head = _parse_carrier_head(car)
+    canon = b.canonical_type_head(head, lattice)
+    is_enforced = False
+    if lattice is not None and getattr(lattice, "type_parents", None):
+        is_enforced = canon not in TOP_CARRIERS and bool(
+            lattice.is_subtype(canon, "scalar") or lattice.is_subtype(canon, "collection")
+        )
+    else:
+        is_enforced = bool(
+            b._is_bool_carrier(canon, lattice)
+            or b._is_numeric_carrier(canon, lattice)
+            or b._is_sequence_carrier(canon, lattice)
+            or b._is_sub_head("str", canon, lattice)
+            or b._is_sub_head("dict", canon, lattice)
+            or canon in ("optional", "union")
+        )
+    if not is_enforced:
+        return True
+    return _value_compatible_with_slot(val, s_obj, lattice=lattice, backend=backend)
 
 
 def align_term_params_to_domain(
@@ -204,11 +327,11 @@ def _unwrap_quoted_enum(ev: Any) -> Any:
 
 def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, Any]:
     """
-    Canonicalize a single candidate scalar against allowed `enum_vals` using:
+    Canonicalize a single candidate scalar against allowed `enum_vals` using exact
+    and lexical case/separator normalization (no fuzzy edit-distance or English plural heuristics):
     1. Exact / unwrapped-quote membership
-    2. Casefolded & singular/plural normalization
-    3. Underscore/hyphen/whitespace-collapsed equality (`pet friendly` -> `pet_friendly`)
-    4. Unambiguous alphanumeric stem match
+    2. Casefolded & separator-normalized (`_`, `-`, whitespace) equality
+    3. Separator-collapsed equality (`pet friendly` -> `pet_friendly`)
     """
     if not enum_vals:
         return True, val
@@ -220,14 +343,6 @@ def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, 
     v_low = v_str.lower()
     v_norm = " ".join(v_low.replace("_", " ").replace("-", " ").split())
     v_variants = {v_low, v_norm}
-    if v_low.endswith("s") and len(v_low) > 2:
-        v_variants.add(v_low[:-1])
-    elif v_low:
-        v_variants.add(v_low + "s")
-    if v_norm.endswith("s") and len(v_norm) > 2:
-        v_variants.add(v_norm[:-1])
-    elif v_norm:
-        v_variants.add(v_norm + "s")
 
     for ev in enum_vals:
         unw = _unwrap_quoted_enum(ev)
@@ -245,15 +360,6 @@ def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, 
             unw = _unwrap_quoted_enum(ev)
             if _collapse_enum_token(str(unw)) == v_col:
                 return True, unw
-    if len(v_norm) >= 4:
-        stem_matches = []
-        for ev in enum_vals:
-            unw = _unwrap_quoted_enum(ev)
-            ev_norm = " ".join(str(unw).strip().lower().replace("_", " ").replace("-", " ").split())
-            if len(ev_norm) >= 4 and (v_norm.startswith(ev_norm) or ev_norm.startswith(v_norm)):
-                stem_matches.append(unw)
-        if len(stem_matches) == 1:
-            return True, stem_matches[0]
     return False, val
 
 
@@ -262,6 +368,8 @@ def validate_enum_slot_value(
     slot_or_enum_vals: Any,
     *,
     carrier: Optional[str] = None,
+    lattice: Any = None,
+    backend: Any = None,
 ) -> Tuple[bool, Any]:
     """
     Single source of truth for scalar and sequence-of-enum validation & canonicalization.
@@ -275,8 +383,14 @@ def validate_enum_slot_value(
         car_raw = str(carrier if carrier is not None else (get_attr(slot_or_enum_vals, "carrier", None) or ""))
     if not enum_vals:
         return True, val
-    car_low = car_raw.strip().lower()
-    is_seq_car = car_low.startswith(("list", "tuple", "sequence", "array", "set"))
+    b = _get_backend_helper(backend)
+    car_head = b.canonical_type_head(_parse_carrier_head(car_raw), lattice)
+    is_seq_car = b._is_sequence_carrier(car_head, lattice)
+    elem_car = ""
+    if is_seq_car and "[" in car_raw and car_raw.endswith("]"):
+        inner_parts = [p.strip() for p in _split_top_level_type_args(car_raw[car_raw.find("[") + 1 : -1]) if p.strip() != "..."]
+        if len(set(inner_parts)) == 1:
+            elem_car = inner_parts[0]
     if isinstance(val, (list, tuple)) and (is_seq_car or isinstance(val, list)):
         if len(val) == 0:
             return False, val
@@ -285,35 +399,61 @@ def validate_enum_slot_value(
             ok_el, canon_el = canonicalize_enum_member(el, enum_vals)
             if not ok_el:
                 return False, val
+            if elem_car:
+                ok_c, coerced_el = b.coerce_value_to_carrier(canon_el, elem_car, lattice)
+                if ok_c:
+                    canon_el = coerced_el
             out_items.append(canon_el)
         return True, (tuple(out_items) if isinstance(val, tuple) else out_items)
     if is_seq_car and isinstance(val, str):
         ok_s, canon_s = canonicalize_enum_member(val, enum_vals)
         if ok_s:
+            if elem_car:
+                ok_c, coerced_s = b.coerce_value_to_carrier(canon_s, elem_car, lattice)
+                if ok_c:
+                    canon_s = coerced_s
             return True, [canon_s]
         return False, val
-    return canonicalize_enum_member(val, enum_vals)
+    ok_res, canon_res = canonicalize_enum_member(val, enum_vals)
+    if ok_res and car_raw:
+        ok_c, coerced_res = b.coerce_value_to_carrier(canon_res, car_raw, lattice)
+        if ok_c:
+            canon_res = coerced_res
+    return ok_res, canon_res
 
 
-def _homogeneous_fixed_tuple_info(car: str) -> Optional[Tuple[int, str]]:
+def _homogeneous_fixed_tuple_info(car: str, *, backend: Any = None, lattice: Any = None) -> Optional[Tuple[int, str]]:
     """Return `(arity, element_base)` when `car` is `tuple[T, T, ...]` with fixed arity >= 2."""
     raw = str(car or "").strip()
     if "[" not in raw or not raw.endswith("]"):
         return None
-    head = raw.split("[", 1)[0].strip().lower()
-    if head != "tuple":
+    b = _get_backend_helper(backend)
+    if b.canonical_type_head(_parse_carrier_head(raw), lattice) != "tuple":
         return None
     inner = raw[raw.find("[") + 1 : -1].strip()
     if not inner or "..." in inner:
         return None
-    parts = [p.strip().lower() for p in inner.split(",") if p.strip()]
-    if len(parts) < 2:
+    parts = [b.canonical_type_head(p, lattice) for p in _split_top_level_type_args(inner) if p.strip()]
+    if len(parts) < 2 or len(set(parts)) != 1:
         return None
-    norm_map = {"integer": "int", "number": "float", "boolean": "bool", "string": "str"}
-    norm_parts = [norm_map.get(p, p) for p in parts]
-    if len(set(norm_parts)) != 1:
+    return len(parts), parts[0]
+
+
+def _homogeneous_variadic_tuple_elem(car: str, *, backend: Any = None, lattice: Any = None) -> Optional[str]:
+    """Return normalized `element_base` when `car` is variadic `tuple[T, ...]`."""
+    raw = str(car or "").strip()
+    if "[" not in raw or not raw.endswith("]"):
         return None
-    return len(norm_parts), norm_parts[0]
+    b = _get_backend_helper(backend)
+    if b.canonical_type_head(_parse_carrier_head(raw), lattice) != "tuple":
+        return None
+    inner = raw[raw.find("[") + 1 : -1].strip()
+    if "..." not in inner:
+        return None
+    parts = [p.strip().lower() for p in _split_top_level_type_args(inner) if p.strip()]
+    if len(parts) != 2 or parts[1] != "...":
+        return None
+    return b.canonical_type_head(parts[0], lattice)
 
 
 def coerce_literal_for_slot(
@@ -321,8 +461,10 @@ def coerce_literal_for_slot(
     s_obj: Any,
     *,
     unit_algebra: Any = None,
+    lattice: Any = None,
+    backend: Any = None,
 ) -> Any:
-    """Perform exact schema-guided literal conversions (unit algebra, JSON list->tuple, isotropic tuple, enum, int<->float)."""
+    """Perform exact schema-guided literal conversions via UnitAlgebra, CarrierLattice, and LanguageBackend."""
     if val is None or s_obj is None:
         return val
     slot_unit = get_attr(s_obj, "unit", None)
@@ -332,68 +474,54 @@ def coerce_literal_for_slot(
             raise ValueError(err_u or f"Unit mismatch for slot expecting '{slot_unit}'")
         val = conv_val
     car = str(get_attr(s_obj, "carrier", None) or "").strip()
-    base = car.split("[", 1)[0].strip().lower()
-    if base == "tuple":
-        fixed_info = _homogeneous_fixed_tuple_info(car)
-        if fixed_info is not None:
-            arity, elem_base = fixed_info
-            scalar_cand = val
-            has_single = False
-            if isinstance(val, (int, float)) and not isinstance(val, bool):
-                has_single = True
-            elif isinstance(val, (list, tuple)) and len(val) == 1:
-                scalar_cand = val[0]
-                has_single = True
-            if has_single:
-                if elem_base == "int" and isinstance(scalar_cand, float) and scalar_cand.is_integer():
-                    scalar_cand = int(scalar_cand)
-                elif elem_base == "float" and isinstance(scalar_cand, int) and not isinstance(scalar_cand, bool):
-                    scalar_cand = float(scalar_cand)
-                return tuple([scalar_cand] * arity)
-        if isinstance(val, list):
-            return tuple(val)
+    b = _get_backend_helper(backend)
+
     enum_vals = get_attr(s_obj, "enum_values", None) or ()
     if enum_vals and derive_value_class(s_obj) == "enum":
-        ok_e, canon_val = validate_enum_slot_value(val, enum_vals, carrier=car)
+        ok_e, canon_val = validate_enum_slot_value(
+            val, enum_vals, carrier=car, lattice=lattice, backend=b
+        )
         if ok_e:
             val = canon_val
-    if base in ("float", "number", "scalar") and isinstance(val, int) and not isinstance(val, bool):
-        return float(val)
-    if base in ("int", "integer"):
-        if isinstance(val, float) and val.is_integer():
-            return int(val)
-        if isinstance(val, str):
-            s_v = val.strip()
-            if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
-                return int(s_v)
-    if base == "axis":
-        if isinstance(val, float) and not isinstance(val, bool) and val.is_integer():
-            return int(val)
-        if isinstance(val, str):
-            s_v = val.strip()
-            if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
-                return int(s_v)
-    elif (
-        isinstance(get_attr(s_obj, "default_value", None), int)
-        and not isinstance(get_attr(s_obj, "default_value", None), bool)
-        and isinstance(val, str)
-    ):
-        s_v = val.strip()
-        if s_v.lstrip("+-").isdigit() and s_v not in ("+", "-"):
-            return int(s_v)
-    return val
+
+    fixed_info = _homogeneous_fixed_tuple_info(car, backend=b, lattice=lattice)
+    var_elem = _homogeneous_variadic_tuple_elem(car, backend=b, lattice=lattice) if fixed_info is None else None
+    iso_arity = get_attr(s_obj, "isotropic_arity", None)
+    arity = (
+        fixed_info[0]
+        if fixed_info is not None
+        else (iso_arity if isinstance(iso_arity, int) and not isinstance(iso_arity, bool) and iso_arity >= 2 else None)
+    )
+    elem_base = fixed_info[1] if fixed_info is not None else var_elem
+    allow_iso = bool(get_attr(s_obj, "isotropic_scalar_broadcast", False))
+    if arity is not None and allow_iso and b.canonical_type_head(_parse_carrier_head(car), lattice) == "tuple":
+        scalar_cand = val
+        has_single = False
+        if b._is_numeric_carrier(b.infer_value_carrier(val), lattice):
+            has_single = True
+        elif isinstance(val, (list, tuple)) and len(val) == 1:
+            scalar_cand = val[0]
+            has_single = True
+        if has_single:
+            if elem_base:
+                ok_s, coerced_s = b.coerce_value_to_carrier(scalar_cand, elem_base, lattice)
+                if ok_s:
+                    scalar_cand = coerced_s
+            return tuple([scalar_cand] * arity)
+
+    ok_c, coerced = b.coerce_value_to_carrier(val, car, lattice, allow_literal_parse=True)
+    return coerced if ok_c else val
 
 
 def is_egress_asset_slot(slot: Any) -> bool:
     """Return True iff an external_asset slot designates a write/output destination path."""
     if derive_value_class(slot) != "external_asset":
         return False
-    role = str(get_attr(slot, "slot_role", None) or "").strip().lower()
-    if role in ("destination", "egress", "output_path", "output_file"):
+    io_dir = str(get_attr(slot, "io_direction", None) or "").strip().lower()
+    if io_dir in ("write", "read_write"):
         return True
-    ts = str(get_attr(slot, "typestate", None) or "").strip().lower()
-    bare_ts = ts.split("::", 1)[-1] if "::" in ts else ts
-    return bare_ts == "destination_path"
+    role = str(get_attr(slot, "slot_role", None) or "").strip().lower()
+    return role in ("destination", "egress")
 
 
 def get_effect_kind(eff: Any) -> str:
@@ -413,9 +541,47 @@ def get_effect_kind(eff: Any) -> str:
     return ""
 
 
-def morphism_has_effect_kind(morphism: Any, kinds: Collection[str]) -> bool:
-    """Return True iff any declared effect on `morphism` has `effect_kind` in `kinds`."""
-    return any(get_effect_kind(e) in kinds for e in (get_attr(morphism, "effects", None) or ()))
+def morphism_effect_grade(
+    morphism: Any,
+    effect_grade_map: Optional[Dict[str, EffectGrade]] = None,
+) -> EffectGrade:
+    """
+    Compute semilattice join (max) of `EffectGrade` across a morphism's `mutation_type`
+    and structured/tagged `effects` against the manifest-declared `effect_grade_map`.
+    """
+    raw_mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
+    grade = parse_effect_grade(raw_mut)
+    if grade is None:
+        grade = EffectGrade.MUTATING if raw_mut else EffectGrade.PURE
+
+    gmap = effect_grade_map or {}
+    for eff in (get_attr(morphism, "effects", None) or ()):
+        eg_raw = (
+            eff.get("effect_grade")
+            if isinstance(eff, dict)
+            else getattr(eff, "effect_grade", None)
+        )
+        eg = parse_effect_grade(eg_raw)
+        if eg is not None:
+            if eg > grade:
+                grade = eg
+            continue
+        ek = get_effect_kind(eff)
+        if ek:
+            mapped = gmap.get(ek)
+            eg_m = parse_effect_grade(mapped) if mapped is not None else EffectGrade.MUTATING
+            if eg_m is None:
+                eg_m = EffectGrade.MUTATING
+            if eg_m > grade:
+                grade = eg_m
+            continue
+        if isinstance(eff, str):
+            tag = eff.strip().lower()
+            if tag and " " not in tag and tag in gmap:
+                eg_t = parse_effect_grade(gmap[tag])
+                if eg_t is not None and eg_t > grade:
+                    grade = eg_t
+    return grade
 
 
 def is_coercion_morphism(morphism: Any) -> bool:
@@ -423,6 +589,15 @@ def is_coercion_morphism(morphism: Any) -> bool:
     if morphism is None:
         return False
     return get_attr(morphism, "coercion_spec", None) is not None
+
+
+class SchemaProbeSpec(BaseModel):
+    """Declarative read-only structural probe binding a FormatSpec to a registered probe kind."""
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    property_name: str
+    delimiter: Optional[str] = None
 
 
 class FormatSpec(BaseModel):
@@ -434,6 +609,7 @@ class FormatSpec(BaseModel):
     parent_format: Optional[str] = None
     extensions: List[str] = Field(default_factory=list)
     mime_types: List[str] = Field(default_factory=list)
+    schema_probe: Optional[SchemaProbeSpec] = None
     description: Optional[str] = None
 
 
@@ -502,6 +678,20 @@ class LanguageSpec(BaseModel):
     literal_formatters: Dict[str, str] = Field(default_factory=dict)
     generic_variance_defaults: Dict[str, List[str]] = Field(default_factory=dict)
     functor_map_templates: Dict[str, str] = Field(default_factory=dict)
+    type_aliases: Dict[str, str] = Field(default_factory=dict)
+    driver: str = "lexical"
+    fence_aliases: List[str] = Field(default_factory=list)
+    syntax_check_cmd: Optional[List[str]] = None
+    run_cmd: Optional[List[str]] = None
+    import_template: str = ""
+    sample_literals: Dict[str, str] = Field(default_factory=dict)
+    lambda_template: str = ""
+    logical_operators: List[str] = Field(default_factory=list)
+    core_value_methods: List[str] = Field(default_factory=list)
+    forbidden_builtins: List[str] = Field(default_factory=list)
+    builtin_return_carriers: Dict[str, str] = Field(default_factory=dict)
+    schema_guard_templates: Dict[str, str] = Field(default_factory=dict)
+    iterable_carriers: List[str] = Field(default_factory=list)
 
 
 class ConditionPredicate(BaseModel):
@@ -516,6 +706,7 @@ class ConditionPredicate(BaseModel):
     target: Optional[str] = None
     description: Optional[str] = None
     effect_kind: Optional[str] = None
+    effect_grade: Optional[Literal["pure", "alloc", "mutating", "external_io"]] = None
     from_port: Optional[str] = None
     variable: Optional[str] = None
     state: Optional[str] = None
@@ -533,17 +724,18 @@ class TypestateDefinition(BaseModel):
     properties: Dict[str, Any] = Field(default_factory=dict)
 
 
-class LayoutContract(BaseModel):
-    """Axis 2: Dimensional, structural, and element-dtype contract."""
+class PropertyLawSpec(BaseModel):
+    """Manifest-declared algebraic unification law for an Axis-2 structural property."""
     model_config = ConfigDict(extra="forbid")
 
-    rank: Optional[Union[int, str]] = None
-    shape: Optional[List[Union[int, str, None]]] = None
-    dtype: Optional[str] = None
-    rank_polymorphic: bool = False
-    channel_count: Optional[int] = None
-    channel_axis: Optional[int] = None
-    length: Optional[Union[int, str]] = None
+    law: Literal["discrete_eq", "indexed_product", "shape", "superset_of", "poset_order"] = "discrete_eq"
+    arity_property: Optional[str] = None
+    order: Optional[Literal["ge", "le"]] = None
+    parents: Dict[str, List[str]] = Field(default_factory=dict)
+    strict_absent: Optional[bool] = None
+    polymorphic_wildcards: List[str] = Field(default_factory=lambda: ["any", "*"])
+    runtime_accessor: Optional[str] = None
+    description: Optional[str] = None
 
 
 class CoercionSpec(BaseModel):
@@ -570,8 +762,8 @@ class PolymorphicPropagationSchema(BaseModel):
     """Axis preservation annotations across polymorphic morphisms."""
     model_config = ConfigDict(extra="forbid")
 
-    preserves_layout: bool = False
-    preserves_dtype: bool = False
+    preserves_properties: bool = False
+    preserved_property_keys: List[str] = Field(default_factory=list)
     preserves_typestate: bool = False
     preserves_semantics: bool = False
     preserves_nominal: bool = False
@@ -605,19 +797,25 @@ class SlotSpec(BaseModel):
     carrier: str
     typestate: str = "any"
     accepted_states: List[str] = Field(default_factory=list)
-    layout: Optional[LayoutContract] = None
+    properties: Dict[str, Any] = Field(default_factory=dict)
+    property_polymorphic: bool = False
     invariants: List[str] = Field(default_factory=list)
     value_class: Literal["data", "literal", "external_asset", "identifier", "enum"] = "data"
-    resource_mode: Literal["value", "acquire", "borrow", "release"] = "value"
+    resource_mode: Literal["value", "acquire", "borrow", "borrow_mut", "release"] = "value"
     required: bool = True
     default_value: Optional[Any] = None
     enum_values: Optional[List[Any]] = None
     description: Optional[str] = None
     slot_role: Optional[str] = None
+    io_direction: Optional[Literal["read", "write", "read_write"]] = None
     module: Optional[str] = None
     unit: Optional[str] = None
     qualifier_tags: List[str] = Field(default_factory=list)
-    schema_meta: Optional[Dict[str, Any]] = None
+    isotropic_scalar_broadcast: bool = False
+    isotropic_arity: Optional[int] = None
+    mutates_property: Optional[str] = None
+    hole_spec: Optional[Dict[str, Any]] = None
+    record_fields: Optional[Dict[str, str]] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -629,6 +827,8 @@ class SlotSpec(BaseModel):
             d["value_class"] = derive_value_class(d)
         if d.get("accepted_states") is None:
             d["accepted_states"] = []
+        if d.get("properties") is None:
+            d["properties"] = {}
         if d.get("invariants") is None:
             d["invariants"] = []
         if d.get("qualifier_tags") is None:
@@ -658,7 +858,8 @@ class SlotSpec(BaseModel):
         ]
         return {
             "carrier": str(self.carrier or "any").strip(),
-            "layout": self.layout.model_dump() if self.layout is not None else None,
+            "properties": dict(self.properties or ()),
+            "property_polymorphic": bool(self.property_polymorphic),
             "typestate": ts,
             "accepted_states": norm_acc,
             "invariants": list(self.invariants or ()),
@@ -667,12 +868,15 @@ class SlotSpec(BaseModel):
             "module": mod,
             "unit": self.unit,
             "qualifier_tags": list(self.qualifier_tags or ()),
-            "schema_meta": dict(self.schema_meta) if isinstance(self.schema_meta, dict) else None,
+            "isotropic_arity": self.isotropic_arity,
+            "mutates_property": self.mutates_property,
+            "hole_spec": dict(self.hole_spec) if isinstance(self.hole_spec, dict) else None,
+            "record_fields": dict(self.record_fields) if isinstance(self.record_fields, dict) else None,
         }
 
 
 class MorphismSpec(BaseModel):
-    """Canonical module-agnostic morphism specification."""
+    """Canonical typed morphism specification."""
     model_config = ConfigDict(extra="forbid")
 
     morphism_id: str
@@ -693,6 +897,8 @@ class MorphismSpec(BaseModel):
     is_context_manager: bool = False
     inverse_of: Optional[str] = None
     is_natural_transformation: bool = False
+    prerequisite_safe: bool = False
+    is_synthetic_fixture: bool = False
 
     @field_validator("code_template", mode="before")
     @classmethod
@@ -739,6 +945,15 @@ class MorphismSpec(BaseModel):
         return next(iter(self.codomain.values()))
 
 
+class TraitInstanceDecl(BaseModel):
+    """Declarative binding asserting a domain carrier implements an algebraic trait."""
+    model_config = ConfigDict(extra="forbid")
+
+    carrier: str
+    trait: str
+    priority: int = 10
+
+
 class ModuleManifest(BaseModel):
     """Canonical single-file STRATA subcategory / module manifest schema."""
     model_config = ConfigDict(extra="forbid")
@@ -748,9 +963,14 @@ class ModuleManifest(BaseModel):
     description: str = ""
     is_core: bool = False
     aliases: List[str] = Field(default_factory=list)
+    depends_on: List[str] = Field(default_factory=list)
     imports: List[str] = Field(default_factory=list)
+    trait_instances: List[TraitInstanceDecl] = Field(default_factory=list)
     types: Dict[str, Any] = Field(default_factory=dict)
     top_types: List[str] = Field(default_factory=list)
+    property_schema: Dict[str, PropertyLawSpec] = Field(default_factory=dict)
+    effect_grades: Dict[str, Literal["pure", "alloc", "mutating", "external_io"]] = Field(default_factory=dict)
+    pure_methods: List[str] = Field(default_factory=list)
     typestates: Optional[TypestateVocabularySchema] = None
     formats: Dict[str, FormatSpec] = Field(default_factory=dict)
     units: Dict[str, UnitSpec] = Field(default_factory=dict)

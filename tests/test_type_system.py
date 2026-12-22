@@ -13,13 +13,14 @@ from type_system import (
     REFINEMENT_UNDECIDED,
     REFINEMENT_UNSAT,
     CarrierLattice,
+    PropertyAlgebra,
     RefinementAlgebra,
     UnitAlgebra,
     UnificationEnv,
     format_carrier,
-    join_shapes,
+    join_indexed_product,
     parse_carrier,
-    unify_shapes,
+    unify_indexed_product,
 )
 
 
@@ -87,10 +88,15 @@ def test_poset_lub_multi_parent_and_unification_env() -> None:
     _, free_u = UnificationEnv().substitute_carrier(parse_carrier("List[U]"))
     assert free_u == {"U"}
 
-    assert unify_shapes(["H", "W", 3], [480, 640, 3]) is True
-    assert unify_shapes(["N", "N"], [3, 4]) is False
-    j_hw = join_shapes([480, 640, 3], [240, 320, 3])
+    assert unify_indexed_product(["H", "W", 3], [480, 640, 3]) is True
+    assert unify_indexed_product(["N", "N"], [3, 4]) is False
+    j_hw = join_indexed_product([480, 640, 3], [240, 320, 3])
     assert j_hw == (None, None, 3)
+
+    from schema import PropertyLawSpec
+    schema_p = {"cols": PropertyLawSpec(law="superset_of")}
+    assert PropertyAlgebra.unify_properties({"cols": ["a", "b"]}, {"cols": ["a"]}, schema_p, None) is True
+    assert PropertyAlgebra.unify_properties({"cols": ["a"]}, {"cols": ["a", "b"]}, schema_p, None) is False
 
 
 def test_cycle_detection_and_namespaced_typestates(compiled_universe) -> None:

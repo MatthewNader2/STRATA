@@ -18,10 +18,11 @@ import argparse
 import ast
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -49,6 +50,11 @@ from benchmarks.evaluators import (  # noqa: E402
     read_proc_mem_mb,
     run_confined_python_script,
 )
+from benchmarks.process_telemetry import (  # noqa: E402
+    ProcessResourceMonitor,
+    compute_run_summary,
+    sanitize_run_tag,
+)
 from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
@@ -71,38 +77,103 @@ def _even_indices(total: int, count: int) -> List[int]:
     return out
 
 
-_DS1000_CALL_CARRIERS: Dict[str, str] = {
-    "DataFrame": "DataFrame",
-    "read_csv": "DataFrame",
-    "read_json": "DataFrame",
-    "read_parquet": "DataFrame",
-    "Series": "Series",
-    "array": "ndarray",
-    "asarray": "ndarray",
-    "zeros": "ndarray",
-    "ones": "ndarray",
-    "empty": "ndarray",
-    "arange": "ndarray",
-    "linspace": "ndarray",
-    "full": "ndarray",
-    "eye": "ndarray",
-    "randn": "ndarray",
-    "rand": "ndarray",
-    "randint": "ndarray",
-    "figure": "Figure",
-    "subplot": "Axes",
-    "gca": "Axes",
-    "LinearSVC": "Estimator",
-    "SVC": "Estimator",
-    "StandardScaler": "Estimator",
-    "MinMaxScaler": "Estimator",
-    "PCA": "Estimator",
-    "KMeans": "Estimator",
-    "LogisticRegression": "Estimator",
-    "RandomForestClassifier": "Estimator",
-    "Ridge": "Estimator",
-    "TfidfVectorizer": "Estimator",
-}
+_UNIVERSE_CALL_CARRIERS_CACHE: Dict[str, Dict[str, str]] = {}
+
+
+def _extract_template_callees(code_template: str) -> List[str]:
+    """Extract top-level RHS call target names from a morphism code_template via AST."""
+    tpl = str(code_template or "").strip()
+    if not tpl:
+        return []
+    masked = re.sub(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", r"__slot_\1__", tpl)
+    try:
+        tree = ast.parse(masked)
+    except SyntaxError:
+        return []
+    callees: List[str] = []
+    for st in tree.body:
+        root: Optional[ast.AST] = None
+        if isinstance(st, ast.Assign):
+            root = st.value
+        elif isinstance(st, ast.AnnAssign):
+            root = st.value
+        elif isinstance(st, ast.Expr):
+            root = st.value
+        elif isinstance(st, ast.Return):
+            root = st.value
+        if isinstance(root, ast.Call):
+            fn = root.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if name:
+                callees.append(name)
+    return callees
+
+
+def _get_universe_call_carriers(modules_dir: Optional[Path] = None) -> Dict[str, str]:
+    """Derive unambiguous callee -> codomain carrier mappings dynamically from module manifests."""
+    mod_dir = Path(modules_dir) if modules_dir is not None else (ROOT_DIR / "modules")
+    key = str(mod_dir.resolve()) if mod_dir.exists() else str(mod_dir)
+    cached = _UNIVERSE_CALL_CARRIERS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    counts: Dict[str, Dict[str, int]] = {}
+    if mod_dir.is_dir():
+        for path in sorted(mod_dir.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            morphisms = data.get("morphisms") if isinstance(data, dict) else None
+            if not isinstance(morphisms, list):
+                continue
+            for m in morphisms:
+                if not isinstance(m, dict):
+                    continue
+                sig = m.get("signature") if isinstance(m.get("signature"), dict) else m
+                cod = sig.get("codomain") if isinstance(sig, dict) else None
+                if isinstance(cod, dict):
+                    cod_list = list(cod.values())
+                elif isinstance(cod, list):
+                    cod_list = cod
+                else:
+                    continue
+                if not cod_list:
+                    continue
+                cod_carriers = [
+                    str(s.get("carrier") or "").strip()
+                    for s in cod_list
+                    if isinstance(s, dict) and str(s.get("carrier") or "").strip()
+                ]
+                if not cod_carriers:
+                    continue
+                out_carrier = (
+                    cod_carriers[0]
+                    if len(cod_carriers) == 1
+                    else f"tuple[{', '.join(cod_carriers)}]"
+                )
+                if out_carrier.lower() == "any":
+                    continue
+                tpls: List[str] = []
+                main_tpl = str(m.get("code_template") or "").strip()
+                if main_tpl:
+                    tpls.append(main_tpl)
+                alt_tpls = m.get("code_templates")
+                if isinstance(alt_tpls, dict):
+                    for alt_v in alt_tpls.values():
+                        alt_s = str(alt_v or "").strip()
+                        if alt_s and alt_s not in tpls:
+                            tpls.append(alt_s)
+                for tpl in tpls:
+                    for callee in _extract_template_callees(tpl):
+                        bucket = counts.setdefault(callee, {})
+                        bucket[out_carrier] = bucket.get(out_carrier, 0) + 1
+    out: Dict[str, str] = {}
+    for callee, carrier_counts in counts.items():
+        ranked = sorted(carrier_counts.items(), key=lambda kv: -kv[1])
+        if len(ranked) == 1 or ranked[0][1] > ranked[1][1]:
+            out[callee] = ranked[0][0]
+    _UNIVERSE_CALL_CARRIERS_CACHE[key] = out
+    return out
 
 
 def _simplify_type_expr(node: ast.AST) -> Optional[str]:
@@ -123,19 +194,35 @@ def _simplify_type_expr(node: ast.AST) -> Optional[str]:
     return None
 
 
-def _infer_ast_rhs_carrier(node: ast.AST) -> Optional[str]:
+def _infer_ast_rhs_carrier(
+    node: ast.AST,
+    env: Optional[Dict[str, str]] = None,
+    *,
+    call_carriers: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    if isinstance(node, ast.Name) and env is not None:
+        c = env.get(node.id)
+        return c if (c and c != "any") else None
+    if isinstance(node, ast.UnaryOp):
+        return _infer_ast_rhs_carrier(node.operand, env, call_carriers=call_carriers)
+    if isinstance(node, ast.BinOp):
+        lc = _infer_ast_rhs_carrier(node.left, env, call_carriers=call_carriers)
+        rc = _infer_ast_rhs_carrier(node.right, env, call_carriers=call_carriers)
+        if lc and rc and lc != rc:
+            from language_backend import get_active_language_backend
+            backend = get_active_language_backend()
+            if backend._is_numeric_carrier(rc) and not backend._is_numeric_carrier(lc):
+                return lc
+            if backend._is_numeric_carrier(lc) and not backend._is_numeric_carrier(rc):
+                return rc
+        return lc or rc
     if isinstance(node, ast.Constant):
-        v = node.value
-        if isinstance(v, bool):
-            return "bool"
-        if isinstance(v, int):
-            return "int"
-        if isinstance(v, float):
-            return "float"
-        if isinstance(v, str):
-            return "str"
+        from language_backend import get_active_language_backend
+        backend = get_active_language_backend()
+        inferred = backend.infer_value_carrier(node.value)
+        return None if inferred == "any" else inferred
     if isinstance(node, ast.List):
-        elem_cs = {_infer_ast_rhs_carrier(el) for el in node.elts}
+        elem_cs = {_infer_ast_rhs_carrier(el, env, call_carriers=call_carriers) for el in node.elts}
         elem_cs.discard(None)
         if len(elem_cs) == 1:
             return f"list[{next(iter(elem_cs))}]"
@@ -147,13 +234,11 @@ def _infer_ast_rhs_carrier(node: ast.AST) -> Optional[str]:
     if isinstance(node, ast.Call):
         fn = node.func
         callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
-        if callee in _DS1000_CALL_CARRIERS:
-            return _DS1000_CALL_CARRIERS[callee]
-        if callee == "subplots":
-            return "tuple[Figure, Axes]"
-        # Method chain on e.g. np.arange(...).reshape(...)
+        cmap = call_carriers if call_carriers is not None else _get_universe_call_carriers()
+        if callee in cmap:
+            return cmap[callee]
         if isinstance(fn, ast.Attribute):
-            return _infer_ast_rhs_carrier(fn.value)
+            return _infer_ast_rhs_carrier(fn.value, env, call_carriers=call_carriers)
     return None
 
 
@@ -206,7 +291,7 @@ def _parse_snippet_tolerant(src: str) -> Optional[ast.Module]:
 
 def extract_ds1000_function_body_spec(prompt: str) -> Tuple[Optional[str], List[str], Dict[str, Any], bool]:
     """
-    Zero-oracle detector for DS-1000 function-body insertion prompts (e.g. `def f(a = example_a, power = 5):\\n ### BEGIN SOLUTION`).
+    Detector for DS-1000 function-body insertion prompts (e.g. `def f(a = example_a, power = 5):\\n ### BEGIN SOLUTION`).
     Returns `(fn_name, fn_params, fn_defaults, is_body_insert)`.
     """
     for raw in _extract_raw_code_spans_from_prompt(str(prompt or "")):
@@ -290,20 +375,17 @@ def format_ds1000_solution_for_context(code: str, prompt: str) -> str:
 
 def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[str, str]:
     """
-    Zero-oracle AST extractor for DS-1000 pre-bound open-context variables (Gamma_0).
-    Inspects ONLY `prompt` `<code>` blocks (and top-level non-function statements in `code_context`
-    only when `prompt` has no `<code>` blocks); NEVER walks harness functions such as
-    `generate_test_case`, `generate_ans`, `test_execution`, or `reference_code`.
+    AST extractor for DS-1000 pre-bound open-context variables (Gamma_0).
+    Inspects ONLY `prompt` `<code>` blocks; NEVER reads or inspects `code_context`.
     """
+    del code_context
     prompt_blocks = _extract_code_blocks_from_prompt(str(prompt or ""))
-    ctx_src = str(code_context or "").strip()
     sources: List[Tuple[str, bool]] = [(blk, True) for blk in prompt_blocks]
-    if not sources and ctx_src:
-        sources.append((ctx_src, False))
 
     fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
     harness_reserved = {"exec_context", "test_input", "expected_result", "ans"}
     gamma0: Dict[str, str] = {}
+    fn_default_aliases: List[Tuple[str, str]] = []
     for src, allow_solve in sources:
         tree = _parse_snippet_tolerant(src)
         if tree is None:
@@ -314,8 +396,18 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
             if allow_solve and isinstance(node, ast.FunctionDef) and (
                 node.name == "solve" or (is_fn_body and fn_name_body and node.name == fn_name_body)
             ):
-                for arg_n in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                pos_a = list(node.args.posonlyargs) + list(node.args.args)
+                kw_a = list(node.args.kwonlyargs)
+                for arg_n in pos_a + kw_a:
                     extra_fn_params.append(arg_n.arg)
+                n_def = len(node.args.defaults)
+                if n_def > 0:
+                    for arg_n, def_n in zip(pos_a[-n_def:], node.args.defaults):
+                        if isinstance(def_n, ast.Name) and def_n.id not in harness_reserved:
+                            fn_default_aliases.append((arg_n.arg, def_n.id))
+                for arg_n, def_n in zip(kw_a, node.args.kw_defaults):
+                    if isinstance(def_n, ast.Name) and def_n.id not in harness_reserved:
+                        fn_default_aliases.append((arg_n.arg, def_n.id))
                 stmts.extend(node.body)
             elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 stmts.append(node)
@@ -328,11 +420,11 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
                     continue
                 car = _simplify_type_expr(st.annotation)
                 if not car and st.value is not None:
-                    car = _infer_ast_rhs_carrier(st.value)
+                    car = _infer_ast_rhs_carrier(st.value, gamma0)
                 if car:
                     gamma0.setdefault(st.target.id, car)
             elif isinstance(st, ast.Assign) and st.value is not None:
-                inferred = _infer_ast_rhs_carrier(st.value)
+                inferred = _infer_ast_rhs_carrier(st.value, gamma0)
                 for tgt in st.targets:
                     if isinstance(tgt, ast.Name):
                         if tgt.id in harness_reserved:
@@ -362,11 +454,16 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
                     t_car = _simplify_type_expr(st.test.comparators[0])
                     if t_car and lhs_n.args[0].id not in harness_reserved:
                         gamma0[lhs_n.args[0].id] = t_car
+    for param_nm, src_fix_nm in fn_default_aliases:
+        if src_fix_nm in gamma0 and (gamma0.get(param_nm, "any") == "any"):
+            gamma0[param_nm] = gamma0[src_fix_nm]
+        if is_fn_body and src_fix_nm in gamma0 and src_fix_nm != param_nm:
+            gamma0.pop(src_fix_nm, None)
     return gamma0
 
 
 def extract_ds1000_target_var(prompt: str) -> Optional[str]:
-    """Zero-oracle extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
+    """Extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
     for raw_ln in str(prompt or "").splitlines():
         s = raw_ln.strip()
         if "# put solution" in s and "=" in s:
@@ -380,10 +477,8 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
     """Upgrade DS-1000 AST-inferred Gamma_0 carriers with observable 1D vector rank/dtype when explicit."""
     from coercion_graph import ObjectSignature
 
-    gamma0 = extract_ds1000_initial_context(code_context, prompt)
+    gamma0 = extract_ds1000_initial_context("", prompt)
     snippets: List[str] = _extract_code_blocks_from_prompt(str(prompt or ""))
-    if not snippets and str(code_context or "").strip():
-        snippets.append(str(code_context or "").strip())
 
     fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
     rank1_vars = set()
@@ -417,10 +512,124 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
     env_out: Dict[str, Any] = {}
     for k, car in gamma0.items():
         if k in rank1_vars and car == "ndarray":
-            env_out[k] = ObjectSignature(carrier="ndarray", rank=1, dtype="float64", rank_polymorphic=False)
+            env_out[k] = ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 1)), property_polymorphic=False)
         else:
             env_out[k] = car
     return env_out
+
+
+_UNSAFE_OR_EXTERNAL_IO_CALLS: Tuple[str, ...] = (
+    "open",
+    "read_csv",
+    "read_json",
+    "read_parquet",
+    "read_excel",
+    "load_dataset",
+    "system",
+    "popen",
+    "urlopen",
+)
+
+
+def extract_ds1000_formal_setup_witness(
+    prompt: str,
+    target_var: Optional[str],
+    *,
+    function_name: Optional[str] = None,
+    function_params: Sequence[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    is_function_body: bool = False,
+) -> Optional[Tuple[str, str]]:
+    """
+    Build a formal crash-freedom `(setup_prefix, post_assert)` witness purely from
+    self-contained `<code>...</code>` setup blocks in `prompt` (never `code_context` or prose).
+    Returns `None` when setup relies on external fixtures (e.g. `load_data()`), file/network I/O,
+    or unparsable stubs.
+    """
+    blocks = _extract_code_blocks_from_prompt(str(prompt or ""))
+    if not blocks:
+        return None
+    raw_lines: List[str] = []
+    for blk in blocks:
+        for ln in blk.splitlines():
+            if "# put solution" in ln or "# return the solution" in ln:
+                continue
+            raw_lines.append(ln)
+    setup_src = "\n".join(raw_lines).strip()
+    if not setup_src:
+        return None
+    try:
+        tree = ast.parse(setup_src)
+    except SyntaxError:
+        return None
+
+    kept_stmts: List[ast.stmt] = []
+    defined_names: Set[str] = set(dir(__builtins__)) if isinstance(__builtins__, dict) else set(dir(__builtins__))
+    for st in tree.body:
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and is_function_body and (
+            not function_name or st.name == function_name
+        ):
+            continue
+        for nd in ast.walk(st):
+            if isinstance(nd, ast.Import):
+                for alias in nd.names:
+                    defined_names.add((alias.asname or alias.name.split(".", 1)[0]).strip())
+            elif isinstance(nd, ast.ImportFrom):
+                for alias in nd.names:
+                    defined_names.add((alias.asname or alias.name).strip())
+            elif isinstance(nd, (ast.Assign, ast.AnnAssign)):
+                targets = nd.targets if isinstance(nd, ast.Assign) else [nd.target]
+                for tgt in targets:
+                    for sub in ast.walk(tgt):
+                        if isinstance(sub, ast.Name):
+                            defined_names.add(sub.id)
+            elif isinstance(nd, ast.FunctionDef):
+                defined_names.add(nd.name)
+        kept_stmts.append(st)
+
+    for st in kept_stmts:
+        for nd in ast.walk(st):
+            if isinstance(nd, ast.Call):
+                fn = nd.func
+                if isinstance(fn, ast.Name):
+                    if fn.id in _UNSAFE_OR_EXTERNAL_IO_CALLS or fn.id not in defined_names:
+                        return None
+                elif isinstance(fn, ast.Attribute) and fn.attr in _UNSAFE_OR_EXTERNAL_IO_CALLS:
+                    return None
+
+    setup_lines: List[str] = []
+    if any(tok in setup_src for tok in ("matplotlib", "plt")):
+        setup_lines.append("import matplotlib\nmatplotlib.use('Agg')")
+    if kept_stmts:
+        setup_lines.append("\n".join(ast.unparse(st) for st in kept_stmts))
+    setup_prefix = "\n".join(ln for ln in setup_lines if ln.strip()).strip()
+    if not setup_prefix:
+        return None
+
+    fn_defs = dict(function_defaults or {})
+    if is_function_body and function_name and function_name.isidentifier():
+        if all(p in fn_defs or p in defined_names for p in function_params):
+            call_args: List[str] = []
+            for p in function_params:
+                if p in fn_defs:
+                    call_args.append(f"{p}={repr(fn_defs[p])}")
+                elif p in defined_names:
+                    call_args.append(f"{p}={p}")
+            post_assert = (
+                f"try:\n"
+                f"    _fn_ref = {function_name}\n"
+                f"except NameError:\n"
+                f"    _fn_ref = None\n"
+                f"if callable(_fn_ref):\n"
+                f"    _fn_ref({', '.join(call_args)})"
+            )
+        else:
+            post_assert = "pass"
+    elif target_var and target_var.isidentifier():
+        post_assert = f"assert {target_var} is not None"
+    else:
+        post_assert = "pass"
+    return setup_prefix, post_assert
 
 
 def load_ds1000_tasks(
@@ -576,33 +785,48 @@ def _run_ds1000_strata(
     hook: LlamaTelemetry,
     out_dir: Path,
 ) -> Path:
-    from config import resolve_profile_spec, settings
+    from config import active_strata_flags_metadata, apply_strata_runtime_flags, resolve_profile_spec, settings
     from profile_adapters import build_strata_pipeline_for_profile, make_embed_fn
     from inference import ModelManager
-    from reranker import LocalReranker
+    from reranker import build_reranker
     from universe_db import ensure_universe_compiled, load_compiled_universe
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
     if args.reranker is not None:
         settings.use_reranker = bool(args.reranker)
+    if getattr(args, "reranker_model", None):
+        settings.reranker_model = str(args.reranker_model)
     if args.seed is not None:
         settings.llm_seed = int(args.seed)
+    apply_strata_runtime_flags(args, settings)
 
     spec = resolve_profile_spec(args.profile)
     use_reranker = bool(spec.uses_reranker and settings.use_reranker)
     rr_tag = ("_rr" if use_reranker else "_norr") if spec.uses_reranker else ""
     rr_disp = (" [RR]" if use_reranker else " [No-RR]") if spec.uses_reranker else ""
     mm = ModelManager.get_instance()
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
-    rr_obj = LocalReranker.get_shared(device="auto") if use_reranker else None
+    with ProcessResourceMonitor() as init_mon:
+        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        rr_obj = (
+            build_reranker(
+                model_name_or_path=settings.reranker_model,
+                device="auto",
+                cascade_model=settings.reranker_cascade_model,
+                cascade_band=settings.reranker_cascade_band,
+            )
+            if use_reranker
+            else None
+        )
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
+    resolved_embedder = mm.embedder_name or args.embedder or None
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"ds1000_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -639,6 +863,7 @@ def _run_ds1000_strata(
         pipe.retriever._ensure_doc_index()
 
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
     try:
         for idx, task in enumerate(tasks, 1):
             hook.reset()
@@ -649,41 +874,53 @@ def _run_ds1000_strata(
             ds_fn_name, ds_fn_params, ds_fn_defs, ds_is_body = extract_ds1000_function_body_spec(
                 task.get("prompt", "")
             )
-            res = pipe.run(
-                task["prompt"],
-                execute=False,
-                initial_env=gamma0 or None,
+            setup_witness = extract_ds1000_formal_setup_witness(
+                task.get("prompt", ""),
+                target_var,
                 function_name=ds_fn_name,
                 function_params=ds_fn_params,
                 function_defaults=ds_fn_defs or None,
-                target_var=target_var,
                 is_function_body=ds_is_body,
-                synthesis_mode="elaboration",
             )
-            raw_code = res.code or ""
-            code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
+            eff_mode = "elaboration" if (spec.uses_llm and str(args.profile).upper() == "E") else "auto"
+            with ProcessResourceMonitor() as task_mon:
+                res = pipe.run(
+                    task["prompt"],
+                    execute=False,
+                    initial_env=gamma0 or None,
+                    function_name=ds_fn_name,
+                    function_params=ds_fn_params,
+                    function_defaults=ds_fn_defs or None,
+                    target_var=target_var,
+                    is_function_body=ds_is_body,
+                    synthesis_mode=eff_mode,
+                    public_spec=setup_witness,
+                )
+                raw_code = res.code or ""
+                code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
 
-            if not res.ok:
-                rk = str(res.refusal_kind or "FAILED")
-                is_oob = rk in {
-                    "OUT_OF_UNIVERSE",
-                    "UNAVAILABLE_DOMAIN",
-                    "UNCOMPOSABLE_TYPES",
-                    "UNDER_SPECIFIED",
-                    "NO_MATCHING_OPERATION",
-                }
-                ev = {
-                    "status": "OUT_OF_BASIS_REFUSAL" if is_oob else rk,
-                    "passed": False,
-                    "acceptable": False,
-                    "refusal_kind": rk,
-                    "detail": str(res.error or rk),
-                }
-            else:
-                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+                if not res.ok:
+                    rk = str(res.refusal_kind or "FAILED")
+                    is_oob = rk in {
+                        "OUT_OF_UNIVERSE",
+                        "UNAVAILABLE_DOMAIN",
+                        "UNCOMPOSABLE_TYPES",
+                        "UNDER_SPECIFIED",
+                        "NO_MATCHING_OPERATION",
+                    }
+                    ev = {
+                        "status": "OUT_OF_BASIS_REFUSAL" if is_oob else rk,
+                        "passed": False,
+                        "acceptable": False,
+                        "refusal_kind": rk,
+                        "detail": str(res.error or rk),
+                    }
+                else:
+                    ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": arm_id,
@@ -703,16 +940,25 @@ def _run_ds1000_strata(
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": dict(getattr(res, "layer_timings_ms", {}) or {}),
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                 }
             )
@@ -721,12 +967,36 @@ def _run_ds1000_strata(
                     f"[DS-1000:STRATA-{spec.code}{rr_disp}] [{idx:02d}/{len(tasks):02d}] "
                     f"{task['id']:<20} -> {ev['status']:<20} | {wall_ms:6.1f} ms"
                 )
+            if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                fail_fast_hit = records[-1]
+                print(
+                    f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                    f"detail={str(ev.get('detail') or '')[:240]}"
+                )
+                if fail_fast_hit.get("code"):
+                    print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                break
     finally:
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_ds1000_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_ds1000_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "profile": spec.code,
+        "embedder": resolved_embedder,
+        "reranker": use_reranker,
+        "reranker_model": getattr(rr_obj, "model_name", None) if use_reranker else None,
+        "flags": active_strata_flags_metadata(settings),
+        "init_ms": init_ms,
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -740,14 +1010,9 @@ def _run_ds1000_strata(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "profile": spec.code,
-                    "reranker": use_reranker,
-                    "init_ms": init_ms,
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -755,6 +1020,12 @@ def _run_ds1000_strata(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -782,31 +1053,35 @@ def _run_ds1000_gguf(
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
 
-    rag_embed_fn = None
-    if context_mode == "rag_skill_md":
-        try:
-            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
-            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
-            raw_emb = make_embed_fn(mm)
-            if raw_emb is not None:
-                vec_cache: Dict[Tuple[str, str], List[float]] = {}
-
-                def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
-                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in vec_cache]
-                    if missing:
-                        vecs = raw_emb(missing, mode=mode)
-                        for txt, vec in zip(missing, vecs):
-                            vec_cache[(mode, txt)] = list(vec)
-                    return [vec_cache[(mode, txt)] for txt in texts]
-
-                rag_embed_fn = _cached_embed
-        except Exception as exc:
-            print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
-
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    with ProcessResourceMonitor() as init_mon:
+        rag_embed_fn = None
+        resolved_embedder = None
+        if context_mode == "rag_skill_md":
+            try:
+                emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+                mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+                resolved_embedder = mm.embedder_name or emb_name
+                raw_emb = make_embed_fn(mm)
+                if raw_emb is not None:
+                    vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                    def _cached_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                        missing = [t for t in dict.fromkeys(texts) if (mode, t) not in vec_cache]
+                        if missing:
+                            vecs = raw_emb(missing, mode=mode)
+                            for txt, vec in zip(missing, vecs):
+                                vec_cache[(mode, txt)] = list(vec)
+                        return [vec_cache[(mode, txt)] for txt in texts]
+
+                    rag_embed_fn = _cached_embed
+            except Exception as exc:
+                print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
+
+        mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -825,25 +1100,27 @@ def _run_ds1000_gguf(
             t0 = time.perf_counter()
             raw_reply = ""
             code = ""
-            try:
-                chat_kw: Dict[str, Any] = {
-                    "messages": messages,
-                    "max_tokens": int(args.max_tokens),
-                    "temperature": float(args.temperature),
-                    "top_p": 0.95,
-                }
-                if args.seed is not None:
-                    chat_kw["seed"] = int(args.seed)
-                resp = mm.llm.create_chat_completion(**chat_kw)
-                msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                raw_reply = str(msg.get("content") or "").strip()
-                code = extract_code_clean(raw_reply)
-                ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
-            except Exception as exc:
-                ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
+            with ProcessResourceMonitor() as task_mon:
+                try:
+                    chat_kw: Dict[str, Any] = {
+                        "messages": messages,
+                        "max_tokens": int(args.max_tokens),
+                        "temperature": float(args.temperature),
+                        "top_p": 0.95,
+                    }
+                    if args.seed is not None:
+                        chat_kw["seed"] = int(args.seed)
+                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    msg = (resp.get("choices") or [{}])[0].get("message") or {}
+                    raw_reply = str(msg.get("content") or "").strip()
+                    code = extract_code_clean(raw_reply)
+                    ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
+                except Exception as exc:
+                    ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": context_mode,
@@ -863,16 +1140,25 @@ def _run_ds1000_gguf(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "certificate_tier": "NONE",
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": {},
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "code": code,
                     "raw_reply_preview": raw_reply[:1200],
                 }
@@ -887,7 +1173,20 @@ def _run_ds1000_gguf(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_ds1000_{args.arm}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_ds1000_{args.arm}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "embedder": resolved_embedder,
+        "init_ms": init_ms,
+        "n_ctx": settings.llm_context_length,
+        "temperature": float(args.temperature),
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -901,14 +1200,9 @@ def _run_ds1000_gguf(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "init_ms": init_ms,
-                    "n_ctx": settings.llm_context_length,
-                    "temperature": float(args.temperature),
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -916,6 +1210,10 @@ def _run_ds1000_gguf(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     return out_path
 
 
@@ -927,6 +1225,12 @@ def main() -> None:
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
+    ap.add_argument(
+        "--reranker-model",
+        type=str,
+        default=None,
+        help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
+    )
     ap.add_argument("--per-lib", type=int, default=10, help="Tasks sampled evenly per library (10 -> N=40)")
     ap.add_argument("--libs", nargs="+", default=list(DEFAULT_LIBS))
     ap.add_argument(
@@ -944,8 +1248,13 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
+    from config import register_strata_runtime_flags
+    register_strata_runtime_flags(ap)
     args = ap.parse_args()
 
     from config import settings
@@ -962,6 +1271,9 @@ def main() -> None:
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
     )
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[DS-1000] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)} ({args.per_lib} x {args.libs})")
 
     hook = LlamaTelemetry()

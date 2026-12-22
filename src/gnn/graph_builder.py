@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -19,12 +19,12 @@ for _p in (str(_PROJECT_ROOT), str(_SRC_DIR)):
         sys.path.insert(0, _p)
 
 from coercion_graph import ObjectSignature, signatures_unify
-from schema import TOP_CARRIERS, TOP_STATES, derive_value_class, get_attr, normalize_typestate
+from schema import TOP_CARRIERS, TOP_STATES, VOID_OR_EMPTY_CARRIERS, derive_value_class, get_attr, normalize_typestate
 from type_system import CarrierLattice
 from universe_db import ensure_universe_compiled, load_compiled_universe
 
 TypeStateKey = Tuple[str, str]
-_VOID_CARRIERS: Set[str] = {"void", "unit", "none", "nonetype", ""}
+_VOID_CARRIERS: Set[str] = set(VOID_OR_EMPTY_CARRIERS)
 _TOP_CARRIERS_LOWER: Set[str] = {str(c).strip().lower() for c in TOP_CARRIERS if str(c or "").strip()}
 _TOP_STATES_LOWER: Set[str] = {"", "any"} | {str(s).strip().lower() for s in TOP_STATES if str(s or "").strip()}
 

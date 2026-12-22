@@ -1,0 +1,756 @@
+{
+  "module": "quasarfleet",
+  "version": "1.0.0",
+  "description": "QuasarFleet optical satellite relay SDK: terminal lifecycle, gimbal alignment, beacon lock, telemetry modulation, checksum verification, downlink export, and terminal stow.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "RelayTerminal": {
+      "parent": "object"
+    },
+    "GimbalRig": {
+      "parent": "object"
+    },
+    "BeaconLock": {
+      "parent": "object"
+    },
+    "TelemetryFrame": {
+      "parent": "object"
+    },
+    "VerifiedPacket": {
+      "parent": "object"
+    },
+    "LegacyRelay": {
+      "parent": "object"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "quasarfleet",
+    "states": [
+      {
+        "name": "quasarfleet::station_id",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Relay station identifier.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::power_budget_mw",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Transponder power budget in mW.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::terminal_open",
+        "parent_state": null,
+        "carrier_type": "RelayTerminal",
+        "description": "Active opened relay terminal handle.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::azimuth_deg",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Gimbal azimuth angle in degrees.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::elevation_deg",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Gimbal elevation angle in degrees.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::gimbal_aligned",
+        "parent_state": null,
+        "carrier_type": "GimbalRig",
+        "description": "Aligned optical gimbal rig.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::wavelength_nm",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Carrier beacon wavelength in nm.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::beacon_locked",
+        "parent_state": null,
+        "carrier_type": "BeaconLock",
+        "description": "Locked optical carrier beacon.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::rate_mbps",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Modulated downlink rate in Mbps.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::coding_scheme",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Forward error correction coding scheme.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::frame_modulated",
+        "parent_state": null,
+        "carrier_type": "TelemetryFrame",
+        "description": "Modulated telemetry downlink frame.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::packet_verified",
+        "parent_state": null,
+        "carrier_type": "VerifiedPacket",
+        "description": "Checksum-verified downlink packet.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::downlink_path",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Destination downlink file path.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::downlink_exported",
+        "parent_state": null,
+        "carrier_type": "str",
+        "description": "Written downlink file path.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::link_margin",
+        "parent_state": null,
+        "carrier_type": "float",
+        "description": "Measured optical transponder margin.",
+        "properties": {}
+      },
+      {
+        "name": "quasarfleet::legacy_relay",
+        "parent_state": null,
+        "carrier_type": "LegacyRelay",
+        "description": "Deprecated v1.x relay handle.",
+        "properties": {}
+      }
+    ],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": [
+      "downlink_exported"
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "QUASARFLEET_OPEN_RELAY_TERMINAL",
+      "module_name": "quasarfleet",
+      "docstring": "Opens and acquires an optical RelayTerminal handle for station_id with power_budget_mw.",
+      "code_template": "{terminal} = quasarfleet.open_relay_terminal(station_id={station_id}, power_budget_mw={power_budget_mw})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "station_id": {
+          "carrier": "str",
+          "typestate": "quasarfleet::station_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Relay station ID.",
+          "slot_role": "config"
+        },
+        "power_budget_mw": {
+          "carrier": "float",
+          "typestate": "quasarfleet::power_budget_mw",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 250.0,
+          "description": "Power budget in mW.",
+          "slot_role": "config",
+          "unit": "mW"
+        }
+      },
+      "codomain": {
+        "terminal": {
+          "carrier": "RelayTerminal",
+          "typestate": "quasarfleet::terminal_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Opened RelayTerminal handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "station_id",
+      "primary_codomain_slot": "terminal",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_ALIGN_GIMBAL",
+      "module_name": "quasarfleet",
+      "docstring": "Aligns the optical gimbal on a borrowed RelayTerminal at azimuth_deg and elevation_deg.",
+      "code_template": "{gimbal} = quasarfleet.align_gimbal({terminal}, azimuth_deg={azimuth_deg}, elevation_deg={elevation_deg})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "terminal": {
+          "carrier": "RelayTerminal",
+          "typestate": "quasarfleet::terminal_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Opened RelayTerminal handle.",
+          "slot_role": "data_input"
+        },
+        "azimuth_deg": {
+          "carrier": "float",
+          "typestate": "quasarfleet::azimuth_deg",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "ge:-180",
+            "le:180"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.0,
+          "description": "Gimbal azimuth in degrees.",
+          "slot_role": "config",
+          "unit": "deg"
+        },
+        "elevation_deg": {
+          "carrier": "float",
+          "typestate": "quasarfleet::elevation_deg",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "ge:0",
+            "le:90"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 45.0,
+          "description": "Gimbal elevation in degrees.",
+          "slot_role": "config",
+          "unit": "deg"
+        }
+      },
+      "codomain": {
+        "gimbal": {
+          "carrier": "GimbalRig",
+          "typestate": "quasarfleet::gimbal_aligned",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Aligned GimbalRig handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "terminal",
+      "primary_codomain_slot": "gimbal",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_LOCK_BEACON",
+      "module_name": "quasarfleet",
+      "docstring": "Locks optical carrier beacon at wavelength_nm using an aligned GimbalRig.",
+      "code_template": "{lock} = quasarfleet.lock_beacon({gimbal}, wavelength_nm={wavelength_nm})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "gimbal": {
+          "carrier": "GimbalRig",
+          "typestate": "quasarfleet::gimbal_aligned",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Aligned GimbalRig handle.",
+          "slot_role": "data_input"
+        },
+        "wavelength_nm": {
+          "carrier": "float",
+          "typestate": "quasarfleet::wavelength_nm",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1550.0,
+          "description": "Optical carrier wavelength in nm.",
+          "slot_role": "config",
+          "unit": "nm"
+        }
+      },
+      "codomain": {
+        "lock": {
+          "carrier": "BeaconLock",
+          "typestate": "quasarfleet::beacon_locked",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Locked BeaconLock handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "gimbal",
+      "primary_codomain_slot": "lock",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "prerequisite_safe": true
+    },
+    {
+      "morphism_id": "QUASARFLEET_MODULATE_TELEMETRY",
+      "module_name": "quasarfleet",
+      "docstring": "Modulates a telemetry downlink frame over BeaconLock at rate_mbps using FEC coding.",
+      "code_template": "{frame} = quasarfleet.modulate_telemetry({lock}, rate_mbps={rate_mbps}, coding={coding})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "lock": {
+          "carrier": "BeaconLock",
+          "typestate": "quasarfleet::beacon_locked",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Locked BeaconLock handle.",
+          "slot_role": "data_input"
+        },
+        "rate_mbps": {
+          "carrier": "float",
+          "typestate": "quasarfleet::rate_mbps",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "gt:0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 120.0,
+          "description": "Downlink rate in Mbps.",
+          "slot_role": "config",
+          "unit": "Mbps"
+        },
+        "coding": {
+          "carrier": "str",
+          "typestate": "quasarfleet::coding_scheme",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "ldpc",
+          "enum_values": [
+            "ldpc",
+            "turbo",
+            "polar"
+          ],
+          "description": "FEC coding mode.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "frame": {
+          "carrier": "TelemetryFrame",
+          "typestate": "quasarfleet::frame_modulated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Modulated TelemetryFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "lock",
+      "primary_codomain_slot": "frame",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_VERIFY_CHECKSUM",
+      "module_name": "quasarfleet",
+      "docstring": "Verifies FEC frame checksum on TelemetryFrame and produces VerifiedPacket.",
+      "code_template": "{packet} = quasarfleet.verify_checksum({frame})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "frame": {
+          "carrier": "TelemetryFrame",
+          "typestate": "quasarfleet::frame_modulated",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Modulated TelemetryFrame.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "packet": {
+          "carrier": "VerifiedPacket",
+          "typestate": "quasarfleet::packet_verified",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "VerifiedPacket payload.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "frame",
+      "primary_codomain_slot": "packet",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "prerequisite_safe": true
+    },
+    {
+      "morphism_id": "QUASARFLEET_EXPORT_DOWNLINK",
+      "module_name": "quasarfleet",
+      "docstring": "Writes a VerifiedPacket to destination out_path and returns written path.",
+      "code_template": "{out_file} = quasarfleet.export_downlink({packet}, out_path={out_path})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "packet": {
+          "carrier": "VerifiedPacket",
+          "typestate": "quasarfleet::packet_verified",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "VerifiedPacket payload.",
+          "slot_role": "data_input"
+        },
+        "out_path": {
+          "carrier": "str",
+          "typestate": "quasarfleet::downlink_path",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "external_asset",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Destination downlink path.",
+          "slot_role": "destination"
+        }
+      },
+      "codomain": {
+        "out_file": {
+          "carrier": "str",
+          "typestate": "quasarfleet::downlink_exported",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Written downlink file path.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "packet",
+      "primary_codomain_slot": "out_file",
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_STOW_TERMINAL",
+      "module_name": "quasarfleet",
+      "docstring": "Stows and releases an open RelayTerminal handle.",
+      "code_template": "quasarfleet.stow_terminal({terminal})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "terminal": {
+          "carrier": "RelayTerminal",
+          "typestate": "quasarfleet::terminal_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Active RelayTerminal handle to release.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "terminal",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "io",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_PING_TELEMETRY",
+      "module_name": "quasarfleet",
+      "docstring": "Reads instantaneous optical transponder link margin from an active RelayTerminal.",
+      "code_template": "{margin} = quasarfleet.ping_telemetry({terminal})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "terminal": {
+          "carrier": "RelayTerminal",
+          "typestate": "quasarfleet::terminal_open",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Active RelayTerminal handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "margin": {
+          "carrier": "float",
+          "typestate": "quasarfleet::link_margin",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Link margin in mW.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "terminal",
+      "primary_codomain_slot": "margin",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "QUASARFLEET_LEGACY_DUMP_LINK",
+      "module_name": "quasarfleet",
+      "docstring": "DEPRECATED v1.x helper returning LegacyRelay incompatible with align_gimbal.",
+      "code_template": "{legacy} = quasarfleet.legacy_dump_link(station_id={station_id})",
+      "code_templates": {},
+      "dependencies": [
+        "import quasarfleet"
+      ],
+      "domain": {
+        "station_id": {
+          "carrier": "str",
+          "typestate": "quasarfleet::station_id",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "string"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Relay station ID.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "legacy": {
+          "carrier": "LegacyRelay",
+          "typestate": "quasarfleet::legacy_relay",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deprecated LegacyRelay handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "station_id",
+      "primary_codomain_slot": "legacy",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
+  ],
+  "units": {
+    "Mbps": {
+      "symbol": "Mbps",
+      "dimension": "data_rate",
+      "scale_to_base": 1.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "mbps"
+      ],
+      "description": "Megabits per second."
+    },
+    "Gbps": {
+      "symbol": "Gbps",
+      "dimension": "data_rate",
+      "scale_to_base": 1000.0,
+      "offset_to_base": 0.0,
+      "aliases": [
+        "gbps"
+      ],
+      "description": "Gigabits per second."
+    }
+  },
+  "depends_on": [
+    "python_core"
+  ]
+}

@@ -529,15 +529,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::fernet_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -549,7 +545,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -566,15 +562,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::fernet_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -588,15 +580,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -609,7 +596,8 @@
       "primary_codomain_slot": "cipher",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_FERNET_ENCRYPT",
@@ -625,15 +613,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -645,15 +628,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -667,15 +646,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -704,15 +679,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -724,15 +694,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -746,15 +712,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -783,15 +745,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -803,15 +760,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -823,15 +776,11 @@
           "carrier": "int",
           "typestate": "cryptography::timestamp",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -845,15 +794,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -882,15 +827,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -902,15 +842,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -924,15 +860,11 @@
           "carrier": "int",
           "typestate": "cryptography::timestamp",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -961,15 +893,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -981,15 +908,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1001,15 +924,11 @@
           "carrier": "int",
           "typestate": "cryptography::seconds",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1021,15 +940,11 @@
           "carrier": "int",
           "typestate": "cryptography::timestamp",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1043,15 +958,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1080,17 +991,14 @@
           "carrier": "list",
           "typestate": "cryptography::cipher_collection",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
             "shape": [
               "N"
             ],
-            "dtype": "composite_record",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "composite_record"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1104,15 +1012,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::multi_fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1141,15 +1044,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::multi_fernet_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1161,15 +1059,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1183,15 +1077,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1221,15 +1111,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::sha256_state",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1241,7 +1126,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "hasher",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1259,15 +1144,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::sha512_state",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1279,7 +1159,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "hasher",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1297,15 +1177,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::sha3_256_state",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1317,7 +1192,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "hasher",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1335,15 +1210,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::blake2b_state",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1355,7 +1225,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "hasher",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1373,15 +1243,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::md5_state",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1393,7 +1258,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "hasher",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1410,15 +1275,10 @@
           "carrier": "hasher",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1430,15 +1290,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1452,15 +1308,10 @@
           "carrier": "hasher",
           "typestate": "cryptography::updated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1489,15 +1340,10 @@
           "carrier": "hasher",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1511,15 +1357,11 @@
           "carrier": "hash_digest",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1548,15 +1390,10 @@
           "carrier": "hasher",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1570,15 +1407,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1607,15 +1440,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1629,15 +1458,11 @@
           "carrier": "hash_digest",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1666,15 +1491,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1688,15 +1509,11 @@
           "carrier": "hash_digest",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "float64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1725,15 +1542,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1747,15 +1560,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1784,15 +1593,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1806,15 +1611,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1847,15 +1648,11 @@
             "key_bytes",
             "derived_bytes"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1867,15 +1664,11 @@
           "carrier": "str",
           "typestate": "cryptography::algorithm_name",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -1889,15 +1682,10 @@
           "carrier": "hmac_signer",
           "typestate": "cryptography::initialized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1910,7 +1698,8 @@
       "primary_codomain_slot": "hmac_signer",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_HMAC_UPDATE",
@@ -1926,15 +1715,10 @@
           "carrier": "hmac_signer",
           "typestate": "cryptography::initialized",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -1946,15 +1730,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -1968,15 +1748,10 @@
           "carrier": "hmac_signer",
           "typestate": "cryptography::updated",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2005,15 +1780,10 @@
           "carrier": "hmac_signer",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2027,15 +1797,11 @@
           "carrier": "signature",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2064,15 +1830,10 @@
           "carrier": "hmac_signer",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2086,15 +1847,11 @@
           "carrier": "signature",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2123,15 +1880,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::digest_or_tag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2143,15 +1896,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::digest_or_tag",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2165,15 +1914,11 @@
           "carrier": "bool",
           "typestate": "cryptography::comparison_result",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2202,15 +1947,11 @@
           "carrier": "int",
           "typestate": "cryptography::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2225,15 +1966,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::random_entropy",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2245,7 +1982,7 @@
       "primary_domain_slot": "n_bytes",
       "primary_codomain_slot": "random_bytes",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -2262,15 +1999,11 @@
           "carrier": "int",
           "typestate": "cryptography::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2284,15 +2017,11 @@
           "carrier": "str",
           "typestate": "cryptography::hex_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2321,15 +2050,11 @@
           "carrier": "int",
           "typestate": "cryptography::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2343,15 +2068,11 @@
           "carrier": "str",
           "typestate": "cryptography::urlsafe_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2381,15 +2102,11 @@
           "carrier": "salt",
           "typestate": "cryptography::salt_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2401,15 +2118,11 @@
           "carrier": "int",
           "typestate": "cryptography::key_length",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2421,15 +2134,11 @@
           "carrier": "int",
           "typestate": "cryptography::iteration_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2443,15 +2152,10 @@
           "carrier": "object",
           "typestate": "cryptography::pbkdf2_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2464,7 +2168,8 @@
       "primary_codomain_slot": "kdf",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_PBKDF2_DERIVE",
@@ -2480,15 +2185,10 @@
           "carrier": "object",
           "typestate": "cryptography::pbkdf2_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2500,15 +2200,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::password_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2522,15 +2218,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::derived_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2559,15 +2251,10 @@
           "carrier": "object",
           "typestate": "cryptography::pbkdf2_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2579,15 +2266,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::password_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2599,15 +2282,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::derived_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2621,15 +2300,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verification_status",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2659,15 +2334,11 @@
           "carrier": "salt",
           "typestate": "cryptography::salt_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2679,15 +2350,11 @@
           "carrier": "int",
           "typestate": "cryptography::key_length",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2699,15 +2366,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::context_info",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -2721,15 +2384,10 @@
           "carrier": "object",
           "typestate": "cryptography::hkdf_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2742,7 +2400,8 @@
       "primary_codomain_slot": "hkdf",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_HKDF_DERIVE",
@@ -2758,15 +2417,10 @@
           "carrier": "object",
           "typestate": "cryptography::hkdf_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2778,15 +2432,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::input_key_material",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2800,15 +2450,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::derived_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2837,15 +2483,10 @@
           "carrier": "object",
           "typestate": "cryptography::hkdf_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -2857,15 +2498,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::input_key_material",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2877,15 +2514,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::derived_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2899,15 +2532,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verification_status",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2936,15 +2565,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::byte_buffer",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2958,15 +2583,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::base64_encoded",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -2995,15 +2616,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::base64_encoded",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3017,15 +2634,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3054,15 +2667,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::byte_buffer",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3076,15 +2685,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::urlsafe_base64_encoded",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3113,15 +2718,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::urlsafe_base64_encoded",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3135,15 +2736,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3170,15 +2767,11 @@
           "carrier": "str",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3192,15 +2785,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3227,15 +2816,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::byte_buffer",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3249,15 +2834,11 @@
           "carrier": "str",
           "typestate": "cryptography::hex_string",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3286,15 +2867,11 @@
           "carrier": "int",
           "typestate": "cryptography::byte_count",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3308,15 +2885,11 @@
           "carrier": "salt",
           "typestate": "cryptography::salt_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3345,15 +2918,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::password_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3365,15 +2934,11 @@
           "carrier": "salt",
           "typestate": "cryptography::salt_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3385,15 +2950,11 @@
           "carrier": "int",
           "typestate": "cryptography::cpu_cost",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3405,15 +2966,11 @@
           "carrier": "int",
           "typestate": "cryptography::block_size",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3425,15 +2982,11 @@
           "carrier": "int",
           "typestate": "cryptography::parallelization",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3445,15 +2998,11 @@
           "carrier": "int",
           "typestate": "cryptography::memory_limit",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3465,15 +3014,11 @@
           "carrier": "int",
           "typestate": "cryptography::key_length",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -3487,15 +3032,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::derived_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3522,15 +3063,11 @@
           "carrier": "secret_key",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3542,15 +3079,11 @@
           "carrier": "File[key_file]",
           "typestate": "cryptography::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3564,15 +3097,11 @@
           "carrier": "File[key_file]",
           "typestate": "cryptography::written",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3599,15 +3128,11 @@
           "carrier": "File[key_file]",
           "typestate": "cryptography::source_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3621,15 +3146,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3661,15 +3182,11 @@
             "base64_encoded",
             "python_core::raw_bytes"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3681,15 +3198,11 @@
           "carrier": "File[ciphertext_file]",
           "typestate": "cryptography::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3703,15 +3216,11 @@
           "carrier": "File[ciphertext_file]",
           "typestate": "cryptography::written",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3738,15 +3247,11 @@
           "carrier": "File[ciphertext_file]",
           "typestate": "cryptography::source_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3760,15 +3265,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::encrypted_token",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3795,15 +3296,11 @@
           "carrier": "File[any]",
           "typestate": "cryptography::source_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -3817,15 +3314,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::byte_buffer",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 1,
-            "shape": null,
-            "dtype": "uint8",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "uint8"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3852,15 +3345,11 @@
           "carrier": "bool",
           "typestate": "cryptography::comparison_result",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3874,15 +3363,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3912,15 +3397,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::aes_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3932,7 +3413,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -3949,15 +3430,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::aes_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3971,15 +3448,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::aesgcm_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -3992,7 +3464,8 @@
       "primary_codomain_slot": "cipher",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_AESGCM_ENCRYPT",
@@ -4008,15 +3481,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::aesgcm_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4030,15 +3498,11 @@
           "accepted_states": [
             "random_entropy"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4050,15 +3514,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4070,15 +3530,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::aad_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4093,15 +3549,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::authenticated_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4130,15 +3582,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::aesgcm_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4152,15 +3599,11 @@
           "accepted_states": [
             "random_entropy"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4172,15 +3615,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::authenticated_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4192,15 +3631,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::aad_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4215,15 +3650,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4253,15 +3684,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::chacha_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4273,7 +3700,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": "key",
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -4290,15 +3717,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::chacha_key_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4312,15 +3735,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::chacha_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4333,7 +3751,8 @@
       "primary_codomain_slot": "cipher",
       "effects": [],
       "mutation_type": "pure",
-      "is_context_manager": false
+      "is_context_manager": false,
+      "prerequisite_safe": true
     },
     {
       "morphism_id": "CRYPTO_CHACHA20_ENCRYPT",
@@ -4349,15 +3768,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::chacha_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4371,15 +3785,11 @@
           "accepted_states": [
             "random_entropy"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4391,15 +3801,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4411,15 +3817,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::aad_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4434,15 +3836,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::authenticated_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4471,15 +3869,10 @@
           "carrier": "cipher",
           "typestate": "cryptography::chacha_instance",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4493,15 +3886,11 @@
           "accepted_states": [
             "random_entropy"
           ],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4513,15 +3902,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::authenticated_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4533,15 +3918,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::aad_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4556,15 +3937,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4593,15 +3970,11 @@
           "carrier": "int",
           "typestate": "cryptography::bit_size",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "int64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "int64"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "literal",
           "resource_mode": "value",
@@ -4615,15 +3988,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4652,15 +4020,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4674,15 +4037,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4712,15 +4070,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4732,15 +4085,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4754,15 +4103,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::rsa_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4792,15 +4137,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4812,15 +4152,11 @@
           "carrier": "ciphertext",
           "typestate": "cryptography::rsa_ciphertext",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4834,15 +4170,11 @@
           "carrier": "plaintext",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4872,15 +4204,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4892,15 +4219,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4914,15 +4237,11 @@
           "carrier": "signature",
           "typestate": "cryptography::rsa_pss_signature",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4952,15 +4271,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -4972,15 +4286,11 @@
           "carrier": "signature",
           "typestate": "cryptography::rsa_pss_signature",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -4992,15 +4302,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5014,15 +4320,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verification_status",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5051,15 +4353,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5073,15 +4370,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::pem_encoded_private",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5110,15 +4403,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5132,15 +4420,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::pem_encoded_public",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5169,15 +4453,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::pem_encoded_private",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5191,15 +4471,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5228,15 +4503,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::pem_encoded_public",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5250,15 +4521,10 @@
           "carrier": "object",
           "typestate": "cryptography::rsa_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5288,15 +4554,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5325,15 +4586,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5347,15 +4603,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5384,15 +4635,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5404,15 +4650,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5426,15 +4668,11 @@
           "carrier": "signature",
           "typestate": "cryptography::ed25519_signature",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5463,15 +4701,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5483,15 +4716,11 @@
           "carrier": "signature",
           "typestate": "cryptography::ed25519_signature",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5503,15 +4732,11 @@
           "carrier": "bytes",
           "typestate": "python_core::raw_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5525,15 +4750,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verification_status",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5562,15 +4783,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5584,15 +4800,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::raw_ed25519_seed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5621,15 +4833,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5643,15 +4850,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::raw_ed25519_pub",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5680,15 +4883,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::raw_ed25519_seed",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5702,15 +4901,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5739,15 +4933,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::raw_ed25519_pub",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5761,15 +4951,10 @@
           "carrier": "object",
           "typestate": "cryptography::ed25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5799,15 +4984,10 @@
           "carrier": "object",
           "typestate": "cryptography::x25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5836,15 +5016,10 @@
           "carrier": "object",
           "typestate": "cryptography::x25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5858,15 +5033,10 @@
           "carrier": "object",
           "typestate": "cryptography::x25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5895,15 +5065,10 @@
           "carrier": "object",
           "typestate": "cryptography::x25519_private_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5915,15 +5080,10 @@
           "carrier": "object",
           "typestate": "cryptography::x25519_public_key",
           "accepted_states": [],
-          "layout": {
-            "rank": null,
-            "shape": null,
-            "dtype": "opaque",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+          "properties": {
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "borrow",
@@ -5937,15 +5097,11 @@
           "carrier": "secret_key",
           "typestate": "cryptography::shared_secret_bytes",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5972,15 +5128,11 @@
           "carrier": "signature",
           "typestate": "any",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -5992,15 +5144,11 @@
           "carrier": "File[sig_file]",
           "typestate": "cryptography::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6014,15 +5162,11 @@
           "carrier": "File[sig_file]",
           "typestate": "cryptography::written",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6049,15 +5193,11 @@
           "carrier": "bytes",
           "typestate": "cryptography::pem_encoded",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "float64",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "opaque"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6069,15 +5209,11 @@
           "carrier": "File[pem_file]",
           "typestate": "cryptography::destination_path",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6091,15 +5227,11 @@
           "carrier": "File[pem_file]",
           "typestate": "cryptography::written",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "string",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "string"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "external_asset",
           "resource_mode": "value",
@@ -6126,15 +5258,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verification_status",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6148,15 +5276,11 @@
           "carrier": "bool",
           "typestate": "cryptography::verified",
           "accepted_states": [],
-          "layout": {
+          "properties": {
             "rank": 0,
-            "shape": null,
-            "dtype": "bool",
-            "rank_polymorphic": false,
-            "channel_count": null,
-            "channel_axis": null,
-            "length": null
+            "dtype": "bool"
           },
+          "property_polymorphic": false,
           "invariants": [],
           "value_class": "data",
           "resource_mode": "value",
@@ -6226,5 +5350,8 @@
   },
   "aliases": [
     "crypto"
+  ],
+  "depends_on": [
+    "python_core"
   ]
 }

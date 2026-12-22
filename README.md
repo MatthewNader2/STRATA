@@ -23,9 +23,9 @@ Every [`MorphismSpec`](src/schema.py) declares a 5-axis [`SlotSpec`](src/schema.
 2. **Strict Symbolic Layouts ($\rho$):** Explicit distinction between `rank_polymorphic=True` and unconstrained `rank=None`, plus non-linear symbolic shape unification.
 3. **Qualified Typestates, Groupoid Core & Linear/Ambient Lifetimes ($(\sigma, \mu)$):** Module-namespaced typestate DAGs, Groupoid Core $\mathrm{Iso}(\mathcal{C})$ algebraic round-trip cancellation, Unit codomains (`{}`) for pure sinks, `acquire` / `borrow` / `release` handle tracking (`BorrowDAG`), and global singleton `AmbientEffectSpec` capabilities.
 4. **Tri-Valued Refinements & Unit Algebra ($\varphi$):** Decidable interval/parity/enum/qualifier checking returning `(SAT | UNSAT | UNDECIDED)`, compile-time $\bot$ rejection, and scalar unit conversion (`UnitAlgebra`).
-5. **Benton's LNL Adjunction $F \dashv G$ & Language-Agnostic Lowering:** Open-context $\Gamma_0$ seeding and Closed-Monoidal `LambdaTerm` synthesis backed purely by declarative `LanguageSpec` manifests (verified across Python, Rust `rustc`, and HTML5 without touching `src/`).
+5. **LNL-Inspired Two-Layer Realization & Language-Agnostic Lowering:** Open-context $\Gamma_0$ seeding and Two-Tier Gradual Verification (`CERTIFIED_SMC` closed-world SMC composition + `BOUNDARY_VERIFIED` bidirectional elaboration) backed purely by declarative `LanguageSpec` manifests (verified across Python, Rust `rustc`, and HTML5 without touching `src/`).
 
-The synthesis kernel (`src/`) contains zero hardcoded domain, library, or model names (enforced statically by [`scripts/check_static.py`](scripts/check_static.py)). It compiles the `15` default manifests (`1,037` typed morphisms, `22` verified cross-domain coercions) — `18` total manifests (`1,072` morphisms, `3,663` strict 5-axis slots) including `3` blind SDK test fixtures — into `modules/universe.db` (SQLite schema v`7`), uses metadata-selected asymmetric retrieval (`jina-embeddings-v5-text-nano` + `jina-reranker-v3.5` + calibrated $H_\varnothing$ / corpus-IDF lexical gating), a two-stage closed-loop GBNF frontend (`IntentDecomposer` + `SchemaGroundedBinder`), and executes verified derivations inside `GEVRSandbox`.
+The synthesis kernel (`src/`) contains zero hardcoded domain, library, model names, English word sets, or magic GraphRAG score bonuses (enforced statically by [`scripts/check_static.py`](scripts/check_static.py)). It compiles the `15` default manifests (`1,284` typed morphisms, `221` carrier edges, `742` typestates) — `20` total manifests (`1,336` morphisms, `4,552` strict 5-axis slots, `26` coercions) including `5` blind SDK test fixtures (`cryopulse`, `aetheris`, `helioflux`, plus held-out `quasarfleet` and `bioreactorx`) — into `modules/universe.db` (SQLite schema v`7`), uses metadata-selected asymmetric retrieval (`jina-embeddings-v5-text-nano` + `jina-reranker-v3.5` + DAG-wide $\text{Hom}_{\mathcal{C}_{\text{coerce}}}$ feasibility + universe split-conformal $H_\varnothing$ gating at `alpha=0.05`), deterministic `llm_temperature=0.0`, a two-stage closed-loop GBNF frontend (`IntentDecomposer` + `SchemaGroundedBinder` with boolean evidence-span provenance), and executes verified derivations inside `GEVRSandbox`.
 
 ```mermaid
 flowchart LR
@@ -40,29 +40,28 @@ flowchart LR
 
 ## Scope & Known Limitations (Peer-Review Summary)
 
-STRATA is an explicit **closed-world algebraic synthesizer**, not a drop-in unconstrained Python autocomplete engine:
+STRATA unifies closed-world proof-carrying synthesis (**Tier 1: `CERTIFIED_SMC`**) with open-world type-checked bidirectional elaboration (**Tier 2: `BOUNDARY_VERIFIED`**):
 
-1. **Closed-World Morphism Basis:** Synthesizes compositions solely from loaded `ModuleManifest` morphisms (plus `BranchTerm`/`LoopTerm`). General imperative tasks lacking primitives (`DS-1000`, `BigCodeBench`) fail cleanly via refusal (`0/40`) rather than inventing unverified code.
-2. **Soundness Modulo Manifest Fidelity:** Static theorems hold assuming each `ModuleManifest` accurately reflects its runtime code; misannotated slots degrade recall or fail cleanly without hidden patches (`FilePath <: str` subtyping in Phase 8.2 recovers `6/9 (66.7%)` on blind `helioflux.json` at `7B`).
+1. **Gradual Two-Tier Synthesis:** Closed-world pipelines assemble strictly from loaded `ModuleManifest` morphisms under Judgment 1 (`CERTIFIED_SMC`). Open-world algorithmic tasks and explicit function signatures (`Profile E`) fall back to Judgment 2 (`BOUNDARY_VERIFIED`), verifying Python bodies via bidirectional five-axis typing, typed-hole solving, dependent runtime witness checks, and retriever-assisted CEGIS.
+2. **Soundness Modulo Manifest Fidelity:** Static theorems hold assuming each `ModuleManifest` accurately reflects its runtime code; misannotated slots degrade recall or refuse cleanly without hidden patches.
 3. **Decidability Ceiling:** Static refinements cover a quantifier-free decidable fragment and cannot statically guard runtime data-dependent failures (e.g., singular matrices or corrupt external inputs).
-4. **Neural Intent Fidelity Ceiling:** Small local backbones (`0.8B`) guarantee algebraic validity when a plan succeeds, but still misclassify subtle phrasing — e.g., over-triggering `OUT_OF_UNIVERSE` on terse single-step BFCL queries (`33.8%` overall / `18.3%` Synthesizable Recall at `0.8B` vs. `58.8%` / `56.7%` at `7B`) and on vague NL prompts.
+4. **Neural Intent Fidelity Ceiling:** Small local backbones (`0.8B`) guarantee algebraic validity on `CERTIFIED_SMC` plans, while open-context algorithmic bodies (`BigCodeBench`) and fine-grained span extraction (`BFCL`) still scale strongly with backbone reasoning capacity (`0.8B` -> `7B`).
 5. **Universe Authoring Cost:** Adopters must declare or generate accurate manifests; coarse `Any` annotations reduce static precision.
-6. **Stateful Prerequisite Search Complexity:** Pure lossless coercion search over $\mathcal{C}_{\text{coerce}}$ is polynomial, whereas general prerequisite synthesis is PSPACE-hard and gated (`enable_prerequisite_planning = False` by default).
+6. **Safe Prerequisite Subcategory $\mathcal{C}_{\text{prereq}}$:** Coercion search over $\mathcal{C}_{\text{coerce}}$ is lossless and polynomial; bounded prerequisite bridging (`enable_prerequisite_planning = True` by default) is strictly gated to `prerequisite_safe=True`, linear resource edges, or concrete declared typestate transitions with strict minimal-cost tie refusal.
 
 ---
 
-## Verified Local Benchmarks (`0.8B` Primary + `7B` Scale Reference, \$0 Compute)
+## Verified Local Benchmarks (`v8_clean`, `0.8B` & `7B`, Seed `42`, \$0 Compute)
 
-All results below were measured on local hardware (**RTX 3070 Ti 8 GiB VRAM**, **14 GiB RAM**, **\$0 API spend**) **after freezing `src/` and `modules/`**. Unsound crashes or out-of-basis refusals are **never** scored as passes. Full tables, 95% Wilson CIs, paired McNemar exact tests, and failure-case taxonomies appear in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+Measured on local hardware (**RTX 3070 Ti 8 GiB VRAM**, **14 GiB RAM**, **\$0 API spend**) using zero English word sets, zero magic GraphRAG floats, DAG-wide $\text{Hom}_{\mathcal{C}_{\text{coerce}}}$ reachability, `llm_context_length=8192`, and split-conformal $H_\varnothing$ calibration (`alpha=0.05`). Full tables, `v6_unified -> v7_final -> v8_clean` deltas, and Phase 8/9 archives appear in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-| Suite & Scope | Primary `0.8B` (`STRATA Profile E [RR]`) | Matched `0.8B` Best Baseline | `7B` Reference (`STRATA` vs. Best Baseline) | Key Verified Finding |
+| Suite & Scope | Primary `0.8B` (`STRATA`) | Matched `0.8B` Baseline | `7B` Reference (`STRATA` vs. Baseline) | Key Verified Finding (`v8_clean`) |
 | :--- | ---: | ---: | ---: | :--- |
-| **`internal_full` (`N=30 × 3` seeds)** | **43.3%** (`48.1%` Bal. Acc, `10.0%` viol.) | `30.0%` `[ReAct-3T]` (`39.4%` Bal. Acc, `23.3%` viol.) | `60.0%` (**69.0%** Bal. Acc, **3.3%** viol.) vs. `66.7%` `[ReAct-3T]` (`6.7%` viol.) | Highest `0.8B` accuracy, `100%` `v2_haystack`, `helioflux` `66.7%` at `7B`, `2.3x`–`4x` lower soundness violations |
-| **BFCL v3 (`N=80 × 3` seeds)** | **33.8%** (**80.0%** Irrelevance, `18.3%` SynRec, **5.0%** viol.) | `27.5%` `[SKILL.md]` (`25.0%` Irrelevance, `28.3%` SynRec, `18.8%` viol.) | `58.8%` (`60.9%` Bal. Acc, `56.7%` SynRec) vs. **87.5%** `[SKILL.md]` ($p = 6\times 10^{-6}$) | STRATA `0.8B` beats matched `0.8B [SKILL.md]` in Acceptable & Bal. Acc while keeping `80.0%` irrelevance refusal |
-| **DS-1000 `in_domain` (`N=40`, Seed `42`)** | `0/40 (0.0%)` (`0.0%` viol.) | **4/40 (10.0%)** `[Pure]` | `0/40 (0.0%)` vs. **11/40 (27.5%)** `[Pure]` / `[RAG-SKILL.md]` | $\Gamma_0$ drops `MISSING_EXTERNAL_ASSET` `21->4`; open-world Python idioms refuse cleanly as `OUT_OF_BASIS_REFUSAL` |
-| **BigCodeBench `in_domain` (`N=40`, Seed `42`)** | `0/40 (0.0%)` (`0.0%` viol.) | **2/40 (5.0%)** `[Pure]` / `[RAG-SKILL.md]` | `0/40 (0.0%)` vs. **16/40 (40.0%)** `[Pure]` | `LambdaTerm` drops `MISSING_EXTERNAL_ASSET` `13->4` (`7B`); refuses unmodeled Python helpers with `0%` hallucinations |
-| **Symbolic Ablations (Profile `0`, `N=14`)** | **14/14 (100.0%, `0.0%` viol.)** | — | — | Dropping Linear/Ambient causes `21.4%` viol.; Refinements `14.3%`; Coercions `66.7%` SynRec; Typestates `7.1%` |
-| **Neural Ablations (`v2_expanded`, `N=19`)** | **12/19 (63.2%)** (`66.7%` SynRec) | — | **16/19 (84.2%)** (`83.3%` SynRec) | Removing Schema Grounding crashes SynRec (`16.7%` `0.8B`, `25.0%` `7B`); removing $H_\varnothing$ drops `v2_wrong_domain` to `0/2` |
+| **`heldout_unseen` (`n=10`, Profile `O [RR]`)** | `7/10 (70.0%)` (`4 PASSED`, `3 REFUSED_OK`, `6 SMC`) | `2/10 (20.0%)` `[SKILL.md]` / `0/10` `[Pure]` (`v6`) | **10/10 (100.0%, `7 SMC`)** vs. `4/10` `[SKILL.md]` / `1/10` `[Pure]` (`v6`) | Unseen QuasarFleet & BioreactorX SDKs: `+60 pp` over `SKILL.md` at `7B` (`100.0%` acc) |
+| **`internal_full` (`n=30`, Profile `O [RR]`)** | **24/30 (80.0%)** (`17 PASSED`, `17 SMC / 1 BV`) | — | `23/30 (76.7%, 15 SMC / 1 BV)` | `0.8B` reaches `17/30` strict `PASSED` (**+1** vs `v7`), gaining `crypto` & `v2_wrong_domain_cryo_not_loaded` |
+| **`BFCL v3` (`n=120`, Profile `O [RR]`)** | **91/120 (75.8%)** (`54 PASSED`, `37/40` Irrel., `72 SMC`) | — | — | **+2** vs `v7` (`simple 26/40`, `multiple 28/40`, `irrelevance 37/40`) via `anyOf` schema normalization |
+| **`DS-1000` (`n=40`, `basis_complete`, `E [RR]`)** | **6/40 (15.0%)** (`3 SMC / 29 BV / 8 REF`) | `3/40 (7.5%)` `[Pure]` | **21/40 (52.5%, `3 SMC / 34 BV`)** vs. `13/40 (32.5%)` `[Pure]` | `0.8B` doubles `Pure` (**+7.5 pp**); `7B` beats `Pure` by **+20.0 pp** with only `3` refusals |
+| **`BigCodeBench` (`n=40`, `basis_complete`, `E [RR]`)** | `0/40 (0.0%)` (`0 SMC / 34 BV / 6 REF`) | **2/40 (5.0%)** `[Pure]` | `11/40 (27.5%, 0 SMC / 37 BV)` vs. **16/40 (40.0%)** `[Pure]` | Only `3` refusals at `7B` (fixes `BigCodeBench_38`); remaining failures are J2 function-body logic |
 
 ```mermaid
 xychart-beta horizontal
@@ -107,9 +106,9 @@ python3 test.py --profiles 0 --early-stop
 
 ## Documentation & Citation
 
-- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Phase 8/9 verified metrics, 95% Wilson CIs, McNemar tests, ablations & failure taxonomy.
-- [docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md) — Substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, `fmap`, LNL $F \dashv G$, & Theorems 1–4.
-- [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) — Artifact evaluation, CPU static gates (`70` pytest tests) & local GPU commands.
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — `v8_clean` Two-Tier STRATA results, `heldout_unseen`, `v6_unified -> v7_final -> v8_clean` deltas, & Phase 8/9 archives.
+- [docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md) — Substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, $\mathcal{C}_{\text{prereq}}$, Two-Layer Realization, & Theorems 1–6.
+- [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) — Artifact evaluation, CPU static gates (`154` pytest tests) & local GPU commands.
 - [docs/MASTER_REMEDIATION_PLAN.md](docs/MASTER_REMEDIATION_PLAN.md) — Full Phase 0–9 remediation & extension audit trail.
 - [docs/development.md](docs/development.md) · [docs/models.md](docs/models.md) · [docs/FUTURE_ROADMAP.md](docs/FUTURE_ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 

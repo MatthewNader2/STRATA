@@ -36,8 +36,10 @@ sys.path.insert(0, str(ROOT_DIR / "src"))
 sys.path.insert(0, str(ROOT_DIR))
 
 from benchmarks.evaluators import (  # noqa: E402
+    MEDIA_FIXTURES_DIR,
     evaluate_task_response,
     extract_code_clean,
+    provision_sandbox_fixtures,
     read_cpu_times,
     read_proc_mem_mb,
 )
@@ -63,8 +65,29 @@ PRIORITY_CELLS_ORDER: List[Tuple[float, bool, Optional[int]]] = [
 MODE_DISPLAY_TAGS: Dict[str, str] = {
     "pure": "Pure",
     "skill_md": "SKILL.md",
+    "full_skill_md": "Full SKILL.md",
+    "rag_skill_md": "RAG SKILL.md",
     "skill_md_haystack": "SKILL.md+Haystack",
 }
+
+
+def _load_dotenv() -> None:
+    env_path = ROOT_DIR / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1]
+        if k and v and k not in os.environ:
+            os.environ[k] = v
 
 TRANSIENT_INCOMPLETE_STATUSES = {"TIMEOUT", "API_ERROR", "RATE_LIMITED"}
 
@@ -149,6 +172,9 @@ def build_gemini_payload(
     temperature: float = 0.0,
     thinking: bool = True,
     max_tokens: Optional[int] = 4096,
+    model: Optional[str] = None,
+    thinking_api: str = "auto",
+    search: bool = False,
 ) -> Dict[str, Any]:
     """Convert OpenAI-style chat messages to Gemini API `generateContent` JSON payload."""
     sys_parts: List[Dict[str, str]] = []
@@ -166,10 +192,20 @@ def build_gemini_payload(
     if not contents:
         contents.append({"role": "user", "parts": [{"text": ""}]})
 
+    mlow = str(model or "").strip().lower()
+    use_budget = (thinking_api == "budget") or (thinking_api == "auto" and "gemini-2.5" in mlow)
+    if use_budget:
+        budget_off = 128 if "2.5-pro" in mlow else 0
+        thinking_cfg: Dict[str, Any] = {"thinkingBudget": -1 if thinking else budget_off}
+        if thinking:
+            thinking_cfg["includeThoughts"] = True
+    else:
+        thinking_cfg = {"thinkingLevel": "HIGH" if thinking else "MINIMAL"}
+
     gen_cfg: Dict[str, Any] = {
         "temperature": float(temperature),
         "topP": 0.95,
-        "thinkingConfig": {"thinkingLevel": "HIGH" if thinking else "MINIMAL"},
+        "thinkingConfig": thinking_cfg,
     }
     if max_tokens is not None:
         gen_cfg["maxOutputTokens"] = int(max_tokens)
@@ -180,6 +216,8 @@ def build_gemini_payload(
     }
     if sys_parts:
         payload["systemInstruction"] = {"parts": sys_parts}
+    if search:
+        payload["tools"] = [{"google_search": {}}]
     return payload
 
 
@@ -219,6 +257,7 @@ def parse_gemini_response(data: Dict[str, Any]) -> Dict[str, Any]:
         "finish_reason": str(cand.get("finishReason") or ""),
         "prompt_tokens": prompt_tok,
         "thoughts_tokens": thoughts_tok,
+        "answer_tokens": cand_tok,
         "candidates_tokens": cand_tok,
         "completion_tokens": completion_tok,
         "total_tokens": total_tok,
@@ -272,6 +311,7 @@ def call_gemini_generate_content(
     timeout_s: float,
     max_retries: int,
     max_503_retries: int = 20,
+    search: bool = False,
 ) -> Dict[str, Any]:
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
     payload = build_gemini_payload(
@@ -279,6 +319,9 @@ def call_gemini_generate_content(
         temperature=temperature,
         thinking=thinking,
         max_tokens=max_tokens,
+        model=model,
+        thinking_api="auto",
+        search=search,
     )
     body_bytes = json.dumps(payload).encode("utf-8")
     rate_backoff = [15.0, 30.0, 60.0, 90.0, 120.0, 150.0]
@@ -475,6 +518,9 @@ def run_cell(
     consecutive_api_failures = 0
     last_call_ts = 0.0
 
+    provision_sandbox_fixtures(MEDIA_FIXTURES_DIR)
+    eff_haystack_chars = None if context_mode == "full_skill_md" else haystack_chars
+    eff_full_haystack = bool(full_haystack or context_mode == "full_skill_md")
     for idx, task in enumerate(tasks, 1):
         tid = task["id"]
         if tid in records_by_id:
@@ -483,8 +529,8 @@ def run_cell(
         messages, ctx_meta = build_messages_for_arm(
             task,
             context_mode=context_mode,
-            max_distractor_chars=haystack_chars,
-            full_haystack=full_haystack,
+            max_distractor_chars=eff_haystack_chars,
+            full_haystack=eff_full_haystack,
         )
         prompt_chars = sum(len(m.get("content") or "") for m in messages)
         req_interval = max(float(min_interval_s), 12.0) if prompt_chars > 12000 else float(min_interval_s)
@@ -668,26 +714,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--model-display", default="Gemma 4 31B IT (API)", help="Base display name")
     ap.add_argument("--params-b", type=float, default=30.7, help="Model total parameters in billions")
     ap.add_argument("--api-key-env", default="GEMINI_API_KEY", help="Env var holding the API key")
-    ap.add_argument("--suite", default="v2_expanded", help="Suite name from benchmarks/suites.py")
+    ap.add_argument("--suite", default="internal_full", help="Suite name from benchmarks/suites.py")
     ap.add_argument(
         "--context-modes",
         nargs="+",
         choices=list(VALID_CONTEXT_MODES),
-        default=["skill_md", "pure"],
+        default=["full_skill_md", "pure"],
         help="Context arms to evaluate sequentially",
     )
-    ap.add_argument("--temperatures", nargs="+", type=float, default=[0.0, 1.0], help="Temperatures to sweep")
+    ap.add_argument("--temperatures", nargs="+", type=float, default=[0.0], help="Temperatures to sweep")
     ap.add_argument(
         "--thinking-modes",
         nargs="+",
         choices=["on", "off"],
-        default=["on", "off"],
-        help="Thinking modes: 'on' (HIGH) vs 'off' (MINIMAL)",
+        default=["off", "on"],
+        help="Thinking modes: 'on' vs 'off'",
     )
     ap.add_argument(
         "--token-limits",
         nargs="+",
-        default=["4096", "unlimited"],
+        default=["unlimited"],
         help="Output token limits (integer or 'unlimited')",
     )
     ap.add_argument(
@@ -715,6 +761,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    _load_dotenv()
     ap = build_arg_parser()
     args = ap.parse_args()
 

@@ -29,18 +29,19 @@ if str(ROOT / "src") not in sys.path:
 
 from language_backend import LexicalLanguageBackend, _mask_placeholders  # noqa: E402
 from schema import (  # noqa: E402
-    LayoutContract,
     ModuleManifest,
     MorphismSpec,
+    PropertyLawSpec,
     SlotSpec,
     TOP_STATES,
+    get_effect_kind,
 )
 from type_system import RefinementAlgebra  # noqa: E402
 
 CANONICAL_MANIFEST_KEYS: Set[str] = set(ModuleManifest.model_fields.keys())
 CANONICAL_MORPHISM_KEYS: Set[str] = set(MorphismSpec.model_fields.keys())
 CANONICAL_SLOT_KEYS: Set[str] = set(SlotSpec.model_fields.keys())
-CANONICAL_LAYOUT_KEYS: Set[str] = set(LayoutContract.model_fields.keys())
+CANONICAL_PROPERTY_LAW_KEYS: Set[str] = set(PropertyLawSpec.model_fields.keys())
 VALID_VALUE_CLASSES: Set[str] = {"data", "literal", "external_asset", "identifier", "enum"}
 VALID_RESOURCE_MODES: Set[str] = {"value", "acquire", "borrow", "release"}
 UNIVERSAL_STATES: Set[str] = set(TOP_STATES)
@@ -150,27 +151,32 @@ def _parse_dep_roots(deps: List[Any]) -> Set[str]:
 def _build_dynamic_alias_map(parsed_manifests: List[Tuple[Path, Dict[str, Any]]]) -> Dict[str, str]:
     """Infer peer package aliases strictly from loaded module names and dependency roots."""
     known_modules: Set[str] = set()
+    core_mods: Set[str] = set()
     mod_dep_counts: Dict[str, Dict[str, int]] = {}
     for p, raw in parsed_manifests:
         mod = str(raw.get("module") or p.stem).strip().lower()
         if not mod:
             continue
         known_modules.add(mod)
+        morphs = [m for m in (raw.get("morphisms") or ()) if isinstance(m, dict)]
+        is_combinator_only = bool(morphs) and all(
+            str(m.get("mutation_type") or "").strip().lower() == "combinator" for m in morphs
+        )
+        if bool(raw.get("is_core", False)) or is_combinator_only:
+            core_mods.add(mod)
         counts: Dict[str, int] = {}
-        for m in raw.get("morphisms") or ():
-            if isinstance(m, dict):
-                for root in _parse_dep_roots(m.get("dependencies") or ()):
-                    counts[root] = counts.get(root, 0) + 1
+        for m in morphs:
+            for root in _parse_dep_roots(m.get("dependencies") or ()):
+                counts[root] = counts.get(root, 0) + 1
         mod_dep_counts[mod] = counts
 
     alias_to_mod: Dict[str, str] = {}
-    core_exempt = {"python_core", "control_flow"}
     for mod in known_modules:
-        if mod not in core_exempt:
+        if mod not in core_mods:
             alias_to_mod[mod] = mod
 
     for mod, counts in mod_dep_counts.items():
-        if mod in core_exempt or not counts:
+        if mod in core_mods or not counts:
             continue
         foreign_only = {r: cnt for r, cnt in counts.items() if r not in known_modules}
         if foreign_only:
@@ -197,7 +203,9 @@ def audit_directory(
 ) -> Dict[str, Any]:
     files = sorted(glob.glob(str(modules_dir / "*.json")))
     if include_fixtures:
-        fixture_files = sorted(glob.glob(str(ROOT / "benchmarks" / "fixtures" / "*" / "*.json")))
+        fixture_files = sorted(
+            glob.glob(str(ROOT / "benchmarks" / "fixtures" / "**" / "*.json"), recursive=True)
+        )
         seen_paths = {str(Path(p).resolve()) for p in files}
         for fp in fixture_files:
             if str(Path(fp).resolve()) not in seen_paths:
@@ -263,6 +271,52 @@ def audit_directory(
                 colliding_states[sname] = defs
 
     alias_to_peer = _build_dynamic_alias_map(parsed_manifests)
+    deps_direct: Dict[str, List[str]] = {}
+    aliases_by_mod: Dict[str, Set[str]] = {}
+    prop_schema_by_mod: Dict[str, Set[str]] = {}
+    effect_grades_by_mod: Dict[str, Set[str]] = {}
+    known_mods: Set[str] = set()
+    for p, raw in parsed_manifests:
+        mod = str(raw.get("module") or p.stem).strip().lower()
+        known_mods.add(mod)
+        deps_direct[mod] = [str(x).strip().lower() for x in (raw.get("depends_on") or ()) if str(x).strip()]
+        aliases_by_mod[mod] = {str(x).strip().lower() for x in (raw.get("aliases") or ()) if str(x).strip()}
+        ps_raw = raw.get("property_schema") or {}
+        prop_schema_by_mod[mod] = {str(k).strip().lower() for k in ps_raw.keys() if str(k).strip()} if isinstance(ps_raw, dict) else set()
+        eg_raw = raw.get("effect_grades") or {}
+        effect_grades_by_mod[mod] = {str(k).strip().lower() for k in eg_raw.keys() if str(k).strip()} if isinstance(eg_raw, dict) else set()
+
+    # Check depends_on acyclicity & build transitive closure
+    dep_errors: List[str] = []
+    dep_closure: Dict[str, Set[str]] = {}
+    dfs_state: Dict[str, int] = {}
+
+    def _visit_dep(m_cur: str, stack: List[str]) -> None:
+        st = dfs_state.get(m_cur, 0)
+        if st == 2:
+            return
+        if st == 1:
+            dep_errors.append(f"Cyclic depends_on detected: {' -> '.join(stack + [m_cur])}")
+            return
+        dfs_state[m_cur] = 1
+        for d in deps_direct.get(m_cur, ()):
+            if d not in known_mods:
+                dep_errors.append(f"{m_cur}: declared depends_on '{d}' is not among loaded manifests")
+            else:
+                _visit_dep(d, stack + [m_cur])
+        dfs_state[m_cur] = 2
+
+    for mk in sorted(known_mods):
+        _visit_dep(mk, [])
+        seen_d: Set[str] = {mk}
+        q_d = list(deps_direct.get(mk, ()))
+        while q_d:
+            cur_d = q_d.pop(0)
+            if cur_d in known_mods and cur_d not in seen_d:
+                seen_d.add(cur_d)
+                q_d.extend(deps_direct.get(cur_d, ()))
+        dep_closure[mk] = seen_d
+
     per_module_report: Dict[str, Dict[str, Any]] = {}
     totals: collections.Counter[str] = collections.Counter()
 
@@ -275,6 +329,14 @@ def audit_directory(
         total_slots = 0
         raw_imports = raw.get("imports")
         lspec = raw.get("language_spec")
+        if lspec is None:
+            for dm in dep_closure.get(mod, ()):
+                for _, raw_d in parsed_manifests:
+                    if str(raw_d.get("module") or "").strip().lower() == dm and isinstance(raw_d.get("language_spec"), dict):
+                        lspec = raw_d.get("language_spec")
+                        break
+                if lspec is not None:
+                    break
         is_python_mod = not (isinstance(lspec, dict) and str(lspec.get("name") or "python").strip().lower() not in ("", "python"))
         mod_backend = LexicalLanguageBackend(lspec) if isinstance(lspec, dict) else None
         imports_declared = isinstance(raw_imports, list)
@@ -283,6 +345,16 @@ def audit_directory(
             allowed_foreign_modules.update(
                 str(imp).strip().lower() for imp in raw_imports if str(imp).strip()
             )
+
+        allowed_dep_mods: Set[str] = set(dep_closure.get(mod, {mod}))
+        allowed_dep_ns: Set[str] = set(allowed_dep_mods) | {"trait"}
+        for dm in allowed_dep_mods:
+            allowed_dep_ns.update(aliases_by_mod.get(dm, ()))
+        allowed_props: Set[str] = set()
+        allowed_eff_kinds: Set[str] = set()
+        for dm in allowed_dep_mods:
+            allowed_props.update(prop_schema_by_mod.get(dm, ()))
+            allowed_eff_kinds.update(effect_grades_by_mod.get(dm, ()))
 
         for morph in morphisms:
             if not isinstance(morph, dict):
@@ -307,6 +379,19 @@ def audit_directory(
             mut = str(morph.get("mutation_type") or "").strip().lower()
             if not (has_effects and mut):
                 d_counts["morphisms_missing_effects"] += 1
+            for eff in (morph.get("effects") or ()):
+                ek = get_effect_kind(eff)
+                if ek and not (isinstance(eff, dict) and eff.get("effect_grade")) and ek not in allowed_eff_kinds:
+                    d_counts["undeclared_effect_grades"] += 1
+                    dep_errors.append(f"{p.name}:{mid}: effect_kind '{ek}' not declared in effect_grades of {sorted(allowed_dep_mods)}")
+
+            for ae in (morph.get("ambient_effects") or ()):
+                cap = str(ae.get("capability") or "").strip().lower() if isinstance(ae, dict) else ""
+                if "::" in cap:
+                    ns_p = cap.split("::", 1)[0].strip().lower()
+                    if ns_p and ns_p not in allowed_dep_ns:
+                        d_counts["deps_violations"] += 1
+                        dep_errors.append(f"{p.name}:{mid}: ambient capability '{cap}' outside depends_on {sorted(allowed_dep_mods)}")
 
             cs = morph.get("coercion_spec")
             if cs is not None:
@@ -351,17 +436,34 @@ def audit_directory(
 
                 carrier_val = slot.get("carrier")
                 typestate_val = slot.get("typestate")
-                layout_present = "layout" in slot
-                layout_val = slot.get("layout")
+                props_val = slot.get("properties")
                 invariants_val = slot.get("invariants")
 
                 carrier_ok = isinstance(carrier_val, str) and bool(carrier_val.strip())
                 typestate_ok = isinstance(typestate_val, str) and bool(typestate_val.strip())
-                layout_ok = layout_present and (
-                    layout_val is None
-                    or (isinstance(layout_val, dict) and set(layout_val.keys()) <= CANONICAL_LAYOUT_KEYS)
-                )
+                props_ok = props_val is None or isinstance(props_val, dict)
                 invariants_ok = isinstance(invariants_val, list)
+
+                # Dependency closure checks on namespaces and declared property_schema keys
+                if "::" in str(carrier_val or ""):
+                    c_ns = str(carrier_val).split("::", 1)[0].strip().lower()
+                    if c_ns and c_ns not in allowed_dep_ns:
+                        d_counts["deps_violations"] += 1
+                        dep_errors.append(f"{p.name}:{mid}.{sname}: carrier '{carrier_val}' outside depends_on {sorted(allowed_dep_mods)}")
+                for s_ref in [typestate_val] + list(slot.get("accepted_states") or ()):
+                    s_ref_s = str(s_ref or "").strip().lower()
+                    if "::" in s_ref_s:
+                        s_ns = s_ref_s.split("::", 1)[0].strip().lower()
+                        if s_ns and s_ns not in allowed_dep_ns:
+                            d_counts["deps_violations"] += 1
+                            dep_errors.append(f"{p.name}:{mid}.{sname}: state '{s_ref_s}' outside depends_on {sorted(allowed_dep_mods)}")
+                if isinstance(props_val, dict):
+                    for pk in props_val.keys():
+                        pk_l = str(pk or "").strip().lower()
+                        if pk_l and pk_l not in allowed_props:
+                            d_counts["undeclared_property_keys"] += 1
+                            dep_errors.append(f"{p.name}:{mid}.{sname}: property '{pk_l}' not declared in property_schema of {sorted(allowed_dep_mods)}")
+
                 if invariants_ok and invariants_val:
                     ref_a = RefinementAlgebra.from_invariants(invariants_val)
                     if ref_a.unsatisfiable:
@@ -375,8 +477,8 @@ def audit_directory(
                     d_counts["slots_empty_carrier"] += 1
                 if not typestate_ok:
                     d_counts["slots_empty_typestate"] += 1
-                if not layout_ok:
-                    d_counts["slots_invalid_layout"] += 1
+                if not props_ok:
+                    d_counts["slots_invalid_properties"] += 1
                 if not invariants_ok:
                     d_counts["slots_invalid_invariants"] += 1
 
@@ -405,11 +507,11 @@ def audit_directory(
                 if slot.get("accepted_states"):
                     d_counts["slots_with_accepted_states"] += 1
 
-                if carrier_ok and typestate_ok and layout_ok and invariants_ok and vc in VALID_VALUE_CLASSES and rm in VALID_RESOURCE_MODES:
+                if carrier_ok and typestate_ok and props_ok and invariants_ok and vc in VALID_VALUE_CLASSES and rm in VALID_RESOURCE_MODES:
                     five_axis_slots += 1
 
                 car_low = str(carrier_val or "").strip().lower()
-                if (car_low.startswith("list[") or car_low in ("list", "sequence")) and isinstance(layout_val, dict) and layout_val.get("rank") == 0:
+                if (car_low.startswith("list[") or car_low in ("list", "sequence")) and isinstance(props_val, dict) and props_val.get("rank") == 0:
                     d_counts["slots_sequence_marked_rank_zero"] += 1
 
         d_counts["total_morphisms"] = len(morphisms)
@@ -428,6 +530,7 @@ def audit_directory(
         "files_scanned": len(parsed_manifests),
         "schema_errors": schema_errors,
         "colliding_states": colliding_states,
+        "dep_errors": dep_errors,
         "totals": dict(totals),
         "per_module": per_module_report,
     }
@@ -438,6 +541,7 @@ def main() -> int:
     parser.add_argument("--modules-dir", type=Path, default=ROOT / "modules", help="Path to modules directory")
     parser.add_argument("--strict-five-axis", action="store_true", help="Fail if any slot lacks explicit canonical 5-axis fields")
     parser.add_argument("--strict-neutral", action="store_true", help="Fail on any legacy keys, undeclared foreign imports, collisions, or leaks")
+    parser.add_argument("--strict-deps", action="store_true", help="Fail on any depends_on cycle, foreign namespace outside depends_on, undeclared property key, or undeclared effect grade")
     parser.add_argument("--strict-symbols", action="store_true", help="Fail if any Python template references unbound free symbols")
     parser.add_argument("--include-fixtures", action="store_true", help="Also audit held-out fixture modules under benchmarks/fixtures/*/*.json")
     parser.add_argument("--json", action="store_true", help="Emit JSON report")
@@ -451,6 +555,9 @@ def main() -> int:
         print(f"Schema errors: {len(rep['schema_errors'])}")
         for err in rep["schema_errors"]:
             print(f"  [SCHEMA ERROR] {err}")
+        print(f"Dependency closure errors: {len(rep.get('dep_errors') or ())}")
+        for derr in (rep.get("dep_errors") or ())[:25]:
+            print(f"  [DEP ERROR] {derr}")
         print(f"Cross-module colliding typestates: {len(rep['colliding_states'])}")
         for st, defs in sorted(rep["colliding_states"].items()):
             print(f"  [COLLISION] {st}: {[d[0] for d in defs]}")
@@ -481,7 +588,7 @@ def main() -> int:
             or t.get("five_axis_slots", 0) < t.get("total_slots", 0)
             or t.get("slots_empty_carrier", 0) > 0
             or t.get("slots_empty_typestate", 0) > 0
-            or t.get("slots_invalid_layout", 0) > 0
+            or t.get("slots_invalid_properties", 0) > 0
             or t.get("slots_invalid_invariants", 0) > 0
             or t.get("invalid_value_class_slots", 0) > 0
             or t.get("invalid_resource_mode_slots", 0) > 0
@@ -505,6 +612,14 @@ def main() -> int:
             or len(rep["colliding_states"]) > 0
         ):
             return 3
+    if args.strict_deps:
+        if (
+            rep.get("dep_errors")
+            or t.get("deps_violations", 0) > 0
+            or t.get("undeclared_property_keys", 0) > 0
+            or t.get("undeclared_effect_grades", 0) > 0
+        ):
+            return 4
     return 0
 
 

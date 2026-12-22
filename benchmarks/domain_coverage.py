@@ -2,8 +2,8 @@
 """
 benchmarks/domain_coverage.py — Dynamic Universe-Coverage Filter & Expansion Ledger.
 
-Partitions external benchmarks (DS-1000, BigCodeBench) strictly by what modules and
-aliases are actually declared in `modules/*.json`, with zero hardcoded library lists.
+Partitions external benchmarks (DS-1000, BigCodeBench) strictly by the modules and
+aliases declared in `modules/*.json`.
 Adding a new manifest `modules/<domain>.json` automatically graduates its tasks into
 the filtered `in_domain` benchmark split.
 """
@@ -179,7 +179,7 @@ def load_universe_import_tokens(modules_dir: Path) -> Tuple[Set[str], Dict[str, 
 
 
 def _extract_python_import_roots(code_text: str) -> Set[str]:
-    """Extract top-level imported module names from a Python snippet without regex."""
+    """Extract top-level imported module names from a Python snippet using the AST."""
     roots: Set[str] = set()
     for raw_ln in str(code_text or "").splitlines():
         line = raw_ln.strip()
@@ -286,7 +286,7 @@ def generate_expansion_ledger_markdown(
     ds1000_rows: Optional[List[Dict[str, Any]]] = None,
     bcb_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Build a peer-review Markdown ledger showing in-domain vs. deferred tasks and missing modules."""
+    """Build a Markdown ledger showing in-domain vs. deferred tasks and missing modules."""
     loaded_tokens, per_mod = load_universe_import_tokens(modules_dir)
     universe_apis = load_universe_api_symbols(modules_dir)
     lines: List[str] = [

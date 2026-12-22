@@ -34,7 +34,7 @@ def test_introspect_stdlib_module_and_live_synthesis(tmp_path: Path) -> None:
         free, err = find_unbound_template_symbols(m)
         assert err is None and free == [], f"Unbound symbols for {m['morphism_id']}: {free} ({err})"
         for slot in list(m["domain"].values()) + list(m["codomain"].values()):
-            assert {"carrier", "typestate", "accepted_states", "layout", "invariants", "value_class", "resource_mode"} <= set(slot.keys())
+            assert {"carrier", "typestate", "accepted_states", "properties", "property_polymorphic", "invariants", "value_class", "resource_mode"} <= set(slot.keys())
 
     stats_manifest = {
         "module": "statistics",

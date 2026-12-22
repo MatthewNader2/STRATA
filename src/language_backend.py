@@ -5,23 +5,27 @@ Target-language abstraction for STRATA.
 Routes template selection, LHS placeholder detection, literal parsing/formatting,
 dependency formatting, control-flow block formatting, and syntax validation through
 the active LanguageBackend configured by the loaded core module's `LanguageSpec`.
-Zero regular expressions. Zero domain/module assumptions.
 """
 from __future__ import annotations
 
 import ast
+import builtins
+from functools import lru_cache
 import json
 import keyword
+import sys
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
-    from .schema import TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
+    from .schema import TOP_CARRIERS, TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
+    from .type_system import format_carrier, parse_carrier
 except (ImportError, ValueError):
-    from schema import TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
+    from schema import TOP_CARRIERS, TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
+    from type_system import format_carrier, parse_carrier
 
 
 def _mask_placeholders(template: str) -> Tuple[str, Dict[str, str]]:
-    """Replace `{ident}` placeholders with valid `_ph_<i>` identifiers without regex."""
+    """Replace `{ident}` placeholders with valid `_ph_<i>` identifiers."""
     seen: Dict[str, str] = {}
     res: List[str] = []
     i = 0
@@ -253,6 +257,361 @@ class LexicalLanguageBackend:
         if self.spec is not None and getattr(self.spec, "attr_separator", None):
             return str(self.spec.attr_separator).strip()
         return "."
+
+    @property
+    def logical_operators(self) -> Set[str]:
+        if self.spec is not None and getattr(self.spec, "logical_operators", None):
+            return {str(k).strip().lower() for k in self.spec.logical_operators if str(k or "").strip()}
+        return set()
+
+    @property
+    def iterable_carriers(self) -> Set[str]:
+        if self.spec is not None and getattr(self.spec, "iterable_carriers", None):
+            return {str(k).strip().lower() for k in self.spec.iterable_carriers if str(k or "").strip()}
+        return set()
+
+    def parse_dependency_spec(self, dep: str) -> Tuple[List[str], List[Tuple[str, str]], List[str]]:
+        """
+        Parse a target-language dependency declaration using `LanguageSpec` keywords.
+
+        Returns `(roots, subnamespaces, aliases)` where:
+          - `roots`: lowercased top-level module/crate/package root names
+          - `subnamespaces`: `(root, subattr)` pairs inferred from nested paths
+          - `aliases`: lowercased alias identifiers declared via `alias_keyword`
+        """
+        ds = str(dep or "").strip()
+        if not ds:
+            return [], [], []
+        roots: List[str] = []
+        subnamespaces: List[Tuple[str, str]] = []
+        aliases: List[str] = []
+
+        from_kws = {k.lower() for k in self.from_import_keywords if k}
+        imp_kws = {k.lower() for k in self.import_keywords if k}
+        alias_kw = (self.alias_keyword or "").strip().lower()
+        seps = [s for s in dict.fromkeys((self.attr_separator or ".", "::", ".")) if s]
+
+        def _split_path(raw_tok: str) -> List[str]:
+            tok = raw_tok.strip().strip(";{}")
+            if not tok:
+                return []
+            for sep in seps:
+                if sep in tok:
+                    return [p.strip().lower() for p in tok.split(sep) if p.strip()]
+            return [tok.lower()]
+
+        def _extract_alias(fragment: str) -> Optional[str]:
+            if not alias_kw:
+                return None
+            marker = f" {alias_kw} "
+            low = fragment.lower()
+            if marker not in low:
+                return None
+            cand = low.split(marker, 1)[-1].strip().rstrip(";").split()
+            if cand and cand[0].isidentifier():
+                return cand[0]
+            return None
+
+        parts = ds.split()
+        head_l = parts[0].lower() if parts else ""
+        if head_l in from_kws and len(parts) >= 2:
+            segs = _split_path(parts[1])
+            if segs:
+                roots.append(segs[0])
+                if len(segs) >= 2 and segs[1].isidentifier():
+                    subnamespaces.append((segs[0], segs[1]))
+            al = _extract_alias(ds)
+            if al:
+                aliases.append(al)
+        elif head_l in imp_kws:
+            rest = ds[len(parts[0]) :].strip().rstrip(";")
+            for item in rest.split(","):
+                item_s = item.strip()
+                if not item_s:
+                    continue
+                first_tok = item_s.split()[0]
+                segs = _split_path(first_tok)
+                if segs:
+                    roots.append(segs[0])
+                    if len(segs) >= 2 and segs[1].isidentifier():
+                        subnamespaces.append((segs[0], segs[1]))
+                al = _extract_alias(item_s)
+                if al:
+                    aliases.append(al)
+        else:
+            segs = _split_path(parts[0])
+            if segs:
+                roots.append(segs[0])
+                if len(segs) >= 2 and segs[1].isidentifier():
+                    subnamespaces.append((segs[0], segs[1]))
+            al = _extract_alias(ds)
+            if al:
+                aliases.append(al)
+        return roots, subnamespaces, aliases
+
+    @property
+    def type_aliases(self) -> Dict[str, str]:
+        raw = getattr(self.spec, "type_aliases", None) if self.spec is not None else None
+        if isinstance(raw, dict):
+            return {
+                str(k or "").strip().lower(): str(v or "").strip().lower()
+                for k, v in raw.items()
+                if str(k or "").strip() and str(v or "").strip()
+            }
+        return {}
+
+    def canonical_type_head(self, head: str, lattice: Any = None) -> str:
+        if lattice is not None and hasattr(lattice, "canonical_head"):
+            h = lattice.canonical_head(head)
+        else:
+            h = str(head or "").strip().lower()
+        aliases = self.type_aliases
+        seen: Set[str] = set()
+        while h in aliases and h not in seen:
+            seen.add(h)
+            h = aliases[h]
+        return h
+
+    def core_stdlib_modules(self) -> Set[str]:
+        """Return standard-library module names for the active target runtime."""
+        if str(self.runtime or "").strip().lower() == "python":
+            return {
+                str(m)
+                for m in getattr(sys, "stdlib_module_names", ())
+                if not str(m).startswith("_")
+            }
+        return set()
+
+    def infer_value_carrier(self, val: Any) -> str:
+        """Infer runtime carrier head dynamically from the value's concrete runtime class."""
+        if val is None:
+            return "none"
+        return type(val).__name__.lower()
+
+    def _is_sub_head(self, sub_h: str, sup_h: str, lattice: Any = None) -> bool:
+        s_c = self.canonical_type_head(sub_h, lattice)
+        p_c = self.canonical_type_head(sup_h, lattice)
+        if p_c in TOP_CARRIERS:
+            return True
+        if s_c == p_c:
+            return True
+        if lattice is not None and hasattr(lattice, "is_subtype"):
+            return bool(lattice.is_subtype(s_c, p_c))
+        return False
+
+    def _is_bool_carrier(self, head: str, lattice: Any = None) -> bool:
+        h_c = self.canonical_type_head(head, lattice)
+        if lattice is not None and getattr(lattice, "type_parents", None):
+            return bool(lattice.is_subtype(h_c, "boolean"))
+        return h_c == "bool"
+
+    def _is_numeric_carrier(self, head: str, lattice: Any = None) -> bool:
+        h_c = self.canonical_type_head(head, lattice)
+        if lattice is not None and getattr(lattice, "type_parents", None):
+            return bool(lattice.is_subtype(h_c, "numeric")) and not self._is_bool_carrier(h_c, lattice)
+        return h_c in ("int", "float", "numeric", "scalar")
+
+    def _is_sequence_carrier(self, head: str, lattice: Any = None) -> bool:
+        h_c = self.canonical_type_head(head, lattice)
+        if lattice is not None and getattr(lattice, "type_parents", None):
+            return bool(lattice.is_subtype(h_c, "sequence")) and not self._is_sub_head("str", h_c, lattice)
+        return h_c in ("list", "tuple", "sequence")
+
+    def _is_str_carrier(self, head: str, lattice: Any = None) -> bool:
+        h_c = self.canonical_type_head(head, lattice)
+        if h_c in TOP_CARRIERS:
+            return False
+        return self._is_sub_head("str", h_c, lattice) or self._is_sub_head(h_c, "str", lattice)
+
+    def coerce_value_to_carrier(
+        self,
+        val: Any,
+        target_carrier: str,
+        lattice: Any = None,
+        *,
+        allow_literal_parse: bool = True,
+    ) -> Tuple[bool, Any]:
+        """
+        Generic, lattice-driven recursive value validation and coercion against `target_carrier`.
+        Handles Union/Optional, serialized literals via `parse_literal`, parameterized sequence
+        containers element-by-element, and lossless numeric/sequence conversions without per-type hardcodes.
+        """
+        ct = parse_carrier(target_carrier)
+        tgt_head = self.canonical_type_head(ct.head, lattice)
+        if tgt_head in TOP_CARRIERS or ct.is_var:
+            return True, val
+
+        if tgt_head == "optional" and ct.args:
+            if val is None:
+                return True, None
+            return self.coerce_value_to_carrier(
+                val,
+                format_carrier(ct.args[0]),
+                lattice,
+                allow_literal_parse=allow_literal_parse,
+            )
+
+        if tgt_head == "union" and ct.args:
+            if allow_literal_parse and isinstance(val, str):
+                ok_lit, parsed_lit = self.parse_literal(val.strip())
+                if ok_lit and not isinstance(parsed_lit, str):
+                    for branch in ct.args:
+                        if not self._is_str_carrier(branch.head, lattice):
+                            ok_b, coerced_b = self.coerce_value_to_carrier(
+                                parsed_lit, format_carrier(branch), lattice, allow_literal_parse=False
+                            )
+                            if ok_b:
+                                return True, coerced_b
+            for branch in ct.args:
+                ok_direct, coerced_direct = self.coerce_value_to_carrier(
+                    val, format_carrier(branch), lattice, allow_literal_parse=False
+                )
+                if ok_direct:
+                    return True, coerced_direct
+            if allow_literal_parse:
+                for branch in ct.args:
+                    ok_p, coerced_p = self.coerce_value_to_carrier(
+                        val, format_carrier(branch), lattice, allow_literal_parse=True
+                    )
+                    if ok_p:
+                        return True, coerced_p
+            return False, val
+
+        actual = self.canonical_type_head(self.infer_value_carrier(val), lattice)
+        actual_is_bool = self._is_bool_carrier(actual, lattice)
+        target_is_bool = self._is_bool_carrier(tgt_head, lattice)
+
+        if isinstance(val, str) and not self._is_str_carrier(tgt_head, lattice):
+            if allow_literal_parse:
+                ok_lit, parsed_lit = self.parse_literal(val.strip())
+                if ok_lit and not isinstance(parsed_lit, str):
+                    return self.coerce_value_to_carrier(
+                        parsed_lit, target_carrier, lattice, allow_literal_parse=False
+                    )
+            return False, val
+
+        if isinstance(val, (list, tuple)) and self._is_sequence_carrier(tgt_head, lattice):
+            items: Sequence[Any] = val
+            if ct.args:
+                if len(ct.args) == 2 and ct.args[1].is_ellipsis:
+                    elem_t = format_carrier(ct.args[0])
+                    coerced_elems: List[Any] = []
+                    for el in items:
+                        ok_el, c_el = self.coerce_value_to_carrier(
+                            el, elem_t, lattice, allow_literal_parse=allow_literal_parse
+                        )
+                        if not ok_el:
+                            return False, val
+                        coerced_elems.append(c_el)
+                    items = coerced_elems
+                elif len(ct.args) == 1:
+                    elem_t = format_carrier(ct.args[0])
+                    coerced_elems = []
+                    for el in items:
+                        ok_el, c_el = self.coerce_value_to_carrier(
+                            el, elem_t, lattice, allow_literal_parse=allow_literal_parse
+                        )
+                        if not ok_el:
+                            return False, val
+                        coerced_elems.append(c_el)
+                    items = coerced_elems
+                else:
+                    if len(items) != len(ct.args):
+                        return False, val
+                    coerced_elems = []
+                    for el, arg_ct in zip(items, ct.args):
+                        ok_el, c_el = self.coerce_value_to_carrier(
+                            el,
+                            format_carrier(arg_ct),
+                            lattice,
+                            allow_literal_parse=allow_literal_parse,
+                        )
+                        if not ok_el:
+                            return False, val
+                        coerced_elems.append(c_el)
+                    items = coerced_elems
+
+            ctor = self._resolve_runtime_constructor(tgt_head)
+            if callable(ctor):
+                return True, ctor(items)
+            return True, list(items) if isinstance(val, list) else tuple(items)
+
+        if actual_is_bool != target_is_bool:
+            return False, val
+
+        if self._is_numeric_carrier(actual, lattice) and self._is_numeric_carrier(tgt_head, lattice):
+            if actual == tgt_head:
+                return True, val
+            ctor = self._resolve_runtime_constructor(tgt_head)
+            if callable(ctor):
+                try:
+                    conv = ctor(val)
+                    if conv == val:
+                        return True, conv
+                except (ValueError, TypeError):
+                    return False, val
+                return False, val
+            return True, val
+
+        if self._is_sub_head(actual, tgt_head, lattice) or (isinstance(val, str) and self._is_str_carrier(tgt_head, lattice)):
+            return True, val
+
+        return False, val
+
+    def _resolve_runtime_constructor(self, head: str) -> Any:
+        c_spec = getattr(self.spec, "container_constructors", None) if self.spec is not None else None
+        ctor_name = str(c_spec.get(head, "")).strip() if isinstance(c_spec, dict) and head in c_spec else head
+        if ctor_name in self._permitted_builtin_names() or ctor_name in ("list", "tuple", "dict", "set", "int", "float", "bool", "str"):
+            return getattr(builtins, ctor_name, None)
+        return None
+
+    @property
+    def lambda_template(self) -> str:
+        raw = getattr(self.spec, "lambda_template", None) if self.spec is not None else None
+        val = str(raw).strip() if raw else ""
+        return val if val else "({params}) => {body}"
+
+    def render_lambda(self, params: Sequence[str], body_expr: str) -> str:
+        """Render a first-class closure expression using the active target language's syntax."""
+        p_str = ", ".join(str(p).strip() for p in params if str(p).strip())
+        return self.lambda_template.format(params=p_str, body=str(body_expr or "").strip())
+
+    def render_schema_guard(
+        self,
+        var_name: str,
+        property_name: str,
+        required_keys: Sequence[str],
+        *,
+        accessor_template: Optional[str] = None,
+    ) -> Optional[str]:
+        """Emit a fail-closed runtime schema assertion for gradual `Dynamic -> Verified` casts."""
+        del var_name, property_name, required_keys, accessor_template
+        return None
+
+    @property
+    def forbidden_builtins(self) -> Set[str]:
+        raw = getattr(self.spec, "forbidden_builtins", None) if self.spec is not None else None
+        return {str(x).strip() for x in (raw or ()) if str(x or "").strip()}
+
+    @property
+    def safe_builtins(self) -> Set[str]:
+        return self._permitted_builtin_names()
+
+    @property
+    def builtin_return_carriers(self) -> Dict[str, str]:
+        raw = getattr(self.spec, "builtin_return_carriers", None) if self.spec is not None else None
+        if isinstance(raw, dict):
+            return {str(k).strip(): str(v).strip() for k, v in raw.items() if str(k).strip() and str(v).strip()}
+        return {}
+
+    @property
+    def core_value_methods(self) -> Set[str]:
+        raw = getattr(self.spec, "core_value_methods", None) if self.spec is not None else None
+        return {str(x).strip() for x in (raw or ()) if str(x or "").strip()}
+
+    def _permitted_builtin_names(self) -> Set[str]:
+        raw = getattr(self.spec, "permitted_builtins", None) if self.spec is not None else None
+        return {str(x).strip() for x in (raw or ()) if str(x or "").strip()}
 
     @property
     def literal_formatters(self) -> Dict[str, str]:
@@ -649,12 +1008,38 @@ class LexicalLanguageBackend:
         return True, None
 
 
+@lru_cache(maxsize=2048)
+def _cached_python_lhs_placeholders(tmpl: str, placeholders: Tuple[str, ...]) -> Tuple[str, ...]:
+    lhs_phs: List[str] = []
+    try:
+        dummy = {ph: f"__STRATA_PH_{idx}__" for idx, ph in enumerate(placeholders)}
+        inv = {v: k for k, v in dummy.items()}
+        parsed = ast.parse(tmpl.format(**dummy))
+        seen_lhs = set()
+        for node in ast.walk(parsed):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in inv:
+                orig_ph = inv[node.id]
+                if orig_ph not in seen_lhs:
+                    seen_lhs.add(orig_ph)
+                    lhs_phs.append(orig_ph)
+        return tuple(lhs_phs)
+    except Exception:
+        return ()
+
+
 class PythonASTBackend(LexicalLanguageBackend):
     """Exact AST backend when `language_spec.ast_backend == "python_ast"`."""
 
     @property
     def is_python_ast(self) -> bool:
         return True
+
+    def core_stdlib_modules(self) -> Set[str]:
+        return {
+            str(m)
+            for m in getattr(sys, "stdlib_module_names", ())
+            if not str(m).startswith("_")
+        }
 
     @property
     def function_keyword(self) -> str:
@@ -700,24 +1085,110 @@ class PythonASTBackend(LexicalLanguageBackend):
     def format_literal(self, val: Any) -> str:
         return repr(val)
 
+    @property
+    def lambda_template(self) -> str:
+        raw = getattr(self.spec, "lambda_template", None) if self.spec is not None else None
+        val = str(raw).strip() if raw else ""
+        return val if val else "lambda {params}: {body}"
+
+    def render_schema_guard(
+        self,
+        var_name: str,
+        property_name: str,
+        required_keys: Sequence[str],
+        *,
+        accessor_template: Optional[str] = None,
+    ) -> Optional[str]:
+        keys = [str(k) for k in required_keys if str(k)]
+        if not var_name or not keys:
+            return None
+        v_s = str(var_name).strip()
+        p_raw = str(property_name or "").strip()
+        p_l = p_raw.lower()
+        key_repr = ", ".join(repr(k) for k in keys)
+        tmpl = str(accessor_template or "").strip()
+        if not tmpl and self.spec is not None:
+            spec_tmpls = getattr(self.spec, "schema_guard_templates", None) or {}
+            if isinstance(spec_tmpls, dict):
+                tmpl = str(spec_tmpls.get(p_l) or spec_tmpls.get(p_raw) or "").strip()
+        if tmpl:
+            target_expr = tmpl.format(var=v_s, prop=p_raw)
+        elif p_raw.isidentifier():
+            target_expr = f"getattr({v_s}, {p_raw!r}, {v_s})"
+        else:
+            target_expr = v_s
+        label = p_l or "fields"
+        return (
+            f"if not all(_k in {target_expr} for _k in ({key_repr},)):\n"
+            f"    raise KeyError(f'Missing required {label}: {{[k for k in ({key_repr},) if k not in {target_expr}]}}')"
+        )
+
+    @property
+    def forbidden_builtins(self) -> Set[str]:
+        declared = super().forbidden_builtins
+        return declared if declared else {"locals", "globals", "eval", "exec", "__import__"}
+
+    @property
+    def safe_builtins(self) -> Set[str]:
+        declared = super().safe_builtins
+        defaults = {
+            "abs", "all", "any", "ascii", "bin", "bool", "bytearray", "bytes", "callable",
+            "chr", "complex", "dict", "divmod", "enumerate", "filter", "float", "format",
+            "hasattr", "hash", "hex", "int", "isinstance", "issubclass", "iter",
+            "len", "list", "map", "max", "min", "next", "object", "oct", "ord", "pow",
+            "print", "range", "repr", "reversed", "round", "set", "slice", "sorted", "str",
+            "sum", "tuple", "type", "zip", "True", "False", "None",
+            "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
+            "RuntimeError", "ZeroDivisionError", "AssertionError", "StopIteration",
+        }
+        return (declared | defaults) - self.forbidden_builtins
+
+    @property
+    def builtin_return_carriers(self) -> Dict[str, str]:
+        declared = super().builtin_return_carriers
+        if declared:
+            return declared
+        return {
+            "int": "int", "len": "int", "round": "int", "hash": "int", "ord": "int",
+            "float": "float",
+            "bool": "bool", "all": "bool", "any": "bool", "isinstance": "bool",
+            "issubclass": "bool", "hasattr": "bool", "callable": "bool",
+            "str": "str", "repr": "str", "format": "str", "chr": "str",
+            "bin": "str", "hex": "str", "oct": "str",
+            "list": "list", "sorted": "list", "reversed": "list",
+            "tuple": "tuple", "zip": "tuple", "enumerate": "tuple", "divmod": "tuple",
+            "dict": "dict",
+            "set": "set",
+            "print": "void",
+        }
+
+    @property
+    def core_value_methods(self) -> Set[str]:
+        declared = super().core_value_methods
+        if declared:
+            return declared
+        return {
+            "append", "extend", "insert", "pop", "remove", "clear", "index", "count",
+            "sort", "reverse", "copy", "get", "items", "keys", "values", "setdefault",
+            "update", "popitem", "add", "discard", "union", "intersection", "difference",
+            "symmetric_difference", "issubset", "issuperset", "isdisjoint",
+            "join", "split", "rsplit", "splitlines", "strip", "lstrip", "rstrip",
+            "lower", "upper", "title", "capitalize", "casefold", "swapcase", "replace",
+            "find", "rfind", "startswith", "endswith", "format", "encode", "decode",
+            "isdigit", "isalpha", "isalnum", "isdecimal", "isnumeric", "isascii",
+            "isidentifier", "islower", "isupper", "isspace", "istitle", "zfill",
+            "center", "ljust", "rjust", "partition", "rpartition", "removeprefix",
+            "removesuffix", "translate", "to_bytes", "from_bytes", "bit_length", "bit_count",
+            "conjugate", "is_integer", "as_integer_ratio", "hex", "fromhex", "real", "imag",
+            "most_common", "elements", "subtract",
+            "toordinal", "strftime", "strptime", "isoformat", "total_seconds",
+            "fromtimestamp", "date", "time", "timestamp",
+        }
+
     def extract_lhs_placeholders(self, tmpl: str, placeholders: List[str]) -> List[str]:
         if not tmpl or not placeholders:
             return []
-        lhs_phs: List[str] = []
-        try:
-            dummy = {ph: f"__STRATA_PH_{idx}__" for idx, ph in enumerate(placeholders)}
-            inv = {v: k for k, v in dummy.items()}
-            parsed = ast.parse(tmpl.format(**dummy))
-            seen_lhs = set()
-            for node in ast.walk(parsed):
-                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in inv:
-                    orig_ph = inv[node.id]
-                    if orig_ph not in seen_lhs:
-                        seen_lhs.add(orig_ph)
-                        lhs_phs.append(orig_ph)
-            return lhs_phs
-        except Exception:
-            return super().extract_lhs_placeholders(tmpl, placeholders)
+        return list(_cached_python_lhs_placeholders(tmpl, tuple(placeholders)) or super().extract_lhs_placeholders(tmpl, placeholders))
 
 
 _ACTIVE_LANGUAGE_SPEC: Optional[Any] = None

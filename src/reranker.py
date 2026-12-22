@@ -1,16 +1,19 @@
 """
 src/reranker.py — Pluggable neural cross-encoder / listwise reranker for STRATA Layer 1.
 
-Ranks neutral API documentation strings cleanly via batched FP16/BF16 inference
-with principled score calibration, VRAM-aware GPU residency, and zero model-specific magic constants.
+Ranks API documentation strings cleanly via batched FP16/BF16 inference
+with score calibration and VRAM-aware GPU residency.
 """
 from __future__ import annotations
 
 import inspect
+import json
 import math
 import os
 import threading
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, TypeVar
+
+_T = TypeVar("_T")
 
 try:
     from .config import MODELS_DIR, settings
@@ -73,6 +76,20 @@ def get_available_rerankers() -> List[str]:
     ordered = [d for p in prefs for d in discovered if p == d or p.lower() in d.lower()]
     ordered.extend(d for d in discovered if d not in ordered)
     return list(dict.fromkeys(ordered))
+
+
+def get_available_decision_models() -> List[str]:
+    """Scan configured decision_models directory for opt-in System-One decision models."""
+    d_dir = getattr(settings, "decision_models_dir", None) or os.path.join(MODELS_DIR, "decision_models")
+    if not d_dir or not os.path.exists(d_dir):
+        return []
+    return sorted(
+        d
+        for d in os.listdir(d_dir)
+        if not d.startswith(".")
+        and os.path.isdir(os.path.join(d_dir, d))
+        and os.path.isfile(os.path.join(d_dir, d, "config.json"))
+    )
 
 
 class LocalReranker:
@@ -177,6 +194,8 @@ class LocalReranker:
         self._force_cpu_offload = bool(os.environ.get("STRATA_RERANKER_CPU_OFFLOAD") == "1")
         self._tokenizer: Any = None
         self._is_cross_encoder = False
+        self._is_decision_model = False
+        self._cached_param_bytes: Optional[int] = None
         if not _ensure_reranker_imports():
             logger.warning("[RERANKER] torch/transformers unavailable; neural reranking disabled.")
             self.device = "cpu"
@@ -194,6 +213,8 @@ class LocalReranker:
         self._supports_max_query_len = False
         self._lock = threading.Lock()
         self._load_model()
+        self._cached_param_bytes = None
+        self._model_param_bytes()
 
     def _resolve_default_model(self) -> str:
         if settings.reranker_model:
@@ -217,37 +238,77 @@ class LocalReranker:
 
     def _load_model(self) -> None:
         r_dir = settings.rerankers_dir or os.path.join(MODELS_DIR, "rerankers")
-        local_path = os.path.join(r_dir, self.model_name)
-        model_path = local_path if os.path.exists(local_path) else self.model_name
+        d_dir = getattr(settings, "decision_models_dir", None) or os.path.join(MODELS_DIR, "decision_models")
+        cand_paths = [
+            self.model_name,
+            os.path.join(r_dir, self.model_name),
+            os.path.join(str(d_dir), self.model_name),
+        ]
+        model_path = next((str(p) for p in cand_paths if os.path.exists(p)), self.model_name)
         load_target = "cpu" if self.offload_to_cpu else self.device
+
+        load_dtype: object = self.target_dtype
+        cfg_path = os.path.join(model_path, "config.json")
+        if os.path.isfile(cfg_path):
+            try:
+                cfg_data = json.loads(open(cfg_path, encoding="utf-8").read())
+                if "valen_decision_version" in cfg_data:
+                    load_dtype = "auto"
+            except Exception:
+                pass
 
         try:
             try:
-                self.model = AutoModel.from_pretrained(
+                loaded = AutoModel.from_pretrained(
                     model_path,
                     trust_remote_code=True,
-                    dtype=self.target_dtype,
-                ).to(load_target)
+                    dtype=load_dtype,
+                )
             except TypeError:
-                self.model = AutoModel.from_pretrained(
+                loaded = AutoModel.from_pretrained(
                     model_path,
                     trust_remote_code=True,
-                    torch_dtype=self.target_dtype,
-                ).to(load_target)
+                    torch_dtype=load_dtype,
+                )
+            try:
+                self.model = loaded.to(load_target)
+            except Exception as move_err:
+                if "out of memory" in str(move_err).lower() and load_target != "cpu":
+                    logger.warning("[RERANKER] CUDA OOM moving '%s'; falling back to CPU offload.", self.model_name)
+                    if torch is not None and torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                    self.offload_to_cpu = True
+                    self.model = loaded.to("cpu")
+                else:
+                    raise
             self.model.eval()
             if hasattr(self.model, "rerank"):
                 self._is_cross_encoder = False
+                self._is_decision_model = False
                 try:
                     self._supports_max_query_len = "max_query_length" in inspect.signature(self.model.rerank).parameters
                 except Exception:
                     self._supports_max_query_len = False
+            elif callable(getattr(self.model, "predict", None)):
+                self._is_decision_model = True
+                self._is_cross_encoder = False
+                self._supports_max_query_len = False
+                if torch is not None:
+                    try:
+                        torch.set_float32_matmul_precision("highest")
+                        if hasattr(torch.backends, "cudnn"):
+                            torch.backends.cudnn.allow_tf32 = False
+                    except Exception:
+                        pass
             else:
+                self._is_decision_model = False
                 try:
-                    self.model = AutoModelForSequenceClassification.from_pretrained(
+                    cls_loaded = AutoModelForSequenceClassification.from_pretrained(
                         model_path,
                         trust_remote_code=True,
                         torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
-                    ).to(load_target)
+                    )
+                    self.model = cls_loaded.to("cpu" if self.offload_to_cpu else load_target)
                     self.model.eval()
                 except Exception:
                     pass
@@ -259,6 +320,7 @@ class LocalReranker:
             self.model = None
             self._tokenizer = None
             self._is_cross_encoder = False
+            self._is_decision_model = False
             self._supports_max_query_len = False
 
     @staticmethod
@@ -287,17 +349,44 @@ class LocalReranker:
         import contextlib
         return contextlib.nullcontext()
 
+    def _model_param_bytes(self) -> int:
+        if self._cached_param_bytes is not None:
+            return self._cached_param_bytes
+        if getattr(self, "model", None) is None:
+            return 0
+        total = 0
+        try:
+            for p in self.model.parameters():
+                total += int(p.numel()) * int(p.element_size())
+        except Exception:
+            total = 0
+        self._cached_param_bytes = total
+        return total
+
     def _should_offload_after_batch(self) -> bool:
         if self._force_cpu_offload:
             return True
         if torch is None or self.device != "cuda" or not torch.cuda.is_available():
             return False
         headroom_bytes = int(getattr(settings, "reranker_vram_headroom_mb", 1600) or 1600) * 1024 * 1024
+        keep_bytes = min(headroom_bytes, 512 * 1024 * 1024)
         try:
             free_b, _ = torch.cuda.mem_get_info()
-            return free_b < headroom_bytes
+            return free_b < keep_bytes
         except Exception:
             return False
+
+    def _has_gpu_promotion_headroom(self) -> bool:
+        if torch is None or self.device != "cuda" or not torch.cuda.is_available():
+            return False
+        headroom_bytes = int(getattr(settings, "reranker_vram_headroom_mb", 1600) or 1600) * 1024 * 1024
+        keep_bytes = min(headroom_bytes, 512 * 1024 * 1024)
+        min_bytes = self._model_param_bytes() + keep_bytes + 256 * 1024 * 1024
+        try:
+            free_b, _ = torch.cuda.mem_get_info()
+            return free_b >= min_bytes
+        except Exception:
+            return True
 
     def _infer_cross_encoder_batch(
         self,
@@ -364,23 +453,305 @@ class LocalReranker:
                 out.append([(doc_i, all_logits[s + doc_i]) for doc_i in range(e - s)])
         return out
 
+    @staticmethod
+    def _is_overflow_err(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return any(k in msg for k in ("exceed max_length", "overflow", "max_length", "too long"))
+
+    def _run_with_device_residency(self, fn: Callable[[str], _T]) -> _T:
+        """Promote CPU-offloaded weights to CUDA when headroom allows, run `fn(active_dev)`, and offload if tight."""
+        active_dev = self._model_device_type()
+        try:
+            if (
+                self.device == "cuda"
+                and not self._force_cpu_offload
+                and active_dev != "cuda"
+                and self._has_gpu_promotion_headroom()
+            ):
+                try:
+                    self.model.to("cuda")
+                    active_dev = "cuda"
+                except Exception as move_err:
+                    logger.debug("[RERANKER] GPU promotion skipped, running on '%s': %s", active_dev, move_err)
+                    active_dev = self._model_device_type()
+            return fn(active_dev)
+        finally:
+            if active_dev == "cuda" and self.model is not None and self._should_offload_after_batch():
+                try:
+                    self.model.to("cpu")
+                    if torch is not None and torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                except Exception:
+                    pass
+
+    @property
+    def is_decision_model(self) -> bool:
+        return bool(self._is_decision_model)
+
+    @staticmethod
+    def _extract_decision_candidate_key(doc: str, idx: int, used: Set[str]) -> str:
+        """Extract a clean, unique candidate identifier from the first line of `doc`."""
+        first_line = (doc or "").strip().splitlines()[0].strip() if (doc or "").strip() else ""
+        head = first_line
+        for sep in (":", "(", "—", "|"):
+            if sep in head:
+                head = head.split(sep, 1)[0].strip()
+        tok = head.split()[0] if head.split() else ""
+        cleaned = "".join(ch for ch in tok if ch.isalnum() or ch in ("_", ".", "-")).strip("._-")
+        cleaned = cleaned[:48]
+        if not cleaned or cleaned == "__none__":
+            cleaned = f"op_{idx}"
+        cand = cleaned
+        suffix = 2
+        while cand in used or cand == "__none__":
+            cand = f"{cleaned[:42]}_{suffix}"
+            suffix += 1
+        used.add(cand)
+        return cand
+
+    def _predict_decision_noul(self, query: str, doc: str) -> float:
+        """Evaluate step/capability semantic relevance (`noul`) for a single candidate document against `query`."""
+        def _call(doc_txt: str) -> float:
+            out = self.model.predict({
+                "state": f"User request:\n{query}\n\nCandidate operation specification:\n{doc_txt}",
+                "questions": {
+                    "entail": {
+                        "type": "noul",
+                        "instructions": (
+                            "Is the candidate operation semantically relevant for performing the requested step "
+                            "or capability (even if some arguments are supplied separately or other steps are needed)?"
+                        ),
+                        "criteria": None,
+                    }
+                },
+            })
+            val = float(out["answers"]["entail"]["noul"])
+            return max(0.0, min(1.0, val))
+
+        clean_doc = (doc or "").strip() or "candidate operation"
+        try:
+            return _call(clean_doc)
+        except ValueError as exc:
+            if self._is_overflow_err(exc):
+                return _call(clean_doc[:512])
+            raise
+
+    def _infer_decision_model_scores(
+        self,
+        query: str,
+        documents: List[str],
+        *,
+        independent: bool = False,
+    ) -> List[float]:
+        """Score documents using single-pass `shared_state` (`noul` batch or `choice` with real keys + `__none__`)."""
+        if not documents:
+            return []
+        clean_docs = [(d or "").strip() or f"candidate operation {i}" for i, d in enumerate(documents)]
+        if len(clean_docs) == 1:
+            return [self._predict_decision_noul(query, clean_docs[0])]
+
+        if independent:
+            def _call_shared_noul(docs_list: Sequence[str]) -> List[float]:
+                questions = {
+                    f"doc_{i}": {
+                        "type": "noul",
+                        "instructions": (
+                            "Is the following operation semantically relevant to the user request "
+                            "(even if part of a multi-step workflow or missing arguments)?\n\n"
+                            f"Operation:\n{doc_i}"
+                        ),
+                        "criteria": None,
+                    }
+                    for i, doc_i in enumerate(docs_list)
+                }
+                out = self.model.predict({
+                    "state": f"User request:\n{query}",
+                    "questions": questions,
+                })
+                answers = out["answers"]
+                return [max(0.0, min(1.0, float(answers[f"doc_{i}"]["noul"]))) for i in range(len(docs_list))]
+
+            try:
+                return _call_shared_noul(clean_docs)
+            except ValueError as exc:
+                if self._is_overflow_err(exc):
+                    try:
+                        return _call_shared_noul([d[:512] for d in clean_docs])
+                    except ValueError as exc2:
+                        if self._is_overflow_err(exc2):
+                            return [self._predict_decision_noul(query, d) for d in clean_docs]
+                        raise
+                raise
+
+        used_keys: Set[str] = set()
+        cand_keys = [self._extract_decision_candidate_key(d, i, used_keys) for i, d in enumerate(clean_docs)]
+
+        def _call_choice(docs_list: Sequence[str]) -> Dict[str, float]:
+            criteria = {k: d for k, d in zip(cand_keys, docs_list)}
+            criteria["__none__"] = "None of the listed operations are relevant to this request."
+            out = self.model.predict({
+                "state": query,
+                "questions": {
+                    "pick": {
+                        "type": "choice",
+                        "instructions": (
+                            "Select the single operation most semantically relevant to performing this step, "
+                            "or __none__ if no listed operation applies."
+                        ),
+                        "criteria": criteria,
+                    }
+                },
+            })
+            return out["answers"]["pick"]["probabilities"]
+
+        try:
+            probs = _call_choice(clean_docs)
+        except ValueError as exc:
+            if self._is_overflow_err(exc):
+                probs = _call_choice([d[:512] for d in clean_docs])
+            else:
+                raise
+
+        c_probs = [max(0.0, float(probs.get(k, 0.0))) for k in cand_keys]
+        p_none = max(0.0, min(1.0, float(probs.get("__none__", 0.0))))
+        p_in = max(0.0, min(1.0, 1.0 - p_none))
+        c_max = max(c_probs, default=0.0)
+        if c_max <= 0.0:
+            return [0.0] * len(clean_docs)
+        return [max(0.0, min(1.0, p_in * (c / c_max))) for c in c_probs]
+
+    def score_typed_choices(
+        self,
+        state: str,
+        choices: Dict[str, str],
+        instructions: str,
+        *,
+        include_none: bool = False,
+    ) -> Dict[str, float]:
+        """Score a calibrated multi-way `choice` over named candidates (with optional `__none__` abstention)."""
+        if self.model is None or not self._is_decision_model or not choices:
+            return {}
+
+        def _exec(_dev: str) -> Dict[str, float]:
+            def _call(max_chars: Optional[int]) -> Dict[str, float]:
+                criteria: Dict[str, str] = {}
+                for k, desc in choices.items():
+                    ks = str(k)
+                    ds = (str(desc or "").strip() or ks)
+                    if max_chars is not None:
+                        ds = ds[:max_chars]
+                    criteria[ks] = ds
+                if include_none and "__none__" not in criteria:
+                    criteria["__none__"] = "None of the listed options apply to the user request."
+                out = self.model.predict({
+                    "state": state,
+                    "questions": {
+                        "pick": {
+                            "type": "choice",
+                            "instructions": instructions,
+                            "criteria": criteria,
+                        }
+                    },
+                })
+                probs = out["answers"]["pick"]["probabilities"]
+                return {k: max(0.0, min(1.0, float(probs.get(k, 0.0)))) for k in criteria}
+
+            try:
+                return _call(None)
+            except ValueError as exc:
+                if self._is_overflow_err(exc):
+                    return _call(512)
+                raise
+
+        with self._lock:
+            try:
+                return self._run_with_device_residency(_exec)
+            except Exception as e:
+                logger.error("[RERANKER] Typed choice scoring failed: %s", e)
+                return {}
+
+    def verify_entailment(self, user_prompt: str, pipeline_summary: str) -> Optional[float]:
+        """Evaluate binary compositional entailment (`noul`) for a candidate pipeline against `user_prompt`."""
+        if self.model is None or not self._is_decision_model:
+            return None
+
+        def _exec(_dev: str) -> float:
+            def _call(summary_txt: str) -> float:
+                out = self.model.predict({
+                    "state": f"User request:\n{user_prompt}\n\nCandidate operation pipeline:\n{summary_txt}",
+                    "questions": {
+                        "entailed": {
+                            "type": "noul",
+                            "instructions": (
+                                "Do the listed candidate operation(s), taken together as a pipeline, "
+                                "faithfully match the user request's requested actions, direction/polarity, "
+                                "and deliverable without substituting an incompatible or unrelated operation?"
+                            ),
+                            "criteria": None,
+                        }
+                    },
+                })
+                return max(0.0, min(1.0, float(out["answers"]["entailed"]["noul"])))
+
+            clean_sum = (pipeline_summary or "").strip() or "(empty pipeline)"
+            try:
+                return _call(clean_sum)
+            except ValueError as exc:
+                if self._is_overflow_err(exc):
+                    return _call(clean_sum[:512])
+                raise
+
+        with self._lock:
+            try:
+                return self._run_with_device_residency(_exec)
+            except Exception as e:
+                logger.error("[RERANKER] Decision entailment verification failed: %s", e)
+                return None
+
+    def decide_slots_shared_state(
+        self,
+        raw_prompt: str,
+        slot_questions: Dict[str, Dict[str, Any]],
+    ) -> Dict[str, Dict[str, Any]]:
+        """Answer all boolean/closed-enum slot questions in ONE single `shared_state` forward pass."""
+        if self.model is None or not self._is_decision_model or not slot_questions:
+            return {}
+
+        def _exec(_dev: str) -> Dict[str, Dict[str, Any]]:
+            out = self.model.predict({
+                "state": raw_prompt,
+                "questions": slot_questions,
+            })
+            return dict(out.get("answers") or {})
+
+        with self._lock:
+            try:
+                return self._run_with_device_residency(_exec)
+            except Exception as e:
+                logger.error("[RERANKER] Shared-state slot decision failed: %s", e)
+                return {}
+
     def _infer_batch_raw_scores(
         self,
         items: Sequence[Tuple[str, List[str]]],
     ) -> List[Optional[List[Tuple[int, float]]]]:
         if not items:
             return []
-        moved_to_gpu = False
-        active_dev = self._model_device_type()
-        try:
-            if self.device == "cuda" and not self._force_cpu_offload and active_dev != "cuda":
-                try:
-                    self.model.to("cuda")
-                    active_dev = "cuda"
-                    moved_to_gpu = True
-                except Exception as move_err:
-                    logger.debug("[RERANKER] GPU promotion skipped, running on '%s': %s", active_dev, move_err)
-                    active_dev = self._model_device_type()
+
+        def _exec(active_dev: str) -> List[Optional[List[Tuple[int, float]]]]:
+            if self._is_decision_model:
+                dec_out: List[Optional[List[Tuple[int, float]]]] = []
+                for query, documents in items:
+                    if not documents:
+                        dec_out.append([])
+                        continue
+                    try:
+                        scores = self._infer_decision_model_scores(query, list(documents), independent=False)
+                        dec_out.append([(doc_i, sc) for doc_i, sc in enumerate(scores)])
+                    except Exception as item_err:
+                        logger.error("[RERANKER] Decision model scoring failed: %s", item_err)
+                        dec_out.append(None)
+                return dec_out
 
             if torch is not None:
                 with torch.inference_mode(), self._autocast_context(active_dev, self.target_dtype):
@@ -434,17 +805,12 @@ class LocalReranker:
                     parsed_nt.append((doc_idx, raw_score))
                 results_no_torch.append(parsed_nt)
             return results_no_torch
+
+        try:
+            return self._run_with_device_residency(_exec)
         except Exception as e:
             logger.error("[RERANKER] Batched execution failed: %s", e)
             return [None for _ in items]
-        finally:
-            if (moved_to_gpu or active_dev == "cuda") and self.model is not None and self._should_offload_after_batch():
-                try:
-                    self.model.to("cpu")
-                    if torch is not None and torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                except Exception:
-                    pass
 
     def score_batch(self, items: Sequence[Tuple[str, List[str]]]) -> List[List[float]]:
         """Score multiple `(query, documents)` batches while keeping reranker resident across the batch."""
@@ -461,8 +827,14 @@ class LocalReranker:
             if not documents or parsed is None:
                 calibrated_batches.append([0.0] * len(documents))
                 continue
-            is_cosine_model = bool(parsed) and all(-1.05 <= raw_sc <= 1.05 for _, raw_sc in parsed)
             scores = [0.0] * len(documents)
+            if self._is_decision_model:
+                for doc_idx, raw_sc in parsed:
+                    if 0 <= doc_idx < len(documents):
+                        scores[doc_idx] = max(0.0, min(1.0, float(raw_sc)))
+                calibrated_batches.append(scores)
+                continue
+            is_cosine_model = bool(parsed) and all(-1.05 <= raw_sc <= 1.05 for _, raw_sc in parsed)
             for doc_idx, raw_sc in parsed:
                 if 0 <= doc_idx < len(documents):
                     scores[doc_idx] = self._calibrate_score(raw_sc, is_cosine_model=is_cosine_model)
@@ -476,5 +848,169 @@ class LocalReranker:
         batches = self.score_batch([(query, documents)])
         return batches[0] if batches else [0.0] * len(documents)
 
+    def score_entailment(self, query: str, documents: List[str]) -> List[float]:
+        """Score each document independently against `query` (uses native `noul` probabilities on decision models)."""
+        if not documents:
+            return []
+        if not self._is_decision_model:
+            return self.score_documents(query, documents)
+        if self.model is None:
+            return [0.0] * len(documents)
+        with self._lock:
+            try:
+                return self._run_with_device_residency(
+                    lambda _dev: self._infer_decision_model_scores(query, list(documents), independent=True)
+                )
+            except Exception as e:
+                logger.error("[RERANKER] Independent entailment scoring failed: %s", e)
+                return [0.0] * len(documents)
 
-__all__ = ["get_available_rerankers", "LocalReranker"]
+
+def parse_cascade_band(raw: Optional[str]) -> Optional[Tuple[float, float]]:
+    """Parse an explicit 'low,high' uncertainty band or return None for 'auto' calibration."""
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s or s.lower() == "auto":
+        return None
+    parts = [p.strip() for p in s.split(",") if p.strip()]
+    if len(parts) != 2:
+        raise ValueError(f"Cascade band must be 'auto' or 'low,high' (got {raw!r}).")
+    low = float(parts[0])
+    high = float(parts[1])
+    if not (0.0 <= low < high <= 1.0):
+        raise ValueError(f"Cascade band bounds must satisfy 0.0 <= low < high <= 1.0 (got {low}, {high}).")
+    return (low, high)
+
+
+class CascadeReranker:
+    """Two-stage uncertainty cascade invoking a secondary model only inside [low, high)."""
+
+    def __init__(
+        self,
+        primary: LocalReranker,
+        secondary: LocalReranker,
+        band: Optional[Tuple[float, float]] = None,
+    ) -> None:
+        self.primary = primary
+        self.secondary = secondary
+        self._explicit_band = band
+        self._dynamic_band: Optional[Tuple[float, float]] = None
+        self.default_band: Tuple[float, float] = (0.50, 0.75)
+        self._tau_primary: Optional[float] = None
+        self._tau_secondary: Optional[float] = None
+        self.total_queries: int = 0
+        self.escalated_queries: int = 0
+        self.model_name = f"{primary.model_name}+{secondary.model_name}"
+
+    @property
+    def model(self) -> Any:
+        return self.primary.model
+
+    @property
+    def active_band(self) -> Tuple[float, float]:
+        return self._explicit_band or self._dynamic_band or self.default_band
+
+    def set_dynamic_band(self, low: float, high: float) -> None:
+        """Apply dynamically calibrated cascade bounds when no explicit band was specified."""
+        if self._explicit_band is None and 0.0 <= float(low) < float(high) <= 1.0:
+            self._dynamic_band = (float(low), float(high))
+
+    def set_secondary_alignment(self, tau_primary: float, tau_secondary: float) -> None:
+        """Align secondary model scores monotonically so `tau_secondary` maps to `tau_primary`."""
+        tp = float(tau_primary)
+        ts = float(tau_secondary)
+        if 0.01 < tp < 0.99 and 0.01 < ts < 0.99:
+            self._tau_primary = tp
+            self._tau_secondary = ts
+
+    def _align_secondary_score(self, s: float) -> float:
+        x = max(0.0, min(1.0, float(s)))
+        tp = self._tau_primary
+        ts = self._tau_secondary
+        if tp is None or ts is None:
+            return x
+        if x <= ts:
+            return max(0.0, min(1.0, (x / ts) * tp))
+        return max(0.0, min(1.0, tp + ((x - ts) / (1.0 - ts)) * (1.0 - tp)))
+
+    def score_documents(self, query: str, documents: Sequence[str]) -> List[float]:
+        doc_list = list(documents)
+        s_p = self.primary.score_documents(query, doc_list)
+        self.total_queries += 1
+        low, high = self.active_band
+        if s_p and low <= max(s_p) < high:
+            self.escalated_queries += 1
+            return [self._align_secondary_score(v) for v in self.secondary.score_documents(query, doc_list)]
+        return s_p
+
+    def score_primary_batch(self, items: Sequence[Tuple[str, Sequence[str]]]) -> List[List[float]]:
+        """Score items strictly with the primary reranker (used by conformal band calibration without escalating or polluting counters)."""
+        if not items:
+            return []
+        norm_items = [(q, list(docs)) for q, docs in items]
+        return self.primary.score_batch(norm_items)
+
+    def score_secondary_batch(self, items: Sequence[Tuple[str, Sequence[str]]]) -> List[List[float]]:
+        """Score items strictly with the secondary model (used to calibrate quantile threshold alignment)."""
+        if not items:
+            return []
+        norm_items = [(q, list(docs)) for q, docs in items]
+        return self.secondary.score_batch(norm_items)
+
+    def score_batch(self, items: Sequence[Tuple[str, Sequence[str]]]) -> List[List[float]]:
+        if not items:
+            return []
+        norm_items = [(q, list(docs)) for q, docs in items]
+        prim_out = self.primary.score_batch(norm_items)
+        low, high = self.active_band
+        esc_indices = [
+            i
+            for i, scs in enumerate(prim_out)
+            if scs and low <= max(scs) < high
+        ]
+        self.total_queries += len(norm_items)
+        self.escalated_queries += len(esc_indices)
+        if esc_indices:
+            sec_out = self.secondary.score_batch([norm_items[i] for i in esc_indices])
+            for idx, sec_scores in zip(esc_indices, sec_out):
+                prim_out[idx] = [self._align_secondary_score(v) for v in sec_scores]
+        return prim_out
+
+    def score_entailment(self, query: str, documents: Sequence[str]) -> List[float]:
+        doc_list = list(documents)
+        prim = self.primary.score_entailment(query, doc_list)
+        low, high = self.active_band
+        esc_indices = [i for i, sc in enumerate(prim) if low <= float(sc) < high]
+        if esc_indices:
+            sec = self.secondary.score_entailment(query, [doc_list[i] for i in esc_indices])
+            for idx, sc in zip(esc_indices, sec):
+                prim[idx] = self._align_secondary_score(sc)
+        return prim
+
+
+def build_reranker(
+    model_name_or_path: Optional[str] = None,
+    device: str = "auto",
+    cascade_model: Optional[str] = None,
+    cascade_band: Optional[str] = None,
+) -> "LocalReranker | CascadeReranker":
+    """Construct either a standalone LocalReranker or a CascadeReranker when cascade_model is enabled."""
+    primary = LocalReranker.get_shared(model_name_or_path=model_name_or_path, device=device)
+    eff_cascade = (cascade_model if cascade_model is not None else getattr(settings, "reranker_cascade_model", None)) or ""
+    eff_cascade = str(eff_cascade).strip()
+    if not eff_cascade or eff_cascade == primary.model_name:
+        return primary
+    secondary = LocalReranker.get_shared(model_name_or_path=eff_cascade, device=device)
+    raw_band = cascade_band if cascade_band is not None else getattr(settings, "reranker_cascade_band", "auto")
+    return CascadeReranker(primary, secondary, band=parse_cascade_band(raw_band))
+
+
+__all__ = [
+    "get_available_rerankers",
+    "get_available_decision_models",
+    "LocalReranker",
+    "CascadeReranker",
+    "parse_cascade_band",
+    "build_reranker",
+]

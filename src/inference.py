@@ -2,8 +2,8 @@
 src/inference.py — STRATA Unified Multi-Profile Inference Runtime.
 
 Manages lazy neural model discovery and execution (SentenceTransformer embedders,
-GGUF Llama models, and first-token logprob choice scoring) driven strictly by
-ProfileSpec and StrataSettings, with zero hardcoded model names or legacy profile classes.
+GGUF Llama models, and first-token logprob choice scoring) driven by
+`ProfileSpec` and `StrataSettings`.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import math
 import os
 import sys
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
     from .config import MODELS_DIR, ProfileSpec, resolve_profile_spec, settings
@@ -64,11 +64,57 @@ def _trim_host_memory() -> None:
             pass
 
 
+def _resolve_kv_cache_ggml_type(kv_type_str: str) -> Optional[int]:
+    """Map KV-cache quantization string ('f16', 'q8_0', 'q4_0') to llama_cpp GGML_TYPE_* enum."""
+    key = str(kv_type_str or "").strip().lower()
+    attr_map = {
+        "f16": "GGML_TYPE_F16",
+        "q8_0": "GGML_TYPE_Q8_0",
+        "q4_0": "GGML_TYPE_Q4_0",
+    }
+    attr_name = attr_map.get(key)
+    if not attr_name:
+        return None
+    try:
+        import llama_cpp
+        val = getattr(llama_cpp, attr_name, None)
+        return int(val) if val is not None else None
+    except Exception:
+        return None
+
+
+def _estimate_kv_bytes_per_token(model_bytes: int, kv_type_str: str) -> int:
+    """Estimate realistic GQA KV-cache bytes per token from quantized GGUF size and KV dtype."""
+    key = str(kv_type_str or "q8_0").strip().lower()
+    elem_bytes = {"f16": 2.0, "q8_0": 1.0625, "q4_0": 0.5625}.get(key, 1.0625)
+    gb = float(max(0, model_bytes)) / float(1024 ** 3)
+    if gb <= 1.2:
+        kv_elems = 14_000
+    elif gb <= 3.0:
+        kv_elems = 22_000
+    elif gb <= 6.5:
+        kv_elems = 32_000
+    else:
+        kv_elems = 56_000
+    return max(16_384, int(kv_elems * elem_bytes))
+
+
 def _instantiate_llama(llama_cls: Any, **kwargs: Any) -> Any:
-    """Instantiate Llama with flash_attn when enabled and supported, falling back cleanly."""
+    """Instantiate Llama with flash_attn and optional KV-cache quantization, falling back cleanly."""
     call_kw = dict(kwargs)
     use_fa = bool(getattr(settings, "llm_flash_attn", True)) and "flash_attn" not in call_kw
+    kv_type = str(getattr(settings, "llm_kv_cache_type", "q8_0") or "q8_0").strip().lower()
+    kv_enum = (
+        _resolve_kv_cache_ggml_type(kv_type)
+        if (use_fa and kv_type != "f16" and "type_k" not in call_kw and "type_v" not in call_kw)
+        else None
+    )
     if use_fa:
+        if kv_enum is not None:
+            try:
+                return llama_cls(**call_kw, flash_attn=True, type_k=kv_enum, type_v=kv_enum)
+            except TypeError:
+                pass
         try:
             return llama_cls(**call_kw, flash_attn=True)
         except TypeError:
@@ -79,6 +125,11 @@ def _instantiate_llama(llama_cls: Any, **kwargs: Any) -> Any:
         if "n_batch" in call_kw:
             call_kw.pop("n_batch", None)
             if use_fa:
+                if kv_enum is not None:
+                    try:
+                        return llama_cls(**call_kw, flash_attn=True, type_k=kv_enum, type_v=kv_enum)
+                    except TypeError:
+                        pass
                 try:
                     return llama_cls(**call_kw, flash_attn=True)
                 except TypeError:
@@ -98,7 +149,9 @@ def _compute_safe_gpu_layers(model_file: str, device: str, n_ctx: int) -> int:
         try:
             free_b, _ = torch.cuda.mem_get_info()
             model_bytes = os.path.getsize(model_file) if os.path.isfile(model_file) else 0
-            needed = model_bytes + int(n_ctx) * 160_000 + 512 * 1024 * 1024
+            kv_type = str(getattr(settings, "llm_kv_cache_type", "q8_0") or "q8_0")
+            bytes_per_tok = _estimate_kv_bytes_per_token(model_bytes, kv_type)
+            needed = model_bytes + int(n_ctx) * bytes_per_tok + 512 * 1024 * 1024
             if needed <= free_b:
                 return -1
             avail_for_layers = max(0, free_b - 768 * 1024 * 1024)
@@ -106,6 +159,37 @@ def _compute_safe_gpu_layers(model_file: str, device: str, n_ctx: int) -> int:
         except Exception:
             return -1
     return -1
+
+
+def _compute_optimal_context_and_gpu_layers(
+    model_file: str,
+    device: str,
+    requested_ctx: int,
+) -> Tuple[int, int]:
+    """Fit the largest GPU-resident context up to `requested_ctx` before spilling layers to CPU."""
+    req = max(512, int(requested_ctx))
+    override = getattr(settings, "llm_n_gpu_layers", None)
+    dyn_ctx = bool(getattr(settings, "llm_dynamic_context", True))
+    if not dyn_ctx or override is not None or device != "cuda":
+        return req, _compute_safe_gpu_layers(model_file, device, req)
+    if not (_ensure_torch() and torch is not None and torch.cuda.is_available()):
+        return req, _compute_safe_gpu_layers(model_file, device, req)
+    try:
+        free_b, _ = torch.cuda.mem_get_info()
+        model_bytes = os.path.getsize(model_file) if os.path.isfile(model_file) else 0
+        kv_type = str(getattr(settings, "llm_kv_cache_type", "q8_0") or "q8_0")
+        bytes_per_tok = _estimate_kv_bytes_per_token(model_bytes, kv_type)
+        reserve_b = 512 * 1024 * 1024
+        if model_bytes + req * bytes_per_tok + reserve_b <= free_b:
+            return req, -1
+        max_fit_ctx = max(0, (free_b - model_bytes - reserve_b) // bytes_per_tok)
+        max_fit_ctx = (max_fit_ctx // 1024) * 1024
+        if max_fit_ctx >= 4096:
+            return min(req, max_fit_ctx), -1
+        eff_ctx = min(req, 4096)
+        return eff_ctx, _compute_safe_gpu_layers(model_file, device, eff_ctx)
+    except Exception:
+        return req, _compute_safe_gpu_layers(model_file, device, req)
 
 
 _GBNF_GRAMMAR_CACHE: "OrderedDict[str, Any]" = OrderedDict()
@@ -218,6 +302,17 @@ def _validate_json_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: in
             for vk, vv in val.items():
                 if vk not in declared and not _validate_json_schema(vv, add_p, _depth + 1):
                     return False
+    elif isinstance(val, (int, float)) and not isinstance(val, bool):
+        min_v = schema.get("minimum")
+        if isinstance(min_v, (int, float)) and not isinstance(min_v, bool) and float(val) < float(min_v):
+            return False
+        max_v = schema.get("maximum")
+        if isinstance(max_v, (int, float)) and not isinstance(max_v, bool) and float(val) > float(max_v):
+            return False
+    elif isinstance(val, str):
+        min_len = schema.get("minLength")
+        if min_len is not None and len(val) < int(min_len):
+            return False
     elif isinstance(val, list):
         min_items = schema.get("minItems")
         if min_items is not None and len(val) < int(min_items):
@@ -267,55 +362,202 @@ def _render_schema_skeleton(schema: Any, depth: int = 0) -> str:
         if isinstance(items, dict):
             return "list<" + _render_schema_skeleton(items, depth + 1) + ">"
         return "list<any>"
+    if t == "null":
+        return "null"
     if t in ("string", "number", "integer", "boolean"):
         return t
     return "any"
+
+
+def _schema_accepts_object(sch: Any) -> bool:
+    if not isinstance(sch, dict):
+        return False
+    if sch.get("type") == "object" or "properties" in sch:
+        return True
+    any_of = sch.get("anyOf")
+    return isinstance(any_of, list) and any(_schema_accepts_object(b) for b in any_of)
+
+
+def _schema_object_properties(sch: Any) -> Set[str]:
+    if not isinstance(sch, dict):
+        return set()
+    keys: Set[str] = set()
+    props = sch.get("properties")
+    if isinstance(props, dict):
+        keys.update(str(k) for k in props.keys())
+    any_of = sch.get("anyOf")
+    if isinstance(any_of, list):
+        for b in any_of:
+            keys.update(_schema_object_properties(b))
+    return keys
+
+
+def _select_anyof_object_branch(val: Dict[str, Any], any_of: Sequence[Any]) -> Optional[Dict[str, Any]]:
+    obj_branches = [b for b in any_of if isinstance(b, dict) and b.get("type") == "object"]
+    if not obj_branches:
+        return None
+    val_kind = val.get("kind")
+    if isinstance(val_kind, str) and val_kind.strip():
+        for b in obj_branches:
+            k_sch = (b.get("properties") or {}).get("kind")
+            if isinstance(k_sch, dict) and isinstance(k_sch.get("enum"), list):
+                if val_kind.strip() in k_sch["enum"]:
+                    return b
+    for b in obj_branches:
+        req = b.get("required") or ()
+        if all(r in val for r in req):
+            return b
+    return obj_branches[0]
+
+
+def _normalize_item_to_schema(elem: Any, item_sch: Dict[str, Any], idx: int, depth: int) -> Any:
+    eff_sch = item_sch
+    if isinstance(elem, dict) and isinstance(item_sch.get("anyOf"), list):
+        sel = _select_anyof_object_branch(elem, item_sch["anyOf"])
+        if sel is not None:
+            eff_sch = sel
+    if isinstance(elem, dict):
+        props = eff_sch.get("properties")
+        req = set(eff_sch.get("required") or ())
+        if isinstance(props, dict):
+            patched = dict(elem)
+            if "id" in req and (not isinstance(patched.get("id"), str) or not str(patched.get("id")).strip()):
+                patched["id"] = f"n{idx + 1}"
+            if "intent" in req and (not isinstance(patched.get("intent"), str) or not str(patched.get("intent")).strip()):
+                for alt_k in ("operation", "op", "action", "name", "tool", "function", "description"):
+                    alt_v = patched.get(alt_k)
+                    if isinstance(alt_v, str) and alt_v.strip():
+                        patched["intent"] = alt_v.strip()
+                        break
+            elem = patched
+    return _normalize_json_to_schema(elem, eff_sch, depth + 1)
 
 
 def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: int = 0) -> Any:
     """Losslessly coerce minor wrapper shape mismatches to satisfy JSON schema."""
     if not isinstance(schema, dict) or _depth > 8:
         return val
+    any_of = schema.get("anyOf")
+    if isinstance(any_of, list):
+        if isinstance(val, list):
+            for branch in any_of:
+                if isinstance(branch, dict) and branch.get("type") == "array":
+                    max_items = branch.get("maxItems")
+                    if max_items is not None and len(val) > int(max_items):
+                        val = val[: int(max_items)]
+                    b_items = branch.get("items")
+                    if isinstance(b_items, dict):
+                        return [_normalize_json_to_schema(el, b_items, _depth + 1) for el in val]
+                    return val
+        elif isinstance(val, dict):
+            sel = _select_anyof_object_branch(val, any_of)
+            if sel is not None:
+                return _normalize_json_to_schema(val, sel, _depth + 1)
     expected_t = schema.get("type")
     t_list = [expected_t] if isinstance(expected_t, str) else (list(expected_t) if isinstance(expected_t, list) else [])
     allows_null = "null" in t_list
     primary_t = next((x for x in t_list if x != "null"), None)
+    if "enum" in schema and val is None:
+        enum_opts = schema.get("enum") or ()
+        if None not in enum_opts and enum_opts:
+            return "call" if "call" in enum_opts else enum_opts[0]
     if primary_t == "string":
         if val is None and not allows_null:
             return ""
+        if isinstance(val, (int, float, bool)) and not any(x in t_list for x in ("number", "integer", "boolean")):
+            return str(val)
         if isinstance(val, (list, tuple)) and val and all(isinstance(x, (str, int, float, bool)) for x in val):
             return str(val[0]) if len(val) == 1 else ", ".join(str(x) for x in val)
+        if isinstance(val, dict) and val:
+            scalars = [str(v) for v in val.values() if isinstance(v, (str, int, float, bool))]
+            if scalars:
+                return scalars[0]
         return val
     if primary_t == "array" or ("items" in schema and primary_t is None):
+        item_sch = schema.get("items")
         if val is None and not allows_null:
             val = []
+        elif isinstance(val, str):
+            val = [val] if val.strip() else []
+        elif isinstance(val, dict) and isinstance(item_sch, dict) and _schema_accepts_object(item_sch):
+            val = [val]
         if isinstance(val, list):
-            item_sch = schema.get("items")
+            if isinstance(item_sch, dict) and _schema_accepts_object(item_sch):
+                val = [el for el in val if isinstance(el, dict)]
+            max_items = schema.get("maxItems")
+            if max_items is not None and len(val) > int(max_items):
+                val = val[: int(max_items)]
             if isinstance(item_sch, dict):
-                return [_normalize_json_to_schema(elem, item_sch, _depth + 1) for elem in val]
+                return [_normalize_item_to_schema(elem, item_sch, idx, _depth) for idx, elem in enumerate(val)]
         return val
     if primary_t == "object" or ("properties" in schema and primary_t is None):
         if val is None and not allows_null:
             val = {}
+        elif isinstance(val, list) and not val:
+            val = {}
         if isinstance(val, dict):
             props = schema.get("properties")
             add_p = schema.get("additionalProperties")
+            req_set = set(schema.get("required") or ())
             out = dict(val)
             if isinstance(props, dict):
+                for req_k in req_set:
+                    if req_k not in out and isinstance(props.get(req_k), dict):
+                        rp = props[req_k]
+                        rp_items = rp.get("items") if isinstance(rp, dict) else None
+                        rp_item_props = _schema_object_properties(rp_items)
+                        if (
+                            rp.get("type") == "array"
+                            and isinstance(rp_items, dict)
+                            and _schema_accepts_object(rp_items)
+                            and rp_item_props
+                            and (set(out.keys()) & rp_item_props)
+                        ):
+                            out = {req_k: [out]}
+                            break
                 for pk, p_sch in props.items():
-                    if pk in out:
-                        out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
+                    if pk not in out:
+                        continue
+                    if out[pk] is None and pk not in req_set and isinstance(p_sch, dict):
+                        pt = p_sch.get("type")
+                        pt_list = [pt] if isinstance(pt, str) else (list(pt) if isinstance(pt, list) else [])
+                        if "null" not in pt_list and None not in (p_sch.get("enum") or ()):
+                            del out[pk]
+                            continue
+                    if (
+                        isinstance(p_sch, dict)
+                        and isinstance(p_sch.get("enum"), list)
+                        and out[pk] not in p_sch["enum"]
+                        and "call" in p_sch["enum"]
+                    ):
+                        out[pk] = "call"
+                    out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
+                if add_p is False:
+                    for extra_k in [k for k in out.keys() if k not in props]:
+                        del out[extra_k]
             if isinstance(add_p, dict):
                 declared = set(props.keys()) if isinstance(props, dict) else set()
                 for vk in list(out.keys()):
                     if vk not in declared:
-                        out[vk] = _normalize_json_to_schema(out[vk], add_p, _depth + 1)
+                        norm_v = _normalize_json_to_schema(out[vk], add_p, _depth + 1)
+                        if _validate_json_schema(norm_v, add_p, _depth + 1):
+                            out[vk] = norm_v
+                        else:
+                            del out[vk]
+            max_props = schema.get("maxProperties")
+            if max_props is not None and len(out) > int(max_props):
+                limit = int(max_props)
+                kept: Dict[str, Any] = {}
+                for k in list(req_set) + list(out.keys()):
+                    if k in out and k not in kept and len(kept) < limit:
+                        kept[k] = out[k]
+                out = kept
             return out
     return val
 
 
 def _strip_thinking_blocks(text: str) -> str:
-    """Strip <think>...</think> reasoning traces without regex."""
+    """Strip <think>...</think> reasoning traces."""
     if not text:
         return ""
     s = str(text)
@@ -405,15 +647,25 @@ def _get_no_think_chat_handler(llm: Any) -> Optional[Any]:
         return None
 
 
-def _call_llama_chat_no_think(llm: Any, lock: threading.Lock, call_kwargs: Dict[str, Any]) -> Any:
-    """Invoke create_chat_completion with thinking suppressed when enabled in settings."""
+def _call_llama_chat_no_think(
+    llm: Any,
+    lock: threading.Lock,
+    call_kwargs: Dict[str, Any],
+    *,
+    disable_thinking_override: Optional[bool] = None,
+) -> Any:
+    """Invoke create_chat_completion with thinking suppressed when enabled."""
     kw = dict(call_kwargs)
     kw["messages"] = [dict(m) for m in (kw.get("messages") or [])]
-    disable_thinking = bool(getattr(settings, "llm_disable_thinking", True))
-    supports_ctk = disable_thinking and _llm_supports_kwarg(llm, "create_chat_completion", "chat_template_kwargs")
+    disable_thinking = (
+        bool(getattr(settings, "llm_disable_thinking", True))
+        if disable_thinking_override is None
+        else bool(disable_thinking_override)
+    )
+    supports_ctk = _llm_supports_kwarg(llm, "create_chat_completion", "chat_template_kwargs")
     if supports_ctk:
         ctk = dict(kw.get("chat_template_kwargs") or {})
-        ctk["enable_thinking"] = False
+        ctk["enable_thinking"] = not disable_thinking
         kw["chat_template_kwargs"] = ctk
 
     with lock:
@@ -608,17 +860,19 @@ def _apply_schema_grammar(llm: Any, gbnf_kwargs: Dict[str, Any], schema: Dict[st
 def _attach_schema_hint_messages(
     messages: List[Dict[str, str]],
     schema: Dict[str, Any],
+    *,
+    attach_schema_hint: Optional[bool] = None,
 ) -> List[Dict[str, str]]:
-    """Attach compact single-line TypeSpec hint when not already provided in system prompt."""
+    """Attach compact single-line TypeSpec hint unless explicitly suppressed or already present."""
     hinted = [dict(m) for m in messages]
+    if attach_schema_hint is False:
+        return hinted
     sys_txt = hinted[0]["content"] if (hinted and hinted[0].get("role") == "system") else ""
-    if (
-        len(hinted) <= 2
-        and "Example format" not in sys_txt
-        and "Available loaded modules" not in sys_txt
-        and "Loaded modules" not in sys_txt
-        and "TypeSpec:" not in sys_txt
-    ):
+    should_attach = (
+        "TypeSpec:" not in sys_txt
+        and (attach_schema_hint is True or len(hinted) <= 2)
+    )
+    if should_attach:
         spec_str = _render_schema_skeleton(schema)
         if len(spec_str) > 2000:
             spec_str = spec_str[:2000] + "...}"
@@ -646,19 +900,71 @@ def _generate_llama_with_optional_schema(
     kwargs: Dict[str, Any],
     schema: Optional[dict],
     usage_out: Optional[Dict[str, int]] = None,
+    disable_thinking: Optional[bool] = None,
+    attach_schema_hint: Optional[bool] = None,
 ) -> str:
-    """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement and no-think support."""
+    """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement and per-call thinking control."""
+    eff_dt = (
+        bool(getattr(settings, "llm_disable_thinking", True))
+        if disable_thinking is None
+        else bool(disable_thinking)
+    )
     if not schema:
         call_kwargs = dict(kwargs)
         call_kwargs["messages"] = [dict(m) for m in messages]
-        response = _call_llama_chat_no_think(llm, lock, call_kwargs)
+        response = _call_llama_chat_no_think(llm, lock, call_kwargs, disable_thinking_override=eff_dt)
         _record_chat_usage(response, usage_out)
         raw_txt = (response["choices"][0]["message"]["content"] or "").strip()
-        if getattr(settings, "llm_disable_thinking", True):
+        if eff_dt:
             return _strip_thinking_blocks(raw_txt)
         return raw_txt
 
-    hinted_msgs = _attach_schema_hint_messages(messages, schema)
+    hinted_msgs = _attach_schema_hint_messages(messages, schema, attach_schema_hint=attach_schema_hint)
+    decode_mode = str(getattr(settings, "llm_schema_decode_mode", "three_pass_fallback") or "three_pass_fallback").strip().lower()
+    eff_max_tok = min(int(kwargs.get("max_tokens", 1536) or 1536), 1536)
+
+    if decode_mode != "three_pass_fallback":
+        try:
+            gbnf_kwargs = dict(kwargs)
+            gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
+            gbnf_kwargs["temperature"] = 0.0
+            gbnf_kwargs["repeat_penalty"] = 1.0
+            gbnf_kwargs["max_tokens"] = eff_max_tok
+            _apply_schema_grammar(llm, gbnf_kwargs, schema)
+            response = _call_llama_chat_no_think(
+                llm, lock, gbnf_kwargs, disable_thinking_override=eff_dt
+            )
+            _record_chat_usage(response, usage_out)
+            raw = (response["choices"][0]["message"]["content"] or "").strip()
+            validated = _parse_and_validate_schema_output(raw, schema)
+            if validated is not None:
+                return validated
+        except Exception as exc:
+            logger.debug("[INFERENCE] Direct GBNF schema pass fell back to plain retry: %s", exc)
+
+        retry_msgs = [dict(m) for m in hinted_msgs] + [
+            {
+                "role": "user",
+                "content": "Output ONLY one valid minified JSON object matching the required schema keys; do not include prose or markdown.",
+            }
+        ]
+        plain_retry_kwargs = dict(kwargs)
+        plain_retry_kwargs["messages"] = retry_msgs
+        plain_retry_kwargs["temperature"] = 0.0
+        plain_retry_kwargs["repeat_penalty"] = 1.0
+        plain_retry_kwargs["max_tokens"] = eff_max_tok
+        plain_retry_kwargs.pop("grammar", None)
+        plain_retry_kwargs.pop("response_format", None)
+        retry_resp = _call_llama_chat_no_think(
+            llm, lock, plain_retry_kwargs, disable_thinking_override=eff_dt
+        )
+        _record_chat_usage(retry_resp, usage_out)
+        retry_raw = (retry_resp["choices"][0]["message"]["content"] or "").strip()
+        validated_retry = _parse_and_validate_schema_output(retry_raw, schema)
+        if validated_retry is not None:
+            return validated_retry
+        raise ValueError("Structured LLM output failed JSON schema validation.")
+
     leaves = _count_fixed_leaves(schema, 0)
     if leaves is not None and 1 <= leaves <= 4:
         gbnf_kwargs = dict(kwargs)
@@ -666,7 +972,7 @@ def _generate_llama_with_optional_schema(
         gbnf_kwargs["temperature"] = 0.0
         gbnf_kwargs["repeat_penalty"] = 1.0
         _apply_schema_grammar(llm, gbnf_kwargs, schema)
-        response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs)
+        response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs, disable_thinking_override=eff_dt)
         _record_chat_usage(response, usage_out)
         raw = (response["choices"][0]["message"]["content"] or "").strip()
         validated = _parse_and_validate_schema_output(raw, schema)
@@ -679,27 +985,72 @@ def _generate_llama_with_optional_schema(
         fast_kwargs["messages"] = [dict(m) for m in hinted_msgs]
         fast_kwargs["temperature"] = 0.0
         fast_kwargs["repeat_penalty"] = 1.0
-        fast_resp = _call_llama_chat_no_think(llm, lock, fast_kwargs)
+        fast_kwargs["max_tokens"] = eff_max_tok
+        fast_resp = _call_llama_chat_no_think(llm, lock, fast_kwargs, disable_thinking_override=eff_dt)
         _record_chat_usage(fast_resp, usage_out)
         fast_raw = (fast_resp["choices"][0]["message"]["content"] or "").strip()
         validated_fast = _parse_and_validate_schema_output(fast_raw, schema)
         if validated_fast is not None:
             return validated_fast
     except Exception as exc:
-        logger.debug("[INFERENCE] Fast JSON path fell back to GBNF schema: %s", exc)
+        logger.debug("[INFERENCE] Fast JSON path fell back to plain retry/GBNF schema: %s", exc)
+
+    try:
+        retry_msgs = [dict(m) for m in hinted_msgs] + [
+            {
+                "role": "user",
+                "content": "Output ONLY one valid minified JSON object matching the required schema keys; do not include prose or markdown.",
+            }
+        ]
+        plain_retry_kwargs = dict(kwargs)
+        plain_retry_kwargs["messages"] = retry_msgs
+        plain_retry_kwargs["temperature"] = 0.0
+        plain_retry_kwargs["repeat_penalty"] = 1.0
+        plain_retry_kwargs["max_tokens"] = eff_max_tok
+        plain_retry_kwargs.pop("grammar", None)
+        plain_retry_kwargs.pop("response_format", None)
+        retry_resp = _call_llama_chat_no_think(llm, lock, plain_retry_kwargs, disable_thinking_override=eff_dt)
+        _record_chat_usage(retry_resp, usage_out)
+        retry_raw = (retry_resp["choices"][0]["message"]["content"] or "").strip()
+        validated_retry = _parse_and_validate_schema_output(retry_raw, schema)
+        if validated_retry is not None:
+            return validated_retry
+    except Exception as exc:
+        logger.debug("[INFERENCE] Plain JSON retry fell back to GBNF schema: %s", exc)
 
     gbnf_kwargs = dict(kwargs)
     gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
     gbnf_kwargs["temperature"] = 0.0
     gbnf_kwargs["repeat_penalty"] = 1.0
+    gbnf_kwargs["max_tokens"] = min(eff_max_tok, 1280)
     _apply_schema_grammar(llm, gbnf_kwargs, schema)
-    response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs)
+    response = _call_llama_chat_no_think(llm, lock, gbnf_kwargs, disable_thinking_override=eff_dt)
     _record_chat_usage(response, usage_out)
     raw = (response["choices"][0]["message"]["content"] or "").strip()
     validated = _parse_and_validate_schema_output(raw, schema)
     if validated is not None:
         return validated
     raise ValueError("Structured LLM output failed JSON schema validation.")
+
+
+def _has_retrieval_prompt_metadata(emb_path: str) -> bool:
+    """Return True if an embedder declares retrieval task/prompt metadata."""
+    if _resolve_embedder_task(emb_path) == "retrieval":
+        return True
+    st_file = os.path.join(emb_path, "config_sentence_transformers.json")
+    if not os.path.isfile(st_file):
+        return False
+    try:
+        with open(st_file, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        prompts = data.get("prompts") if isinstance(data, dict) else None
+        if isinstance(prompts, dict):
+            keys_l = {str(k).strip().lower() for k in prompts.keys()}
+            if "retrieval" in keys_l or ("query" in keys_l and "document" in keys_l):
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def _discover_local_embedders() -> List[str]:
@@ -716,8 +1067,7 @@ def _discover_local_embedders() -> List[str]:
         full_dir = os.path.join(emb_base_dir, d)
         if not os.path.isdir(full_dir) or d.endswith("-GGUF"):
             continue
-        task_name = _resolve_embedder_task(full_dir)
-        has_retrieval_rank = 0 if task_name == "retrieval" else 1
+        has_retrieval_rank = 0 if _has_retrieval_prompt_metadata(full_dir) else 1
         num_layers = 999
         hidden_size = 9999
         cfg_file = os.path.join(full_dir, "config.json")
@@ -771,7 +1121,7 @@ def select_optimal_embedder(requested_name: str = "") -> str:
 
 
 def select_optimal_llm(requested_name: str = "") -> str:
-    """Resolve a local GGUF LLM from MODELS_DIR/llms cleanly without hardcoded model names."""
+    """Resolve a local GGUF LLM from MODELS_DIR/llms via explicit preference or discovery order."""
     llm_base_dir = os.path.join(MODELS_DIR, "llms")
     if not os.path.exists(llm_base_dir):
         raise FileNotFoundError(f"LLM directory does not exist: {llm_base_dir}")
@@ -1146,12 +1496,21 @@ class ModelManager:
             if _ensure_torch() and torch is not None and torch.cuda.is_available():
                 gc.collect()
                 torch.cuda.empty_cache()
-        gpu_layers = _compute_safe_gpu_layers(model_file, device, int(settings.llm_context_length))
+        req_ctx = int(settings.llm_context_length)
+        eff_ctx, gpu_layers = _compute_optimal_context_and_gpu_layers(model_file, device, req_ctx)
+        if eff_ctx != req_ctx:
+            logger.info(
+                "[INFERENCE] Dynamic context fit adjusted n_ctx %d -> %d (gpu_layers=%d, kv_cache=%s).",
+                req_ctx,
+                eff_ctx,
+                gpu_layers,
+                getattr(settings, "llm_kv_cache_type", "q8_0"),
+            )
         n_threads = max(1, (os.cpu_count() or 4) - 1)
         self.llm = _instantiate_llama(
             Llama,
             model_path=model_file,
-            n_ctx=settings.llm_context_length,
+            n_ctx=eff_ctx,
             n_gpu_layers=gpu_layers,
             n_batch=512,
             n_threads=n_threads,
@@ -1220,7 +1579,17 @@ class ModelManager:
                 self._llm_logits_all = False
             else:
                 target_llm = select_optimal_llm(llm_name)
-                need_logits = bool(spec.uses_choice_scorer)
+                cs_mode = str(getattr(settings, "choice_scorer_mode", "auto") or "auto").strip().lower()
+                need_logits = bool(
+                    spec.uses_choice_scorer
+                    and (
+                        cs_mode == "llm"
+                        or (
+                            cs_mode == "auto"
+                            and not (spec.uses_reranker and bool(getattr(settings, "use_reranker", False)))
+                        )
+                    )
+                )
                 can_reuse_llm = (
                     self.llm is not None
                     and self.llm_name == target_llm
@@ -1267,7 +1636,9 @@ class ModelManager:
         return bool(self.active_spec.uses_reranker) if self.active_spec is not None else False
 
     def has_choice_scorer(self) -> bool:
-        return self.llm is not None and bool(self.active_spec and self.active_spec.uses_choice_scorer)
+        return self.llm is not None and bool(
+            self.active_spec and self.active_spec.uses_choice_scorer and self._llm_logits_all
+        )
 
     @property
     def embedding_dimension(self) -> int:
@@ -1292,6 +1663,10 @@ class ModelManager:
         schema: Optional[dict] = None,
         system_prompt: Optional[str] = None,
         few_shot: Optional[List[Dict[str, str]]] = None,
+        disable_thinking: Optional[bool] = None,
+        temperature: Optional[float] = None,
+        seed: Optional[int] = None,
+        attach_schema_hint: Optional[bool] = None,
     ) -> str:
         if self.llm is None:
             raise RuntimeError("LLM is not loaded for the active profile.")
@@ -1302,16 +1677,18 @@ class ModelManager:
             if isinstance(ex, dict) and ex.get("role") and ex.get("content") is not None:
                 messages.append({"role": str(ex["role"]), "content": str(ex["content"])})
         messages.append({"role": "user", "content": prompt})
+        eff_temp = float(settings.llm_temperature if temperature is None else temperature)
+        eff_seed = settings.llm_seed if seed is None else seed
         kwargs: Dict[str, Any] = {
             "max_tokens": int(max_tokens if max_tokens is not None else settings.llm_max_tokens),
-            "temperature": settings.llm_temperature,
+            "temperature": eff_temp,
             "top_p": settings.llm_top_p,
             "repeat_penalty": settings.llm_repeat_penalty,
         }
         if settings.llm_stop_tokens:
             kwargs["stop"] = list(settings.llm_stop_tokens)
-        if settings.llm_seed is not None:
-            kwargs["seed"] = int(settings.llm_seed)
+        if eff_seed is not None:
+            kwargs["seed"] = int(eff_seed)
         usage_out: Dict[str, int] = {}
         try:
             return _generate_llama_with_optional_schema(
@@ -1321,6 +1698,8 @@ class ModelManager:
                 kwargs,
                 schema,
                 usage_out=usage_out,
+                disable_thinking=disable_thinking,
+                attach_schema_hint=attach_schema_hint,
             )
         finally:
             self._accumulate_usage(usage_out)

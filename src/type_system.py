@@ -1,27 +1,48 @@
 """
-src/type_system.py — Pure Algebraic Type, Shape, Typestate, and Refinement System for STRATA.
+src/type_system.py — Pure Algebraic Type, Property, Typestate, and Refinement System for STRATA.
 
-Implements the formal 4-component graded slot type T = <carrier, layout, (typestate, mode), refinement>:
+Implements the formal graded slot type algebra T = <carrier, properties, (typestate, mode), refinement>:
   - `CarrierType` & `parse_carrier`: parametric type AST supporting variance on containers,
     tuples, Optionals, Unions, and contravariant/covariant Callables.
   - `CarrierLattice`: acyclic multi-parent DAG partial order over carriers and module-namespaced
     typestates with BFS subtyping, cycle validation, LUB (`join_*`), and GLB (`meet_*`).
-  - `RefinementAlgebra`: decidable real-interval and side-predicate refinement algebra with entailment,
-    lattice join, and literal refinement checking.
-  - `unify_shapes` / `join_shapes`: symbolic and concrete dimensional shape unification.
-
-Zero external dependencies, zero regex, zero module/library hardcodes.
+  - `RefinementAlgebra`: decidable real-interval, divisibility/parity, property-equality,
+    rational relational, and predicate refinement algebra with entailment and lattice join.
+  - `PropertyAlgebra`: manifest-declared universal Axis-2 property unification over
+    {discrete_eq, indexed_product, superset_of, poset_order}.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
+from fractions import Fraction
+from functools import lru_cache
 import math
+import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 try:
-    from .schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
+    from .schema import (
+        TOP_CARRIERS,
+        UNIVERSAL_BOTTOM_SYMBOLS,
+        VOID_CARRIERS,
+        EffectGrade,
+        PropertyLawSpec,
+        get_attr,
+        normalize_typestate,
+        parse_effect_grade,
+    )
 except (ImportError, ValueError):
-    from schema import TOP_CARRIERS, UNIVERSAL_BOTTOM_SYMBOLS, get_attr, normalize_typestate
+    from schema import (
+        TOP_CARRIERS,
+        UNIVERSAL_BOTTOM_SYMBOLS,
+        VOID_CARRIERS,
+        EffectGrade,
+        PropertyLawSpec,
+        get_attr,
+        normalize_typestate,
+        parse_effect_grade,
+    )
 
 
 _CANONICAL_DISPLAY_HEADS: Dict[str, str] = {
@@ -57,17 +78,13 @@ class UnificationEnv:
 
     carrier_lo: Dict[str, "CarrierType"] = field(default_factory=dict)
     carrier_hi: Dict[str, "CarrierType"] = field(default_factory=dict)
-    shape_vars: Dict[str, Union[int, str]] = field(default_factory=dict)
-    rank_vars: Dict[str, Union[int, str]] = field(default_factory=dict)
-    dtype_vars: Dict[str, str] = field(default_factory=dict)
+    prop_vars: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
     def copy(self) -> "UnificationEnv":
         return UnificationEnv(
             carrier_lo=dict(self.carrier_lo),
             carrier_hi=dict(self.carrier_hi),
-            shape_vars=dict(self.shape_vars),
-            rank_vars=dict(self.rank_vars),
-            dtype_vars=dict(self.dtype_vars),
+            prop_vars={k: dict(v) for k, v in self.prop_vars.items()},
         )
 
     def update_from(self, other: "UnificationEnv") -> None:
@@ -75,12 +92,18 @@ class UnificationEnv:
         self.carrier_lo.update(other.carrier_lo)
         self.carrier_hi.clear()
         self.carrier_hi.update(other.carrier_hi)
-        self.shape_vars.clear()
-        self.shape_vars.update(other.shape_vars)
-        self.rank_vars.clear()
-        self.rank_vars.update(other.rank_vars)
-        self.dtype_vars.clear()
-        self.dtype_vars.update(other.dtype_vars)
+        self.prop_vars.clear()
+        self.prop_vars.update({k: dict(v) for k, v in other.prop_vars.items()})
+
+    def seed_trait_constraints(self, trait_constraints: Dict[str, str]) -> None:
+        """Seed upper bounds in `carrier_hi` from scheme `trait_constraints`."""
+        for var_name, trait_name in (trait_constraints or {}).items():
+            vkey = str(var_name or "").strip().lower()
+            t_clean = str(trait_name or "").strip().lower()
+            if not vkey or not t_clean or t_clean == "any":
+                continue
+            if vkey not in self.carrier_hi:
+                self.carrier_hi[vkey] = parse_carrier(f"trait::{t_clean}")
 
     def substitute_carrier(
         self,
@@ -169,15 +192,42 @@ class CarrierType:
     is_var: bool = False
     is_ellipsis: bool = False
     is_arg_list: bool = False
+    bound: Optional["CarrierType"] = None
 
 
-def parse_carrier(raw: Optional[str]) -> CarrierType:
-    """Parse a carrier type string into a normalized `CarrierType` AST without regex."""
-    s = str(raw or "").strip()
+def _find_top_level_bound_op(text: str) -> int:
+    """Return index of first top-level `<:` operator at bracket depth 0, or -1."""
+    depth = 0
+    n = len(text)
+    for i in range(n - 1):
+        ch = text[i]
+        if ch in ("[", "("):
+            depth += 1
+        elif ch in ("]", ")") and depth > 0:
+            depth -= 1
+        elif depth == 0 and ch == "<" and text[i + 1] == ":":
+            return i
+    return -1
+
+
+@lru_cache(maxsize=4096)
+def _parse_carrier_cached(s: str) -> CarrierType:
     if not s:
         return CarrierType(head="any")
     if s == "...":
         return CarrierType(head="...", is_ellipsis=True)
+
+    bound_idx = _find_top_level_bound_op(s)
+    if bound_idx > 0:
+        lhs_str = s[:bound_idx].strip()
+        rhs_str = s[bound_idx + 2 :].strip()
+        lhs_ct = parse_carrier(lhs_str)
+        if lhs_ct.is_var and rhs_str:
+            return CarrierType(
+                head=lhs_ct.head,
+                is_var=True,
+                bound=parse_carrier(rhs_str),
+            )
 
     if s.startswith("[") and s.endswith("]"):
         inner = s[1:-1].strip()
@@ -205,9 +255,18 @@ def parse_carrier(raw: Optional[str]) -> CarrierType:
                 args=tuple(parse_carrier(a) for a in arg_strs),
             )
 
+    return _parse_non_bracket_carrier(s)
+
+
+def _parse_non_bracket_carrier(s: str) -> CarrierType:
     low = s.lower()
     is_var = len(s) == 1 and s.isalpha() and s.isupper()
     return CarrierType(head=low, is_var=is_var)
+
+
+def parse_carrier(raw: Optional[str]) -> CarrierType:
+    """Parse a carrier type string into a normalized `CarrierType` AST."""
+    return _parse_carrier_cached(str(raw or "").strip())
 
 
 def format_carrier(ct: CarrierType) -> str:
@@ -217,6 +276,8 @@ def format_carrier(ct: CarrierType) -> str:
     if ct.is_arg_list:
         return "[" + ", ".join(format_carrier(a) for a in ct.args) + "]"
     head_str = _CANONICAL_DISPLAY_HEADS.get(ct.head, ct.head.upper() if ct.is_var and len(ct.head) == 1 else ct.head)
+    if ct.is_var and ct.bound is not None:
+        return f"{head_str}<:{format_carrier(ct.bound)}"
     if not ct.args:
         return head_str
     return f"{head_str}[{', '.join(format_carrier(a) for a in ct.args)}]"
@@ -293,7 +354,30 @@ class CarrierLattice:
         precomputed_type_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
         precomputed_state_ancestors: Optional[Dict[str, Dict[str, int]]] = None,
         precomputed_type_lubs: Optional[Dict[Tuple[str, str], str]] = None,
+        type_aliases: Optional[Dict[str, str]] = None,
+        property_schema: Optional[Dict[str, Any]] = None,
+        effect_grades: Optional[Dict[str, Any]] = None,
     ) -> None:
+        self.property_schema: Dict[str, PropertyLawSpec] = {}
+        for pk, pspec in (property_schema or {}).items():
+            k_l = str(pk or "").strip().lower()
+            if not k_l:
+                continue
+            if isinstance(pspec, PropertyLawSpec):
+                self.property_schema[k_l] = pspec
+            elif isinstance(pspec, dict):
+                self.property_schema[k_l] = PropertyLawSpec(**pspec)
+        self.effect_grades: Dict[str, EffectGrade] = {}
+        for ek, ev in (effect_grades or {}).items():
+            ek_l = str(ek or "").strip().lower()
+            parsed_g = parse_effect_grade(ev)
+            if ek_l and parsed_g is not None:
+                self.effect_grades[ek_l] = parsed_g
+        self.type_aliases: Dict[str, str] = {
+            str(k or "").strip().lower(): str(v or "").strip().lower()
+            for k, v in (type_aliases or {}).items()
+            if str(k or "").strip() and str(v or "").strip()
+        }
         self.type_parents: Dict[str, Set[str]] = _normalize_parent_graph(type_parents)
         self.state_parents: Dict[str, Set[str]] = {}
         for k, v in (state_parents or {}).items():
@@ -326,6 +410,7 @@ class CarrierLattice:
 
         self.formats: Dict[str, Any] = {}
         self._ext_to_formats: Dict[str, List[Any]] = {}
+        self._format_type_to_modality: Dict[str, str] = {}
         for fk, fmt_obj in (formats or {}).items():
             fid = str(get_attr(fmt_obj, "format_id", None) or fk or "").strip().lower()
             if not fid:
@@ -333,12 +418,14 @@ class CarrierLattice:
             self.formats[fid] = fmt_obj
             pf = str(get_attr(fmt_obj, "parent_format", None) or "").strip().lower()
             mod = str(get_attr(fmt_obj, "modality", None) or "").strip().lower()
+            if mod:
+                self._format_type_to_modality.setdefault(fid, mod)
+                if pf:
+                    self._format_type_to_modality.setdefault(pf, mod)
             if pf and pf != fid:
                 self.type_parents.setdefault(fid, set()).add(pf)
-            elif mod:
-                mod_parent = mod if mod.endswith("_format") else f"{mod}_format"
-                if mod_parent != fid:
-                    self.type_parents.setdefault(fid, set()).add(mod_parent)
+            elif mod and mod != fid:
+                self.type_parents.setdefault(fid, set()).add(mod)
             for raw_ext in (get_attr(fmt_obj, "extensions", None) or ()):
                 ext_l = str(raw_ext or "").strip().lower()
                 if not ext_l:
@@ -380,7 +467,7 @@ class CarrierLattice:
         return "="
 
     def resolve_path_formats(self, path_str: str) -> List[Any]:
-        """Resolve matching Format Ontology entries from a file path or URI extension without regex."""
+        """Resolve matching Format Ontology entries from a file path or URI extension."""
         raw = str(path_str or "").strip().lower()
         if not raw:
             return []
@@ -418,9 +505,20 @@ class CarrierLattice:
             + _detect_graph_cycles(self.state_parents, "typestate")
         )
 
+    def canonical_head(self, head_or_type: str) -> str:
+        """Resolve declared language type aliases to their canonical lattice head."""
+        h = str(head_or_type or "").strip().lower()
+        seen: Set[str] = set()
+        while h in self.type_aliases and h not in seen:
+            if h in self.type_parents or any(h in pars for pars in self.type_parents.values()):
+                break
+            seen.add(h)
+            h = self.type_aliases[h]
+        return h
+
     def type_ancestors(self, head_or_type: str) -> Dict[str, int]:
         """Return `{ancestor_head: shortest_hop_distance}` via BFS over `type_parents`."""
-        start = str(head_or_type or "").strip().lower()
+        start = self.canonical_head(head_or_type)
         if not start:
             return {}
         cached = self._type_ancestors_cache.get(start)
@@ -466,8 +564,8 @@ class CarrierLattice:
         return dists
 
     def _is_head_subtype(self, sub_head: str, sup_head: str) -> bool:
-        s_l = str(sub_head or "").strip().lower()
-        p_l = str(sup_head or "").strip().lower()
+        s_l = self.canonical_head(sub_head)
+        p_l = self.canonical_head(sup_head)
         cache_key = (s_l, p_l)
         cached = self._head_subtype_cache.get(cache_key)
         if cached is not None:
@@ -578,12 +676,18 @@ class CarrierLattice:
             if arg_l in self.formats:
                 mod = str(get_attr(self.formats[arg_l], "modality", "any") or "any").strip()
                 return parse_carrier(mod), arg
-            if arg_l.endswith("_format") and len(arg_l) > len("_format"):
-                return parse_carrier(arg_l[:-len("_format")]), arg
-            if arg_l.endswith("format") and len(arg_l) > len("format"):
-                return parse_carrier(arg_l[:-len("format")]), arg
-            if arg_l.endswith("_file"):
-                return arg, arg
+            if arg_l in self._format_type_to_modality:
+                return parse_carrier(self._format_type_to_modality[arg_l]), arg
+            # Walk explicit lattice ancestors declared in manifests without suffix heuristics
+            ancs = self.type_ancestors(arg_l)
+            best_mod: Optional[str] = None
+            best_dist: int = 10**9
+            for anc_h, dist in ancs.items():
+                if anc_h in self._format_type_to_modality and dist < best_dist:
+                    best_dist = dist
+                    best_mod = self._format_type_to_modality[anc_h]
+            if best_mod is not None:
+                return parse_carrier(best_mod), arg
             return arg, CarrierType(head="any")
         return CarrierType(head="any"), CarrierType(head="any")
 
@@ -597,11 +701,21 @@ class CarrierLattice:
         if p.head in self.top_types:
             return True
         if p.is_var:
-            return True if lo_bounds is None or hi_bounds is None else self._bind_var_lower(p.head, s, lo_bounds, hi_bounds)
+            if lo_bounds is None or hi_bounds is None:
+                return True if p.bound is None else self._is_carrier_subtype(s, p.bound)
+            if p.bound is not None:
+                if not self._bind_var_upper(p.head, p.bound, lo_bounds, hi_bounds):
+                    return False
+            return self._bind_var_lower(p.head, s, lo_bounds, hi_bounds)
         if s.head in UNIVERSAL_BOTTOM_SYMBOLS:
             return True
         if s.is_var:
-            return True if lo_bounds is None or hi_bounds is None else self._bind_var_upper(s.head, p, lo_bounds, hi_bounds)
+            if lo_bounds is None or hi_bounds is None:
+                return True if s.bound is None else self._is_carrier_subtype(s.bound, p)
+            if s.bound is not None:
+                if not self._bind_var_upper(s.head, s.bound, lo_bounds, hi_bounds):
+                    return False
+            return self._bind_var_upper(s.head, p, lo_bounds, hi_bounds)
         if s.head in self.top_types:
             return False
 
@@ -621,7 +735,7 @@ class CarrierLattice:
             return False
 
         if p.head == "optional" and len(p.args) == 1:
-            if s.head in ("none", "nonetype", "null", "nil"):
+            if s.head in VOID_CARRIERS or s.head in ("null", "nil"):
                 return True
             if s.head == "optional" and len(s.args) == 1:
                 return self._is_carrier_subtype(s.args[0], p.args[0], lo_bounds, hi_bounds)
@@ -793,11 +907,17 @@ class CarrierLattice:
 
     def is_subtype(self, sub: str, sup: str) -> bool:
         """Decide `sub <= sup` over multi-parent carrier DAG, declarative variance, and variable bounds."""
-        cache_key = (str(sub or ""), str(sup or ""))
+        sub_s = str(sub or "").strip()
+        sup_s = str(sup or "").strip()
+        if sub_s == sup_s and sub_s:
+            return True
+        if not sup_s or sup_s.lower() in self.top_types or sup_s.lower() in TOP_CARRIERS:
+            return True
+        cache_key = (sub_s, sup_s)
         cached = self._is_subtype_cache.get(cache_key)
         if cached is not None:
             return cached
-        res = self._is_carrier_subtype(parse_carrier(sub), parse_carrier(sup), {}, {})
+        res = self._is_carrier_subtype(parse_carrier(sub_s), parse_carrier(sup_s), {}, {})
         self._is_subtype_cache[cache_key] = res
         return res
 
@@ -1107,7 +1227,8 @@ class RefinementAlgebra:
     len_max: Optional[int] = None
     parity: Optional[str] = None  # "odd" | "even"
     divisible_by: Tuple[int, ...] = ()
-    dtype: Optional[str] = None
+    prop_eq: Tuple[Tuple[str, str], ...] = ()
+    relational_predicates: Tuple[str, ...] = ()
     unknown_predicates: Tuple[str, ...] = ()
     unsatisfiable: bool = False
     unsat_reason: Optional[str] = None
@@ -1119,6 +1240,9 @@ class RefinementAlgebra:
             out.append(self.parity)
         for d in self.divisible_by:
             out.append(f"divisible_by({d})")
+        for pk, pv in self.prop_eq:
+            out.append(f"{pk}={pv}")
+        out.extend(self.relational_predicates)
         out.extend(self.unknown_predicates)
         return tuple(out)
 
@@ -1164,6 +1288,14 @@ class RefinementAlgebra:
 
     @classmethod
     def from_invariants(cls, raw_invs: Optional[Iterable[str]]) -> "RefinementAlgebra":
+        if not raw_invs:
+            return cls._from_invariants_tuple(())
+        inv_key = tuple(str(r or "").strip() for r in raw_invs if str(r or "").strip())
+        return cls._from_invariants_tuple(inv_key)
+
+    @staticmethod
+    @lru_cache(maxsize=2048)
+    def _from_invariants_tuple(raw_invs: Tuple[str, ...]) -> "RefinementAlgebra":
         lo: Optional[float] = None
         lo_strict = False
         hi: Optional[float] = None
@@ -1176,9 +1308,23 @@ class RefinementAlgebra:
         len_max: Optional[int] = None
         parity: Optional[str] = None
         div_set: Set[int] = set()
-        dtype: Optional[str] = None
+        prop_eq_map: Dict[str, str] = {}
+        rel_preds: Set[str] = set()
         unknown_preds: Set[str] = set()
         unsat_reasons: List[str] = []
+
+        _NUMERIC_OR_BOOL_KV_KEYS: Set[str] = {
+            "min", "gte", "ge", "gt", "max", "lte", "le", "lt", "eq", "ne", "neq",
+            "range", "nonzero", "non_zero", "non_empty", "nonempty", "finite",
+            "odd", "even", "divisible_by", "multiple_of",
+            "len_min", "min_len", "min_length", "len_max", "max_len", "max_length", "len", "length",
+        }
+
+        _REL_BIN_RE = re.compile(r"^(lt|lte|le|gt|gte|ge|eq|ne|neq)\s*[:=]\s*@\s*([a-z_][a-z0-9_]*)$")
+        _REL_ARITH_RE = re.compile(
+            r"^(sum_lt|sum_lte|sum_le|sum_gt|sum_gte|sum_ge|sum_eq|prod_lt|prod_lte|prod_le|prod_gt|prod_gte|prod_ge|prod_eq)"
+            r"\s*[:=]\s*@\s*([a-z_][a-z0-9_]*)\s*[:=]\s*([^\s]+)$"
+        )
 
         def _tighten_lo(num: float, strict: bool) -> None:
             nonlocal lo, lo_strict
@@ -1190,7 +1336,7 @@ class RefinementAlgebra:
             if hi is None or num < hi or (num == hi and strict and not hi_strict):
                 hi, hi_strict = num, strict
 
-        for raw in (raw_invs or ()):
+        for raw in raw_invs:
             s = str(raw or "").strip()
             if not s:
                 continue
@@ -1231,6 +1377,24 @@ class RefinementAlgebra:
                     unsat_reasons.append(f"invalid divisor in '{s}'")
                 else:
                     div_set.add(div_p)
+                continue
+
+            m_rbin = _REL_BIN_RE.match(low)
+            if m_rbin is not None:
+                r_op, r_other = m_rbin.group(1), m_rbin.group(2)
+                canon_op = {"le": "lte", "ge": "gte", "ne": "neq"}.get(r_op, r_op)
+                rel_preds.add(f"{canon_op}:@{r_other}")
+                continue
+            m_rarith = _REL_ARITH_RE.match(low)
+            if m_rarith is not None:
+                r_op, r_other, r_num_raw = m_rarith.group(1), m_rarith.group(2), m_rarith.group(3)
+                try:
+                    q_val = Fraction(r_num_raw)
+                except Exception:
+                    unsat_reasons.append(f"invalid rational constant in relational invariant '{s}'")
+                else:
+                    canon_op = r_op.replace("_le", "_lte").replace("_ge", "_gte")
+                    rel_preds.add(f"{canon_op}:@{r_other}:{q_val.numerator}/{q_val.denominator}" if q_val.denominator != 1 else f"{canon_op}:@{r_other}:{q_val.numerator}")
                 continue
 
             kv = _split_kv(low)
@@ -1310,11 +1474,18 @@ class RefinementAlgebra:
                         len_min = max(len_min, lv) if len_min is not None else lv
                         len_max = min(len_max, lv) if len_max is not None else lv
                         continue
-                elif k == "dtype":
-                    if v and v not in ("any", "*"):
-                        if dtype is not None and dtype != v:
-                            unsat_reasons.append(f"conflicting dtypes '{dtype}' and '{v}'")
-                        dtype = v
+                elif (
+                    k not in _NUMERIC_OR_BOOL_KV_KEYS
+                    and k.isidentifier()
+                    and "=" in low
+                    and v
+                    and not any(ch.isspace() for ch in v)
+                ):
+                    if v not in ("any", "*"):
+                        prev_pv = prop_eq_map.get(k)
+                        if prev_pv is not None and prev_pv != v:
+                            unsat_reasons.append(f"conflicting property '{k}' values '{prev_pv}' and '{v}'")
+                        prop_eq_map[k] = v
                     continue
 
             unknown_preds.add(low)
@@ -1375,7 +1546,7 @@ class RefinementAlgebra:
                     if not found_int:
                         unsat_reasons.append("bounded integer domain has no satisfying solution")
 
-        return cls(
+        return RefinementAlgebra(
             lo=lo,
             lo_strict=lo_strict,
             hi=hi,
@@ -1388,13 +1559,14 @@ class RefinementAlgebra:
             len_max=len_max,
             parity=parity,
             divisible_by=tuple(sorted(div_set)),
-            dtype=dtype,
+            prop_eq=tuple(sorted(prop_eq_map.items())),
+            relational_predicates=tuple(sorted(rel_preds)),
             unknown_predicates=tuple(sorted(unknown_preds)),
             unsatisfiable=bool(unsat_reasons),
             unsat_reason="; ".join(unsat_reasons) if unsat_reasons else None,
         )
 
-    def entails_status(self, other: "RefinementAlgebra", *, prod_dtype: Optional[str] = None) -> str:
+    def entails_status(self, other: "RefinementAlgebra", *, prod_props: Optional[Dict[str, Any]] = None) -> str:
         """Return tri-valued entailment status (SAT | UNSAT | UNDECIDED) for `self |= other`."""
         if other.unsatisfiable:
             return REFINEMENT_UNSAT
@@ -1470,10 +1642,17 @@ class RefinementAlgebra:
                 if req_d <= 0 or self_lcm % req_d != 0:
                     return REFINEMENT_UNSAT
 
-        if other.dtype:
-            eff_dt = self.dtype or (str(prod_dtype).strip().lower() if prod_dtype else None)
-            if eff_dt != other.dtype:
-                return REFINEMENT_UNSAT
+        if other.prop_eq:
+            self_pmap = dict(self.prop_eq)
+            ext_pmap = {str(k).strip().lower(): str(v).strip().lower() for k, v in (prod_props or {}).items() if v is not None}
+            for pk, req_pv in other.prop_eq:
+                eff_pv = self_pmap.get(pk) or ext_pmap.get(pk)
+                if eff_pv != req_pv:
+                    return REFINEMENT_UNSAT
+
+        if other.relational_predicates:
+            if not set(other.relational_predicates).issubset(set(self.relational_predicates)):
+                return REFINEMENT_UNDECIDED
 
         if other.unknown_predicates:
             u_set = set(self.unknown_predicates)
@@ -1482,9 +1661,9 @@ class RefinementAlgebra:
 
         return REFINEMENT_SAT
 
-    def entails(self, other: "RefinementAlgebra", *, prod_dtype: Optional[str] = None) -> bool:
+    def entails(self, other: "RefinementAlgebra", *, prod_props: Optional[Dict[str, Any]] = None) -> bool:
         """Return True iff `self |= other` evaluates strictly to REFINEMENT_SAT."""
-        return self.entails_status(other, prod_dtype=prod_dtype) == REFINEMENT_SAT
+        return self.entails_status(other, prod_props=prod_props) == REFINEMENT_SAT
 
     def evaluate_literal(self, val: Any, *, enum_values: Optional[Sequence[Any]] = None) -> Tuple[str, Optional[str]]:
         """Evaluate concrete literal against refinements, returning `(SAT | UNSAT | UNDECIDED, reason)`."""
@@ -1592,6 +1771,84 @@ class RefinementAlgebra:
         status, reason = self.evaluate_literal(val, enum_values=enum_values)
         return status == REFINEMENT_SAT, reason
 
+    @staticmethod
+    def evaluate_relational_invariants(
+        slot_invariants: Dict[str, Sequence[str]],
+        bound_values: Dict[str, Any],
+    ) -> Tuple[str, Optional[str]]:
+        """
+        Evaluate exact rational relational/linear cross-slot constraints (`lt:@slot`,
+        `sum_lte:@slot:1.0`, `prod_eq:@slot:12`, etc.) across concrete bound slot values.
+        """
+        def _to_frac(raw: Any) -> Optional[Fraction]:
+            if raw is None or isinstance(raw, bool):
+                return None
+            if isinstance(raw, Fraction):
+                return raw
+            if isinstance(raw, int):
+                return Fraction(raw)
+            if isinstance(raw, float):
+                if not math.isfinite(raw):
+                    return None
+                return Fraction(str(raw))
+            if isinstance(raw, str):
+                s = raw.strip()
+                if not s:
+                    return None
+                try:
+                    return Fraction(s)
+                except Exception:
+                    return None
+            return None
+
+        def _cmp(op: str, a: Fraction, b: Fraction) -> bool:
+            if op == "lt":
+                return a < b
+            if op == "lte":
+                return a <= b
+            if op == "gt":
+                return a > b
+            if op == "gte":
+                return a >= b
+            if op == "eq":
+                return a == b
+            if op == "neq":
+                return a != b
+            return True
+
+        norm_bounds = {str(k).strip().lower(): v for k, v in bound_values.items()}
+        for slot_k, invs in slot_invariants.items():
+            if not invs:
+                continue
+            sk_l = str(slot_k).strip().lower()
+            if sk_l not in norm_bounds:
+                continue
+            lhs = _to_frac(norm_bounds[sk_l])
+            if lhs is None:
+                continue
+            alg = RefinementAlgebra.from_invariants(invs)
+            for rel in alg.relational_predicates:
+                parts = rel.split(":")
+                if len(parts) < 2:
+                    continue
+                op = parts[0]
+                other_k = parts[1].lstrip("@").strip().lower()
+                if other_k not in norm_bounds:
+                    continue
+                rhs = _to_frac(norm_bounds[other_k])
+                if rhs is None:
+                    continue
+                if "_" not in op:
+                    if not _cmp(op, lhs, rhs):
+                        return REFINEMENT_UNSAT, f"slot '{slot_k}' ({lhs}) violates relational invariant '{rel}' vs '{parts[1].lstrip('@')}' ({rhs})"
+                elif len(parts) == 3:
+                    comb_kind, cmp_op = op.split("_", 1)
+                    target_q = Fraction(parts[2])
+                    val_expr = (lhs + rhs) if comb_kind == "sum" else (lhs * rhs)
+                    if not _cmp(cmp_op, val_expr, target_q):
+                        return REFINEMENT_UNSAT, f"slots '{slot_k}' ({lhs}) & '{parts[1].lstrip('@')}' ({rhs}) violate '{rel}'"
+        return REFINEMENT_SAT, None
+
     def join(self, other: "RefinementAlgebra") -> "RefinementAlgebra":
         """Least upper bound: outer interval hull, bottom identity, GCD divisors, and common predicates."""
         if self.unsatisfiable:
@@ -1630,7 +1887,8 @@ class RefinementAlgebra:
         j_par = self.parity if self.parity == other.parity else None
         j_gcd = math.gcd(self.effective_div_lcm, other.effective_div_lcm)
         j_divs = (j_gcd,) if j_gcd > 1 and j_par != "even" else ((j_gcd,) if j_gcd > 2 else ())
-        j_dt = self.dtype if self.dtype == other.dtype else None
+        other_pmap = dict(other.prop_eq)
+        j_prop_eq = tuple((k, v) for k, v in self.prop_eq if other_pmap.get(k) == v)
         j_unk = tuple(sorted(set(self.unknown_predicates) & set(other.unknown_predicates)))
 
         return RefinementAlgebra(
@@ -1646,7 +1904,8 @@ class RefinementAlgebra:
             len_max=j_lmax,
             parity=j_par,
             divisible_by=j_divs,
-            dtype=j_dt,
+            prop_eq=j_prop_eq,
+            relational_predicates=tuple(sorted(set(self.relational_predicates) & set(other.relational_predicates))),
             unknown_predicates=j_unk,
         )
 
@@ -1674,14 +1933,15 @@ class RefinementAlgebra:
             items.append(self.parity)
         for d in self.divisible_by:
             items.append(f"divisible_by({d})")
-        if self.dtype:
-            items.append(f"dtype={self.dtype}")
+        for pk, pv in self.prop_eq:
+            items.append(f"{pk}={pv}")
+        items.extend(self.relational_predicates)
         items.extend(self.unknown_predicates)
         return tuple(items)
 
 
 class UnitAlgebra:
-    """Declarative dimensional and affine physical/domain unit conversion algebra (zero regex)."""
+    """Declarative dimensional and affine physical/domain unit conversion algebra."""
 
     def __init__(self, units: Optional[Dict[str, Any]] = None) -> None:
         self.units: Dict[str, Any] = {}
@@ -1724,7 +1984,7 @@ class UnitAlgebra:
 
     @staticmethod
     def parse_quantity(raw: Any) -> Optional[Tuple[float, Optional[str]]]:
-        """Parse int/float or `'15 mK'` string into `(numeric_value, unit_token_or_None)` without regex."""
+        """Parse int/float or `'15 mK'` string into `(numeric_value, unit_token_or_None)`."""
         if isinstance(raw, bool):
             return None
         if isinstance(raw, (int, float)):
@@ -1813,31 +2073,150 @@ class UnitAlgebra:
             return True, raw, None
         return self.convert(num, src_unit, target_unit)
 
+    def coerce_contextual_quantity(
+        self,
+        raw: Any,
+        slot_name: str,
+        slot_desc: str = "",
+    ) -> Any:
+        """
+        Convert a quantity string (e.g. `'65.0 pm'`) to its numeric magnitude when its unit
+        matches identifiers declared in `slot_name`/`slot_desc` or via `resolve_unit`.
+        """
+        if not isinstance(raw, str):
+            return raw
+        parsed = self.parse_quantity(raw)
+        if parsed is None:
+            return raw
+        num, src_unit = parsed
+        if not src_unit:
+            return raw
+        slot_toks: Set[str] = set()
+        for piece in (slot_name, slot_desc):
+            cleaned = "".join(ch if ch.isalnum() else " " for ch in str(piece or "").lower())
+            for tok in cleaned.split():
+                if tok:
+                    slot_toks.add(tok)
+        if not slot_toks:
+            return raw
+        unit_toks: Set[str] = {src_unit.strip().lower()}
+        u_spec = self.resolve_unit(src_unit)
+        if u_spec is not None:
+            sym = str(get_attr(u_spec, "symbol", "") or "").strip().lower()
+            if sym:
+                unit_toks.add(sym)
+            for al in (get_attr(u_spec, "aliases", None) or ()):
+                al_l = str(al or "").strip().lower()
+                if al_l:
+                    unit_toks.add(al_l)
+        if not (unit_toks & slot_toks):
+            return raw
+        return num
 
-_SHAPE_WILDCARDS: Tuple[str, ...] = ("", "*", "?", "any", "none", "_")
+
+class TemporalAlgebra:
+    """Domain-agnostic calendar date normalization and grounding verifier via stdlib datetime."""
+
+    _DATE_FORMATS: Tuple[str, ...] = (
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%m/%d/%Y",
+        "%d/%m/%Y",
+        "%m-%d-%Y",
+        "%d-%m-%Y",
+        "%B %d %Y",
+        "%b %d %Y",
+        "%d %B %Y",
+        "%d %b %Y",
+        "%B %d, %Y",
+        "%b %d, %Y",
+        "%Y %B %d",
+        "%Y %b %d",
+    )
+
+    @classmethod
+    def _clean_ordinal_tokens(cls, text: str) -> str:
+        """Locale-agnostic strip of alphabetic ordinal suffixes attached to calendar day integers (1..31)."""
+        out: List[str] = []
+        for raw_tok in str(text or "").split():
+            core = raw_tok.strip(",.;:!?()[]{}")
+            idx = 0
+            while idx < len(core) and core[idx].isdigit():
+                idx += 1
+            if 1 <= idx <= 2 and idx < len(core) and core[idx:].isalpha() and 1 <= len(core[idx:]) <= 2:
+                day_num = int(core[:idx])
+                if 1 <= day_num <= 31:
+                    out.append(core[:idx])
+                    continue
+            out.append(core)
+        return " ".join(out)
+
+    @classmethod
+    def parse_calendar_date(cls, text: str) -> Optional[Tuple[int, int, int]]:
+        """Parse an isolated date expression into canonical `(year, month, day)`."""
+        s = cls._clean_ordinal_tokens(str(text or "").strip())
+        if not s or len(s) > 48:
+            return None
+        for fmt in cls._DATE_FORMATS:
+            try:
+                dt = datetime.strptime(s, fmt)
+                return (dt.year, dt.month, dt.day)
+            except ValueError:
+                continue
+        return None
+
+    @classmethod
+    def extract_prompt_dates(cls, prompt: str) -> Set[Tuple[int, int, int]]:
+        """Extract all normalized `(year, month, day)` tuples appearing across token windows in `prompt`."""
+        dates: Set[Tuple[int, int, int]] = set()
+        raw = str(prompt or "")
+        for tok in raw.split():
+            core = tok.strip(",.;:!?()[]{}'\"")
+            parsed = cls.parse_calendar_date(core)
+            if parsed is not None:
+                dates.add(parsed)
+        words = cls._clean_ordinal_tokens(raw).split()
+        for win in (2, 3, 4):
+            for i in range(max(0, len(words) - win + 1)):
+                cand = " ".join(words[i : i + win])
+                parsed = cls.parse_calendar_date(cand)
+                if parsed is not None:
+                    dates.add(parsed)
+        return dates
+
+    @classmethod
+    def is_date_grounded_in_prompt(cls, value: str, prompt: str) -> bool:
+        """Return True iff `value` parses as a calendar date equivalent to one explicitly stated in `prompt`."""
+        target = cls.parse_calendar_date(value)
+        if target is None:
+            return False
+        return target in cls.extract_prompt_dates(prompt)
+
+
+_PRODUCT_WILDCARDS: Tuple[str, ...] = ("", "*", "?", "any", "none", "_")
 
 
 def _is_concrete_int(val: Any) -> bool:
     return isinstance(val, int) and not isinstance(val, bool)
 
 
-def _validate_opaque_cons_shape(
-    cons_shape: Sequence[Union[int, str, None]],
-    prod_rank: Optional[Union[int, str]],
+def _validate_opaque_indexed_product(
+    cons_seq: Sequence[Union[int, str, None]],
+    prod_arity: Optional[Union[int, str]],
     shared_cons_bindings: Optional[Dict[str, Union[int, str]]],
 ) -> bool:
-    """Permit missing producer shape ONLY when rank matches and consumer dims are fresh distinct symbols/wildcards."""
-    if not _is_concrete_int(prod_rank) or int(prod_rank) != len(cons_shape):
+    """Permit missing producer tuple ONLY when arity matches and consumer entries are fresh distinct symbols/wildcards."""
+    if not _is_concrete_int(prod_arity) or int(prod_arity) != len(cons_seq):
         return False
     seen_syms: Set[str] = set()
     new_bindings: Dict[str, Union[int, str]] = {}
-    for c_dim in cons_shape:
+    for c_dim in cons_seq:
         if _is_concrete_int(c_dim):
             return False
         if c_dim is None:
             continue
         sym = str(c_dim).strip()
-        if sym.lower() in _SHAPE_WILDCARDS:
+        if sym.lower() in _PRODUCT_WILDCARDS:
             continue
         if sym in seen_syms:
             return False
@@ -1851,55 +2230,45 @@ def _validate_opaque_cons_shape(
     return True
 
 
-def unify_shapes(
-    prod_shape: Optional[Sequence[Union[int, str, None]]],
-    cons_shape: Optional[Sequence[Union[int, str, None]]],
+def unify_indexed_product(
+    prod_seq: Optional[Sequence[Union[int, str, None]]],
+    cons_seq: Optional[Sequence[Union[int, str, None]]],
     *,
-    prod_length: Optional[Union[int, str]] = None,
-    cons_length: Optional[Union[int, str]] = None,
-    cons_rank_poly: bool = False,
-    prod_rank: Optional[Union[int, str]] = None,
-    strict_layout: bool = True,
+    prod_arity: Optional[Union[int, str]] = None,
+    strict: bool = True,
     shared_cons_bindings: Optional[Dict[str, Union[int, str]]] = None,
 ) -> bool:
     """
-    Unify producer and consumer dimensional shapes and container lengths across shared slot bindings.
+    Unify variable-arity indexed product tuples across shared symbolic dimension variables.
 
-    Under `strict_layout=True`, unshaped producers (`prod_shape is None`) are rejected unless
-    `cons_rank_poly=True` or `prod_rank` matches `len(cons_shape)` and every consumer dimension
-    is a wildcard or fresh distinct unbound symbolic variable.
+    Under `strict=True`, absent producers (`prod_seq is None`) are rejected unless
+    `prod_arity` matches `len(cons_seq)` and every consumer entry is a wildcard or
+    fresh distinct unbound symbolic variable.
     """
-    if _is_concrete_int(cons_length):
-        if _is_concrete_int(prod_length):
-            if int(prod_length) != int(cons_length):
-                return False
-        elif strict_layout and not cons_rank_poly:
-            return False
-
-    if cons_rank_poly or cons_shape is None:
+    if cons_seq is None:
         return True
 
-    if prod_shape is None:
-        if not strict_layout:
+    if prod_seq is None:
+        if not strict:
             return True
-        return _validate_opaque_cons_shape(cons_shape, prod_rank, shared_cons_bindings)
+        return _validate_opaque_indexed_product(cons_seq, prod_arity, shared_cons_bindings)
 
-    if len(prod_shape) != len(cons_shape):
+    if len(prod_seq) != len(cons_seq):
         return False
 
-    cons_bindings: Dict[str, Union[int, str]] = dict(shared_cons_bindings or ())
-    prod_bindings: Dict[str, Union[int, str]] = {}
+    cons_bindings: Dict[str, Any] = dict(shared_cons_bindings or ())
+    prod_bindings: Dict[str, Any] = {}
     opaque_idx = 0
-    for p_dim, c_dim in zip(prod_shape, cons_shape):
+    for p_dim, c_dim in zip(prod_seq, cons_seq):
         if c_dim is None:
             continue
         if p_dim is None:
-            if not strict_layout:
+            if not strict:
                 continue
             if _is_concrete_int(c_dim):
                 return False
             sym = str(c_dim).strip()
-            if sym.lower() not in _SHAPE_WILDCARDS:
+            if sym.lower() not in _PRODUCT_WILDCARDS:
                 if sym in cons_bindings:
                     return False
                 opaque_idx += 1
@@ -1911,11 +2280,11 @@ def unify_shapes(
             continue
         if isinstance(c_dim, str):
             sym = c_dim.strip()
-            if sym.lower() not in _SHAPE_WILDCARDS:
+            if sym.lower() not in _PRODUCT_WILDCARDS:
                 c_target: Optional[Union[int, str]] = None
                 if _is_concrete_int(p_dim):
                     c_target = int(p_dim)
-                elif isinstance(p_dim, str) and p_dim.strip().lower() not in _SHAPE_WILDCARDS:
+                elif isinstance(p_dim, str) and p_dim.strip().lower() not in _PRODUCT_WILDCARDS:
                     c_target = f"sym:{p_dim.strip()}"
                 if c_target is not None:
                     if sym in cons_bindings and cons_bindings[sym] != c_target:
@@ -1923,11 +2292,11 @@ def unify_shapes(
                     cons_bindings[sym] = c_target
         if isinstance(p_dim, str):
             p_sym = p_dim.strip()
-            if p_sym.lower() not in _SHAPE_WILDCARDS:
+            if p_sym.lower() not in _PRODUCT_WILDCARDS:
                 p_target: Optional[Union[int, str]] = None
                 if _is_concrete_int(c_dim):
                     p_target = int(c_dim)
-                elif isinstance(c_dim, str) and c_dim.strip().lower() not in _SHAPE_WILDCARDS:
+                elif isinstance(c_dim, str) and c_dim.strip().lower() not in _PRODUCT_WILDCARDS:
                     p_target = f"sym:{c_dim.strip()}"
                 if p_target is not None:
                     if p_sym in prod_bindings and prod_bindings[p_sym] != p_target:
@@ -1939,14 +2308,732 @@ def unify_shapes(
     return True
 
 
-def join_shapes(
+def join_indexed_product(
     s1: Optional[Sequence[Union[int, str, None]]],
     s2: Optional[Sequence[Union[int, str, None]]],
 ) -> Optional[Tuple[Union[int, str, None], ...]]:
-    """Compute pointwise shape hull across branch alternatives."""
+    """Compute pointwise hull of two indexed product tuples."""
     if s1 is None or s2 is None or len(s1) != len(s2):
         return None
     return tuple(d1 if d1 == d2 else None for d1, d2 in zip(s1, s2))
+
+
+class PropertyAlgebra:
+    """
+    Universal Axis-2 Structural Property Product Algebra driven solely by manifest-declared
+    `PropertyLawSpec` rules across 4 combinators:
+      - `discrete_eq` (equality + single-uppercase-letter type-variable unification)
+      - `indexed_product` (tuple unification + optional arity property)
+      - `superset_of` (powerset containment prod >= cons)
+      - `poset_order` (numeric order or manifest parent DAG reachability)
+    """
+
+    @staticmethod
+    def _single_upper_var(val: Any) -> Optional[str]:
+        if isinstance(val, str):
+            s = val.strip()
+            if len(s) == 1 and s.isalpha() and s.isupper():
+                return s
+        return None
+
+    @staticmethod
+    def is_symbolic_value(val: Any, wildcards: Sequence[str] = ("any", "*")) -> bool:
+        if val is None:
+            return True
+        if isinstance(val, str):
+            s = val.strip()
+            if not s or s.lower() in {w.lower() for w in wildcards}:
+                return True
+            if len(s) == 1 and s.isalpha() and s.isupper():
+                return True
+        return False
+
+    @staticmethod
+    def default_law_for_value(val: Any) -> PropertyLawSpec:
+        if isinstance(val, (list, tuple)):
+            return PropertyLawSpec(law="indexed_product")
+        return PropertyLawSpec(law="discrete_eq")
+
+    @staticmethod
+    def _resolve_law(key: str, cons_val: Any, property_schema: Optional[Dict[str, Any]]) -> PropertyLawSpec:
+        if property_schema:
+            spec = property_schema.get(key) or property_schema.get(key.lower())
+            if isinstance(spec, PropertyLawSpec):
+                return spec
+            if isinstance(spec, dict):
+                return PropertyLawSpec(**spec)
+        return PropertyAlgebra.default_law_for_value(cons_val)
+
+    @staticmethod
+    def _norm_discrete(val: Any) -> Any:
+        if isinstance(val, str):
+            return val.strip().lower()
+        return val
+
+    @staticmethod
+    def _poset_reachable(src: str, dst: str, parents: Dict[str, List[str]]) -> bool:
+        s_l = src.strip().lower()
+        d_l = dst.strip().lower()
+        if s_l == d_l:
+            return True
+        norm_g = {
+            str(k).strip().lower(): [str(p).strip().lower() for p in (ps or ())]
+            for k, ps in parents.items()
+        }
+        seen: Set[str] = {s_l}
+        q = [s_l]
+        while q:
+            cur = q.pop(0)
+            for par in norm_g.get(cur, ()):
+                if par == d_l:
+                    return True
+                if par not in seen:
+                    seen.add(par)
+                    q.append(par)
+        return False
+
+    @classmethod
+    def unify_property(
+        cls,
+        key: str,
+        prod_val: Any,
+        cons_val: Any,
+        law_spec: PropertyLawSpec,
+        uenv: Optional[UnificationEnv],
+        *,
+        prod_props: Optional[Dict[str, Any]] = None,
+        strict: bool = True,
+    ) -> bool:
+        law = law_spec.law
+        wilds = tuple(law_spec.polymorphic_wildcards or ("any", "*"))
+        eff_strict = strict if law_spec.strict_absent is None else bool(law_spec.strict_absent)
+
+        if cons_val is None:
+            return True
+
+        if law == "shape":
+            if prod_val is not None:
+                sp = ShapeAlgebra.parse(prod_val)
+                sc = ShapeAlgebra.parse(cons_val)
+                if sp is not None and sc is not None:
+                    vmap = uenv.prop_vars.setdefault(key, {}) if uenv is not None else None
+                    init_env = (
+                        {sym: int(val) for sym, val in vmap.items() if isinstance(val, int) and not isinstance(val, bool)}
+                        if vmap is not None
+                        else None
+                    )
+                    ok_sh, sh_subst = ShapeAlgebra.unify(sp, sc, env=init_env)
+                    if not ok_sh:
+                        return False
+                    if vmap is not None and sh_subst:
+                        for sym, b_int in sh_subst.items():
+                            if sym in vmap and vmap[sym] != b_int:
+                                return False
+                            vmap[sym] = b_int
+                    return True
+            arity_key = (law_spec.arity_property or "").strip().lower()
+            prod_arity = prod_props.get(arity_key) if (arity_key and prod_props) else None
+            bindings = uenv.prop_vars.setdefault(key, {}) if uenv is not None else None
+            return unify_indexed_product(
+                prod_val if isinstance(prod_val, (list, tuple)) else None,
+                cons_val if isinstance(cons_val, (list, tuple)) else None,
+                prod_arity=prod_arity,
+                strict=eff_strict,
+                shared_cons_bindings=bindings,
+            )
+
+        if law == "indexed_product":
+            if isinstance(prod_val, str) or isinstance(cons_val, str):
+                sp = ShapeAlgebra.parse(prod_val)
+                sc = ShapeAlgebra.parse(cons_val)
+                if sp is not None and sc is not None:
+                    ok_sh, _ = ShapeAlgebra.unify(sp, sc)
+                    return ok_sh
+            arity_key = (law_spec.arity_property or "").strip().lower()
+            prod_arity = prod_props.get(arity_key) if (arity_key and prod_props) else None
+            bindings = uenv.prop_vars.setdefault(key, {}) if uenv is not None else None
+            return unify_indexed_product(
+                prod_val if isinstance(prod_val, (list, tuple)) else None,
+                cons_val if isinstance(cons_val, (list, tuple)) else None,
+                prod_arity=prod_arity,
+                strict=eff_strict,
+                shared_cons_bindings=bindings,
+            )
+
+        if law == "superset_of":
+            if isinstance(cons_val, (list, tuple, set)):
+                req_items = {str(x) for x in cons_val}
+            else:
+                req_items = {str(cons_val)}
+            if not req_items:
+                return True
+            if prod_val is None:
+                return True if law_spec.strict_absent is None else (not bool(law_spec.strict_absent))
+            if isinstance(prod_val, (list, tuple, set)):
+                avail_items = {str(x) for x in prod_val}
+            else:
+                avail_items = {str(prod_val)}
+            return req_items.issubset(avail_items)
+
+        if law == "poset_order":
+            if cls.is_symbolic_value(cons_val, wilds):
+                c_var = cls._single_upper_var(cons_val)
+                if c_var is not None and not cls.is_symbolic_value(prod_val, wilds) and uenv is not None:
+                    vmap = uenv.prop_vars.setdefault(key, {})
+                    nv = cls._norm_discrete(prod_val)
+                    if c_var in vmap and vmap[c_var] != nv:
+                        return False
+                    vmap[c_var] = nv
+                elif prod_val is None and eff_strict and c_var is not None:
+                    return False
+                return True
+            if cls.is_symbolic_value(prod_val, wilds):
+                return not eff_strict
+            if law_spec.parents:
+                return cls._poset_reachable(str(prod_val), str(cons_val), law_spec.parents)
+            if isinstance(prod_val, (int, float)) and not isinstance(prod_val, bool) and isinstance(cons_val, (int, float)) and not isinstance(cons_val, bool):
+                if law_spec.order == "ge":
+                    return prod_val >= cons_val
+                if law_spec.order == "le":
+                    return prod_val <= cons_val
+            return cls._norm_discrete(prod_val) == cls._norm_discrete(cons_val)
+
+        # Default: discrete_eq
+        c_var = cls._single_upper_var(cons_val)
+        if not cls.is_symbolic_value(cons_val, wilds):
+            if cls.is_symbolic_value(prod_val, wilds):
+                return not eff_strict
+            return cls._norm_discrete(prod_val) == cls._norm_discrete(cons_val)
+        if c_var is not None:
+            if not cls.is_symbolic_value(prod_val, wilds):
+                if uenv is not None:
+                    vmap = uenv.prop_vars.setdefault(key, {})
+                    nv = cls._norm_discrete(prod_val)
+                    if c_var in vmap and vmap[c_var] != nv:
+                        return False
+                    vmap[c_var] = nv
+            elif prod_val is None and eff_strict:
+                return False
+        return True
+
+    @classmethod
+    def unify_properties(
+        cls,
+        prod_props: Optional[Dict[str, Any]],
+        cons_props: Optional[Dict[str, Any]],
+        property_schema: Optional[Dict[str, Any]],
+        uenv: Optional[UnificationEnv],
+        *,
+        cons_poly: bool = False,
+        strict: bool = True,
+    ) -> bool:
+        if cons_poly or not cons_props:
+            return True
+        p_map = {str(k).strip().lower(): v for k, v in (prod_props or {}).items()}
+        for raw_k, c_val in cons_props.items():
+            k = str(raw_k).strip().lower()
+            if c_val is None:
+                continue
+            p_val = p_map.get(k)
+            law_spec = cls._resolve_law(k, c_val, property_schema)
+            if not cls.unify_property(k, p_val, c_val, law_spec, uenv, prod_props=p_map, strict=strict):
+                return False
+        return True
+
+    @classmethod
+    def substitute_properties(
+        cls,
+        props: Dict[str, Any],
+        property_schema: Optional[Dict[str, Any]],
+        uenv: UnificationEnv,
+    ) -> Dict[str, Any]:
+        if not props or not uenv.prop_vars:
+            return dict(props)
+        out: Dict[str, Any] = {}
+        for k, v in props.items():
+            kl = str(k).strip().lower()
+            bindings = uenv.prop_vars.get(kl)
+            if not bindings:
+                out[k] = v
+                continue
+            law_spec = cls._resolve_law(kl, v, property_schema)
+            if law_spec.law == "indexed_product" and isinstance(v, (list, tuple)):
+                seq_out: List[Any] = []
+                for d in v:
+                    if isinstance(d, str) and d.strip() in bindings:
+                        bd = bindings[d.strip()]
+                        if isinstance(bd, str) and bd.startswith("sym:"):
+                            seq_out.append(bd[4:])
+                        elif isinstance(bd, str) and bd.startswith("opaque_dim:"):
+                            seq_out.append(d)
+                        else:
+                            seq_out.append(bd)
+                    else:
+                        seq_out.append(d)
+                out[k] = tuple(seq_out)
+            elif isinstance(v, str) and v.strip() in bindings:
+                out[k] = bindings[v.strip()]
+            else:
+                out[k] = v
+        return out
+
+    @classmethod
+    def join_properties(
+        cls,
+        props_a: Optional[Dict[str, Any]],
+        props_b: Optional[Dict[str, Any]],
+        property_schema: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        if not props_a or not props_b:
+            return {}
+        out: Dict[str, Any] = {}
+        for k in sorted(set(props_a.keys()) & set(props_b.keys())):
+            va, vb = props_a[k], props_b[k]
+            if va is None or vb is None:
+                continue
+            law_spec = cls._resolve_law(k, va, property_schema)
+            if law_spec.law == "indexed_product":
+                if isinstance(va, (list, tuple)) and isinstance(vb, (list, tuple)):
+                    joined = join_indexed_product(va, vb)
+                    if joined is not None:
+                        out[k] = joined
+            elif law_spec.law == "superset_of":
+                if isinstance(va, (list, tuple, set)) and isinstance(vb, (list, tuple, set)):
+                    inter = tuple(sorted(set(str(x) for x in va) & set(str(x) for x in vb)))
+                    if inter:
+                        out[k] = inter
+            elif law_spec.law == "poset_order":
+                if law_spec.order == "ge" and isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+                    out[k] = min(va, vb)
+                elif law_spec.order == "le" and isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+                    out[k] = max(va, vb)
+                elif cls._norm_discrete(va) == cls._norm_discrete(vb):
+                    out[k] = va
+            else:
+                if cls._norm_discrete(va) == cls._norm_discrete(vb):
+                    out[k] = va
+        return out
+
+    @classmethod
+    def element_properties(
+        cls,
+        props: Optional[Dict[str, Any]],
+        property_schema: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Compute element structural properties when destructuring one level of an indexed product."""
+        if not props:
+            return {}
+        out = dict(props)
+        dec_arity_keys: Set[str] = set()
+        for k, v in list(out.items()):
+            law_spec = cls._resolve_law(k, v, property_schema)
+            if law_spec.law == "indexed_product":
+                if isinstance(v, (list, tuple)) and len(v) > 1:
+                    out[k] = tuple(v[1:])
+                else:
+                    out.pop(k, None)
+                if law_spec.arity_property:
+                    dec_arity_keys.add(law_spec.arity_property.strip().lower())
+        for ak in dec_arity_keys:
+            av = out.get(ak)
+            if _is_concrete_int(av) and int(av) > 0:
+                out[ak] = int(av) - 1
+        return out
+
+
+@dataclass(frozen=True)
+class ExponentialType:
+    """Closed SMC exponential object (A_1, ..., A_k) => B."""
+    param_carriers: Tuple[str, ...]
+    return_carrier: str
+    is_variadic: bool = False
+
+
+def parse_exponential_carrier(carrier: Any) -> Optional[ExponentialType]:
+    """Parse first-class function carriers (`Callable[[A], B]`, `Fn[A -> B]`, `A -> B`)."""
+    s = str(carrier or "").strip()
+    if not s:
+        return None
+    if s.startswith("Callable[") and s.endswith("]"):
+        inner = s[len("Callable[") : -1].strip()
+        if inner.startswith("["):
+            depth = 0
+            close_idx = -1
+            for i, ch in enumerate(inner):
+                if ch == "[":
+                    depth += 1
+                elif ch == "]":
+                    depth -= 1
+                    if depth == 0:
+                        close_idx = i
+                        break
+            if close_idx != -1:
+                params_raw = inner[1:close_idx].strip()
+                rest = inner[close_idx + 1 :].strip()
+                if rest.startswith(","):
+                    ret_raw = rest[1:].strip()
+                    p_parts = tuple(p.strip() for p in _split_top_level_args(params_raw) if p.strip())
+                    if ret_raw:
+                        return ExponentialType(param_carriers=p_parts, return_carrier=ret_raw, is_variadic=False)
+        elif inner.startswith("...,"):
+            ret_raw = inner[len("...,") :].strip()
+            if ret_raw:
+                return ExponentialType(param_carriers=(), return_carrier=ret_raw, is_variadic=True)
+    if (s.startswith("Fn[") and s.endswith("]")) or (s.startswith("Fn(") and s.endswith(")")):
+        if s.startswith("Fn["):
+            inner = s[3:-1].strip()
+            if "->" in inner:
+                lhs, rhs = inner.rsplit("->", 1)
+                p_parts = tuple(p.strip() for p in _split_top_level_args(lhs) if p.strip())
+                if rhs.strip():
+                    return ExponentialType(param_carriers=p_parts, return_carrier=rhs.strip())
+        else:
+            sep = s.rfind(")->")
+            if sep == -1:
+                sep = s.rfind(") ->")
+            if sep != -1:
+                lhs = s[3:sep].strip()
+                rhs = s[sep:].split("->", 1)[1].strip()
+                p_parts = tuple(p.strip() for p in _split_top_level_args(lhs) if p.strip())
+                if rhs:
+                    return ExponentialType(param_carriers=p_parts, return_carrier=rhs)
+    if "->" in s and not s.startswith(("Optional[", "Union[", "list[", "tuple[", "dict[")):
+        lhs, rhs = s.rsplit("->", 1)
+        lhs_s = lhs.strip()
+        rhs_s = rhs.strip()
+        if lhs_s.startswith("(") and lhs_s.endswith(")"):
+            p_parts = tuple(p.strip() for p in _split_top_level_args(lhs_s[1:-1]) if p.strip())
+        else:
+            p_parts = (lhs_s,) if lhs_s else ()
+        if rhs_s and all(p for p in p_parts):
+            return ExponentialType(param_carriers=p_parts, return_carrier=rhs_s)
+    return None
+
+
+def instantiate_exponential(exp: ExponentialType, subst: Dict[str, str]) -> ExponentialType:
+    """Substitute type variables in an ExponentialType using concrete carrier bindings."""
+    if not subst:
+        return exp
+
+    def _subst_one(car: str) -> str:
+        c = str(car or "").strip()
+        if c in subst:
+            return subst[c]
+        if "[" in c and c.endswith("]"):
+            head = c[: c.find("[")]
+            inner = c[c.find("[") + 1 : -1]
+            args = [_subst_one(a) for a in _split_top_level_args(inner)]
+            return f"{head}[{', '.join(args)}]"
+        return c
+
+    return ExponentialType(
+        param_carriers=tuple(_subst_one(p) for p in exp.param_carriers),
+        return_carrier=_subst_one(exp.return_carrier),
+        is_variadic=exp.is_variadic,
+    )
+
+
+def _split_top_level_args(raw: str) -> List[str]:
+    out: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    for ch in str(raw or ""):
+        if ch in "([":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            part = "".join(buf).strip()
+            if part:
+                out.append(part)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+class FractionalPermissionTable:
+    """
+    Boyland fractional permissions (q in (0, 1]) over linear resource handles.
+    - acquire(v): perm[v] = 1
+    - shared read borrow: splits q -> (q/2, q/2) allowing concurrent readers
+    - exclusive mutable borrow / release: requires perm[v] == 1
+    """
+
+    def __init__(
+        self,
+        perms: Optional[Dict[str, Fraction]] = None,
+        children: Optional[Dict[str, Tuple[str, Fraction]]] = None,
+    ) -> None:
+        self._perms: Dict[str, Fraction] = dict(perms or {})
+        self._children: Dict[str, Tuple[str, Fraction]] = dict(children or {})
+
+    def copy(self) -> "FractionalPermissionTable":
+        return FractionalPermissionTable(self._perms, self._children)
+
+    def permission_of(self, var: str) -> Fraction:
+        return self._perms.get(var, Fraction(0, 1))
+
+    def acquire(self, var: str) -> "FractionalPermissionTable":
+        nxt = self.copy()
+        nxt._perms[var] = Fraction(1, 1)
+        return nxt
+
+    def can_read_borrow(self, var: str) -> bool:
+        return self.permission_of(var) > 0
+
+    def can_mut_borrow(self, var: str) -> bool:
+        return self.permission_of(var) == Fraction(1, 1)
+
+    def split_shared(self, owner: str, child: str) -> Optional["FractionalPermissionTable"]:
+        q = self.permission_of(owner)
+        if q <= 0:
+            return None
+        half = q / 2
+        nxt = self.copy()
+        nxt._perms[owner] = q - half
+        nxt._perms[child] = half
+        nxt._children[child] = (owner, half)
+        return nxt
+
+    def join_shared(self, child: str) -> "FractionalPermissionTable":
+        nxt = self.copy()
+        entry = nxt._children.pop(child, None)
+        if entry is None:
+            return nxt
+        owner, share = entry
+        nxt._perms.pop(child, None)
+        nxt._perms[owner] = nxt._perms.get(owner, Fraction(0, 1)) + share
+        return nxt
+
+    def can_release(self, var: str) -> bool:
+        return self.permission_of(var) == Fraction(1, 1)
+
+    def release(self, var: str) -> Optional["FractionalPermissionTable"]:
+        if not self.can_release(var):
+            return None
+        nxt = self.copy()
+        nxt._perms.pop(var, None)
+        return nxt
+
+    def to_tuple(self) -> Tuple[Tuple[str, int, int], ...]:
+        return tuple(sorted((k, v.numerator, v.denominator) for k, v in self._perms.items()))
+
+
+@dataclass(frozen=True)
+class ShapeDim:
+    """Single axis in a graded N-dimensional shape product."""
+    value: Optional[int] = None
+    symbol: Optional[str] = None
+    is_dynamic: bool = False
+    is_ellipsis: bool = False
+
+
+@dataclass(frozen=True)
+class ShapeType:
+    """Graded N-dimensional shape product Shape[d_0, ..., d_{k-1}]."""
+    dims: Tuple[ShapeDim, ...]
+
+    @property
+    def has_ellipsis(self) -> bool:
+        return any(d.is_ellipsis for d in self.dims)
+
+    @property
+    def rank(self) -> Optional[int]:
+        return None if self.has_ellipsis else len(self.dims)
+
+
+class ShapeAlgebra:
+    """Universal rank-polymorphic N-D shape unification, broadcasting, contraction, and axis validation."""
+
+    @classmethod
+    def _parse_dim(cls, raw: Any) -> Optional[ShapeDim]:
+        if isinstance(raw, ShapeDim):
+            return raw
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, int):
+            return ShapeDim(value=raw) if raw >= 0 else ShapeDim(is_dynamic=True)
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        s_low = s.lower()
+        if s_low in ("...", "*"):
+            return ShapeDim(is_ellipsis=True)
+        if s_low in _PRODUCT_WILDCARDS or s_low in ("-1", "null"):
+            return ShapeDim(is_dynamic=True)
+        if s.isdigit():
+            return ShapeDim(value=int(s))
+        if s.isidentifier():
+            return ShapeDim(symbol=s)
+        return None
+
+    @classmethod
+    def parse(cls, raw: Any) -> Optional[ShapeType]:
+        if isinstance(raw, ShapeType):
+            return raw
+        if isinstance(raw, (tuple, list)):
+            dims: List[ShapeDim] = []
+            for item in raw:
+                d = cls._parse_dim(item)
+                if d is None:
+                    return None
+                dims.append(d)
+            return ShapeType(dims=tuple(dims)) if dims else None
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        if s.startswith("Shape[") and s.endswith("]"):
+            inner = s[len("Shape[") : -1].strip()
+        elif (s.startswith("(") and s.endswith(")")) or (s.startswith("[") and s.endswith("]")):
+            inner = s[1:-1].strip()
+        elif "," in s:
+            inner = s
+        else:
+            return None
+        parts = _split_top_level_args(inner)
+        if not parts:
+            return None
+        dims_s: List[ShapeDim] = []
+        for p in parts:
+            d = cls._parse_dim(p)
+            if d is None:
+                return None
+            dims_s.append(d)
+        return ShapeType(dims=tuple(dims_s))
+
+    @classmethod
+    def _unify_dim(cls, d1: ShapeDim, d2: ShapeDim, env: Dict[str, int]) -> Tuple[bool, Optional[ShapeDim]]:
+        if d1.is_dynamic or d2.is_dynamic:
+            return True, (d2 if d1.is_dynamic else d1)
+        if d1.value is not None and d2.value is not None:
+            return (d1.value == d2.value), (d1 if d1.value == d2.value else None)
+        if d1.symbol is not None and d2.value is not None:
+            if d1.symbol in env and env[d1.symbol] != d2.value:
+                return False, None
+            env[d1.symbol] = d2.value
+            return True, d2
+        if d2.symbol is not None and d1.value is not None:
+            if d2.symbol in env and env[d2.symbol] != d1.value:
+                return False, None
+            env[d2.symbol] = d1.value
+            return True, d1
+        if d1.symbol is not None and d2.symbol is not None:
+            if d1.symbol == d2.symbol:
+                return True, d1
+            if d1.symbol in env and d2.symbol in env:
+                return (env[d1.symbol] == env[d2.symbol]), ShapeDim(value=env[d1.symbol])
+            if d1.symbol in env:
+                env[d2.symbol] = env[d1.symbol]
+                return True, ShapeDim(value=env[d1.symbol])
+            if d2.symbol in env:
+                env[d1.symbol] = env[d2.symbol]
+                return True, ShapeDim(value=env[d2.symbol])
+            return True, d1
+        return True, ShapeDim(is_dynamic=True)
+
+    @classmethod
+    def unify(
+        cls,
+        s1: ShapeType,
+        s2: ShapeType,
+        env: Optional[Dict[str, int]] = None,
+    ) -> Tuple[bool, Dict[str, int]]:
+        cur_env = dict(env or {})
+        if s1.has_ellipsis or s2.has_ellipsis:
+            tail1 = [d for d in s1.dims if not d.is_ellipsis]
+            tail2 = [d for d in s2.dims if not d.is_ellipsis]
+            k = min(len(tail1), len(tail2))
+            for idx in range(1, k + 1):
+                ok_d, _ = cls._unify_dim(tail1[-idx], tail2[-idx], cur_env)
+                if not ok_d:
+                    return False, cur_env
+            return True, cur_env
+        if len(s1.dims) != len(s2.dims):
+            return False, cur_env
+        for d1, d2 in zip(s1.dims, s2.dims):
+            ok_d, _ = cls._unify_dim(d1, d2, cur_env)
+            if not ok_d:
+                return False, cur_env
+        return True, cur_env
+
+    @classmethod
+    def broadcast(
+        cls,
+        s1: ShapeType,
+        s2: ShapeType,
+        env: Optional[Dict[str, int]] = None,
+    ) -> Tuple[Optional[ShapeType], Dict[str, int]]:
+        cur_env = dict(env or {})
+        d1_list = [d for d in s1.dims if not d.is_ellipsis]
+        d2_list = [d for d in s2.dims if not d.is_ellipsis]
+        has_ell = s1.has_ellipsis or s2.has_ellipsis
+        max_len = max(len(d1_list), len(d2_list))
+        rev_out: List[ShapeDim] = []
+        for idx in range(1, max_len + 1):
+            a = d1_list[-idx] if idx <= len(d1_list) else None
+            b = d2_list[-idx] if idx <= len(d2_list) else None
+            if a is None and b is not None:
+                rev_out.append(b)
+            elif b is None and a is not None:
+                rev_out.append(a)
+            elif a is not None and b is not None:
+                if a.value == 1:
+                    rev_out.append(b)
+                elif b.value == 1:
+                    rev_out.append(a)
+                else:
+                    ok_d, merged = cls._unify_dim(a, b, cur_env)
+                    if not ok_d or merged is None:
+                        return None, cur_env
+                    rev_out.append(merged)
+        res_dims = list(reversed(rev_out))
+        if has_ell:
+            res_dims.insert(0, ShapeDim(is_ellipsis=True))
+        return ShapeType(dims=tuple(res_dims)), cur_env
+
+    @classmethod
+    def contract(
+        cls,
+        s1: ShapeType,
+        s2: ShapeType,
+        env: Optional[Dict[str, int]] = None,
+    ) -> Tuple[Optional[ShapeType], Dict[str, int]]:
+        """Check general N-D matrix/tensor contraction [..., M, K] x [..., K, N] -> [..., M, N]."""
+        cur_env = dict(env or {})
+        d1 = [d for d in s1.dims if not d.is_ellipsis]
+        d2 = [d for d in s2.dims if not d.is_ellipsis]
+        if len(d1) < 2 or len(d2) < 2:
+            return None, cur_env
+        ok_k, _ = cls._unify_dim(d1[-1], d2[-2], cur_env)
+        if not ok_k:
+            return None, cur_env
+        b_prefix: Tuple[ShapeDim, ...] = ()
+        if len(d1) > 2 or len(d2) > 2:
+            p1 = ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if s1.has_ellipsis else []) + d1[:-2]))
+            p2 = ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if s2.has_ellipsis else []) + d2[:-2]))
+            if p1.dims and p2.dims:
+                bp, cur_env = cls.broadcast(p1, p2, cur_env)
+                if bp is None:
+                    return None, cur_env
+                b_prefix = bp.dims
+            else:
+                b_prefix = p1.dims or p2.dims
+        elif s1.has_ellipsis or s2.has_ellipsis:
+            b_prefix = (ShapeDim(is_ellipsis=True),)
+        return ShapeType(dims=b_prefix + (d1[-2], d2[-1])), cur_env
+
+    @classmethod
+    def validate_axis(cls, axis: int, shape: ShapeType) -> bool:
+        if shape.has_ellipsis:
+            return True
+        rank = len(shape.dims)
+        return -rank <= int(axis) < rank
 
 
 __all__ = [
@@ -1962,6 +3049,15 @@ __all__ = [
     "CarrierLattice",
     "RefinementAlgebra",
     "UnitAlgebra",
-    "unify_shapes",
-    "join_shapes",
+    "TemporalAlgebra",
+    "PropertyAlgebra",
+    "unify_indexed_product",
+    "join_indexed_product",
+    "ExponentialType",
+    "parse_exponential_carrier",
+    "instantiate_exponential",
+    "FractionalPermissionTable",
+    "ShapeDim",
+    "ShapeType",
+    "ShapeAlgebra",
 ]

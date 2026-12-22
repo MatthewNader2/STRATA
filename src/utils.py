@@ -1,5 +1,5 @@
 """
-src/utils.py — Minimal shared utilities for STRATA without regex or domain assumptions.
+src/utils.py — Minimal shared utilities for STRATA.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ logger = get_logger("utils")
 
 
 def extract_template_placeholders(template: str) -> List[str]:
-    """Extract valid identifier placeholder names from a code template without regex."""
+    """Extract valid identifier placeholder names from a code template."""
     if not template or "{" not in template:
         return []
     placeholders: List[str] = []
@@ -41,7 +41,7 @@ def is_split_gguf_shard(filename: str) -> bool:
     if not (filename.endswith(".gguf") and "-of-" in filename):
         return False
     stem = filename[:-5]
-    parts = stem.rsplit("-", 2)
+    parts = stem.rsplit("-", 3)
     if len(parts) >= 3 and parts[-2] == "of":
         return parts[-3].isdigit() and parts[-1].isdigit()
     return False

@@ -9,117 +9,103 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import heapq
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+import math
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
     from .schema import (
-        DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
         TOP_CARRIERS,
         TOP_STATES,
+        VOID_CARRIERS,
+        EffectGrade,
         derive_value_class,
         get_attr,
-        get_effect_kind,
-        morphism_has_effect_kind,
+        morphism_effect_grade,
         normalize_typestate,
     )
     from .type_system import (
+        REFINEMENT_SAT,
         CarrierLattice,
+        PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
         format_carrier,
-        join_shapes,
         parse_carrier,
-        unify_shapes,
     )
 except (ImportError, ValueError):
     from schema import (
-        DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS,
         TOP_CARRIERS,
         TOP_STATES,
+        VOID_CARRIERS,
+        EffectGrade,
         derive_value_class,
         get_attr,
-        get_effect_kind,
-        morphism_has_effect_kind,
+        morphism_effect_grade,
         normalize_typestate,
     )
     from type_system import (
+        REFINEMENT_SAT,
         CarrierLattice,
+        PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
         format_carrier,
-        join_shapes,
         parse_carrier,
-        unify_shapes,
     )
 
 _get = get_attr
 _derive_value_class = derive_value_class
 
 
-def _freeze_meta_val(val: Any) -> Any:
+def _freeze_prop_val(val: Any) -> Any:
     if isinstance(val, dict):
-        return tuple(sorted((str(k), _freeze_meta_val(v)) for k, v in val.items()))
+        return tuple(sorted((str(k), _freeze_prop_val(v)) for k, v in val.items()))
     if isinstance(val, (list, tuple, set)):
-        return tuple(_freeze_meta_val(x) for x in val)
+        return tuple(_freeze_prop_val(x) for x in val)
     return val
 
 
-def _freeze_schema_meta(raw: Any) -> Optional[Tuple[Tuple[str, Any], ...]]:
+def _freeze_properties(raw: Any) -> Tuple[Tuple[str, Any], ...]:
     if not raw:
-        return None
+        return ()
     if isinstance(raw, dict):
-        items = tuple(sorted((str(k).strip().lower(), _freeze_meta_val(v)) for k, v in raw.items() if str(k).strip()))
-        return items or None
+        return tuple(
+            sorted(
+                (str(k).strip().lower(), _freeze_prop_val(v))
+                for k, v in raw.items()
+                if str(k).strip() and v is not None
+            )
+        )
     if isinstance(raw, tuple):
-        return raw or None
-    return None
-
-
-def _schema_meta_compatible(
-    prod_meta: Optional[Tuple[Tuple[str, Any], ...]],
-    cons_meta: Optional[Tuple[Tuple[str, Any], ...]],
-) -> bool:
-    """Check 6th-axis structural schema/shape compatibility conservatively when both sides declare schema_meta."""
-    if not prod_meta or not cons_meta:
-        return True
-    p = dict(prod_meta)
-    c = dict(cons_meta)
-    if "required_columns" in c and "columns" in p:
-        req_cols = {str(x) for x in (c["required_columns"] or ())}
-        avail_cols = {str(x) for x in (p["columns"] or ())}
-        if not req_cols.issubset(avail_cols):
-            return False
-    if "shape_arity" in c and "shape_arity" in p:
-        if c["shape_arity"] != p["shape_arity"]:
-            return False
-    if "fields" in c and "fields" in p:
-        if not set(c["fields"] or ()).issubset(set(p["fields"] or ())):
-            return False
-    return True
+        return tuple(
+            sorted(
+                (str(k).strip().lower(), _freeze_prop_val(v))
+                for k, v in raw
+                if str(k).strip() and v is not None
+            )
+        )
+    return ()
 
 
 @dataclass(frozen=True)
 class ObjectSignature:
-    """6-Axis Graded Object Type T = <carrier, layout, (typestate, resource_mode), invariants, schema_meta>."""
+    """5-Axis Graded Object Type T = <carrier, properties, (typestate, resource_mode), invariants, effect_context>."""
 
     carrier: str
     typestate: str = "any"
     accepted_states: Tuple[str, ...] = ()
     module: str = ""
-    rank: Optional[Union[int, str]] = None
-    shape: Optional[Tuple[Union[int, str, None], ...]] = None
-    dtype: Optional[str] = None
-    channel_count: Optional[int] = None
-    channel_axis: Optional[int] = None
-    length: Optional[Union[int, str]] = None
-    rank_polymorphic: bool = False
+    properties: Tuple[Tuple[str, Any], ...] = ()
+    property_polymorphic: bool = False
     invariants: Tuple[str, ...] = ()
     resource_mode: str = "value"
     qualifier_tags: Tuple[str, ...] = ()
     unit: Optional[str] = None
-    schema_meta: Optional[Tuple[Tuple[str, Any], ...]] = None
     is_type_var: bool = False
     is_dynamic: bool = False
+
+    def props_dict(self) -> Dict[str, Any]:
+        return dict(self.properties)
 
     @classmethod
     def from_slot(cls, slot: Any, morphism_module: str = "") -> "ObjectSignature":
@@ -133,26 +119,8 @@ class ObjectSignature:
         acc_list = [normalize_typestate(str(s), mod) for s in raw_acc if str(s or "").strip()]
         accepted_states = tuple(dict.fromkeys(acc_list))
 
-        layout = get_attr(slot, "layout", None)
-        rank = get_attr(layout, "rank", None)
-        if isinstance(rank, str) and rank.isdigit():
-            rank = int(rank)
-
-        raw_shape = get_attr(layout, "shape", None)
-        shape: Optional[Tuple[Union[int, str, None], ...]] = (
-            tuple(raw_shape) if isinstance(raw_shape, (list, tuple)) else None
-        )
-
-        dtype = get_attr(layout, "dtype", None)
-        if dtype is not None:
-            dtype = str(dtype).strip() or None
-
-        channel_count = get_attr(layout, "channel_count", None)
-        channel_axis = get_attr(layout, "channel_axis", None)
-        length = get_attr(layout, "length", None)
-        if isinstance(length, str) and length.isdigit():
-            length = int(length)
-        rank_polymorphic = bool(get_attr(layout, "rank_polymorphic", False))
+        properties = _freeze_properties(get_attr(slot, "properties", None))
+        property_polymorphic = bool(get_attr(slot, "property_polymorphic", False))
 
         raw_inv = get_attr(slot, "invariants", ()) or ()
         invs = tuple(sorted({str(x).strip().lower() for x in raw_inv if str(x).strip()}))
@@ -166,68 +134,35 @@ class ObjectSignature:
 
         raw_unit = get_attr(slot, "unit", None)
         unit = str(raw_unit).strip() if raw_unit is not None and str(raw_unit).strip() else None
-        schema_meta = _freeze_schema_meta(get_attr(slot, "schema_meta", None))
 
         return cls(
             carrier=carrier,
             typestate=ts,
             accepted_states=accepted_states,
             module=mod,
-            rank=rank,
-            shape=shape,
-            dtype=dtype,
-            channel_count=channel_count,
-            channel_axis=channel_axis,
-            length=length,
-            rank_polymorphic=rank_polymorphic,
+            properties=properties,
+            property_polymorphic=property_polymorphic,
             invariants=invs,
             resource_mode=res_mode,
             qualifier_tags=quals,
             unit=unit,
-            schema_meta=schema_meta,
         )
 
     def state_key(self) -> Tuple[Any, ...]:
         return (
             self.carrier.lower(),
             self.typestate.lower(),
-            self.rank,
-            self.shape,
-            (self.dtype or "").lower(),
-            self.channel_count,
-            self.channel_axis,
-            self.length,
+            self.properties,
             self.invariants,
             self.qualifier_tags,
             self.unit or "",
-            self.schema_meta,
             self.is_type_var,
             self.is_dynamic,
         )
 
     def endpoint_key(self) -> str:
         """Exact canonical key covering all fields read by `signatures_unify`."""
-        return repr((self.state_key(), self.accepted_states, self.module, self.rank_polymorphic))
-
-
-def _is_symbolic_dtype(raw_dtype: Optional[str]) -> bool:
-    """Return True if dtype is absent, wildcard ('any'/'*'), or an uppercase type variable (e.g. 'D')."""
-    s = str(raw_dtype or "").strip()
-    if not s or s.lower() in ("any", "*"):
-        return True
-    return len(s) == 1 and s.isupper()
-
-
-def _is_single_upper_var(raw: Any) -> Optional[str]:
-    if not isinstance(raw, str):
-        return None
-    s = raw.strip()
-    return s if (len(s) == 1 and s.isalpha() and s.isupper()) else None
-
-
-def _is_symbolic_rank(raw_rank: Optional[Union[int, str]]) -> bool:
-    """Return True if rank is absent or a symbolic rank variable (non-int, e.g. 'R')."""
-    return raw_rank is None or isinstance(raw_rank, bool) or not isinstance(raw_rank, int)
+        return repr((self.state_key(), self.accepted_states, self.module, self.property_polymorphic))
 
 
 def _carrier_free_vars(ct: Any) -> Set[str]:
@@ -245,52 +180,29 @@ def _carrier_free_vars(ct: Any) -> Set[str]:
 def instantiate_signature(
     sig: ObjectSignature,
     uenv: UnificationEnv,
+    *,
+    property_schema: Optional[Dict[str, Any]] = None,
 ) -> Tuple[ObjectSignature, Set[str]]:
-    """Substitute carrier, rank, dtype, and shape bindings from `uenv` into `sig`."""
+    """Substitute carrier and Axis-2 structural property bindings from `uenv` into `sig`."""
     sub_ct, free_vars = uenv.substitute_carrier(parse_carrier(sig.carrier))
     new_carrier = format_carrier(sub_ct)
 
-    new_rank = sig.rank
-    if isinstance(sig.rank, str) and sig.rank.strip() in uenv.rank_vars:
-        new_rank = uenv.rank_vars[sig.rank.strip()]
-
-    new_dtype = sig.dtype
-    if isinstance(sig.dtype, str) and sig.dtype.strip() in uenv.dtype_vars:
-        new_dtype = uenv.dtype_vars[sig.dtype.strip()]
-
-    new_shape = sig.shape
-    if sig.shape is not None and uenv.shape_vars:
-        sh_out: List[Union[int, str, None]] = []
-        for d in sig.shape:
-            if isinstance(d, str) and d.strip() in uenv.shape_vars:
-                bound_d = uenv.shape_vars[d.strip()]
-                if isinstance(bound_d, str) and bound_d.startswith("sym:"):
-                    sh_out.append(bound_d[4:])
-                elif isinstance(bound_d, str) and bound_d.startswith("opaque_dim:"):
-                    sh_out.append(d)
-                else:
-                    sh_out.append(bound_d)
-            else:
-                sh_out.append(d)
-        new_shape = tuple(sh_out)
+    new_props = sig.properties
+    if sig.properties and uenv.prop_vars:
+        sub_p = PropertyAlgebra.substitute_properties(sig.props_dict(), property_schema, uenv)
+        new_props = _freeze_properties(sub_p)
 
     inst = ObjectSignature(
         carrier=new_carrier,
         typestate=sig.typestate,
         accepted_states=sig.accepted_states,
         module=sig.module,
-        rank=new_rank,
-        shape=new_shape,
-        dtype=new_dtype,
-        channel_count=sig.channel_count,
-        channel_axis=sig.channel_axis,
-        length=sig.length,
-        rank_polymorphic=sig.rank_polymorphic,
+        properties=new_props,
+        property_polymorphic=sig.property_polymorphic,
         invariants=sig.invariants,
         resource_mode=sig.resource_mode,
         qualifier_tags=sig.qualifier_tags,
         unit=sig.unit,
-        schema_meta=sig.schema_meta,
         is_type_var=sig.is_type_var,
         is_dynamic=sig.is_dynamic,
     )
@@ -306,21 +218,26 @@ def signatures_unify(
     strict_layout: bool = True,
 ) -> bool:
     """
-    Formal 4-component unification check with strict layout semantics and transactional UnificationEnv:
+    Formal 4-component unification check with universal Axis-2 property semantics and UnificationEnv:
       1. Parametric/multi-parent carrier subtyping under declarative variance
-      2. Rank, dtype, channels, symbolic shape & length compatibility (strict unless `rank_polymorphic=True`)
+      2. Manifest-declared structural property unification (strict unless `property_polymorphic=True`)
       3. Multi-parent typestate DAG + disjunctive acceptance set + qualifier tags
       4. Tri-valued decidable refinement entailment & unit compatibility
     """
     work = uenv.copy() if uenv is not None else UnificationEnv()
+    property_schema = getattr(lattice, "property_schema", None) or {}
 
     p_car_l = prod.carrier.strip().lower()
     c_car_l = cons.carrier.strip().lower()
-    if p_car_l in ("void", "unit", "none", "nonetype"):
-        return c_car_l in ("void", "unit", "none", "nonetype")
+    if p_car_l in VOID_CARRIERS:
+        return c_car_l in VOID_CARRIERS
 
     if prod.is_type_var and cons.resource_mode != "release":
-        if cons.carrier.lower() not in TOP_CARRIERS:
+        prod_ct = parse_carrier(prod.carrier)
+        if prod_ct.bound is not None and cons.carrier.lower() not in TOP_CARRIERS:
+            if not lattice.is_subtype_with_env(prod.carrier, cons.carrier, work):
+                return False
+        elif cons.carrier.lower() not in TOP_CARRIERS:
             lattice.is_subtype_with_env(cons.carrier, cons.carrier, work)
         if uenv is not None:
             uenv.update_from(work)
@@ -329,9 +246,7 @@ def signatures_unify(
     if prod.is_dynamic and cons.resource_mode != "release":
         cons_concrete_contract = (
             cons.typestate not in TOP_STATES
-            or cons.rank is not None
-            or cons.shape is not None
-            or cons.dtype is not None
+            or (bool(cons.properties) and not cons.property_polymorphic)
         )
         if cons_concrete_contract:
             return False
@@ -345,59 +260,15 @@ def signatures_unify(
         if not lattice.is_subtype_with_env(prod.carrier, cons.carrier, work):
             return False
 
-    if not cons.rank_polymorphic:
-        if isinstance(cons.rank, int) and not isinstance(cons.rank, bool):
-            if isinstance(prod.rank, int) and not isinstance(prod.rank, bool):
-                if prod.rank != cons.rank:
-                    return False
-            elif strict_layout:
-                return False
-        else:
-            rk_var = _is_single_upper_var(cons.rank)
-            if rk_var is not None:
-                if isinstance(prod.rank, int) and not isinstance(prod.rank, bool):
-                    if rk_var in work.rank_vars and work.rank_vars[rk_var] != prod.rank:
-                        return False
-                    work.rank_vars[rk_var] = prod.rank
-                elif prod.rank is None and strict_layout:
-                    return False
-
-        dt_var = _is_single_upper_var(cons.dtype)
-        if not _is_symbolic_dtype(cons.dtype):
-            if _is_symbolic_dtype(prod.dtype):
-                if strict_layout:
-                    return False
-            elif (prod.dtype or "").strip().lower() != (cons.dtype or "").strip().lower():
-                return False
-        elif dt_var is not None and not _is_symbolic_dtype(prod.dtype):
-            prod_dt_l = (prod.dtype or "").strip().lower()
-            if dt_var in work.dtype_vars and work.dtype_vars[dt_var] != prod_dt_l:
-                return False
-            work.dtype_vars[dt_var] = prod_dt_l
-
-        if cons.channel_count is not None:
-            if prod.channel_count is None:
-                if strict_layout:
-                    return False
-            elif prod.channel_count != cons.channel_count:
-                return False
-
-        if cons.channel_axis is not None:
-            if prod.channel_axis is None:
-                if strict_layout:
-                    return False
-            elif prod.channel_axis != cons.channel_axis:
-                return False
-
-    if not unify_shapes(
-        prod.shape,
-        cons.shape,
-        prod_length=prod.length,
-        cons_length=cons.length,
-        cons_rank_poly=cons.rank_polymorphic,
-        prod_rank=prod.rank,
-        strict_layout=strict_layout,
-        shared_cons_bindings=work.shape_vars,
+    prod_props = prod.props_dict()
+    cons_props = cons.props_dict()
+    if not PropertyAlgebra.unify_properties(
+        prod_props,
+        cons_props,
+        property_schema,
+        work,
+        cons_poly=cons.property_polymorphic,
+        strict=strict_layout,
     ):
         return False
 
@@ -423,11 +294,8 @@ def signatures_unify(
     if cons.invariants:
         prod_ref = RefinementAlgebra.from_invariants(prod.invariants)
         cons_ref = RefinementAlgebra.from_invariants(cons.invariants)
-        if not prod_ref.entails(cons_ref, prod_dtype=prod.dtype):
+        if not prod_ref.entails(cons_ref, prod_props=prod_props):
             return False
-
-    if not _schema_meta_compatible(prod.schema_meta, cons.schema_meta):
-        return False
 
     if uenv is not None:
         uenv.update_from(work)
@@ -439,15 +307,15 @@ def propagate_polymorphic_signature(
     dst_sig: ObjectSignature,
     morphism: Any,
 ) -> ObjectSignature:
-    """Preserve layout, dtype, typestate, qualifier_tags, unit, or nominal carrier axes per `polymorphic_propagation`."""
+    """Preserve structural properties, typestate, qualifier_tags, unit, or nominal carrier axes per `polymorphic_propagation`."""
     if src_sig is None:
         return dst_sig
     pp = get_attr(morphism, "polymorphic_propagation", None)
     if pp is None:
         return dst_sig
 
-    pres_layout = bool(get_attr(pp, "preserves_layout", False))
-    pres_dtype = bool(get_attr(pp, "preserves_dtype", False))
+    pres_props = bool(get_attr(pp, "preserves_properties", False))
+    pres_keys = {str(k).strip().lower() for k in (get_attr(pp, "preserved_property_keys", None) or ()) if str(k).strip()}
     pres_ts = bool(get_attr(pp, "preserves_typestate", False))
     pres_sem = bool(get_attr(pp, "preserves_semantics", False))
     pres_nom = bool(get_attr(pp, "preserves_nominal", False))
@@ -464,33 +332,41 @@ def propagate_polymorphic_signature(
     )
     out_mod = src_sig.module if (out_ts == src_sig.typestate and not dst_sig.module) else dst_sig.module
 
-    out_rank = src_sig.rank if (pres_layout and _is_symbolic_rank(dst_sig.rank)) else dst_sig.rank
-    out_shape = src_sig.shape if (pres_layout and dst_sig.shape is None) else dst_sig.shape
-    out_dtype = src_sig.dtype if ((pres_layout or pres_dtype) and _is_symbolic_dtype(dst_sig.dtype)) else dst_sig.dtype
-    out_ch = src_sig.channel_count if (pres_layout and dst_sig.channel_count is None) else dst_sig.channel_count
-    out_ax = src_sig.channel_axis if (pres_layout and dst_sig.channel_axis is None) else dst_sig.channel_axis
-    out_len = src_sig.length if (pres_layout and dst_sig.length is None) else dst_sig.length
+    out_props_dict = dst_sig.props_dict()
+    if pres_props or pres_keys or pres_sem or pres_nom:
+        for pk, pv in src_sig.properties:
+            if not (pres_props or pk in pres_keys):
+                continue
+            cur_v = out_props_dict.get(pk)
+            if PropertyAlgebra.is_symbolic_value(cur_v):
+                out_props_dict[pk] = pv
+
     out_quals = (
         tuple(sorted(set(dst_sig.qualifier_tags) | set(src_sig.qualifier_tags)))
         if (pres_ts or pres_sem)
         else dst_sig.qualifier_tags
     )
-    out_unit = src_sig.unit if (pres_layout and not dst_sig.unit) else dst_sig.unit
+    out_unit = src_sig.unit if (pres_props and not dst_sig.unit) else dst_sig.unit
+    out_is_tv = bool(
+        dst_sig.is_type_var
+        or (pres_nom and dst_sig.carrier.lower() in TOP_CARRIERS and src_sig.is_type_var)
+    )
+    out_is_dyn = bool(
+        dst_sig.is_dynamic
+        or (pres_nom and dst_sig.carrier.lower() in TOP_CARRIERS and src_sig.is_dynamic)
+    )
 
     return ObjectSignature(
         carrier=out_carrier,
         typestate=out_ts,
         accepted_states=dst_sig.accepted_states,
         module=out_mod,
-        rank=out_rank,
-        shape=out_shape,
-        dtype=out_dtype,
-        channel_count=out_ch,
-        channel_axis=out_ax,
-        length=out_len,
-        rank_polymorphic=dst_sig.rank_polymorphic,
+        properties=_freeze_properties(out_props_dict),
+        property_polymorphic=dst_sig.property_polymorphic,
         invariants=dst_sig.invariants,
         resource_mode=dst_sig.resource_mode,
+        is_dynamic=out_is_dyn,
+        is_type_var=out_is_tv,
         qualifier_tags=out_quals,
         unit=out_unit,
     )
@@ -501,18 +377,12 @@ def join_object_signatures(
     b: ObjectSignature,
     lattice: Any,
 ) -> ObjectSignature:
-    """Compute lattice join `a \\sqcup b` across carrier, layout, typestate, qualifier_tags, unit, and refinements."""
+    """Compute lattice join `a \\sqcup b` across carrier, properties, typestate, qualifier_tags, unit, and refinements."""
     j_carrier = lattice.join_carriers(a.carrier, b.carrier)
     j_ts = lattice.join_states(a.typestate, b.typestate, a.module, b.module)
-    j_rank = a.rank if a.rank == b.rank else None
-    a_dt = (a.dtype or "").strip().lower()
-    b_dt = (b.dtype or "").strip().lower()
-    j_dtype = a.dtype if (a_dt and a_dt == b_dt) else None
-    j_shape = join_shapes(a.shape, b.shape)
-    j_len = a.length if a.length == b.length else None
-    j_cc = a.channel_count if a.channel_count == b.channel_count else None
-    j_ca = a.channel_axis if a.channel_axis == b.channel_axis else None
-    j_poly = a.rank_polymorphic or b.rank_polymorphic
+    property_schema = getattr(lattice, "property_schema", None) or {}
+    j_props_dict = PropertyAlgebra.join_properties(a.props_dict(), b.props_dict(), property_schema)
+    j_poly = a.property_polymorphic or b.property_polymorphic
     j_invs = RefinementAlgebra.from_invariants(a.invariants).join(
         RefinementAlgebra.from_invariants(b.invariants)
     ).to_invariants()
@@ -521,21 +391,28 @@ def join_object_signatures(
     j_rm = a.resource_mode if a.resource_mode == b.resource_mode else "value"
     j_quals = tuple(sorted(set(a.qualifier_tags) & set(b.qualifier_tags)))
     j_unit = a.unit if a.unit == b.unit else None
+    j_is_tv = bool(
+        (a.is_type_var and b.is_type_var)
+        or (a.is_type_var and a.carrier == j_carrier)
+        or (b.is_type_var and b.carrier == j_carrier)
+    )
+    j_is_dyn = bool(
+        a.is_dynamic
+        or b.is_dynamic
+        or (j_carrier.strip().lower() in TOP_CARRIERS and not j_is_tv)
+    )
 
     return ObjectSignature(
         carrier=j_carrier,
         typestate=j_ts,
         accepted_states=j_acc,
         module=j_mod,
-        rank=j_rank,
-        shape=j_shape,
-        dtype=j_dtype,
-        channel_count=j_cc,
-        channel_axis=j_ca,
-        length=j_len,
-        rank_polymorphic=j_poly,
+        properties=_freeze_properties(j_props_dict),
+        property_polymorphic=j_poly,
         invariants=j_invs,
         resource_mode=j_rm,
+        is_dynamic=j_is_dyn,
+        is_type_var=j_is_tv,
         qualifier_tags=j_quals,
         unit=j_unit,
     )
@@ -582,14 +459,44 @@ class CoercionPath:
         return bool(self.lossy or self.tier2_count > 0)
 
 
+def _is_order_lossy(
+    src: ObjectSignature,
+    dst: ObjectSignature,
+    property_schema: Dict[str, Any],
+) -> bool:
+    """Detect Axis-2 order/arity reduction purely from manifest property_schema (poset_order or arity_property)."""
+    if not src.properties or not dst.properties or not property_schema:
+        return False
+    sp = src.props_dict()
+    dp = dst.props_dict()
+    arity_keys = {
+        str(getattr(spec, "arity_property", None) or (spec.get("arity_property") if isinstance(spec, dict) else "")).strip().lower()
+        for spec in property_schema.values()
+        if getattr(spec, "law", None) == "indexed_product" or (isinstance(spec, dict) and spec.get("law") == "indexed_product")
+    }
+    for k, sv in sp.items():
+        if k not in dp:
+            continue
+        dv = dp[k]
+        if not (isinstance(sv, int) and not isinstance(sv, bool) and isinstance(dv, int) and not isinstance(dv, bool)):
+            continue
+        spec = property_schema.get(k)
+        is_ge_poset = (
+            spec is not None
+            and (getattr(spec, "law", None) == "poset_order" or (isinstance(spec, dict) and spec.get("law") == "poset_order"))
+            and (getattr(spec, "order", None) == "ge" or (isinstance(spec, dict) and spec.get("order") == "ge"))
+        )
+        if (k in arity_keys or is_ge_poset) and dv < sv:
+            return True
+    return False
+
+
 def _compute_deltas(src: ObjectSignature, dst: ObjectSignature) -> Tuple[str, ...]:
     deltas: List[str] = []
     if src.carrier.lower() != dst.carrier.lower():
         deltas.append("carrier")
-    src_layout = (src.rank, src.shape, (src.dtype or "").lower(), src.channel_count, src.channel_axis, src.length)
-    dst_layout = (dst.rank, dst.shape, (dst.dtype or "").lower(), dst.channel_count, dst.channel_axis, dst.length)
-    if src_layout != dst_layout:
-        deltas.append("layout")
+    if src.properties != dst.properties:
+        deltas.append("properties")
     if src.typestate.lower() != dst.typestate.lower():
         deltas.append("typestate")
     if src.invariants != dst.invariants:
@@ -611,12 +518,7 @@ def _allows_tier2_step(edge: CoercionEdge, dst: ObjectSignature, lattice: Any, *
         return True
     if "typestate" in edge.deltas and dst.typestate != "any":
         return True
-    if "layout" in edge.deltas and (
-        not _is_symbolic_rank(dst.rank)
-        or not _is_symbolic_dtype(dst.dtype)
-        or dst.shape is not None
-        or dst.length is not None
-    ):
+    if "properties" in edge.deltas and any(not PropertyAlgebra.is_symbolic_value(v) for _, v in dst.properties):
         return True
     if "invariants" in edge.deltas and bool(dst.invariants):
         return True
@@ -641,6 +543,15 @@ class CoercionSubcategory:
         self.edges: Tuple[CoercionEdge, ...] = edges
         self.lattice = lattice
         self._edge_by_id: Dict[str, CoercionEdge] = {e.morphism_id: e for e in edges}
+        self._edges_by_src_head: Dict[str, List[CoercionEdge]] = {}
+        self._wildcard_edges: List[CoercionEdge] = []
+        for edge in edges:
+            src_ct = parse_carrier(edge.src.carrier)
+            src_h = src_ct.head.lower()
+            if edge.src.is_dynamic or src_ct.is_var or src_h in TOP_CARRIERS or src_h in ("union", "optional"):
+                self._wildcard_edges.append(edge)
+            else:
+                self._edges_by_src_head.setdefault(src_h, []).append(edge)
         self._precomputed_paths: Dict[Tuple[str, str, bool], List[Tuple[str, ...]]] = dict(precomputed_paths or {})
         self._find_cache: Dict[Tuple[Any, ...], List[CoercionPath]] = {}
         self._iso_inverse: Dict[str, str] = self._compute_groupoid_core()
@@ -720,17 +631,17 @@ class CoercionSubcategory:
         include_lossy: bool = True,
         precomputed_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
     ) -> "CoercionSubcategory":
-        edges: List[CoercionEdge] = []
+        raw_edges: List[Tuple[Any, str, str, str, str, ObjectSignature, ObjectSignature, Optional[float], bool, Tuple[str, ...], str]] = []
+        deg_out: Dict[str, int] = {}
+        effect_grade_map = getattr(lattice, "effect_grades", None) or {}
+        property_schema = getattr(lattice, "property_schema", None) or {}
         for morphism in morphisms:
             cs = get_attr(morphism, "coercion_spec", None)
             is_nat = bool(get_attr(morphism, "is_natural_transformation", False))
             if not is_nat and (cs is None or not bool(get_attr(cs, "is_coercion", False))):
                 continue
 
-            mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
-            if mut not in ("pure", "immutable"):
-                continue
-            if morphism_has_effect_kind(morphism, DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS):
+            if morphism_effect_grade(morphism, effect_grade_map) > EffectGrade.PURE:
                 continue
 
             raw_domain = get_attr(morphism, "domain", {}) or {}
@@ -778,7 +689,7 @@ class CoercionSubcategory:
 
             src = ObjectSignature.from_slot(dom_slot, mod)
             dst = ObjectSignature.from_slot(cod_slot, mod)
-            if src.resource_mode not in ("value", "borrow") or dst.resource_mode not in ("value", "borrow"):
+            if src.resource_mode not in ("value", "borrow", "borrow_mut") or dst.resource_mode not in ("value", "borrow", "borrow_mut"):
                 continue
 
             deltas = _compute_deltas(src, dst)
@@ -787,18 +698,37 @@ class CoercionSubcategory:
 
             cs_lossy = bool(get_attr(cs, "lossy", False)) if cs is not None else False
             req_intent = bool(get_attr(cs, "requires_intent", False)) if cs is not None else False
-            rank_drop = isinstance(src.rank, int) and isinstance(dst.rank, int) and dst.rank < src.rank
-            lossy = bool(cs_lossy or rank_drop)
+            order_lossy = _is_order_lossy(src, dst, property_schema)
+            lossy = bool(cs_lossy or order_lossy)
             is_tier2 = bool(lossy or req_intent)
 
             if not include_lossy and is_tier2:
                 continue
 
-            cs_cost = get_attr(cs, "cost_tier", None) if cs is not None else None
-            if isinstance(cs_cost, (int, float)) and float(cs_cost) > 0.0:
-                cost = float(cs_cost)
+            cs_cost_raw = get_attr(cs, "cost_tier", None) if cs is not None else None
+            cs_cost = float(cs_cost_raw) if (isinstance(cs_cost_raw, (int, float)) and float(cs_cost_raw) > 0.0) else None
+            src_h = parse_carrier(src.carrier).head.lower() or src.carrier.lower()
+            deg_out[src_h] = deg_out.get(src_h, 0) + 1
+            raw_edges.append(
+                (morphism, mid, mod, dom_sname, cod_sname, src, dst, cs_cost, lossy, deltas, src_h)
+            )
+
+        edges: List[CoercionEdge] = []
+        for morphism, mid, mod, dom_sname, cod_sname, src, dst, cs_cost, lossy, deltas, src_h in raw_edges:
+            if cs_cost is not None:
+                cost = cs_cost
             else:
-                cost = 0.5 if "carrier" not in deltas else 1.0
+                cost = round(
+                    math.log(deg_out.get(src_h, 1) + 1.0)
+                    + (0.0 if "carrier" not in deltas else math.log(2.0)),
+                    6,
+                )
+
+            cs = get_attr(morphism, "coercion_spec", None)
+            cs_lossy = bool(get_attr(cs, "lossy", False)) if cs is not None else False
+            req_intent = bool(get_attr(cs, "requires_intent", False)) if cs is not None else False
+            order_lossy = _is_order_lossy(src, dst, property_schema)
+            is_tier2 = bool(cs_lossy or order_lossy or req_intent)
 
             raw_inv = (
                 (get_attr(cs, "inverse_morphism_id", None) if cs is not None else None)
@@ -886,17 +816,39 @@ class CoercionSubcategory:
         allow_lossy: bool = True,
         allowed_modules: Optional[Set[str]] = None,
     ) -> List[CoercionPath]:
-        if signatures_unify(src, dst, self.lattice):
+        ref_satisfied = True
+        if dst.invariants:
+            ref_satisfied = (
+                RefinementAlgebra.from_invariants(src.invariants).entails_status(
+                    RefinementAlgebra.from_invariants(dst.invariants),
+                    prod_props=src.props_dict(),
+                )
+                == REFINEMENT_SAT
+            )
+        if ref_satisfied and signatures_unify(src, dst, self.lattice):
             return [CoercionPath(edges=(), total_cost=0.0, lossy=False, deltas=())]
 
-        if src.is_dynamic or src.carrier.strip().lower() in ("void", "unit", "none", "nonetype"):
+        if src.is_dynamic or src.carrier.strip().lower() in VOID_CARRIERS:
             return []
 
         if max_hops <= 0 or max_results <= 0 or not self.edges:
             return []
 
         mod_key = tuple(sorted(allowed_modules)) if allowed_modules is not None else None
-        cache_key = (src.state_key(), dst.state_key(), max_hops, max_results, bool(allow_lossy), mod_key)
+        cache_key = (
+            src.state_key(),
+            src.accepted_states,
+            src.module,
+            bool(src.property_polymorphic),
+            dst.state_key(),
+            dst.accepted_states,
+            dst.module,
+            bool(dst.property_polymorphic),
+            max_hops,
+            max_results,
+            bool(allow_lossy),
+            mod_key,
+        )
         cached = self._find_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -938,7 +890,25 @@ class CoercionSubcategory:
             if cur_hops >= max_hops:
                 continue
 
-            for edge in self.edges:
+            cur_h = parse_carrier(cur_sig.carrier).head.lower()
+            if cur_h in TOP_CARRIERS or cur_h in ("union", "optional") or not hasattr(self.lattice, "type_ancestors"):
+                cand_edges: Iterable[CoercionEdge] = self.edges
+            else:
+                ancs = self.lattice.type_ancestors(cur_h)
+                edge_cands: List[CoercionEdge] = []
+                for ah in ancs:
+                    el = self._edges_by_src_head.get(ah)
+                    if el:
+                        edge_cands.extend(el)
+                if cur_h not in ancs:
+                    el_self = self._edges_by_src_head.get(cur_h)
+                    if el_self:
+                        edge_cands.extend(el_self)
+                if self._wildcard_edges:
+                    edge_cands.extend(self._wildcard_edges)
+                cand_edges = edge_cands
+
+            for edge in cand_edges:
                 if allowed_modules is not None and edge.module and edge.module.lower() not in allowed_modules:
                     continue
                 if edge.morphism_id in cur_mids:
@@ -992,17 +962,8 @@ class CoercionSubcategory:
         return out
 
 
-_PREREQ_FORBIDDEN_EFFECTS: Tuple[str, ...] = DESTRUCTIVE_OR_CLEAN_EFFECT_KINDS + ("io_write", "io_network")
-
-
-def _has_forbidden_prereq_effect(morphism: Any) -> bool:
-    for eff in (get_attr(morphism, "effects", ()) or ()):
-        ek = get_effect_kind(eff)
-        if ek in _PREREQ_FORBIDDEN_EFFECTS:
-            return True
-        if isinstance(eff, str) and eff.strip().lower() in _PREREQ_FORBIDDEN_EFFECTS:
-            return True
-    return False
+def _has_forbidden_prereq_effect(morphism: Any, effect_grade_map: Optional[Dict[str, EffectGrade]] = None) -> bool:
+    return morphism_effect_grade(morphism, effect_grade_map) > EffectGrade.ALLOC
 
 
 @dataclass(frozen=True)
@@ -1064,6 +1025,15 @@ class PrerequisiteGraph:
         self.edges: Tuple[PrerequisiteEdge, ...] = edges
         self.lattice = lattice
         self.unit_edges: Tuple[UnitPrerequisiteEdge, ...] = unit_edges
+        self._edges_by_mod: Dict[str, List[PrerequisiteEdge]] = {}
+        self._wildcard_mod_edges: List[PrerequisiteEdge] = []
+        for pe in edges:
+            pm = (pe.module or "").strip().lower()
+            if pm:
+                self._edges_by_mod.setdefault(pm, []).append(pe)
+            else:
+                self._wildcard_mod_edges.append(pe)
+        self._find_prereq_cache: Dict[Tuple[Any, ...], List[PrerequisitePath]] = {}
 
     @property
     def unit_carrier_heads(self) -> Tuple[str, ...]:
@@ -1078,17 +1048,17 @@ class PrerequisiteGraph:
 
     @classmethod
     def build(cls, morphisms: Iterable[Any], lattice: Any) -> "PrerequisiteGraph":
-        edges: List[PrerequisiteEdge] = []
-        unit_edges: List[UnitPrerequisiteEdge] = []
+        raw_prereqs: List[Tuple[Any, str, str, str, str, ObjectSignature, ObjectSignature, Tuple[str, ...], Tuple[str, ...], int, str]] = []
+        raw_units: List[Tuple[Any, str, str, str, str, ObjectSignature, Tuple[Tuple[str, ObjectSignature], ...]]] = []
+        deg_out: Dict[str, int] = {}
+        effect_grade_map = getattr(lattice, "effect_grades", None) or {}
         for morphism in morphisms:
             cs = get_attr(morphism, "coercion_spec", None)
             if cs is not None and bool(get_attr(cs, "is_coercion", False)):
                 continue
 
-            mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
-            if mut not in ("pure", "immutable", "stateful_allocation"):
-                continue
-            if _has_forbidden_prereq_effect(morphism):
+            m_grade = morphism_effect_grade(morphism, effect_grade_map)
+            if m_grade > EffectGrade.ALLOC:
                 continue
             if get_attr(morphism, "ambient_effects", None):
                 continue
@@ -1124,7 +1094,7 @@ class PrerequisiteGraph:
                         cod_sigs_list.append((str(ok), osig))
                         if osig.resource_mode in ("acquire", "borrow"):
                             has_resource_cod = True
-                    if mut == "stateful_allocation" or has_resource_cod:
+                    if m_grade == EffectGrade.ALLOC or has_resource_cod:
                         prim_c = get_attr(morphism, "primary_codomain_slot", None)
                         prim_slot = (
                             str(prim_c)
@@ -1136,20 +1106,11 @@ class PrerequisiteGraph:
                             c_h = parse_carrier(dst_sig.carrier).head.lower()
                             if not c_h or c_h in TOP_CARRIERS:
                                 continue
-                            unit_edges.append(
-                                UnitPrerequisiteEdge(
-                                    morphism=morphism,
-                                    morphism_id=mid,
-                                    module=mod,
-                                    target_slot=slot_k,
-                                    primary_slot=prim_slot,
-                                    dst=dst_sig,
-                                    all_codomain_sigs=all_cod_tup,
-                                    cost=2.5,
-                                )
+                            raw_units.append(
+                                (morphism, mid, mod, slot_k, prim_slot, dst_sig, all_cod_tup)
                             )
 
-            if mut not in ("pure", "immutable"):
+            if m_grade > EffectGrade.PURE:
                 continue
             if not isinstance(raw_domain, dict) or not raw_domain:
                 continue
@@ -1186,15 +1147,79 @@ class PrerequisiteGraph:
             dom_sname, dom_slot = req_data[0]
             src = ObjectSignature.from_slot(dom_slot, mod)
             dst = ObjectSignature.from_slot(cod_slot, mod)
-            if src.resource_mode not in ("value", "borrow", "acquire") or dst.resource_mode not in ("value", "borrow", "acquire"):
+            if src.resource_mode not in ("value", "borrow", "borrow_mut", "acquire") or dst.resource_mode not in ("value", "borrow", "borrow_mut", "acquire"):
                 continue
 
             deltas = _compute_deltas(src, dst)
             if not deltas:
                 continue
 
-            base_cost = 0.5 if "carrier" not in deltas else 1.0
-            cost = base_cost + (1.5 * len(req_non_data_no_default))
+            is_explicit_safe = bool(get_attr(morphism, "prerequisite_safe", False))
+            is_resource_edge = (src.resource_mode in ("acquire", "borrow", "borrow_mut")) or (
+                dst.resource_mode in ("acquire", "borrow", "borrow_mut")
+            )
+            is_typestate_protocol_edge = (
+                src.typestate not in TOP_STATES
+                and dst.typestate not in TOP_STATES
+                and src.typestate != dst.typestate
+            )
+            if not (is_explicit_safe or is_resource_edge or is_typestate_protocol_edge):
+                continue
+            if "carrier" in deltas and not is_explicit_safe and dst.typestate in TOP_STATES:
+                continue
+
+            src_h = parse_carrier(src.carrier).head.lower() or src.carrier.lower()
+            deg_out[src_h] = deg_out.get(src_h, 0) + 1
+            raw_prereqs.append(
+                (
+                    morphism,
+                    mid,
+                    mod,
+                    dom_sname,
+                    cod_sname,
+                    src,
+                    dst,
+                    deltas,
+                    tuple(req_non_data_no_default),
+                    len(raw_domain),
+                    src_h,
+                )
+            )
+
+        unit_cost = round(math.log(max(1, len(raw_units)) + 1.0) + math.log(2.0), 6)
+        unit_edges: List[UnitPrerequisiteEdge] = [
+            UnitPrerequisiteEdge(
+                morphism=m,
+                morphism_id=mid,
+                module=mod,
+                target_slot=slot_k,
+                primary_slot=prim_slot,
+                dst=dst_sig,
+                all_codomain_sigs=all_cod_tup,
+                cost=unit_cost,
+            )
+            for m, mid, mod, slot_k, prim_slot, dst_sig, all_cod_tup in raw_units
+        ]
+        edges: List[PrerequisiteEdge] = []
+        for (
+            morphism,
+            mid,
+            mod,
+            dom_sname,
+            cod_sname,
+            src,
+            dst,
+            deltas,
+            req_tuple,
+            dom_arity,
+            src_h,
+        ) in raw_prereqs:
+            cost = round(
+                math.log(deg_out.get(src_h, 1) + 1.0)
+                + (0.0 if "carrier" not in deltas else math.log(2.0))
+                + (len(req_tuple) * math.log(max(2, dom_arity + 1))),
+                6,
+            )
             edges.append(
                 PrerequisiteEdge(
                     morphism=morphism,
@@ -1206,7 +1231,7 @@ class PrerequisiteGraph:
                     dst=dst,
                     cost=cost,
                     deltas=deltas,
-                    required_params=tuple(req_non_data_no_default),
+                    required_params=req_tuple,
                 )
             )
 
@@ -1245,6 +1270,51 @@ class PrerequisiteGraph:
             return []
         return top_tier[:max_results]
 
+    def find_unit_prerequisite_chain(
+        self,
+        dst: ObjectSignature,
+        *,
+        max_hops: int = 2,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[UnitPrerequisiteEdge, Optional[PrerequisitePath]]]:
+        """Find a unique minimal-cost bounded chain (u: 1 -> A) optionally followed by (f: A -> dst)."""
+        direct = self.find_unit_prerequisites(dst, max_results=1, allowed_modules=allowed_modules)
+        if direct:
+            return (direct[0], None)
+        if max_hops < 2 or dst.resource_mode == "release" or not self.unit_edges or not self.edges:
+            return None
+
+        dst_mod = (dst.module or "").strip().lower()
+        candidates: List[Tuple[float, int, int, UnitPrerequisiteEdge, PrerequisitePath]] = []
+        for ue in self.unit_edges:
+            u_mod = ue.module.lower()
+            if allowed_modules is not None and u_mod and u_mod not in allowed_modules:
+                continue
+            if dst_mod and u_mod and u_mod != dst_mod:
+                continue
+            if signatures_unify(ue.dst, dst, self.lattice):
+                continue
+            paths = self.find_prerequisites(
+                ue.dst,
+                dst,
+                max_hops=max_hops - 1,
+                max_results=1,
+                allowed_modules=allowed_modules,
+            )
+            if not paths:
+                continue
+            pp = paths[0]
+            candidates.append((round(ue.cost + pp.total_cost, 6), pp.hop_count, len(ue.all_codomain_sigs), ue, pp))
+
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3].morphism_id, item[4].morphism_ids))
+        best_tier = (candidates[0][0], candidates[0][1], candidates[0][2])
+        top_tier = [c for c in candidates if (c[0], c[1], c[2]) == best_tier]
+        if len(top_tier) > 1:
+            return None
+        return (candidates[0][3], candidates[0][4])
+
     def find_prerequisites(
         self,
         src: ObjectSignature,
@@ -1261,29 +1331,59 @@ class PrerequisiteGraph:
 
         src_mod = (src.module or "").strip().lower()
         dst_mod = (dst.module or "").strip().lower()
-        if src_mod and dst_mod and src_mod != dst_mod:
+        target_mods: Set[str] = {m for m in (src_mod, dst_mod) if m}
+
+        mod_key = tuple(sorted(allowed_modules)) if allowed_modules is not None else None
+        cache_key = (
+            src.state_key(),
+            src.accepted_states,
+            src.module,
+            dst.state_key(),
+            dst.accepted_states,
+            dst.module,
+            max_hops,
+            max_results,
+            mod_key,
+        )
+        cached = self._find_prereq_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        if target_mods:
+            cand_edges: List[PrerequisiteEdge] = []
+            for tm in sorted(target_mods):
+                cand_edges.extend(self._edges_by_mod.get(tm, ()))
+        else:
+            cand_edges = self.edges
+        if not cand_edges:
+            self._find_prereq_cache[cache_key] = []
             return []
-        target_mod = dst_mod or src_mod
 
         results: List[PrerequisitePath] = []
         seen_chains: Set[Tuple[str, ...]] = set()
         best_seen: Dict[Tuple[Any, ...], Tuple[float, int]] = {src.state_key(): (0.0, 0)}
+        best_found_key: Optional[Tuple[float, int]] = None
 
         seq = 0
         pq: List[Tuple[float, int, Tuple[str, ...], int, ObjectSignature, Tuple[PrerequisiteEdge, ...], Tuple[str, ...]]] = [
             (0.0, 0, (), seq, src, (), ())
         ]
 
-        while pq and len(results) < max_results:
+        while pq:
             cur_cost, cur_hops, cur_mids, _, cur_sig, cur_edges, cur_deltas = heapq.heappop(pq)
+            if best_found_key is not None and cur_cost > best_found_key[0] + 1e-9:
+                break
             if cur_hops >= max_hops:
                 continue
 
-            for edge in self.edges:
+            cur_path_mod = cur_edges[0].module.lower() if cur_edges else ""
+            for edge in cand_edges:
                 edge_mod = edge.module.lower()
                 if allowed_modules is not None and edge_mod and edge_mod not in allowed_modules:
                     continue
-                if target_mod and edge_mod != target_mod:
+                if target_mods and edge_mod not in target_mods:
+                    continue
+                if cur_path_mod and edge_mod != cur_path_mod:
                     continue
                 if edge.morphism_id in cur_mids:
                     continue
@@ -1300,18 +1400,18 @@ class PrerequisiteGraph:
                 if signatures_unify(nxt_sig, dst, self.lattice):
                     if nxt_mids not in seen_chains:
                         seen_chains.add(nxt_mids)
-                        results.append(
-                            PrerequisitePath(
-                                edges=nxt_edges,
-                                total_cost=round(nxt_cost, 6),
-                                deltas=nxt_deltas,
-                            )
+                        pp = PrerequisitePath(
+                            edges=nxt_edges,
+                            total_cost=round(nxt_cost, 6),
+                            deltas=nxt_deltas,
                         )
-                        if len(results) >= max_results:
-                            break
+                        results.append(pp)
+                        cand_key = (pp.total_cost, pp.hop_count)
+                        if best_found_key is None or cand_key < best_found_key:
+                            best_found_key = cand_key
                     continue
 
-                if nxt_hops < max_hops:
+                if nxt_hops < max_hops and (best_found_key is None or nxt_cost <= best_found_key[0] + 1e-9):
                     prune_key = nxt_sig.state_key()
                     prev = best_seen.get(prune_key)
                     if prev is not None and (prev[0] < nxt_cost - 1e-9 or (abs(prev[0] - nxt_cost) <= 1e-9 and prev[1] <= nxt_hops)):
@@ -1324,7 +1424,15 @@ class PrerequisiteGraph:
                     )
 
         results.sort(key=lambda r: (r.total_cost, r.hop_count, r.morphism_ids))
-        return results[:max_results]
+        if results:
+            best_key = (results[0].total_cost, results[0].hop_count)
+            top_tier = [r for r in results if (r.total_cost, r.hop_count) == best_key]
+            if len(top_tier) > 1:
+                self._find_prereq_cache[cache_key] = []
+                return []
+        out = results[:max_results]
+        self._find_prereq_cache[cache_key] = out
+        return out
 
 
 def build_carrier_entry_prototypes(
@@ -1358,7 +1466,7 @@ def build_carrier_entry_prototypes(
             continue
         for sval in raw_cod.values():
             sig = ObjectSignature.from_slot(sval, mod)
-            if sig.resource_mode not in ("value", "acquire", "borrow"):
+            if sig.resource_mode not in ("value", "acquire", "borrow", "borrow_mut"):
                 continue
             ct = parse_carrier(sig.carrier)
             c_head = ct.head
@@ -1366,7 +1474,7 @@ def build_carrier_entry_prototypes(
                 continue
             is_zero_arg = len(dom_heads) == 0
             is_ctor = c_head not in dom_heads
-            key = (sig.typestate, sig.module, sig.rank, sig.dtype, sig.rank_polymorphic)
+            key = (sig.typestate, sig.module, sig.properties, sig.property_polymorphic)
             bucket = candidates_by_head.setdefault(c_head, {}).setdefault(
                 key,
                 {
@@ -1374,9 +1482,8 @@ def build_carrier_entry_prototypes(
                         carrier=c_head,
                         typestate=sig.typestate,
                         module=sig.module,
-                        rank=sig.rank,
-                        dtype=sig.dtype,
-                        rank_polymorphic=sig.rank_polymorphic,
+                        properties=sig.properties,
+                        property_polymorphic=sig.property_polymorphic,
                     ),
                     "zero_arg_count": 0,
                     "ctor_count": 0,

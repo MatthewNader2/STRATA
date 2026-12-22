@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -18,6 +17,7 @@ from .graph_builder import (
     load_lattice,
 )
 from .model import BipartiteAStarGNN, GraphTensors, build_graph_tensors, resolve_device
+from .search import gnn_beam_search
 
 
 class GNNChoiceScorer:
@@ -107,7 +107,14 @@ class GNNChoiceScorer:
         return cls.from_lattice_data(data, ckpt_path, device=device, temperature=temperature)
 
     @torch.no_grad()
-    def __call__(self, intent: str, cand_ids: List[str]) -> List[float]:
+    def __call__(
+        self,
+        intent: str,
+        cand_ids: List[str],
+        *,
+        prev_morphism_id: Optional[str] = None,
+        goal_hint: Optional[str] = None,
+    ) -> List[float]:
         """Scores candidate morphism_ids for `intent`, returning probabilities in (0, 1]."""
         if not cand_ids:
             return []
@@ -130,26 +137,40 @@ class GNNChoiceScorer:
 
         cand_tensor = torch.tensor(known_indices, dtype=torch.long, device=dev)
         sims = torch.matmul(self.gt.fn_x[cand_tensor], focus_vec)
-        anchor_local = int(torch.argmax(sims).item())
-        anchor_idx = known_indices[anchor_local]
+        best_cand_idx = known_indices[int(torch.argmax(sims).item())]
 
-        idx_t = torch.tensor([anchor_idx], dtype=torch.long, device=dev)
+        prev_idx = self.bip.fn_to_idx.get(prev_morphism_id) if prev_morphism_id else None
+        if prev_idx is not None:
+            anchor_idx = prev_idx
+            if goal_hint:
+                goal_np = hash_features(goal_hint, dim=self.model.feat_dim)
+                goal_vec = torch.from_numpy(goal_np).to(device=dev, dtype=torch.float32)
+                g_sims = torch.matmul(self.gt.fn_x[cand_tensor], goal_vec)
+                end_idx = known_indices[int(torch.argmax(g_sims).item())]
+            else:
+                end_idx = best_cand_idx
+        else:
+            anchor_idx = best_cand_idx
+            end_idx = best_cand_idx
+
+        cur_t = torch.tensor([anchor_idx], dtype=torch.long, device=dev)
+        end_t = torch.tensor([end_idx], dtype=torch.long, device=dev)
         hc_t = torch.tensor([1.0], dtype=torch.float32, device=dev)
         psi_b, phi_b, q_ctx_b = self.model.propagate_potentials(
             self.gt,
             self.h_fn,
             self.h_ts,
-            idx_t,
-            idx_t,
+            cur_t,
+            end_t,
             focus_vec.unsqueeze(0),
             hc_t,
         )
-        s_t = self.model.gru(self.h_fn[idx_t], self._s0.unsqueeze(0)).squeeze(0)
+        s_t = self.model.gru(self.h_fn[cur_t], self._s0.unsqueeze(0)).squeeze(0)
         logits, _ = self.model.score_and_predict_one(
             gt=self.gt,
             h_fn=self.h_fn,
             cur_idx=anchor_idx,
-            end_idx=anchor_idx,
+            end_idx=end_idx,
             cand_idx=cand_tensor,
             s_t=s_t,
             q_ctx=q_ctx_b[0],
@@ -168,6 +189,32 @@ class GNNChoiceScorer:
         if total > 0.0:
             out = [max(1e-6, min(1.0, x / total)) for x in out]
         return out
+
+    @torch.no_grad()
+    def complete_path(
+        self,
+        start_morphism_id: str,
+        end_morphism_id: str,
+        prompt_text: str,
+        *,
+        beam_width: int = 6,
+        max_steps: int = 6,
+    ) -> List[str]:
+        """Run graph-native BipartiteAStarGNN beam search between endpoints and return intermediate morphism IDs."""
+        path, _ = gnn_beam_search(
+            self.model,
+            self.gt,
+            self.bip,
+            start=start_morphism_id,
+            end=end_morphism_id,
+            prompt_text=prompt_text,
+            beam_width=beam_width,
+            max_steps=max_steps,
+            h_cache=(self.h_fn, self.h_ts),
+        )
+        if len(path) >= 3 and path[0] == start_morphism_id and path[-1] == end_morphism_id:
+            return list(path[1:-1])
+        return []
 
 
 def build_gnn_pipeline(

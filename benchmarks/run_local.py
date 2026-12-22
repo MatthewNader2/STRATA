@@ -7,8 +7,8 @@ Supports apples-to-apples local benchmarking across six arms:
   - pure_gguf             : Local GGUF model, prompt-only (zero SKILL.md docs)
   - skill_md_gguf         : Local GGUF model with module-scoped SKILL.md loaded in system prompt
   - skill_md_haystack_gguf: Local GGUF model with 15-module catalog noise + target SDK docs
-  - react_pure_gguf       : Zero-oracle multi-turn execution-feedback ReAct loop (pure)
-  - react_skill_md_gguf   : Zero-oracle multi-turn execution-feedback ReAct loop (SKILL.md)
+  - react_pure_gguf       : Multi-turn execution-feedback ReAct loop (pure)
+  - react_skill_md_gguf   : Multi-turn execution-feedback ReAct loop (SKILL.md)
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -43,6 +43,11 @@ from benchmarks.evaluators import (  # noqa: E402
     read_gpu_vram_mb,
     read_proc_mem_mb,
     strip_reasoning_traces,
+)
+from benchmarks.process_telemetry import (  # noqa: E402
+    ProcessResourceMonitor,
+    compute_run_summary,
+    sanitize_run_tag,
 )
 from benchmarks.skill_docs import (  # noqa: E402
     BLIND_SDK_NAMES,
@@ -114,6 +119,7 @@ def _infer_params_b(model_name: str, fallback: float = 0.8) -> float:
     low = str(model_name or "").lower()
     for tag, val in (
         ("0.5b", 0.5),
+        ("0.6b", 0.6),
         ("0.8b", 0.8),
         ("1.5b", 1.5),
         ("3b", 3.0),
@@ -203,18 +209,21 @@ def _run_strata_arm(
     hook: LlamaTelemetry,
     out_dir: Path,
 ) -> Path:
-    from config import resolve_profile_spec, settings
+    from config import active_strata_flags_metadata, apply_strata_runtime_flags, resolve_profile_spec, settings
     from gevr_sandbox import GEVRSandbox
     from inference import ModelManager
-    from reranker import LocalReranker
+    from reranker import build_reranker
     from universe_db import ensure_universe_compiled, load_compiled_universe
 
     if args.n_ctx is not None:
         settings.llm_context_length = int(args.n_ctx)
     if args.reranker is not None:
         settings.use_reranker = bool(args.reranker)
+    if getattr(args, "reranker_model", None):
+        settings.reranker_model = str(args.reranker_model)
     if args.seed is not None:
         settings.llm_seed = int(args.seed)
+    apply_strata_runtime_flags(args, settings)
 
     spec = resolve_profile_spec(args.profile)
     use_reranker = bool(spec.uses_reranker and settings.use_reranker)
@@ -222,15 +231,27 @@ def _run_strata_arm(
     rr_disp = (" [RR]" if use_reranker else " [No-RR]") if spec.uses_reranker else ""
     mm = ModelManager.get_instance()
 
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
-    rr_obj = LocalReranker.get_shared(device="auto") if use_reranker else None
+    with ProcessResourceMonitor() as init_mon:
+        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        rr_obj = (
+            build_reranker(
+                model_name_or_path=settings.reranker_model,
+                device="auto",
+                cascade_model=settings.reranker_cascade_model,
+                cascade_band=settings.reranker_cascade_band,
+            )
+            if use_reranker
+            else None
+        )
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
+    resolved_embedder = mm.embedder_name or args.embedder or None
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -247,6 +268,7 @@ def _run_strata_arm(
     pipe_cache: Dict[str, Any] = {}
     embed_vec_cache: Dict[Tuple[str, str], List[float]] = {}
     records: List[Dict[str, Any]] = []
+    fail_fast_hit: Optional[Dict[str, Any]] = None
 
     try:
         for task in tasks:
@@ -270,25 +292,27 @@ def _run_strata_arm(
 
             expected = str(task.get("expected") or "synthesize")
             should_exec = bool(task["kind"] == "sandbox" and expected == "synthesize")
-            res = pipe.run(task["prompt"], execute=should_exec)
-            code = res.code or ""
+            with ProcessResourceMonitor() as task_mon:
+                res = pipe.run(task["prompt"], execute=should_exec)
+                code = res.code or ""
 
-            if expected in ("clarify", "refuse"):
-                ev = classify_strata_refusal(expected, res.refusal_kind, res.ok, str(res.error or ""))
-            elif not res.ok:
-                ev = {
-                    "status": res.refusal_kind or "FAILED",
-                    "passed": False,
-                    "acceptable": False,
-                    "exact_refusal_match": False,
-                    "refusal_kind": res.refusal_kind,
-                    "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
-                }
-            else:
-                ev = evaluate_task_response("", code, task, timeout=float(args.timeout))
+                if expected in ("clarify", "refuse"):
+                    ev = classify_strata_refusal(expected, res.refusal_kind, res.ok, str(res.error or ""))
+                elif not res.ok:
+                    ev = {
+                        "status": res.refusal_kind or "FAILED",
+                        "passed": False,
+                        "acceptable": False,
+                        "exact_refusal_match": False,
+                        "refusal_kind": res.refusal_kind,
+                        "detail": str(res.error or res.refusal_kind or "Pipeline failed"),
+                    }
+                else:
+                    ev = evaluate_task_response("", code, task, timeout=float(args.timeout))
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": arm_id,
@@ -309,6 +333,7 @@ def _run_strata_arm(
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
+                    "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
                     "exact_refusal_match": ev.get("exact_refusal_match"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
@@ -316,10 +341,18 @@ def _run_strata_arm(
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": dict(getattr(res, "layer_timings_ms", {}) or {}),
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "audit": ev.get("audit"),
                     "code": code,
                 }
@@ -328,12 +361,36 @@ def _run_strata_arm(
                 f"[STRATA-{spec.code}{rr_disp}] {task['id']:<30} -> {ev['status']:<18} "
                 f"| acc={str(ev['acceptable']):<5} | {wall_ms:7.1f} ms | calls={hook.calls}"
             )
+            if getattr(args, "fail_fast", False) and not ev["acceptable"]:
+                fail_fast_hit = records[-1]
+                print(
+                    f"[FAIL-FAST] Stopping on {task['id']}: status={ev['status']} "
+                    f"detail={str(ev.get('detail') or '')[:240]}"
+                )
+                if fail_fast_hit.get("code"):
+                    print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
+                break
     finally:
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_strata_{spec.code}{rr_tag}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "profile": spec.code,
+        "embedder": resolved_embedder,
+        "reranker": use_reranker,
+        "reranker_model": getattr(rr_obj, "model_name", None) if use_reranker else None,
+        "flags": active_strata_flags_metadata(settings),
+        "init_ms": init_ms,
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -346,14 +403,9 @@ def _run_strata_arm(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "profile": spec.code,
-                    "reranker": use_reranker,
-                    "init_ms": init_ms,
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -361,6 +413,12 @@ def _run_strata_arm(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
+    if fail_fast_hit is not None:
+        raise SystemExit(1)
     return out_path
 
 
@@ -397,33 +455,37 @@ def _run_gguf_baseline_arm(
     resolved_llm = select_optimal_llm(args.llm or "")
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
 
-    rag_embed_fn = None
-    if context_mode == "rag_skill_md":
-        try:
-            from inference import select_optimal_embedder
-            from profile_adapters import make_embed_fn
-            emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
-            mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
-            raw_rag_emb = make_embed_fn(mm)
-            if raw_rag_emb is not None:
-                rag_vec_cache: Dict[Tuple[str, str], List[float]] = {}
-
-                def _cached_rag_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
-                    missing = [t for t in dict.fromkeys(texts) if (mode, t) not in rag_vec_cache]
-                    if missing:
-                        vecs = raw_rag_emb(missing, mode=mode)
-                        for txt, vec in zip(missing, vecs):
-                            rag_vec_cache[(mode, txt)] = list(vec)
-                    return [rag_vec_cache[(mode, txt)] for txt in texts]
-
-                rag_embed_fn = _cached_rag_embed
-        except Exception as exc:
-            print(f"[warn] RAG embedder unavailable ({exc}); falling back to lexical BM25 retriever.")
-
+    t_run_all0 = time.perf_counter()
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
-    mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    with ProcessResourceMonitor() as init_mon:
+        rag_embed_fn = None
+        resolved_embedder = None
+        if context_mode == "rag_skill_md":
+            try:
+                from inference import select_optimal_embedder
+                from profile_adapters import make_embed_fn
+                emb_name = select_optimal_embedder(getattr(args, "embedder", "") or "")
+                mm._load_embedder(emb_name, HardwareProfiler.get_optimal_device())
+                resolved_embedder = mm.embedder_name or emb_name
+                raw_rag_emb = make_embed_fn(mm)
+                if raw_rag_emb is not None:
+                    rag_vec_cache: Dict[Tuple[str, str], List[float]] = {}
+
+                    def _cached_rag_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
+                        missing = [t for t in dict.fromkeys(texts) if (mode, t) not in rag_vec_cache]
+                        if missing:
+                            vecs = raw_rag_emb(missing, mode=mode)
+                            for txt, vec in zip(missing, vecs):
+                                rag_vec_cache[(mode, txt)] = list(vec)
+                        return [rag_vec_cache[(mode, txt)] for txt in texts]
+
+                    rag_embed_fn = _cached_rag_embed
+            except Exception as exc:
+                print(f"[warn] RAG embedder unavailable ({exc}); falling back to lexical BM25 retriever.")
+
+        mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -455,43 +517,45 @@ def _run_gguf_baseline_arm(
                 "acceptable": False,
                 "detail": "Not executed",
             }
-            try:
-                for turn in range(1, turns_limit + 1):
-                    turns_used = turn
-                    chat_kw: Dict[str, Any] = {
-                        "messages": conv_messages,
-                        "max_tokens": int(args.max_tokens),
-                        "temperature": float(args.temperature),
-                        "top_p": 0.95,
+            with ProcessResourceMonitor() as task_mon:
+                try:
+                    for turn in range(1, turns_limit + 1):
+                        turns_used = turn
+                        chat_kw: Dict[str, Any] = {
+                            "messages": conv_messages,
+                            "max_tokens": int(args.max_tokens),
+                            "temperature": float(args.temperature),
+                            "top_p": 0.95,
+                        }
+                        if args.seed is not None:
+                            chat_kw["seed"] = int(args.seed)
+                        resp = mm.llm.create_chat_completion(**chat_kw)
+                        msg = (resp.get("choices") or [{}])[0].get("message") or {}
+                        raw_reply = str(msg.get("content") or "").strip()
+                        code = extract_code_clean(raw_reply)
+                        ev = evaluate_task_response(raw_reply, code, task, timeout=float(args.timeout))
+                        if not is_react or turn >= turns_limit:
+                            break
+                        fb = build_react_feedback(code, ev, task)
+                        if fb is None:
+                            break
+                        clean_prev = strip_reasoning_traces(raw_reply)
+                        assistant_turn = clean_prev or (f"```python\n{code}\n```" if code else "(empty)")
+                        conv_messages.append({"role": "assistant", "content": assistant_turn})
+                        conv_messages.append({"role": "user", "content": fb})
+                except Exception as exc:
+                    raw_reply = ""
+                    code = ""
+                    ev = {
+                        "status": "LLM_ERROR",
+                        "passed": False,
+                        "acceptable": False,
+                        "detail": str(exc),
                     }
-                    if args.seed is not None:
-                        chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
-                    msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
-                    code = extract_code_clean(raw_reply)
-                    ev = evaluate_task_response(raw_reply, code, task, timeout=float(args.timeout))
-                    if not is_react or turn >= turns_limit:
-                        break
-                    fb = build_react_feedback(code, ev, task)
-                    if fb is None:
-                        break
-                    clean_prev = strip_reasoning_traces(raw_reply)
-                    assistant_turn = clean_prev or (f"```python\n{code}\n```" if code else "(empty)")
-                    conv_messages.append({"role": "assistant", "content": assistant_turn})
-                    conv_messages.append({"role": "user", "content": fb})
-            except Exception as exc:
-                raw_reply = ""
-                code = ""
-                ev = {
-                    "status": "LLM_ERROR",
-                    "passed": False,
-                    "acceptable": False,
-                    "detail": str(exc),
-                }
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
+            llm_wall_ms = round(hook.llm_wall_ms, 2)
             records.append(
                 {
                     "arm": arm_tag,
@@ -515,16 +579,25 @@ def _run_gguf_baseline_arm(
                     "status": ev["status"],
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
+                    "certificate_tier": "NONE",
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
                     "prompt_tokens": hook.prompt_tokens,
                     "completion_tokens": hook.completion_tokens,
                     "total_tokens": hook.total_tokens,
-                    "llm_wall_ms": round(hook.llm_wall_ms, 2),
+                    "llm_wall_ms": llm_wall_ms,
+                    "non_llm_wall_ms": round(max(0.0, wall_ms - llm_wall_ms), 2),
+                    "tokens_per_sec": (
+                        round(hook.completion_tokens / (hook.llm_wall_ms / 1000.0), 2)
+                        if hook.llm_wall_ms > 0 and hook.completion_tokens > 0
+                        else 0.0
+                    ),
+                    "layer_timings_ms": {},
                     "cpu_delta": {k: round(cpu1[k] - cpu0[k], 4) for k in cpu0},
                     "mem_mb": read_proc_mem_mb(),
                     "gpu_mb": read_gpu_vram_mb(),
+                    "telemetry": task_mon.summary,
                     "audit": ev.get("audit"),
                     "code": code,
                     "raw_reply_preview": raw_reply[:1200],
@@ -539,7 +612,21 @@ def _run_gguf_baseline_arm(
 
     safe_llm = resolved_llm.replace("/", "_")
     seed_tag = f"_s{args.seed}" if args.seed is not None else ""
-    out_path = out_dir / f"results_{args.arm}_{safe_llm}{seed_tag}.json"
+    safe_tag = sanitize_run_tag(getattr(args, "run_tag", ""))
+    tag_suffix = f"_{safe_tag}" if safe_tag else ""
+    out_path = out_dir / f"results_{args.arm}_{safe_llm}{seed_tag}{tag_suffix}.json"
+    init_dict = {
+        "embedder": resolved_embedder,
+        "init_ms": init_ms,
+        "n_ctx": settings.llm_context_length,
+        "max_turns": max_turns if is_react else 1,
+        "temperature": float(args.temperature),
+        "mem_before": mem_before,
+        "gpu_before": gpu_before,
+        "gpu_after_init": gpu_after_init,
+        "init_telemetry": init_mon.summary,
+    }
+    run_summary = compute_run_summary(records, init_dict, time.perf_counter() - t_run_all0)
     out_path.write_text(
         json.dumps(
             {
@@ -552,15 +639,9 @@ def _run_gguf_baseline_arm(
                 "active_params_b": params_b,
                 "quant": "Q4_K_M",
                 "seed": args.seed,
-                "init": {
-                    "init_ms": init_ms,
-                    "n_ctx": settings.llm_context_length,
-                    "max_turns": max_turns if is_react else 1,
-                    "temperature": float(args.temperature),
-                    "mem_before": mem_before,
-                    "gpu_before": gpu_before,
-                    "gpu_after_init": gpu_after_init,
-                },
+                "run_tag": str(getattr(args, "run_tag", "") or ""),
+                "init": init_dict,
+                "run_summary": run_summary,
                 "records": records,
             },
             indent=2,
@@ -568,6 +649,10 @@ def _run_gguf_baseline_arm(
         encoding="utf-8",
     )
     print(f"Saved {out_path}")
+    smc_cnt = sum(1 for r in records if r.get("certificate_tier") == "CERTIFIED_SMC")
+    bv_cnt = sum(1 for r in records if r.get("certificate_tier") == "BOUNDARY_VERIFIED")
+    ref_cnt = sum(1 for r in records if r.get("certificate_tier") == "REFUSED")
+    print(f"Certificate tiers: CERTIFIED_SMC={smc_cnt}, BOUNDARY_VERIFIED={bv_cnt}, REFUSED={ref_cnt}")
     return out_path
 
 
@@ -596,16 +681,27 @@ def main() -> None:
     ap.add_argument("--embedder", default="", help="Override embedder model folder name")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None, help="Force enable neural reranker")
     ap.add_argument("--no-reranker", dest="reranker", action="store_false", help="Force disable neural reranker")
+    ap.add_argument(
+        "--reranker-model",
+        type=str,
+        default=None,
+        help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
+    )
     ap.add_argument("--haystack-chars", type=int, default=18000, help="Character budget for multi-module SKILL.md catalog")
     ap.add_argument("--full-haystack", action="store_true", help="Include every morphism across all loaded modules without truncation")
     ap.add_argument("--n-ctx", type=int, default=None, help="Override GGUF context length")
     ap.add_argument("--max-tokens", type=int, default=2048, help="Max completion tokens for GGUF baseline arms")
-    ap.add_argument("--max-turns", type=int, default=3, help="Max zero-oracle repair turns for react_*_gguf arms")
+    ap.add_argument("--max-turns", type=int, default=3, help="Max repair turns for react_*_gguf arms")
     ap.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature for GGUF baseline arms")
     ap.add_argument("--timeout", type=float, default=45.0, help="Sandbox timeout seconds")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed forwarded to GGUF completions & recorded")
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
+    ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
+    ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--out-dir", default="test_logs/local_bench")
+    from config import register_strata_runtime_flags
+    register_strata_runtime_flags(ap)
     args = ap.parse_args()
 
     from config import settings
@@ -620,6 +716,9 @@ def main() -> None:
     hook.install()
 
     tasks = get_suite_tasks(args.suite)
+    if args.task_ids.strip():
+        want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
+        tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
     print(f"[LOCAL] Arm={args.arm} | Suite='{args.suite}' ({len(tasks)} tasks)")
 
     if args.arm == "strata":

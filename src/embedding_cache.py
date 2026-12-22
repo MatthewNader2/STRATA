@@ -295,6 +295,26 @@ class DenseVectorIndex:
     def __len__(self) -> int:
         return self._size
 
+    def extend(self, extra_vectors: Sequence[Sequence[float]]) -> "DenseVectorIndex":
+        """Return a new DenseVectorIndex appending `extra_vectors` without re-normalizing existing rows."""
+        if not extra_vectors:
+            return self
+        extra_idx = DenseVectorIndex(extra_vectors)
+        if self._size == 0:
+            return extra_idx
+        if extra_idx._size == 0:
+            return self
+        if self._np_mat is not None and extra_idx._np_mat is not None and _NP is not None:
+            combined = DenseVectorIndex([])
+            combined._size = self._size + extra_idx._size
+            combined._dim = self._dim
+            combined._np_mat = _NP.ascontiguousarray(
+                _NP.vstack([self._np_mat, extra_idx._np_mat]), dtype=_NP.float32
+            )
+            return combined
+        base_rows = list(self._py_vecs or ()) + list(extra_idx._py_vecs or ())
+        return DenseVectorIndex(base_rows)
+
     def score_query(self, q_vec: Sequence[float]) -> List[float]:
         if self._size == 0:
             return []

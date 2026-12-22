@@ -110,3 +110,18 @@ def test_sandbox_zygote_vs_forkserver_parity_and_post_timeout_recovery(monkeypat
     assert not res_to["success"] and res_to["error_kind"] == "timeout"
     res_after = sb.execute("z = 21 * 2", timeout=5.0)
     assert res_after["success"] is True and res_after["results"]["z"] == 42
+
+
+def test_sandbox_blocks_user_raw_fd_while_allowing_stdlib_internal_fd() -> None:
+    sb = GEVRSandbox(default_timeout=10.0, allowed_capabilities=set(), asset_dirs=[MEDIA_FIXTURES_DIR])
+    res_fd = sb.execute("f = open(0)")
+    assert not res_fd["success"] and res_fd["error_kind"] == "security"
+
+    pytest.importorskip("pygame")
+    res_pygame_font = sb.execute(
+        "import pygame\n"
+        "pygame.font.init()\n"
+        "fnt = pygame.font.SysFont('Arial', 24, False, False)\n"
+        "pygame.font.quit()\n"
+    )
+    assert res_pygame_font["success"] is True, res_pygame_font

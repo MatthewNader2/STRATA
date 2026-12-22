@@ -503,6 +503,68 @@ def test_orphan_prompt_grounded_asset_conservation() -> None:
     assert not res_miss.ok and res_miss.refusal_kind == "MISSING_EXTERNAL_ASSET"
 
 
+def test_filepath_to_str_coercion_requires_term_ownership() -> None:
+    """Program-wide orphan assets must NOT coerce into an unrelated term's required str config slot."""
+    from categorical_planner import _check_config_slots_feasible
+    from intent_ir import IntentTerm, TermArg
+
+    m_cfg = _morph(
+        "COIL_ENERGIZE",
+        "{ch} = energize({v}, rail_id={rail_id})",
+        {
+            "v": _slot("Vessel", value_class="data", required=True),
+            "rail_id": _slot("str", value_class="literal", required=True, slot_role="config"),
+        },
+        {"ch": _slot("Channel")},
+    )
+    # 1. Unrelated term with NO reference to 'out_f' must refuse UNDER_SPECIFIED
+    t_unowned = IntentTerm(id="n1", kind="call", intent="energize coil", inputs=["v"], outputs=["ch"], params={})
+    ok_unowned, rkind, _, _ = _check_config_slots_feasible(
+        t_unowned,
+        m_cfg,
+        "slm_compiled",
+        wired_slots={"v"},
+        grounded_assets={"out_f": "red09.cym"},
+    )
+    assert not ok_unowned and rkind == "UNDER_SPECIFIED"
+
+    # 2. Term that explicitly owns the asset via term.inputs STILL coerces via FilePath <: str
+    t_owned_inp = IntentTerm(
+        id="n2",
+        kind="call",
+        intent="export telemetry",
+        inputs=["v", "out_f"],
+        outputs=["ch"],
+        params={},
+    )
+    ok_inp, _, _, pcnt_inp = _check_config_slots_feasible(
+        t_owned_inp,
+        m_cfg,
+        "slm_compiled",
+        wired_slots={"v"},
+        grounded_assets={"out_f": "geo03.hfx"},
+    )
+    assert ok_inp and pcnt_inp == 1
+
+    # 3. Term that explicitly owns the asset via external_asset param STILL coerces via FilePath <: str
+    t_owned_param = IntentTerm(
+        id="n3",
+        kind="call",
+        intent="export telemetry",
+        inputs=["v"],
+        outputs=["ch"],
+        params={"dest": TermArg(value="geo03.hfx", provenance="prompt", value_class="external_asset")},
+    )
+    ok_param, _, _, pcnt_param = _check_config_slots_feasible(
+        t_owned_param,
+        m_cfg,
+        "slm_compiled",
+        wired_slots={"v"},
+        grounded_assets={"out_f": "geo03.hfx"},
+    )
+    assert ok_param and pcnt_param == 1
+
+
 def test_container_endofunctor_fmap_lifting_composition_and_purity_guard() -> None:
     fn_mod = {
         "module": "fn_ops",
@@ -1171,6 +1233,7 @@ def test_phase13_hm_lambda_target_var_product_return_and_raii_move(lab_pipe, com
         "drop missing rows from df and describe df",
         initial_env={"df": "DataFrame"},
         target_var="result",
+        synthesis_mode="judgment1_only",
     )
     assert sc_res.ok, sc_res.error
     assert "result = summary" in sc_res.code
@@ -1199,11 +1262,12 @@ def test_phase13_hm_lambda_target_var_product_return_and_raii_move(lab_pipe, com
     p_res = plot_pipe.run(
         "plot x against y",
         initial_env={
-            "x": ObjectSignature(carrier="ndarray", rank=1, dtype="float64"),
-            "y": ObjectSignature(carrier="ndarray", rank=1, dtype="float64"),
+            "x": ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 1))),
+            "y": ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 1))),
         },
         function_name="make_plot",
         function_params=["x", "y"],
+        synthesis_mode="judgment1_only",
     )
     assert p_res.ok, p_res.error
     assert "plt.subplots" in p_res.code
@@ -1220,7 +1284,9 @@ def test_phase14_core_calculus_expr_and_cegis_verifier(compiled_universe) -> Non
     assert not bad_call.ok
     bad_free = validate_core_expr("y + 1", {"x"})
     assert not bad_free.ok
-    good_lam = validate_core_expr("lambda col: col / col.sum()", set())
+    assert not validate_core_expr("lambda col: col / col.sum()", set()).ok
+    np_pure = set(compiled_universe.pure_methods_by_module.get("numpy", ()))
+    good_lam = validate_core_expr("lambda col: col / col.sum()", set(), extra_pure_methods=np_pure)
     assert good_lam.ok and good_lam.inferred_carrier.startswith("Callable")
 
     # 2. End-to-end kind="expr" inside ProgramTerm + open compound symbol tuple in params
@@ -1247,6 +1313,7 @@ def test_phase14_core_calculus_expr_and_cegis_verifier(compiled_universe) -> Non
         "reshape a to (rows, m)",
         initial_env={"a": "ndarray", "m": "int"},
         target_var="result",
+        synthesis_mode="judgment1_only",
     )
     assert e_res.ok, e_res.error
     assert "rows = a.shape[0]" in e_res.code
@@ -1264,8 +1331,8 @@ def test_phase14_core_calculus_expr_and_cegis_verifier(compiled_universe) -> Non
                 "docstring": "compute metric alpha",
                 "code_template": "{out} = alpha({x})",
                 "dependencies": [],
-                "domain": {"x": {"carrier": "int", "typestate": "any", "accepted_states": [], "layout": None, "invariants": [], "value_class": "data", "resource_mode": "value", "required": True}},
-                "codomain": {"out": {"carrier": "int", "typestate": "any", "accepted_states": [], "layout": None, "invariants": [], "value_class": "data", "resource_mode": "value"}},
+                "domain": {"x": {"carrier": "int", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": False, "invariants": [], "value_class": "data", "resource_mode": "value", "required": True}},
+                "codomain": {"out": {"carrier": "int", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": False, "invariants": [], "value_class": "data", "resource_mode": "value"}},
                 "effects": [],
                 "mutation_type": "pure",
             },
@@ -1275,8 +1342,8 @@ def test_phase14_core_calculus_expr_and_cegis_verifier(compiled_universe) -> Non
                 "docstring": "compute metric beta",
                 "code_template": "{out} = beta({x})",
                 "dependencies": [],
-                "domain": {"x": {"carrier": "int", "typestate": "any", "accepted_states": [], "layout": None, "invariants": [], "value_class": "data", "resource_mode": "value", "required": True}},
-                "codomain": {"out": {"carrier": "int", "typestate": "any", "accepted_states": [], "layout": None, "invariants": [], "value_class": "data", "resource_mode": "value"}},
+                "domain": {"x": {"carrier": "int", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": False, "invariants": [], "value_class": "data", "resource_mode": "value", "required": True}},
+                "codomain": {"out": {"carrier": "int", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": False, "invariants": [], "value_class": "data", "resource_mode": "value"}},
                 "effects": [],
                 "mutation_type": "pure",
             },
@@ -1299,11 +1366,12 @@ def test_phase14_core_calculus_expr_and_cegis_verifier(compiled_universe) -> Non
         embed_fn=lambda texts, **_kw: [[1.0] for _ in texts],
         rerank_fn=lambda _q, docs: [0.95 for _ in docs],
     )
-    amb_fail = amb_pipe.run("compute metric on x", initial_env={"x": "int"})
+    amb_fail = amb_pipe.run("compute metric on x", initial_env={"x": "int"}, synthesis_mode="judgment1_only")
     assert not amb_fail.ok and amb_fail.refusal_kind == "AMBIGUITY"
     amb_ok = amb_pipe.run(
         "compute metric on x",
         initial_env={"x": "int"},
         candidate_verifier=lambda code: "beta(" in code,
+        synthesis_mode="judgment1_only",
     )
     assert amb_ok.ok and "y = beta(x)" in amb_ok.code

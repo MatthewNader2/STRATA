@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 import numpy as np
 import torch
@@ -72,7 +72,7 @@ def gnn_beam_search(
 ) -> Tuple[List[str], int]:
     """
     Beam / A* search guided by BipartiteAStarGNN over STRATA's symbolic fn_adj gate.
-    Strictly sees only (bip, start, end, prompt_text) — zero oracle leakage.
+    Operates strictly on `(bip, start, end, prompt_text)`.
     """
     model.eval()
     device = gt.device

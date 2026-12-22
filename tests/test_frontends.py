@@ -136,9 +136,8 @@ def test_inference_gbnf_cache_and_schema_hint_helper() -> None:
     assert "TypeSpec:" in hinted[0]["content"]
     again = _attach_schema_hint_messages(hinted, schema)
     assert again[0]["content"].count("TypeSpec:") == 1
-    for marker in ("Loaded modules: x", "Example format: y"):
-        pre = [{"role": "system", "content": marker}, base[1]]
-        assert "TypeSpec:" not in _attach_schema_hint_messages(pre, schema)[0]["content"]
+    suppressed = _attach_schema_hint_messages(base, schema, attach_schema_hint=False)
+    assert "TypeSpec:" not in suppressed[0]["content"]
 
     stage2 = {
         "type": "object",
@@ -394,3 +393,98 @@ def test_neural_frontend_expr_term_and_target_var_wiring() -> None:
     assert res.term.terms[0].kind == "expr"
     assert res.term.terms[0].expr == "len(a) // 2"
     assert "a" in res.term.terms[0].inputs
+
+
+def test_stage2_asset_channel_leakage_and_enum_grounding_guards() -> None:
+    from language_backend import PythonASTBackend
+    from morphism_retriever import CandidateMatch
+    from schema import MorphismSpec, SlotSpec
+    from universe_db import load_compiled_universe
+
+    # 1. Disjoint value-class guard: external asset path must never bind to literal slot
+    m_rail = MorphismSpec(
+        morphism_id="COIL_ENERGIZE",
+        module_name="lab",
+        docstring="Energize coil on rail.",
+        code_template="{out} = energize({rail_id})",
+        domain={
+            "rail_id": SlotSpec(
+                carrier="str",
+                typestate="any",
+                value_class="literal",
+                required=True,
+                description="Coil rail identifier.",
+            ),
+            "channel": SlotSpec(
+                carrier="str",
+                typestate="any",
+                value_class="enum",
+                enum_values=["R", "G", "B", "K"],
+                required=True,
+                description="Channel code.",
+            ),
+            "code": SlotSpec(
+                carrier="int",
+                typestate="any",
+                value_class="enum",
+                enum_values=[3, 5, 6],
+                required=True,
+                description="Numeric depth code.",
+            ),
+            "currency": SlotSpec(
+                carrier="str",
+                typestate="any",
+                value_class="enum",
+                enum_values=["USD", "EUR"],
+                required=True,
+                description="Currency code (e.g. USD, EUR).",
+            ),
+        },
+        codomain={"out": SlotSpec(carrier="int", typestate="any")},
+    )
+    prog = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="energize coil and convert dollars to file 'red09.cym'",
+        assets={"dst": TermArg(value="red09.cym", provenance="prompt", value_class="external_asset")},
+        terms=[IntentTerm(id="n1", intent="energize coil", inputs=[], outputs=["r1"], params={})],
+        deliverable="r1",
+    )
+    cands = {"n1": [CandidateMatch(morphism=m_rail, morphism_id="COIL_ENERGIZE", module="lab", score=0.95, match_mode="dense")]}
+
+    def _gen_bad(_user: str, _schema: Dict[str, Any], _sys: str, **_kw: Any) -> str:
+        return json.dumps({
+            "n1": {
+                "rail_id": "red09.cym",
+                "channel": "K",
+                "code": 3,
+                "currency": "USD",
+            }
+        })
+
+    res = SchemaGroundedBinder(_gen_bad, grounding_mode="schema_aware").bind(prog, cands)
+    bound_p = res.program.terms[0].params
+    assert "rail_id" not in bound_p, f"Asset leaked into literal slot: {bound_p}"
+    assert "channel" not in bound_p, f"1-char opaque enum should not pass ungrounded: {bound_p}"
+    assert "code" not in bound_p, f"Numeric enum should not pass ungrounded: {bound_p}"
+    assert bound_p["currency"].value == "USD"
+
+    # 1b. Even when program.assets is empty, a prompt file path must not leak into a non-asset slot
+    prog_no_assets = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="energize coil and write output to 'red09.cym'",
+        assets={},
+        terms=[IntentTerm(id="n1", intent="energize coil", inputs=[], outputs=["r1"], params={})],
+        deliverable="r1",
+    )
+    res_no_assets = SchemaGroundedBinder(_gen_bad, grounding_mode="schema_aware").bind(prog_no_assets, cands)
+    bound_no_assets = res_no_assets.program.terms[0].params
+    assert "rail_id" not in bound_no_assets, f"Prompt asset leaked with empty program.assets: {bound_no_assets}"
+    assert bound_no_assets["currency"].value == "USD"
+
+    # 2. PythonASTBackend.safe_builtins keeps core type-check/diagnostic builtins
+    u = load_compiled_universe("modules/universe.db")
+    py_be = PythonASTBackend(u.language_spec)
+    for bname in ("isinstance", "TypeError", "ValueError", "print", "type"):
+        assert bname in py_be.safe_builtins, f"Missing safe builtin {bname}"
+    assert "getattr" not in py_be.safe_builtins
+    assert "eval" not in py_be.safe_builtins
