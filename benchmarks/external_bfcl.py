@@ -49,20 +49,47 @@ from benchmarks.process_telemetry import (  # noqa: E402
     compute_run_summary,
     sanitize_run_tag,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 
 BFCL_HF_REPO = "gorilla-llm/Berkeley-Function-Calling-Leaderboard"
 
-_BFCL_ZERO_CALL_REFUSALS = {
+_BFCL_GENUINE_OOD_REFUSALS = {
     "OUT_OF_UNIVERSE",
     "NO_MATCHING_OPERATION",
     "UNAVAILABLE_DOMAIN",
+}
+_BFCL_INTERNAL_ABORT_KINDS = {
     "UNDER_SPECIFIED",
     "TYPE_MISMATCH",
     "UNCOMPOSABLE_TYPES",
     "MISSING_EXTERNAL_ASSET",
     "AMBIGUITY",
 }
+_BFCL_ZERO_CALL_REFUSALS = _BFCL_GENUINE_OOD_REFUSALS | _BFCL_INTERNAL_ABORT_KINDS
+
+
+def classify_bfcl_strata_refusal(
+    res_ok: bool,
+    refusal_kind: Optional[str],
+    error: str = "",
+) -> Tuple[Dict[str, Any], bool, bool]:
+    """
+    Evaluate a BFCL irrelevance/refusal task for STRATA strictly.
+    Only genuine OOD refusals earn `REFUSED_OK` / `acceptable=True`; internal aborts
+    (`UNDER_SPECIFIED`, `TYPE_MISMATCH`, etc.) stay `acceptable=False` while still
+    recording `zero_call_abstention=True` as a diagnostic metric.
+    """
+    rk = str(refusal_kind or "").strip()
+    ev = classify_strata_refusal("refuse", refusal_kind, res_ok, error)
+    if res_ok:
+        return ev, False, False
+    exact_ood_refusal = rk in _BFCL_GENUINE_OOD_REFUSALS
+    zero_call_abstention = rk in _BFCL_ZERO_CALL_REFUSALS
+    ev["exact_refusal_match"] = exact_ood_refusal
+    if exact_ood_refusal:
+        ev["status"] = "REFUSED_OK"
+        ev["acceptable"] = True
+    return ev, exact_ood_refusal, zero_call_abstention
 
 _JSON_TYPE_TO_CARRIER: Dict[str, str] = {
     "integer": "int",
@@ -845,6 +872,7 @@ def _run_bfcl_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -893,13 +921,9 @@ def _run_bfcl_strata(
                 zero_call_abstention = False
                 if expected == "refuse":
                     if not res.ok:
-                        ev = classify_strata_refusal("refuse", res.refusal_kind, res.ok, str(res.error or ""))
-                        exact_ood_refusal = str(res.refusal_kind or "").strip() == "OUT_OF_UNIVERSE"
-                        zero_call_abstention = str(res.refusal_kind or "").strip() in _BFCL_ZERO_CALL_REFUSALS
-                        if zero_call_abstention:
-                            ev["status"] = "REFUSED_OK"
-                            ev["acceptable"] = True
-                        ev["exact_refusal_match"] = exact_ood_refusal
+                        ev, exact_ood_refusal, zero_call_abstention = classify_bfcl_strata_refusal(
+                            res.ok, res.refusal_kind, str(res.error or "")
+                        )
                     else:
                         ev = evaluate_bfcl_response("", code, task)
                         zero_call_abstention = not bool(str(code or "").strip()) and bool(ev.get("acceptable"))
@@ -926,7 +950,7 @@ def _run_bfcl_strata(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -1008,7 +1032,7 @@ def _run_bfcl_strata(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1038,7 +1062,8 @@ def _run_bfcl_gguf(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_llm
 
     is_react = args.arm == "react_skill_md_gguf"
     max_turns = max(1, int(args.max_turns or 3)) if is_react else 1
@@ -1060,6 +1085,7 @@ def _run_bfcl_gguf(
     t_init0 = time.perf_counter()
     with ProcessResourceMonitor() as init_mon:
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -1094,9 +1120,9 @@ def _run_bfcl_gguf(
                         }
                         if args.seed is not None:
                             chat_kw["seed"] = int(args.seed)
-                        resp = mm.llm.create_chat_completion(**chat_kw)
+                        resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                         msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                        raw_reply = str(msg.get("content") or "").strip()
+                        raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
                         code = extract_code_clean(raw_reply)
                         ev = evaluate_bfcl_response(raw_reply, code, task)
                         if not is_react or turn >= max_turns:
@@ -1126,7 +1152,7 @@ def _run_bfcl_gguf(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -1139,7 +1165,7 @@ def _run_bfcl_gguf(
                     "passed": bool(ev["passed"]),
                     "acceptable": bool(ev["acceptable"]),
                     "certificate_tier": "NONE",
-                    "exact_ood_refusal": False if is_refuse else None,
+                    "exact_ood_refusal": (bool(ev.get("acceptable")) if is_refuse else None),
                     "zero_call_abstention": (
                         (not bool(str(code or "").strip()) and bool(ev.get("acceptable"))) if is_refuse else None
                     ),
@@ -1201,7 +1227,7 @@ def _run_bfcl_gguf(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,

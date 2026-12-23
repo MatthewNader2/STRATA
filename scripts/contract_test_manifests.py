@@ -24,6 +24,7 @@ import inspect
 import json
 from pathlib import Path
 import re
+import string
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -100,17 +101,58 @@ def _resolve_call_target(func_node: ast.AST, ns: Dict[str, Any]) -> Any:
     return obj
 
 
+def _find_undeclared_placeholders(morphism: Dict[str, Any]) -> List[str]:
+    """Return sorted identifier placeholders used in code_template(s) but missing from domain/codomain."""
+    declared: set[str] = set()
+    for side in ("domain", "codomain"):
+        slots = morphism.get(side)
+        if isinstance(slots, dict):
+            declared.update(str(k) for k in slots.keys())
+    templates: List[str] = []
+    main_tmpl = morphism.get("code_template")
+    if isinstance(main_tmpl, str) and main_tmpl.strip():
+        templates.append(main_tmpl)
+    extra_tmpls = morphism.get("code_templates")
+    if isinstance(extra_tmpls, dict):
+        py_tmpl = extra_tmpls.get("python")
+        if isinstance(py_tmpl, str) and py_tmpl.strip():
+            templates.append(py_tmpl)
+    formatter = string.Formatter()
+    undeclared: set[str] = set()
+    for tmpl in templates:
+        try:
+            parsed = list(formatter.parse(tmpl))
+        except ValueError:
+            continue
+        for _, field_name, _, _ in parsed:
+            if not field_name:
+                continue
+            root_name = field_name.split(".", 1)[0].split("[", 1)[0].strip()
+            if root_name.isidentifier() and root_name not in declared:
+                undeclared.add(root_name)
+    return sorted(undeclared)
+
+
 def check_morphism_signature(morphism: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Verify one manifest morphism's `code_template` call against live `inspect.signature`.
+    Verify one manifest morphism's `code_template` placeholders and call against live `inspect.signature`.
     Returns a structured record with `status` in:
-      `PASS`, `FAIL_UNKNOWN_KW`, `FAIL_ARITY`, `FAIL_MISSING_ATTR`,
+      `PASS`, `FAIL_UNDECLARED_PLACEHOLDER`, `FAIL_UNKNOWN_KW`, `FAIL_ARITY`, `FAIL_MISSING_ATTR`,
       `SKIPPED_UNINSTALLED`, `SKIPPED_NON_CALL`, `SKIPPED_NON_STATIC`.
     """
     mid = str(morphism.get("morphism_id") or "")
     mod = str(morphism.get("module_name") or "")
     tmpl = str(morphism.get("code_template") or "").strip()
     deps = list(morphism.get("dependencies") or ())
+
+    undeclared = _find_undeclared_placeholders(morphism)
+    if undeclared:
+        return {
+            "morphism_id": mid,
+            "module": mod,
+            "status": "FAIL_UNDECLARED_PLACEHOLDER",
+            "detail": f"Undeclared template placeholder(s): {undeclared}",
+        }
 
     if not tmpl:
         return {"morphism_id": mid, "module": mod, "status": "SKIPPED_NON_CALL", "detail": "Empty template"}

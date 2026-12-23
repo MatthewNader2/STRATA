@@ -55,7 +55,7 @@ from benchmarks.process_telemetry import (  # noqa: E402
     compute_run_summary,
     sanitize_run_tag,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
 DS1000_HF_REPO = "xlangai/DS-1000"
@@ -632,6 +632,22 @@ def extract_ds1000_formal_setup_witness(
     return setup_prefix, post_assert
 
 
+def _load_frozen_task_ids_file(path_str: str) -> List[str]:
+    """Load an ordered frozen task ID list from a JSON array or newline-delimited text file."""
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Task IDs file not found: {p}")
+    raw = p.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise ValueError(f"Expected JSON array in {p}")
+        return [str(x).strip() for x in data if str(x).strip()]
+    return [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
 def load_ds1000_tasks(
     *,
     per_lib: int = 10,
@@ -640,6 +656,7 @@ def load_ds1000_tasks(
     filter_mode: str = "all",
     modules_dir: Optional[Path] = None,
     expansion_ledger_path: Optional[Path] = None,
+    frozen_task_ids: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Download/cache official xlangai/DS-1000 test.jsonl and evenly sample `per_lib` tasks per library."""
     from huggingface_hub import hf_hub_download
@@ -664,6 +681,30 @@ def load_ds1000_tasks(
         ledger_md = generate_expansion_ledger_markdown(eff_mods_dir, ds1000_rows=all_raw_rows)
         Path(expansion_ledger_path).parent.mkdir(parents=True, exist_ok=True)
         Path(expansion_ledger_path).write_text(ledger_md, encoding="utf-8")
+
+    want_frozen = [str(tid).strip() for tid in (frozen_task_ids or ()) if str(tid).strip()]
+    if want_frozen:
+        by_id: Dict[str, Dict[str, Any]] = {}
+        for idx, row in enumerate(all_raw_rows):
+            meta = row.get("metadata") or {}
+            lib = str(meta.get("library") or "")
+            reqs = extract_ds1000_required_domains(row)
+            missing = sorted(r for r in reqs if r not in loaded_tokens)
+            tid = f"ds1000_{lib.lower()}_{meta.get('problem_id', idx)}"
+            by_id[tid] = {
+                "id": tid,
+                "group": f"ds1000_{lib.lower()}",
+                "library": lib,
+                "kind": "ds1000_exec",
+                "expected": "synthesize",
+                "domain_set": "default",
+                "prompt": str(row.get("prompt") or ""),
+                "code_context": str(row.get("code_context") or ""),
+                "reference_code": str(row.get("reference_code") or ""),
+                "required_domains": sorted(reqs),
+                "missing_domains": missing,
+            }
+        return [by_id[tid] for tid in want_frozen if tid in by_id]
 
     by_lib: Dict[str, List[Dict[str, Any]]] = {str(lib): [] for lib in libs}
     for idx, row in enumerate(all_raw_rows):
@@ -827,6 +868,7 @@ def _run_ds1000_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"ds1000_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -929,7 +971,7 @@ def _run_ds1000_strata(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -1008,7 +1050,7 @@ def _run_ds1000_strata(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1037,7 +1079,8 @@ def _run_ds1000_gguf(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_embedder, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_embedder, select_optimal_llm
     from profile_adapters import make_embed_fn
 
     context_mode = "rag_skill_md" if args.arm == "rag_skill_md_gguf" else "pure"
@@ -1082,6 +1125,7 @@ def _run_ds1000_gguf(
                 print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
 
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -1110,10 +1154,11 @@ def _run_ds1000_gguf(
                     }
                     if args.seed is not None:
                         chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                     msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
-                    code = extract_code_clean(raw_reply)
+                    raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
+                    raw_code = extract_code_clean(raw_reply)
+                    code = format_ds1000_solution_for_context(raw_code, str(task.get("prompt") or ""))
                     ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
                 except Exception as exc:
                     ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
@@ -1129,7 +1174,7 @@ def _run_ds1000_gguf(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -1198,7 +1243,7 @@ def _run_ds1000_gguf(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1250,6 +1295,8 @@ def main() -> None:
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--task-ids-file", default="", help="Optional JSON array or newline-delimited frozen task IDs file")
+    ap.add_argument("--save-task-ids", default="", help="Optional path to save the selected frozen task IDs as JSON")
     ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
@@ -1263,6 +1310,7 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    frozen_ids = _load_frozen_task_ids_file(args.task_ids_file) if args.task_ids_file.strip() else None
     tasks = load_ds1000_tasks(
         per_lib=int(args.per_lib),
         libs=tuple(args.libs),
@@ -1270,10 +1318,15 @@ def main() -> None:
         filter_mode=str(args.filter_mode),
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
+        frozen_task_ids=frozen_ids,
     )
     if args.task_ids.strip():
         want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
         tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
+    if args.save_task_ids.strip():
+        save_p = Path(args.save_task_ids)
+        save_p.parent.mkdir(parents=True, exist_ok=True)
+        save_p.write_text(json.dumps([t["id"] for t in tasks], indent=2), encoding="utf-8")
     print(f"[DS-1000] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)} ({args.per_lib} x {args.libs})")
 
     hook = LlamaTelemetry()

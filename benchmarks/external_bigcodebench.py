@@ -22,7 +22,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -55,7 +55,7 @@ from benchmarks.process_telemetry import (  # noqa: E402
     compute_run_summary,
     sanitize_run_tag,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
 BCB_DATASET = "bigcode/bigcodebench"
@@ -444,17 +444,36 @@ def _fetch_bcb_rows(cache_file: Path, *, max_fetch: int = 300) -> List[Dict[str,
     return rows
 
 
+def _load_frozen_task_ids_file(path_str: str) -> List[str]:
+    """Load an ordered frozen task ID list from a JSON array or newline-delimited text file."""
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Task IDs file not found: {p}")
+    raw = p.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise ValueError(f"Expected JSON array in {p}")
+        return [str(x).strip() for x in data if str(x).strip()]
+    return [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
 def load_bigcodebench_tasks(
     *,
     max_tasks: int = 40,
+    max_fetch: int = 300,
     cache_dir: Optional[Path] = None,
     filter_mode: str = "all",
     modules_dir: Optional[Path] = None,
     expansion_ledger_path: Optional[Path] = None,
+    frozen_task_ids: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Fetch/cache BigCodeBench-Instruct tasks overlapping STRATA's library universe or strictly in-domain."""
     cdir = Path(cache_dir or (ROOT_DIR / "test_logs" / "bcb_cache"))
-    raw_rows = _fetch_bcb_rows(cdir / f"bcb_{BCB_SPLIT}_300.jsonl", max_fetch=300)
+    fetch_cap = max(1, int(max_fetch))
+    raw_rows = _fetch_bcb_rows(cdir / f"bcb_{BCB_SPLIT}_{fetch_cap}.jsonl", max_fetch=fetch_cap)
 
     eff_mods_dir = Path(modules_dir or (ROOT_DIR / "modules"))
     loaded_tokens, _ = load_universe_import_tokens(eff_mods_dir)
@@ -463,6 +482,31 @@ def load_bigcodebench_tasks(
         ledger_md = generate_expansion_ledger_markdown(eff_mods_dir, bcb_rows=raw_rows)
         Path(expansion_ledger_path).parent.mkdir(parents=True, exist_ok=True)
         Path(expansion_ledger_path).write_text(ledger_md, encoding="utf-8")
+
+    want_frozen = [str(tid).strip() for tid in (frozen_task_ids or ()) if str(tid).strip()]
+    if want_frozen:
+        by_id: Dict[str, Dict[str, Any]] = {}
+        for row in raw_rows:
+            libs = sorted(extract_bcb_required_domains(row))
+            missing = [lb for lb in libs if lb not in loaded_tokens]
+            prim_lib = next((lb for lb in libs if lb in loaded_tokens or lb in OVERLAP_LIBS), libs[0] if libs else "misc")
+            tid = str(row.get("task_id") or "").replace("/", "_")
+            by_id[tid] = {
+                "id": tid,
+                "group": f"bcb_{prim_lib}",
+                "kind": "bcb_exec",
+                "expected": "synthesize",
+                "domain_set": "default",
+                "libs": libs,
+                "required_domains": libs,
+                "missing_domains": missing,
+                "entry_point": str(row.get("entry_point") or "task_func"),
+                "prompt": str(row.get("instruct_prompt") or ""),
+                "code_prompt": str(row.get("code_prompt") or ""),
+                "canonical_solution": str(row.get("canonical_solution") or ""),
+                "test": str(row.get("test") or ""),
+            }
+        return [by_id[tid] for tid in want_frozen if tid in by_id]
 
     filtered: List[Dict[str, Any]] = []
     for row in raw_rows:
@@ -631,6 +675,7 @@ def _run_bcb_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"bcb_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -730,7 +775,7 @@ def _run_bcb_strata(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -809,7 +854,7 @@ def _run_bcb_strata(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -838,7 +883,8 @@ def _run_bcb_gguf(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_embedder, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_embedder, select_optimal_llm
     from profile_adapters import make_embed_fn
 
     context_mode = "rag_skill_md" if args.arm == "rag_skill_md_gguf" else "pure"
@@ -883,6 +929,7 @@ def _run_bcb_gguf(
                 print(f"[warn] BigCodeBench RAG embedder unavailable ({exc}); falling back to BM25.")
 
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -911,9 +958,9 @@ def _run_bcb_gguf(
                     }
                     if args.seed is not None:
                         chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                     msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
+                    raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
                     code = extract_code_clean(raw_reply)
                     ev = evaluate_bigcodebench_code(code, task, timeout=float(args.timeout))
                 except Exception as exc:
@@ -930,7 +977,7 @@ def _run_bcb_gguf(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -999,7 +1046,7 @@ def _run_bcb_gguf(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1033,6 +1080,7 @@ def main() -> None:
         help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
     )
     ap.add_argument("--max-tasks", type=int, default=40)
+    ap.add_argument("--max-fetch", type=int, default=300, help="Maximum BigCodeBench rows fetched/cached from HF")
     ap.add_argument(
         "--filter-mode",
         choices=["all", "in_domain", "basis_complete"],
@@ -1050,6 +1098,8 @@ def main() -> None:
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--task-ids-file", default="", help="Optional JSON array or newline-delimited frozen task IDs file")
+    ap.add_argument("--save-task-ids", default="", help="Optional path to save the selected frozen task IDs as JSON")
     ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/bcb_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.3_bigcodebench")
@@ -1063,16 +1113,23 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    frozen_ids = _load_frozen_task_ids_file(args.task_ids_file) if args.task_ids_file.strip() else None
     tasks = load_bigcodebench_tasks(
         max_tasks=int(args.max_tasks),
+        max_fetch=int(args.max_fetch),
         cache_dir=Path(args.cache_dir),
         filter_mode=str(args.filter_mode),
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
+        frozen_task_ids=frozen_ids,
     )
     if args.task_ids.strip():
         want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
         tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
+    if args.save_task_ids.strip():
+        save_p = Path(args.save_task_ids)
+        save_p.parent.mkdir(parents=True, exist_ok=True)
+        save_p.write_text(json.dumps([t["id"] for t in tasks], indent=2), encoding="utf-8")
     print(f"[BigCodeBench] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)}")
 
     hook = LlamaTelemetry()

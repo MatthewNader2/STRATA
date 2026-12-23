@@ -248,14 +248,29 @@ class LocalReranker:
         load_target = "cpu" if self.offload_to_cpu else self.device
 
         load_dtype: object = self.target_dtype
+        in_decision_dir = False
+        try:
+            in_decision_dir = (
+                os.path.commonpath([os.path.abspath(model_path), os.path.abspath(str(d_dir))])
+                == os.path.abspath(str(d_dir))
+            )
+        except ValueError:
+            in_decision_dir = False
+        has_decision_meta = False
         cfg_path = os.path.join(model_path, "config.json")
         if os.path.isfile(cfg_path):
             try:
-                cfg_data = json.loads(open(cfg_path, encoding="utf-8").read())
-                if "valen_decision_version" in cfg_data:
-                    load_dtype = "auto"
-            except Exception:
-                pass
+                with open(cfg_path, encoding="utf-8") as cfg_fh:
+                    cfg_data = json.load(cfg_fh)
+                if isinstance(cfg_data, dict):
+                    has_decision_meta = (
+                        any(str(k).endswith("_decision_version") for k in cfg_data)
+                        or str(cfg_data.get("dtype") or "").strip().lower() == "auto"
+                    )
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                logger.debug("[RERANKER] Could not inspect config '%s': %s", cfg_path, exc)
+        if in_decision_dir or has_decision_meta:
+            load_dtype = "auto"
 
         trust_code = False
         try:

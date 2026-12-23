@@ -272,9 +272,9 @@ def synthesize_typed_hole(
                     try:
                         if witness_fn(cres.expr):
                             return cres
-                    except Exception:
+                    except (ValueError, TypeError, ArithmeticError, LookupError, RuntimeError):
                         pass
-        except Exception:
+        except (ValueError, TypeError, RuntimeError, TimeoutError):
             pass
 
     if witness_fn is None and scored:

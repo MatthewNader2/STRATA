@@ -406,33 +406,37 @@ def test_unified_strata_certificate_tiers_and_function_escalation() -> None:
         embed_fn=_bow,
         enable_bidirectional_elaboration=True,
         generate_fn=lambda u, schema, sp, **_k: (
-            json.dumps(
-                {
-                    "assets": {},
-                    "required_modules": ["quasarfleet"],
-                    "terms": [
-                        {
-                            "id": "n1",
-                            "kind": "call",
-                            "intent": "open relay terminal",
-                            "inputs": [],
-                            "outputs": ["term"],
-                            "params": {"station_id": "QF-1"},
-                        },
-                        {
-                            "id": "n2",
-                            "kind": "call",
-                            "intent": "stow terminal",
-                            "inputs": ["term"],
-                            "outputs": ["done"],
-                            "params": {},
-                        },
-                    ],
-                    "deliverable": "done",
-                }
+            json.dumps({"entailed": True, "mismatch_reason": ""})
+            if isinstance(schema, dict) and "entailed" in (schema.get("properties") or {})
+            else (
+                json.dumps(
+                    {
+                        "assets": {},
+                        "required_modules": ["quasarfleet"],
+                        "terms": [
+                            {
+                                "id": "n1",
+                                "kind": "call",
+                                "intent": "open relay terminal",
+                                "inputs": [],
+                                "outputs": ["term"],
+                                "params": {"station_id": "QF-1"},
+                            },
+                            {
+                                "id": "n2",
+                                "kind": "call",
+                                "intent": "stow terminal",
+                                "inputs": ["term"],
+                                "outputs": ["done"],
+                                "params": {},
+                            },
+                        ],
+                        "deliverable": "done",
+                    }
+                )
+                if schema is not None and "terms" in json.dumps(schema)
+                else json.dumps({"n1": {"station_id": {"value": "QF-1", "span": "QF-1"}}})
             )
-            if schema is not None and "terms" in json.dumps(schema)
-            else json.dumps({"n1": {"station_id": {"value": "QF-1", "span": "QF-1"}}})
         ),
     )
     res_j1 = pipe_j1.run("open relay terminal 'QF-1' and stow terminal", execute=False)
@@ -1710,7 +1714,10 @@ def test_ceg_ppc_completes_omitted_parametric_protocol_step() -> None:
         "execute motion, log audit trail to 'cell_h2_audit.log', and release controller"
     )
 
-    def _gen_omitting_arm(*_args, **_kw):
+    def _gen_omitting_arm(*args, **kw):
+        sch = args[1] if len(args) > 1 else kw.get("schema")
+        if isinstance(sch, dict) and "entailed" in (sch.get("properties") or {}):
+            return json.dumps({"entailed": True, "mismatch_reason": ""})
         return json.dumps({
             "assets": {"cell_h2_audit.log": "cell_h2_audit.log"},
             "required_modules": ["roboguard"],
@@ -1810,7 +1817,10 @@ def test_ceg_ppc_completes_cross_module_carrier_protocol_step() -> None:
         "regulate thermal jacket to 36.5 C, export batch log to 'bio_101.log', and sterilize vessel"
     )
 
-    def _gen_bx(*_args, **_kw):
+    def _gen_bx(*args, **kw):
+        sch = args[1] if len(args) > 1 else kw.get("schema")
+        if isinstance(sch, dict) and "entailed" in (sch.get("properties") or {}):
+            return json.dumps({"entailed": True, "mismatch_reason": ""})
         return json.dumps({
             "assets": {"bio_101.log": "bio_101.log"},
             "required_modules": ["bioreactorx", "pandas"],
@@ -2068,7 +2078,10 @@ def test_prerequisite_stage2_verbatim_grounding_binds_prompt_optional_config() -
         "regulate thermal jacket to 36.5 C, export batch log to 'bio_101.log', and sterilize vessel in mode 'fed_batch'"
     )
 
-    def _gen_bx(*_args, **_kw):
+    def _gen_bx(*args, **kw):
+        sch = args[1] if len(args) > 1 else kw.get("schema")
+        if isinstance(sch, dict) and "entailed" in (sch.get("properties") or {}):
+            return json.dumps({"entailed": True, "mismatch_reason": ""})
         return json.dumps({
             "assets": {"bio_101.log": "bio_101.log"},
             "required_modules": ["bioreactorx", "pandas"],

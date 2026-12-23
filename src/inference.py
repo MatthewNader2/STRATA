@@ -7,9 +7,7 @@ GGUF Llama models, and first-token logprob choice scoring) driven by
 """
 from __future__ import annotations
 
-from collections import OrderedDict
 import gc
-import hashlib
 import inspect
 import json
 import math
@@ -192,82 +190,35 @@ def _compute_optimal_context_and_gpu_layers(
         return req, _compute_safe_gpu_layers(model_file, device, req)
 
 
-_GBNF_GRAMMAR_CACHE: "OrderedDict[str, Any]" = OrderedDict()
-_GBNF_GRAMMAR_CACHE_LOCK = threading.RLock()
-_GBNF_CACHE_STATS: Dict[str, int] = {"hits": 0, "misses": 0}
-_GBNF_CACHE_MAX_ENTRIES = 256
+try:
+    from .constrained_decoder import DEFAULT_GRAMMAR_ENGINE, StructuredGrammarEngine
+except (ImportError, ValueError):
+    from constrained_decoder import DEFAULT_GRAMMAR_ENGINE, StructuredGrammarEngine
 
 
 def clear_gbnf_grammar_cache() -> None:
     """Clear compiled GBNF grammar cache and reset hit/miss telemetry counters."""
-    with _GBNF_GRAMMAR_CACHE_LOCK:
-        _GBNF_GRAMMAR_CACHE.clear()
-        _GBNF_CACHE_STATS["hits"] = 0
-        _GBNF_CACHE_STATS["misses"] = 0
+    DEFAULT_GRAMMAR_ENGINE.clear()
 
 
 def get_gbnf_grammar_cache_stats() -> Dict[str, int]:
     """Return compiled GBNF grammar cache hit/miss/size statistics."""
-    with _GBNF_GRAMMAR_CACHE_LOCK:
-        return {
-            "hits": int(_GBNF_CACHE_STATS["hits"]),
-            "misses": int(_GBNF_CACHE_STATS["misses"]),
-            "size": len(_GBNF_GRAMMAR_CACHE),
-        }
-
-
-_GRAMMAR_NON_STRUCTURAL_KEYS = {"description", "title", "$comment", "examples"}
+    st = DEFAULT_GRAMMAR_ENGINE.stats()
+    return {
+        "hits": int(st["hits"]),
+        "misses": int(st["misses"]),
+        "size": int(st["size"]),
+    }
 
 
 def _canonicalize_schema_for_grammar(node: Any) -> Any:
     """Strip non-structural metadata keys so identical JSON Schema shapes share one compiled grammar."""
-    if isinstance(node, list):
-        return [_canonicalize_schema_for_grammar(x) for x in node]
-    if not isinstance(node, dict):
-        return node
-    out: Dict[str, Any] = {}
-    for k, v in node.items():
-        if k in _GRAMMAR_NON_STRUCTURAL_KEYS:
-            continue
-        if k == "properties" and isinstance(v, dict):
-            # Property names are structural; only canonicalize each property's sub-schema.
-            out[k] = {pk: _canonicalize_schema_for_grammar(pv) for pk, pv in v.items()}
-        else:
-            out[k] = _canonicalize_schema_for_grammar(v)
-    return out
+    return StructuredGrammarEngine.canonicalize_schema(node)
 
 
 def _get_cached_llama_grammar(schema: Dict[str, Any]) -> Optional[Any]:
     """Compile and LRU-cache a LlamaGrammar instance keyed by canonical structural JSON Schema SHA-256."""
-    try:
-        structural_schema = _canonicalize_schema_for_grammar(schema)
-        canonical_json = json.dumps(structural_schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        schema_sha = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
-    except Exception:
-        return None
-
-    with _GBNF_GRAMMAR_CACHE_LOCK:
-        cached = _GBNF_GRAMMAR_CACHE.get(schema_sha)
-        if cached is not None:
-            _GBNF_CACHE_STATS["hits"] += 1
-            _GBNF_GRAMMAR_CACHE.move_to_end(schema_sha)
-            return cached
-
-    try:
-        from llama_cpp import LlamaGrammar
-
-        grammar = LlamaGrammar.from_json_schema(canonical_json, verbose=False)
-    except Exception as exc:
-        logger.debug("[INFERENCE] GBNF grammar compilation failed, falling back to response_format: %s", exc)
-        return None
-
-    with _GBNF_GRAMMAR_CACHE_LOCK:
-        _GBNF_CACHE_STATS["misses"] += 1
-        _GBNF_GRAMMAR_CACHE[schema_sha] = grammar
-        _GBNF_GRAMMAR_CACHE.move_to_end(schema_sha)
-        while len(_GBNF_GRAMMAR_CACHE) > _GBNF_CACHE_MAX_ENTRIES:
-            _GBNF_GRAMMAR_CACHE.popitem(last=False)
-    return grammar
+    return DEFAULT_GRAMMAR_ENGINE.compile_for_llama(schema)
 
 
 def _validate_json_schema(val: Any, schema: Optional[Dict[str, Any]], _depth: int = 0) -> bool:
@@ -482,7 +433,10 @@ def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth
     if "enum" in schema and val is None:
         enum_opts = schema.get("enum") or ()
         if None not in enum_opts and enum_opts:
-            return "call" if "call" in enum_opts else enum_opts[0]
+            schema_default = schema.get("default")
+            if schema_default in enum_opts:
+                return schema_default
+            return enum_opts[0]
     if primary_t == "string":
         if val is None and not allows_null:
             return ""
@@ -549,10 +503,11 @@ def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth
                     if (
                         isinstance(p_sch, dict)
                         and isinstance(p_sch.get("enum"), list)
+                        and p_sch["enum"]
                         and out[pk] not in p_sch["enum"]
-                        and "call" in p_sch["enum"]
                     ):
-                        out[pk] = "call"
+                        p_default = p_sch.get("default")
+                        out[pk] = p_default if p_default in p_sch["enum"] else p_sch["enum"][0]
                     out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
                 if add_p is False:
                     for extra_k in [k for k in out.keys() if k not in props]:
@@ -954,7 +909,7 @@ def resolve_trust_remote_code(model_path: str) -> bool:
     if bool(getattr(settings, "allow_remote_model_code", False)):
         logger.warning("[INFERENCE] Allowing remote custom model code for '%s' (allow_remote_model_code=True).", model_path)
         return True
-    if _is_under_models_dir(model_path) and bool(getattr(settings, "allow_local_custom_model_code", True)):
+    if _is_under_models_dir(model_path) and bool(getattr(settings, "allow_local_custom_model_code", False)):
         logger.info("[INFERENCE] Model '%s' declares local auto_map; loading vetted local code from MODELS_DIR.", model_path)
         return True
     raise PermissionError(
@@ -1047,7 +1002,17 @@ def _generate_llama_with_optional_schema(
         call_kwargs = dict(kwargs)
         call_kwargs["messages"] = [dict(m) for m in messages]
         if logits_processor is not None and _llm_supports_kwarg(llm, "create_chat_completion", "logits_processor"):
-            call_kwargs["logits_processor"] = logits_processor
+            if isinstance(logits_processor, (list, tuple)):
+                call_kwargs["logits_processor"] = logits_processor
+            elif callable(logits_processor):
+                try:
+                    from llama_cpp import LogitsProcessorList
+
+                    call_kwargs["logits_processor"] = LogitsProcessorList([logits_processor])
+                except Exception:
+                    call_kwargs["logits_processor"] = [logits_processor]
+            else:
+                call_kwargs["logits_processor"] = logits_processor
         response = _call_llama_chat_no_think(llm, lock, call_kwargs, disable_thinking_override=eff_dt)
         _record_chat_usage(response, usage_out)
         raw_txt = (response["choices"][0]["message"]["content"] or "").strip()
@@ -1204,6 +1169,7 @@ def _discover_local_embedders() -> List[str]:
         if not os.path.isdir(full_dir) or d.endswith("-GGUF"):
             continue
         has_retrieval_rank = 0 if _has_retrieval_prompt_metadata(full_dir) else 1
+        needs_remote_rank = 0
         num_layers = 999
         hidden_size = 9999
         cfg_file = os.path.join(full_dir, "config.json")
@@ -1212,6 +1178,8 @@ def _discover_local_embedders() -> List[str]:
                 with open(cfg_file, "r", encoding="utf-8") as fh:
                     cfg_data = json.load(fh)
                 if isinstance(cfg_data, dict):
+                    if cfg_data.get("auto_map"):
+                        needs_remote_rank = 1
                     raw_l = cfg_data.get("num_hidden_layers") or cfg_data.get("n_layers")
                     raw_h = cfg_data.get("hidden_size")
                     if (raw_l is None or raw_h is None) and isinstance(cfg_data.get("text_config"), dict):
@@ -1224,11 +1192,11 @@ def _discover_local_embedders() -> List[str]:
                         num_layers = int(raw_l)
                     if raw_h is not None:
                         hidden_size = int(raw_h)
-            except Exception:
-                pass
-        candidates.append((has_retrieval_rank, num_layers, hidden_size, d))
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                logger.debug("[INFERENCE] Could not parse embedder config '%s': %s", cfg_file, exc)
+        candidates.append((needs_remote_rank, has_retrieval_rank, num_layers, hidden_size, d))
     candidates.sort()
-    return [c[3] for c in candidates]
+    return [c[4] for c in candidates]
 
 
 def select_optimal_embedder(requested_name: str = "") -> str:
@@ -1573,6 +1541,7 @@ class ModelManager:
         self.embedder_name: str = ""
         self.llm: Any = None
         self.llm_name: str = ""
+        self.llm_model_path: str = ""
         self._llm_logits_all: bool = False
         self._dim: int = 0
         self._embedder_lock = threading.Lock()
@@ -1693,6 +1662,7 @@ class ModelManager:
             verbose=False,
         )
         self.llm_name = llm_name
+        self.llm_model_path = str(model_file)
         self._llm_logits_all = bool(logits_all)
 
     def cleanup(self, release_reranker: bool = True) -> None:
@@ -1705,6 +1675,7 @@ class ModelManager:
                     pass
                 self.llm = None
             self.llm_name = ""
+            self.llm_model_path = ""
             self._llm_logits_all = False
             self.embedder = None
             self.embedder_name = ""

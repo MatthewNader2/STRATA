@@ -1,7 +1,7 @@
 """
 src/cli.py — Clean CLI & Interactive Studio for the unified STRATA synthesis engine.
 
-Subcommands: compile, validate, audit, run, shell.
+Subcommands: compile, validate, audit, introspect, run, shell, verify-cert.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ try:
         resolve_profile_spec,
         settings,
     )
-    from .gevr_sandbox import GEVRSandbox
+    from .drivers.python.gevr_sandbox import GEVRSandbox
     from .hardware import HardwareProfiler
     from .inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from .language_backend import get_active_language_backend, get_language_backend
@@ -66,7 +66,7 @@ except (ImportError, ValueError):
         resolve_profile_spec,
         settings,
     )
-    from gevr_sandbox import GEVRSandbox
+    from drivers.python.gevr_sandbox import GEVRSandbox
     from hardware import HardwareProfiler
     from inference import ModelManager, select_optimal_embedder, select_optimal_llm
     from language_backend import get_active_language_backend, get_language_backend
@@ -147,7 +147,7 @@ def cmd_compile(args: argparse.Namespace) -> None:
 
 
 def cmd_validate(args: argparse.Namespace) -> None:
-    """Validate ModuleManifest and LanguageBackend syntax across a module JSON or compiled SQLite v7 DB."""
+    """Validate ModuleManifest and LanguageBackend syntax across a module JSON or compiled SQLite Schema v8 DB."""
     target_str = getattr(args, "db", None) or getattr(args, "target", "modules/universe.db")
     target_path = Path(target_str)
     if not target_path.exists():
@@ -480,6 +480,8 @@ def execute_unified_pipeline(
         "runtime_setups": list(res.runtime_setups),
         "sandbox_status": sb_status,
         "sandbox_result": sb_res,
+        "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
+        "certificate": getattr(res, "certificate", None),
     }
 
 
@@ -856,18 +858,69 @@ def cmd_run(args: argparse.Namespace) -> None:
 
     if shell.history:
         last = shell.history[-1]
+        cert_out = str(getattr(args, "cert_out", "") or "").strip()
+        if cert_out and last.get("certificate") is not None:
+            cert_path = Path(cert_out)
+            cert_path.parent.mkdir(parents=True, exist_ok=True)
+            cert_path.write_text(json.dumps(last["certificate"], indent=2), encoding="utf-8")
         if not last.get("code"):
             sys.exit(2)
         if getattr(args, "exec_sandbox", False) and not last.get("sandbox_result", {}).get("success", False):
             sys.exit(3)
 
 
+def cmd_verify_cert(args: argparse.Namespace) -> None:
+    """Independently verify a `strata_certificate_v1` JSON file with zero LLM/network calls."""
+    try:
+        from .certificates import verify_certificate
+    except (ImportError, ValueError):
+        from certificates import verify_certificate
+
+    cert_path = Path(args.cert_file)
+    if not cert_path.is_file():
+        print(f"[!] Certificate file not found: {cert_path}")
+        sys.exit(1)
+    try:
+        cert = json.loads(cert_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"[!] Failed to parse certificate JSON '{cert_path}': {exc}")
+        sys.exit(1)
+
+    ver = verify_certificate(
+        cert,
+        db_path=getattr(args, "db", "modules/universe.db"),
+        verify_universe=(not bool(getattr(args, "skip_universe_digest", False))),
+        require_certified=bool(getattr(args, "require_certified", False)),
+    )
+    payload = {
+        "ok": ver.ok,
+        "strict_certified": ver.strict_certified,
+        "certificate_tier": ver.certificate_tier,
+        "checks": ver.checks,
+        "errors": list(ver.errors),
+        "warnings": list(ver.warnings),
+        "universe_digest": ver.universe_digest,
+        "code_sha256": ver.code_sha256,
+    }
+    if bool(getattr(args, "json_output", False)):
+        print(json.dumps(payload, indent=2))
+    else:
+        badge = "PASS" if ver.ok else "FAIL"
+        print(
+            f"[verify-cert] {badge} | tier={ver.certificate_tier} "
+            f"| strict_certified={ver.strict_certified} "
+            f"| errors={list(ver.errors)}"
+        )
+    if not ver.ok:
+        sys.exit(1)
+
+
 def cmd_introspect(args: argparse.Namespace) -> None:
     """Introspect Python module/class symbols into canonical five-axis STRATA morphisms."""
     try:
-        from .introspector import introspect_python_target, merge_introspected_morphisms
+        from .drivers.python.introspector import introspect_python_target, merge_introspected_morphisms
     except (ImportError, ValueError):
-        from introspector import introspect_python_target, merge_introspected_morphisms
+        from drivers.python.introspector import introspect_python_target, merge_introspected_morphisms
 
     symbols = [s.strip() for s in str(getattr(args, "symbols", "") or "").split(",") if s.strip()]
     if not symbols:
@@ -939,19 +992,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--debug", "-d", action="store_true", help="Enable verbose debug mode")
     subparsers = parser.add_subparsers(dest="command", required=False)
 
-    p_compile = subparsers.add_parser("compile", help="Compile canonical module JSONs into SQLite v7 universe DB")
+    p_compile = subparsers.add_parser("compile", help="Compile canonical module JSONs into SQLite Schema v8 universe DB")
     p_compile.add_argument("--modules-dir", type=str, default="modules", help="Directory containing module JSON files")
     p_compile.add_argument("--output", type=str, default="modules/universe.db", help="Target SQLite DB path")
     p_compile.add_argument("--modules", nargs="*", default=None, help="Optional module filter")
     p_compile.add_argument("--clean", action="store_true", help="Purge target database before compiling")
     p_compile.set_defaults(func=cmd_compile)
 
-    p_validate = subparsers.add_parser("validate", help="Validate schema and syntax across SQLite v7 DB or module JSON")
+    p_validate = subparsers.add_parser("validate", help="Validate schema and syntax across SQLite Schema v8 DB or module JSON")
     p_validate.add_argument("target", nargs="?", default="modules/universe.db", help="Path to SQLite .db or module .json file")
     p_validate.add_argument("--db", type=str, default=None, help="Optional explicit SQLite DB path")
     p_validate.set_defaults(func=cmd_validate)
 
-    p_audit = subparsers.add_parser("audit", help="Audit compiled SQLite v7 universe topology, lattice, and coercions")
+    p_audit = subparsers.add_parser("audit", help="Audit compiled SQLite Schema v8 universe topology, lattice, and coercions")
     p_audit.add_argument("--db", type=str, default="modules/universe.db", help="Path to SQLite universe database")
     p_audit.add_argument("--modules-dir", type=str, default="modules", help="Directory containing module JSON files")
     p_audit.add_argument("--output", type=str, default="", help="Optional JSON output report path")
@@ -974,8 +1027,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = subparsers.add_parser("run", help="Synthesize code for one prompt from CLI")
     p_run.add_argument("prompt", type=str, help="Formal or natural-language specification")
+    p_run.add_argument("--cert-out", type=str, default="", help="Optional path to write replayable strata_certificate_v1 JSON")
     _add_runtime_flags(p_run, "Inference profile (0, A, B, C, D, E, O)")
     p_run.set_defaults(func=cmd_run)
+
+    p_verify = subparsers.add_parser("verify-cert", help="Verify a strata_certificate_v1 JSON file with zero LLM calls")
+    p_verify.add_argument("cert_file", type=str, help="Path to strata_certificate_v1 JSON file")
+    p_verify.add_argument("--db", type=str, default="modules/universe.db", help="Compiled universe SQLite DB path")
+    p_verify.add_argument("--require-certified", action="store_true", default=False, help="Require strict CERTIFIED_SMC or BOUNDARY_VERIFIED replay pass")
+    p_verify.add_argument("--skip-universe-digest", action="store_true", default=False, help="Skip strict universe SHA-256 equality check")
+    p_verify.add_argument("--json", dest="json_output", action="store_true", default=False, help="Emit structured JSON verification output")
+    p_verify.set_defaults(func=cmd_verify_cert)
 
     p_shell = subparsers.add_parser("shell", help="Launch interactive STRATA synthesis studio")
     _add_runtime_flags(p_shell, "Initial inference profile (0, A, B, C, D, E, O)")
@@ -993,7 +1055,7 @@ def main() -> None:
         StrataShell(debug=True).cmdloop()
         return
 
-    known_cmds = {"compile", "validate", "audit", "introspect", "run", "shell", "-h", "--help"}
+    known_cmds = {"compile", "validate", "audit", "introspect", "run", "shell", "verify-cert", "-h", "--help"}
     if len(sys.argv) > 1 and sys.argv[1] not in known_cmds:
         if sys.argv[1] in ("--debug", "-d") and len(sys.argv) > 2 and sys.argv[2] not in known_cmds:
             sys.argv = [sys.argv[0], "run", sys.argv[2], "--debug"] + sys.argv[3:]

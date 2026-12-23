@@ -9,10 +9,11 @@ scoring, and optional neural choice scoring — zero ad-hoc penalties or English
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 import heapq
 import inspect
 import math
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
     from .coercion_graph import (
@@ -31,6 +32,7 @@ try:
     )
     from .config import effective_allow_estimated_scalars, settings
     from .core_calculus import _resolve_driver, resolve_slot_core_expression, validate_core_expr
+    from .dynamic_budget import compute_beam_budget
     from .hole_synthesizer import synthesize_typed_hole
     from .intent_ir import IntentTerm, ProgramTerm, infer_loop_var
     from .language_backend import get_active_language_backend
@@ -49,11 +51,15 @@ try:
     )
     from .type_system import (
         REFINEMENT_SAT,
+        EffectRowAlgebra,
+        ExponentialType,
         FractionalPermissionTable,
         PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
+        exponential_order,
         format_carrier,
+        format_exponential_carrier,
         instantiate_exponential,
         parse_carrier,
         parse_exponential_carrier,
@@ -76,6 +82,7 @@ except (ImportError, ValueError):
     )
     from config import effective_allow_estimated_scalars, settings
     from core_calculus import resolve_slot_core_expression, validate_core_expr
+    from dynamic_budget import compute_beam_budget
     from hole_synthesizer import synthesize_typed_hole
     from intent_ir import IntentTerm, ProgramTerm, infer_loop_var
     from language_backend import get_active_language_backend
@@ -94,11 +101,15 @@ except (ImportError, ValueError):
     )
     from type_system import (
         REFINEMENT_SAT,
+        EffectRowAlgebra,
+        ExponentialType,
         FractionalPermissionTable,
         PropertyAlgebra,
         RefinementAlgebra,
         UnificationEnv,
+        exponential_order,
         format_carrier,
+        format_exponential_carrier,
         instantiate_exponential,
         parse_carrier,
         parse_exponential_carrier,
@@ -184,6 +195,8 @@ def _step_performs_body_work(st: DerivationStep) -> bool:
 
 
 _CONFIG_FAILURE_PRIORITY: Tuple[str, ...] = (
+    "LINEAR_CLOSURE_CAPTURE_VIOLATION",
+    "UNCLOSED_LAMBDA_RESOURCE",
     "REFINEMENT_VIOLATION",
     "UNIT_MISMATCH",
     "INVALID_ENUM_VALUE",
@@ -193,7 +206,7 @@ _CONFIG_FAILURE_PRIORITY: Tuple[str, ...] = (
 )
 
 
-def _python_value_carrier(val: Any) -> str:
+def _literal_value_carrier(val: Any) -> str:
     """Infer shallow parametric carrier for literal/config argument unification."""
     if isinstance(val, bool):
         return "bool"
@@ -206,32 +219,35 @@ def _python_value_carrier(val: Any) -> str:
     if isinstance(val, dict):
         if not val:
             return "Dict[any, any]"
-        k_cars = {_python_value_carrier(k) for k in val.keys()}
-        v_cars = {_python_value_carrier(v) for v in val.values()}
+        k_cars = {_literal_value_carrier(k) for k in val.keys()}
+        v_cars = {_literal_value_carrier(v) for v in val.values()}
         return f"Dict[{next(iter(k_cars)) if len(k_cars) == 1 else 'any'}, {next(iter(v_cars)) if len(v_cars) == 1 else 'any'}]"
     if isinstance(val, list):
         if not val:
             return "List[any]"
-        e_cars = {_python_value_carrier(v) for v in val}
+        e_cars = {_literal_value_carrier(v) for v in val}
         return f"List[{next(iter(e_cars)) if len(e_cars) == 1 else 'any'}]"
     if isinstance(val, tuple):
         if not val:
             return "Tuple[]"
-        return "Tuple[" + ", ".join(_python_value_carrier(v) for v in val) + "]"
+        return "Tuple[" + ", ".join(_literal_value_carrier(v) for v in val) + "]"
     return "any"
 
 
-def _python_value_matches_carrier(val: Any, sval: Any, lattice: Any) -> bool:
-    """Return True iff inline Python literal `val` validly inhabits `sval`'s carrier (never binding str->ndarray)."""
+def _literal_value_matches_carrier(val: Any, sval: Any, lattice: Any) -> bool:
+    """Return True iff inline literal `val` validly inhabits `sval`'s carrier in `lattice`."""
     if is_value_compatible_with_slot(val, sval):
         return True
     slot_car = str(get_attr(sval, "carrier", None) or "").strip()
     if not slot_car:
         return True
-    base = parse_carrier(slot_car).head.lower()
-    if isinstance(val, str) and base not in ("str", "string", "any", "object"):
-        return False
-    val_car = _python_value_carrier(val)
+    if isinstance(val, str):
+        if lattice is None:
+            return False
+        if not (lattice.is_subtype("str", slot_car) or lattice.is_subtype(slot_car, "str")):
+            return False
+        return True
+    val_car = _literal_value_carrier(val)
     return bool(lattice.is_subtype(val_car, slot_car))
 
 
@@ -257,6 +273,7 @@ class DerivationStep:
     is_core_expr: bool = False
     core_expr: Optional[str] = None
     synthesized_holes: Dict[str, str] = field(default_factory=dict)
+    lambda_params: Tuple[Tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -268,6 +285,9 @@ class CandidateDerivation:
     exit_released_resources: Tuple[str, ...] = ()
     exit_borrow_owners: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
     exit_ambient_tokens: Tuple[str, ...] = ()
+    exit_permissions: Tuple[Tuple[str, int, int], ...] = ()
+    exit_permission_children: Tuple[Tuple[str, str, int, int], ...] = ()
+    transferred_resources: Tuple[str, ...] = ()
     tier2_count: int = 0
     prerequisite_count: int = 0
     dropped_param_count: int = 0
@@ -275,6 +295,9 @@ class CandidateDerivation:
     mdl_cost: float = 0.0
     h0_posterior_prob: float = 0.0
     unused_context_count: int = 0
+    effect_rows: Tuple[str, ...] = ()
+    active_axes: Tuple[str, ...] = ()
+    max_order: int = 0
 
     @property
     def coercion_count(self) -> int:
@@ -683,7 +706,7 @@ def _check_formal_param_names(term: IntentTerm, morphism: Any) -> Tuple[bool, Op
 
 def _has_explicit_literal_param(term: IntentTerm, sname: str, *, allow_estimated: bool = False) -> bool:
     """Return True if caller supplied an explicit literal/enum value for `sname`."""
-    allowed_prov = ("prompt", "default", "estimated") if allow_estimated else ("prompt", "default")
+    allowed_prov = ("prompt", "schema_closed", "default", "estimated") if allow_estimated else ("prompt", "schema_closed", "default")
     p_entry = term.params.get(sname)
     return bool(
         p_entry is not None
@@ -753,7 +776,7 @@ def _check_config_slots_feasible(
 
         ak = aligned.get(s_str)
         p_entry = term.params.get(ak) if ak is not None else term.params.get(s_str)
-        allowed_prov = ("prompt", "default", "estimated") if allow_estimated_scalars else ("prompt", "default")
+        allowed_prov = ("prompt", "schema_closed", "default", "estimated") if allow_estimated_scalars else ("prompt", "schema_closed", "default")
         has_valid_param = (
             p_entry is not None
             and p_entry.value is not None
@@ -972,9 +995,19 @@ class CategoricalPlanner:
                 )
             except Exception:
                 self._choice_scorer_accepts_prev = False
-        self.max_coercion_hops = max(
-            0, int(settings.max_coercion_hops if max_coercion_hops is None else max_coercion_hops)
-        )
+        self._explicit_max_coercion_hops = max_coercion_hops is not None
+        self._explicit_max_prerequisite_hops = max_prerequisite_hops is not None
+        budget_mode = str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower()
+        if max_coercion_hops is not None:
+            self.max_coercion_hops = max(0, int(max_coercion_hops))
+        elif (
+            budget_mode == "auto"
+            and coercion_graph is not None
+            and hasattr(coercion_graph, "graph_diameter")
+        ):
+            self.max_coercion_hops = max(0, int(coercion_graph.graph_diameter()))
+        else:
+            self.max_coercion_hops = max(0, int(settings.max_coercion_hops))
         self.ambiguity_temperature = float(
             settings.ambiguity_temperature if ambiguity_temperature is None else ambiguity_temperature
         )
@@ -994,9 +1027,16 @@ class CategoricalPlanner:
             if enable_prerequisite_planning is None
             else enable_prerequisite_planning
         )
-        self.max_prerequisite_hops = max(
-            0, int(settings.max_prerequisite_hops if max_prerequisite_hops is None else max_prerequisite_hops)
-        )
+        if max_prerequisite_hops is not None:
+            self.max_prerequisite_hops = max(0, int(max_prerequisite_hops))
+        elif (
+            budget_mode == "auto"
+            and prerequisite_graph is not None
+            and hasattr(prerequisite_graph, "max_acyclic_depth")
+        ):
+            self.max_prerequisite_hops = max(0, int(prerequisite_graph.max_acyclic_depth()))
+        else:
+            self.max_prerequisite_hops = max(0, int(settings.max_prerequisite_hops))
         self.unit_algebra = unit_algebra
         self.allow_model_estimated_scalars = allow_model_estimated_scalars
         self.carrier_prototypes: Dict[str, ObjectSignature] = dict(carrier_prototypes or {})
@@ -1205,7 +1245,7 @@ class CategoricalPlanner:
         if not req_params:
             return True, {}, None
         raw_dom = get_attr(p_edge.morphism, "domain", {}) or {}
-        allowed_prov = ("prompt", "default", "estimated") if allow_estimated else ("prompt", "default")
+        allowed_prov = ("prompt", "schema_closed", "default", "estimated") if allow_estimated else ("prompt", "schema_closed", "default")
         resolved: Dict[str, Any] = {}
         search_terms: List[IntentTerm] = [term] + [t for t in all_terms if t.id != term.id]
 
@@ -1418,7 +1458,7 @@ class CategoricalPlanner:
                 return False
             if isinstance(p_entry.value, str) and p_entry.value.strip().lstrip("$") in env_map:
                 return False
-            return _python_value_matches_carrier(p_entry.value, sval, self.lattice)
+            return _literal_value_matches_carrier(p_entry.value, sval, self.lattice)
 
         req_data = [
             (sname, sval)
@@ -1960,6 +2000,32 @@ class CategoricalPlanner:
                             used_vars.add(v_cand)
                             break
 
+        if isinstance(raw_dom, dict) and unused_explicit:
+            exp_slots = [
+                (str(sn), sv)
+                for sn, sv in raw_dom.items()
+                if str(sn) not in wiring and _is_exponential_slot(sv)
+            ]
+            for sname, sval in exp_slots:
+                if not unused_explicit:
+                    break
+                dst_sig_e = ObjectSignature.from_slot(sval, mod)
+                elig_e = [
+                    v for v in unused_explicit
+                    if parse_exponential_carrier(env_map[v].carrier) is not None
+                ]
+                if not elig_e:
+                    continue
+                chosen_e, chosen_e_cp, chosen_e_pp = _match_slot_var(elig_e, dst_sig_e)
+                if chosen_e is not None:
+                    wiring[sname] = chosen_e
+                    used_vars.add(chosen_e)
+                    unused_explicit.remove(chosen_e)
+                    if chosen_e_cp is not None:
+                        coercions.append((sname, chosen_e_cp))
+                    elif chosen_e_pp is not None:
+                        prereqs.append((sname, chosen_e_pp))
+
         if source_mode == "formal_syntax" and unused_explicit:
             return False, {}, [], [], [], uenv, f"{term.id}:{mid}:unused_explicit_input({','.join(unused_explicit)})"
 
@@ -1974,7 +2040,7 @@ class CategoricalPlanner:
                 dst_sig = ObjectSignature.from_slot(s_obj, mod)
                 if _carrier_free_vars(parse_carrier(dst_sig.carrier)):
                     lit_sig = ObjectSignature(
-                        carrier=_python_value_carrier(term.params[pk].value),
+                        carrier=_literal_value_carrier(term.params[pk].value),
                         module=mod,
                         property_polymorphic=True,
                     )
@@ -2435,6 +2501,7 @@ class CategoricalPlanner:
                                 "nxt_open": base_tr["nxt_open"],
                                 "nxt_released": base_tr["nxt_released"],
                                 "nxt_borrow_map": dict(base_tr["nxt_borrow_map"]),
+                                "nxt_perm_tbl": base_tr["nxt_perm_tbl"].copy(),
                                 "nxt_ambient_tup": base_tr["nxt_ambient_tup"],
                                 "nxt_written_sinks": base_tr["nxt_written_sinks"],
                                 "nxt_steps": tuple(nxt_steps) + (new_step,),
@@ -2455,7 +2522,7 @@ class CategoricalPlanner:
                         continue
                     if s2_car_low in ("str", "string") and s2_vc != "enum" and not exact_slot:
                         continue
-                    if not _python_value_matches_carrier(dp_arg.value, s2_obj, self.lattice):
+                    if not _literal_value_matches_carrier(dp_arg.value, s2_obj, self.lattice):
                         continue
                     try:
                         coerced_v = coerce_literal_for_slot(dp_arg.value, s2_obj, unit_algebra=self.unit_algebra)
@@ -2512,6 +2579,7 @@ class CategoricalPlanner:
                                 "nxt_open": base_tr["nxt_open"],
                                 "nxt_released": base_tr["nxt_released"],
                                 "nxt_borrow_map": dict(base_tr["nxt_borrow_map"]),
+                                "nxt_perm_tbl": base_tr["nxt_perm_tbl"].copy(),
                                 "nxt_ambient_tup": base_tr["nxt_ambient_tup"],
                                 "nxt_written_sinks": base_tr["nxt_written_sinks"],
                                 "nxt_steps": tuple(nxt_steps) + (new_step,),
@@ -2534,6 +2602,7 @@ class CategoricalPlanner:
         initial_released: Tuple[str, ...],
         *,
         initial_borrow_owners: Optional[Dict[str, Tuple[str, ...]]] = None,
+        initial_perm_table: Optional[FractionalPermissionTable] = None,
         initial_ambient: Tuple[str, ...] = (),
         initial_written_sinks: Tuple[Tuple[str, Tuple[Tuple[str, str], ...], Tuple[str, ...]], ...] = (),
         allow_deliverable_open: bool,
@@ -2548,7 +2617,42 @@ class CategoricalPlanner:
         return_vars: Tuple[str, ...] = (),
         is_function_body: bool = False,
         relevant_context_vars: Tuple[str, ...] = (),
+        _budget_remaining: Optional[List[int]] = None,
+        _hole_cache: Optional[Dict[Tuple[Any, ...], Any]] = None,
+        _hole_llm_budget: Optional[List[int]] = None,
     ) -> DerivationResult:
+        shared_budget = _budget_remaining if _budget_remaining is not None else [max(1, int(max_expansions))]
+        hole_cache = _hole_cache if _hole_cache is not None else {}
+        hole_llm_budget = _hole_llm_budget if _hole_llm_budget is not None else [4]
+
+        def _synth_hole_cached(
+            cache_key: Tuple[Any, ...],
+            hole_spec_dict: Dict[str, Any],
+            env_carriers_dict: Dict[str, str],
+            prompt_str: str,
+            eff_backend_obj: Any,
+        ) -> Any:
+            if cache_key in hole_cache:
+                return hole_cache[cache_key]
+            gen_fn = (
+                self.hole_generate_fn
+                if (self.hole_generate_fn is not None and hole_llm_budget[0] > 0)
+                else None
+            )
+            if gen_fn is not None:
+                hole_llm_budget[0] -= 1
+            res = synthesize_typed_hole(
+                hole_spec_dict,
+                env_carriers_dict,
+                prompt_str,
+                lattice=self.lattice,
+                generate_fn=gen_fn,
+                choice_scorer_fn=self.choice_scorer_fn,
+                backend=eff_backend_obj,
+            )
+            hole_cache[cache_key] = res
+            return res
+
         if source_mode == "slm_compiled":
             terms = self._canonicalize_lifecycle_order(terms, candidates_by_term)
         n_terms = len(terms)
@@ -2575,10 +2679,17 @@ class CategoricalPlanner:
         raw_complete_derivations: List[CandidateDerivation] = []
         choice_cache: Dict[Tuple[str, Tuple[str, ...], Optional[str]], List[float]] = {}
 
+        if initial_perm_table is not None:
+            init_perm = initial_perm_table.copy()
+        else:
+            init_perm = FractionalPermissionTable()
+            for ov_i in initial_open:
+                init_perm = init_perm.acquire(ov_i)
+
         seq = 0
         # PQ items:
         # (tier2_cnt, dropped_cnt, prereq_cnt, total_cost, step_idx, seq, sem_nll, mdl_cost,
-        #  env_map, open_res_tup, released_res_tup, borrow_map, ambient_tup, written_sinks_tup, steps_tup)
+        #  env_map, open_res_tup, released_res_tup, borrow_map, perm_tbl, ambient_tup, written_sinks_tup, steps_tup)
         pq: List[
             Tuple[
                 int,
@@ -2593,6 +2704,7 @@ class CategoricalPlanner:
                 Tuple[str, ...],
                 Tuple[str, ...],
                 Dict[str, Tuple[str, ...]],
+                FractionalPermissionTable,
                 Tuple[str, ...],
                 Tuple[Tuple[str, Tuple[Tuple[str, str], ...], Tuple[str, ...]], ...],
                 Tuple[DerivationStep, ...],
@@ -2611,6 +2723,7 @@ class CategoricalPlanner:
                 tuple(initial_open),
                 tuple(initial_released),
                 dict(initial_borrow_owners or {}),
+                init_perm,
                 tuple(sorted(set(initial_ambient))),
                 tuple(initial_written_sinks),
                 (),
@@ -2631,7 +2744,7 @@ class CategoricalPlanner:
 
         expansions = 0
         state_visits: Dict[Tuple[Any, ...], int] = {}
-        while pq and expansions < max_expansions and len(raw_complete_derivations) < max_derivations * 3:
+        while pq and expansions < max_expansions and shared_budget[0] > 0 and len(raw_complete_derivations) < max_derivations * 3:
             (
                 cur_t2,
                 cur_dropped,
@@ -2645,6 +2758,7 @@ class CategoricalPlanner:
                 open_res_tup,
                 released_res_tup,
                 borrow_map,
+                perm_tbl,
                 ambient_tup,
                 written_sinks_tup,
                 steps_tup,
@@ -2657,6 +2771,7 @@ class CategoricalPlanner:
                 tuple(sorted((k, v.carrier, v.typestate) for k, v in env_map.items())),
                 open_res_tup,
                 released_res_tup,
+                perm_tbl.to_tuple(),
                 ambient_tup,
                 written_sinks_tup,
             )
@@ -2665,6 +2780,7 @@ class CategoricalPlanner:
                 continue
             state_visits[dom_key] = seen_cnt
             expansions += 1
+            shared_budget[0] -= 1
 
             if step_idx >= n_terms:
                 fin_ambient_tup = ambient_tup
@@ -2804,6 +2920,14 @@ class CategoricalPlanner:
                         exit_released_resources=fin_released_tup,
                         exit_borrow_owners=tuple(sorted(borrow_map.items())),
                         exit_ambient_tokens=fin_ambient_tup,
+                        exit_permissions=perm_tbl.to_tuple(),
+                        exit_permission_children=tuple(
+                            sorted(
+                                (ch, ow, sh.numerator, sh.denominator)
+                                for ch, (ow, sh) in perm_tbl._children.items()
+                            )
+                        ),
+                        transferred_resources=tuple(sorted(transferred & set(fin_open_tup))),
                         tier2_count=cur_t2,
                         prerequisite_count=fin_prereq,
                         dropped_param_count=cur_dropped,
@@ -2879,6 +3003,7 @@ class CategoricalPlanner:
                         initial_open=open_res_tup,
                         initial_released=released_res_tup,
                         initial_borrow_owners=borrow_map,
+                        initial_perm_table=perm_tbl,
                         initial_ambient=ambient_tup,
                         initial_written_sinks=written_sinks_tup,
                         allow_deliverable_open=False,
@@ -2887,6 +3012,9 @@ class CategoricalPlanner:
                         raw_prompt=raw_prompt,
                         max_derivations=max_derivations,
                         max_expansions=max_expansions,
+                        _budget_remaining=shared_budget,
+                        _hole_cache=hole_cache,
+                        _hole_llm_budget=hole_llm_budget,
                     )
                     if not body_res.ok or body_res.chosen_derivation is None:
                         _record_subblock_failure(body_res)
@@ -2910,6 +3038,10 @@ class CategoricalPlanner:
                     out_var = term.outputs[0] if term.outputs else term.id
                     nxt_borrow_map = dict(body_deriv.exit_borrow_owners)
                     nxt_ambient_tup = body_deriv.exit_ambient_tokens
+                    nxt_perm_tbl = FractionalPermissionTable(
+                        perms={k: Fraction(n, d) for k, n, d in body_deriv.exit_permissions},
+                        children={ch: (ow, Fraction(n, d)) for ch, ow, n, d in body_deriv.exit_permission_children},
+                    ) if body_deriv.exit_permissions else perm_tbl.copy()
 
                     if term.kind == "loop":
                         outer_open_set = set(open_res_tup)
@@ -2940,6 +3072,7 @@ class CategoricalPlanner:
                             initial_open=open_res_tup,
                             initial_released=released_res_tup,
                             initial_borrow_owners=borrow_map,
+                            initial_perm_table=perm_tbl,
                             initial_ambient=ambient_tup,
                             initial_written_sinks=written_sinks_tup,
                             allow_deliverable_open=False,
@@ -2948,6 +3081,9 @@ class CategoricalPlanner:
                             raw_prompt=raw_prompt,
                             max_derivations=max_derivations,
                             max_expansions=max_expansions,
+                            _budget_remaining=shared_budget,
+                            _hole_cache=hole_cache,
+                            _hole_llm_budget=hole_llm_budget,
                         )
                         if not else_res.ok or else_res.chosen_derivation is None:
                             _record_subblock_failure(else_res)
@@ -3069,11 +3205,155 @@ class CategoricalPlanner:
                             nxt_open_tup,
                             nxt_released_tup,
                             nxt_borrow_map,
+                            nxt_perm_tbl,
                             nxt_ambient_tup,
                             written_sinks_tup,
                             steps_tup + (block_step,),
                         ),
                     )
+                continue
+
+            if term.kind == "lambda":
+                for ref in term.inputs:
+                    if ref not in grounded_assets:
+                        live_err_lam = _check_var_live(ref, released_set, borrow_map)
+                        if live_err_lam is not None:
+                            uncomposable_notes.append(f"{term.id}:{live_err_lam}")
+                            break
+                else:
+                    lam_params_list: List[Tuple[str, str]] = [
+                        (str(pk).strip(), str(pv or "any").strip() or "any")
+                        for pk, pv in (getattr(term, "lambda_params", None) or {}).items()
+                        if str(pk).strip()
+                    ]
+                    lam_env = dict(env_map)
+                    for pk, pv in lam_params_list:
+                        lam_env[pk] = ObjectSignature(
+                            carrier=pv,
+                            property_polymorphic=True,
+                            is_type_var=(pv.lower() in TOP_CARRIERS),
+                        )
+                    lam_sub = self._plan_block(
+                        term.body,
+                        source_mode,
+                        candidates_by_term,
+                        grounded_assets,
+                        deliverable=None,
+                        initial_env=lam_env,
+                        initial_open=(),
+                        initial_released=released_res_tup,
+                        initial_borrow_owners=dict(borrow_map),
+                        initial_ambient=ambient_tup,
+                        initial_written_sinks=written_sinks_tup,
+                        allow_deliverable_open=False,
+                        allowed_modules=allowed_modules,
+                        raw_prompt=raw_prompt,
+                        max_derivations=max(1, min(4, max_derivations)),
+                        max_expansions=max(40, max_expansions // 2),
+                        h0_thresholds=h0_thresholds,
+                        all_call_terms=all_call_terms,
+                        apply_h0_gate=apply_h0_gate,
+                        relevant_context_vars=(),
+                        _budget_remaining=shared_budget,
+                        _hole_cache=hole_cache,
+                        _hole_llm_budget=hole_llm_budget,
+                    )
+                    if not lam_sub.ok or not lam_sub.candidates:
+                        rk = lam_sub.refusal_kind or "UNCOMPOSABLE_TYPES"
+                        reason_s = str(lam_sub.reason or "")
+                        if rk == "UNCLOSED_RESOURCE":
+                            rk = "UNCLOSED_LAMBDA_RESOURCE"
+                        elif "release_of_unacquired(" in reason_s:
+                            for oh_var in open_res_tup:
+                                if f"release_of_unacquired({oh_var})" in reason_s:
+                                    rk = "LINEAR_CLOSURE_CAPTURE_VIOLATION"
+                                    break
+                        step_config_failures.setdefault(step_idx, []).append(
+                            (rk, f"{term.id}: {reason_s or 'closure body failed'}")
+                        )
+                        uncomposable_notes.append(f"{term.id}:{rk}:{reason_s}")
+                        continue
+                    outer_rel_set = set(released_res_tup)
+                    outer_open_set = set(open_res_tup)
+                    for body_deriv in lam_sub.candidates:
+                        if body_deriv.open_resources:
+                            step_config_failures.setdefault(step_idx, []).append(
+                                ("UNCLOSED_LAMBDA_RESOURCE", f"{term.id}: closure body leaks resource(s) {list(body_deriv.open_resources)}")
+                            )
+                            continue
+                        newly_released = set(body_deriv.exit_released_resources) - outer_rel_set
+                        captured_consumed = sorted(newly_released & outer_open_set)
+                        if captured_consumed:
+                            step_config_failures.setdefault(step_idx, []).append(
+                                ("LINEAR_CLOSURE_CAPTURE_VIOLATION", f"{term.id}: closure consumes outer linear handle(s) {captured_consumed}")
+                            )
+                            continue
+                        body_out_sig = ObjectSignature(carrier="void", property_polymorphic=True)
+                        for b_st in reversed(body_deriv.steps):
+                            if b_st.codomain_sig is not None and b_st.codomain_sig.carrier.lower() not in VOID_CARRIERS:
+                                body_out_sig = b_st.codomain_sig
+                                break
+                        req_ret = str(getattr(term, "return_carrier", None) or "").strip()
+                        if req_ret:
+                            if not self.lattice.is_subtype(body_out_sig.carrier, req_ret):
+                                step_config_failures.setdefault(step_idx, []).append(
+                                    ("TYPE_MISMATCH", f"{term.id}: closure returns '{body_out_sig.carrier}', expected '{req_ret}'")
+                                )
+                                continue
+                            ret_car = req_ret
+                        else:
+                            ret_car = body_out_sig.carrier
+                        lam_exp = ExponentialType(
+                            param_carriers=tuple(pv for _, pv in lam_params_list),
+                            return_carrier=ret_car,
+                        )
+                        lam_sig = ObjectSignature(
+                            carrier=format_exponential_carrier(lam_exp),
+                            property_polymorphic=True,
+                        )
+                        out_var = term.outputs[0] if term.outputs else term.id
+                        lam_step = DerivationStep(
+                            intent_term_id=term.id,
+                            morphism=None,
+                            morphism_id=f"__lambda__:{term.id}",
+                            is_coercion=False,
+                            domain_wiring={},
+                            output_var=out_var,
+                            codomain_sig=lam_sig,
+                            step_cost=round(body_deriv.total_cost, 6),
+                            kind="lambda",
+                            body_steps=body_deriv.steps,
+                            lambda_params=tuple(lam_params_list),
+                        )
+                        nxt_env = dict(env_map)
+                        nxt_env[out_var] = lam_sig
+                        if term.id and term.id != out_var:
+                            nxt_env[term.id] = lam_sig
+                        step_advanced[step_idx] = True
+                        step_passed_format[step_idx] = True
+                        step_passed_config[step_idx] = True
+                        seq += 1
+                        heapq.heappush(
+                            pq,
+                            (
+                                cur_t2 + body_deriv.tier2_count,
+                                cur_dropped + body_deriv.dropped_param_count,
+                                cur_prereq + body_deriv.prerequisite_count,
+                                cur_cost + body_deriv.total_cost,
+                                step_idx + 1,
+                                seq,
+                                cur_sem_nll + body_deriv.semantic_nll,
+                                cur_mdl + body_deriv.mdl_cost,
+                                nxt_env,
+                                open_res_tup,
+                                released_res_tup,
+                                dict(borrow_map),
+                                perm_tbl,
+                                ambient_tup,
+                                written_sinks_tup,
+                                steps_tup + (lam_step,),
+                            ),
+                        )
                 continue
 
             if term.kind == "expr":
@@ -3146,6 +3426,7 @@ class CategoricalPlanner:
                         open_res_tup,
                         released_res_tup,
                         nxt_borrow_map,
+                        perm_tbl.copy(),
                         ambient_tup,
                         written_sinks_tup,
                         steps_tup + (expr_step,),
@@ -3185,7 +3466,7 @@ class CategoricalPlanner:
                             raw_cp = list(self.choice_scorer_fn(term.intent, list(cand_ids)))
                         if len(raw_cp) == len(cands):
                             choice_probs = [float(x) for x in raw_cp]
-                    except Exception:
+                    except (ValueError, TypeError, RuntimeError):
                         pass
                     choice_cache[ckey] = choice_probs
 
@@ -3371,7 +3652,15 @@ class CategoricalPlanner:
                                     if h_res_e.ok:
                                         synthesized_holes[hs_str] = eff_backend_h.render_lambda(b_vars, h_res_e.expr)
                                         continue
-                                syn_exp = synthesize_typed_hole(
+                                syn_exp = _synth_hole_cached(
+                                    (
+                                        term.id,
+                                        cm.morphism_id,
+                                        hs_str,
+                                        tuple(b_vars),
+                                        str(exp_inst.return_carrier),
+                                        tuple(sorted(env_carriers_exp.items())),
+                                    ),
                                     {
                                         "bound_vars": b_vars,
                                         "expected_carrier": exp_inst.return_carrier,
@@ -3379,10 +3668,7 @@ class CategoricalPlanner:
                                     },
                                     env_carriers_exp,
                                     raw_prompt or term.intent,
-                                    lattice=self.lattice,
-                                    generate_fn=self.hole_generate_fn,
-                                    choice_scorer_fn=self.choice_scorer_fn,
-                                    backend=eff_backend_h,
+                                    eff_backend_h,
                                 )
                                 if syn_exp is None or not syn_exp.ok:
                                     hole_failed = True
@@ -3410,14 +3696,19 @@ class CategoricalPlanner:
                             if h_res.ok:
                                 synthesized_holes[hs_str] = h_res.expr
                                 continue
-                        syn_res = synthesize_typed_hole(
+                        syn_res = _synth_hole_cached(
+                            (
+                                term.id,
+                                cm.morphism_id,
+                                hs_str,
+                                tuple(str(bv).strip() for bv in (hs_spec.get("bound_vars") or ()) if str(bv).strip()),
+                                str(hs_spec.get("expected_carrier") or ""),
+                                tuple(sorted(env_carriers_h.items())),
+                            ),
                             hs_spec,
                             env_carriers_h,
                             raw_prompt or term.intent,
-                            lattice=self.lattice,
-                            generate_fn=self.hole_generate_fn,
-                            choice_scorer_fn=self.choice_scorer_fn,
-                            backend=eff_backend_h,
+                            eff_backend_h,
                         )
                         if syn_res is None or not syn_res.ok:
                             hole_failed = True
@@ -3698,9 +3989,12 @@ class CategoricalPlanner:
                     out_sig = ObjectSignature(carrier="void", module=mod)
 
                 nxt_open = list(open_res_tup)
+                nxt_perm = perm_tbl.copy()
                 for pa_var in prereq_acquired:
                     if pa_var not in nxt_open:
                         nxt_open.append(pa_var)
+                    if pa_var not in nxt_perm._perms:
+                        nxt_perm = nxt_perm.acquire(pa_var)
                 nxt_released = list(released_res_tup)
                 step_borrow_owners: Set[str] = set()
                 released_in_step: Set[str] = set()
@@ -3755,10 +4049,29 @@ class CategoricalPlanner:
                                 if rv not in nxt_released:
                                     nxt_released.append(rv)
                                 nxt_borrow_map.pop(rv, None)
+                                if rv in nxt_perm._children:
+                                    nxt_perm = nxt_perm.join_shared(rv)
+                                elif rv in nxt_perm._perms:
+                                    rel_c = nxt_perm.release(rv)
+                                    if rel_c is not None:
+                                        nxt_perm = rel_c
                                 step_prereqs += 1
                                 prereq_cost_sum += round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6)
+                    if linear_err is None and released_in_step:
+                        for rel_v in sorted(released_in_step):
+                            if rel_v in nxt_perm._children:
+                                nxt_perm = nxt_perm.join_shared(rel_v)
+                            elif rel_v in nxt_perm._perms:
+                                if not nxt_perm.can_release(rel_v):
+                                    linear_err = f"{term.id}:{cm.morphism_id}:release_blocked_by_active_borrow({rel_v})"
+                                    break
+                                rel_p = nxt_perm.release(rel_v)
+                                if rel_p is None:
+                                    linear_err = f"{term.id}:{cm.morphism_id}:release_blocked_by_active_borrow({rel_v})"
+                                    break
+                                nxt_perm = rel_p
                     if linear_err is None:
-                        # Boyland fractional permissions (q in (0, 1]) check for exclusive mutable borrows
+                        # Boyland fractional permissions (q in (0, 1]) check for exclusive mutable & shared borrows
                         mut_borrowed_owners: Set[str] = set()
                         shared_or_rel_owners: Set[str] = set()
                         for ip_name, wired_v in final_wiring.items():
@@ -3774,12 +4087,7 @@ class CategoricalPlanner:
                                     if own_v in mut_borrowed_owners or own_v in shared_or_rel_owners or own_v in released_in_step:
                                         linear_err = f"{term.id}:{cm.morphism_id}:aliasing_exclusive_borrow_conflict({own_v})"
                                         break
-                                    # Active shared child borrow holds fractional share < 1
-                                    has_active_child = any(
-                                        (ch_v in nxt_open and ch_v != own_v and own_v in ch_owns)
-                                        for ch_v, ch_owns in nxt_borrow_map.items()
-                                    )
-                                    if has_active_child:
+                                    if own_v in nxt_perm._perms and not nxt_perm.can_mut_borrow(own_v):
                                         linear_err = f"{term.id}:{cm.morphism_id}:exclusive_borrow_blocked_by_shared_ref({own_v})"
                                         break
                                     mut_borrowed_owners.add(own_v)
@@ -3792,16 +4100,18 @@ class CategoricalPlanner:
                                 if wired_v in released_in_step or (owners_here & released_in_step):
                                     linear_err = f"{term.id}:{cm.morphism_id}:aliasing_release_and_borrow({wired_v})"
                                     break
+                                for own_v in owners_here:
+                                    if own_v in nxt_perm._perms and not nxt_perm.can_read_borrow(own_v):
+                                        linear_err = f"{term.id}:{cm.morphism_id}:borrow_without_permission({own_v})"
+                                        break
+                                if linear_err is not None:
+                                    break
                                 shared_or_rel_owners.update(owners_here)
                                 step_borrow_owners.update(owners_here)
                             elif ip_sig.resource_mode == "value" and released_in_step:
                                 if wired_v in released_in_step or (owners_here & released_in_step):
                                     linear_err = f"{term.id}:{cm.morphism_id}:aliasing_release_and_use({wired_v})"
                                     break
-                        # Keep FractionalPermissionTable referenced for state invariant checks
-                        _perm_tbl = FractionalPermissionTable()
-                        for ov_p in nxt_open:
-                            _perm_tbl = _perm_tbl.acquire(ov_p)
                 if linear_err is not None:
                     uncomposable_notes.append(linear_err)
                     continue
@@ -3822,7 +4132,8 @@ class CategoricalPlanner:
                     ae_mode = str(get_attr(ae, "mode", "") or "").strip().lower()
                     if ae_mode == "acquire":
                         if cap in nxt_ambient:
-                            if source_mode == "formal_syntax":
+                            ae_idempotent = bool(get_attr(ae, "idempotent", False))
+                            if source_mode == "formal_syntax" or not ae_idempotent:
                                 amb_err = f"{term.id}:{cm.morphism_id}:ambient_already_acquired({cap})"
                                 break
                             any_acq_already = True
@@ -3880,80 +4191,34 @@ class CategoricalPlanner:
                     for ok_str, ov_name in step_output_vars.items()
                     if cod_sigs_by_slot[ok_str].resource_mode == "acquire"
                 ]
-                dup_acquire_prev: Optional[DerivationStep] = None
-                if step_acquired and source_mode != "formal_syntax":
-                    def _canonical_slot_param_map(t_obj: Optional[IntentTerm], m_obj: Any) -> Dict[str, Any]:
-                        out_pm: Dict[str, Any] = {}
-                        raw_m_dom = get_attr(m_obj, "domain", {}) or {}
-                        if isinstance(raw_m_dom, dict) and raw_m_dom:
-                            aligned_m = (
-                                align_term_params_to_domain(t_obj.params, raw_m_dom)
-                                if (t_obj is not None and t_obj.params)
-                                else {}
+                for ok_str, ov_name in step_output_vars.items():
+                    ov_sig = cod_sigs_by_slot[ok_str]
+                    nxt_env[ov_name] = ov_sig
+                    if ov_sig.resource_mode == "acquire":
+                        if ov_name not in nxt_open:
+                            nxt_open.append(ov_name)
+                        if step_borrow_owners:
+                            nxt_borrow_map[ov_name] = tuple(sorted(step_borrow_owners))
+                            primary_owner = next(
+                                (o for o in sorted(step_borrow_owners) if o in nxt_perm._perms),
+                                None,
                             )
-                            for sk, sv in raw_m_dom.items():
-                                sk_s = str(sk)
-                                if derive_value_class(sv) == "data":
-                                    continue
-                                raw_v = None
-                                if sk_s in aligned_m and t_obj is not None:
-                                    pv = t_obj.params.get(aligned_m[sk_s])
-                                    raw_v = getattr(pv, "value", pv)
-                                elif t_obj is not None and t_obj.params and sk_s in t_obj.params:
-                                    pv = t_obj.params[sk_s]
-                                    raw_v = getattr(pv, "value", pv)
-                                if raw_v is None:
-                                    raw_v = get_attr(sv, "default_value", None)
-                                if raw_v is None:
-                                    continue
-                                try:
-                                    c_val = coerce_literal_for_slot(
-                                        raw_v,
-                                        sv,
-                                        unit_algebra=self.unit_algebra,
-                                        lattice=self.lattice,
-                                    )
-                                except Exception:
-                                    c_val = raw_v
-                                out_pm[sk_s] = c_val
-                        return out_pm
-
-                    cur_p_map = _canonical_slot_param_map(term, morphism)
-                    for prev_st in steps_tup:
-                        if (
-                            not prev_st.is_coercion
-                            and not prev_st.is_prerequisite
-                            and prev_st.morphism_id == cm.morphism_id
-                            and prev_st.domain_wiring == final_wiring
-                            and prev_st.output_var in open_res_tup
-                        ):
-                            prev_term_obj = t_by_id_block.get(prev_st.intent_term_id or "")
-                            prev_p_map = _canonical_slot_param_map(prev_term_obj, prev_st.morphism)
-                            shared_pk = set(prev_p_map.keys()) & set(cur_p_map.keys())
-                            if all(prev_p_map[k] == cur_p_map[k] for k in shared_pk):
-                                dup_acquire_prev = prev_st
-                                break
-                if dup_acquire_prev is not None:
-                    skip_main_void_acquire = True
-                else:
-                    for ok_str, ov_name in step_output_vars.items():
-                        ov_sig = cod_sigs_by_slot[ok_str]
-                        nxt_env[ov_name] = ov_sig
-                        if ov_sig.resource_mode == "acquire":
-                            if ov_name not in nxt_open:
-                                nxt_open.append(ov_name)
-                            if step_borrow_owners:
-                                nxt_borrow_map[ov_name] = tuple(sorted(step_borrow_owners))
+                            if primary_owner is not None:
+                                split_p = nxt_perm.split_shared(primary_owner, ov_name)
+                                nxt_perm = split_p if split_p is not None else nxt_perm.acquire(ov_name)
                             else:
-                                nxt_borrow_map.pop(ov_name, None)
-                        elif ov_sig.resource_mode == "borrow":
-                            owners = sorted(step_borrow_owners | set(step_acquired))
-                            if owners:
-                                nxt_borrow_map[ov_name] = tuple(owners)
+                                nxt_perm = nxt_perm.acquire(ov_name)
                         else:
                             nxt_borrow_map.pop(ov_name, None)
-                    if not cod_sigs_by_slot:
-                        nxt_env[out_var] = out_sig
+                            nxt_perm = nxt_perm.acquire(ov_name)
+                    elif ov_sig.resource_mode == "borrow":
+                        owners = sorted(step_borrow_owners | set(step_acquired))
+                        if owners:
+                            nxt_borrow_map[ov_name] = tuple(owners)
+                    else:
+                        nxt_borrow_map.pop(ov_name, None)
+                if not cod_sigs_by_slot:
+                    nxt_env[out_var] = out_sig
 
                 _apply_in_place_updates(
                     morphism,
@@ -4069,6 +4334,7 @@ class CategoricalPlanner:
                         "nxt_open": tuple(nxt_open),
                         "nxt_released": tuple(nxt_released),
                         "nxt_borrow_map": nxt_borrow_map,
+                        "nxt_perm_tbl": nxt_perm,
                         "nxt_ambient_tup": nxt_ambient_tup,
                         "nxt_written_sinks": tuple(nxt_written_sinks),
                         "nxt_steps": tuple(nxt_steps),
@@ -4131,6 +4397,7 @@ class CategoricalPlanner:
                             eff_tr["nxt_open"],
                             eff_tr["nxt_released"],
                             eff_tr["nxt_borrow_map"],
+                            eff_tr["nxt_perm_tbl"],
                             eff_tr["nxt_ambient_tup"],
                             eff_tr["nxt_written_sinks"],
                             eff_tr["nxt_steps"],
@@ -4350,20 +4617,9 @@ class CategoricalPlanner:
         margin = (cand_probs[0] - cand_probs[1]) if k_derivs >= 2 else 1.0
 
         calibrated: Tuple[CandidateDerivation, ...] = tuple(
-            CandidateDerivation(
-                steps=p.steps,
-                total_cost=p.total_cost,
+            replace(
+                p,
                 posterior_prob=round(probs[idx], 6),
-                unused_context_count=p.unused_context_count,
-                open_resources=p.open_resources,
-                exit_released_resources=p.exit_released_resources,
-                exit_borrow_owners=p.exit_borrow_owners,
-                exit_ambient_tokens=p.exit_ambient_tokens,
-                tier2_count=p.tier2_count,
-                prerequisite_count=p.prerequisite_count,
-                dropped_param_count=p.dropped_param_count,
-                semantic_nll=p.semantic_nll,
-                mdl_cost=p.mdl_cost,
                 h0_posterior_prob=round(p_h0, 6),
             )
             for idx, p in enumerate(non_equiv)
@@ -4414,13 +4670,27 @@ class CategoricalPlanner:
         self,
         program: ProgramTerm,
         candidates_by_term: Dict[str, List[CandidateMatch]],
-        max_derivations: int = 8,
-        max_expansions: int = 400,
+        max_derivations: Optional[int] = None,
+        max_expansions: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         h0_thresholds: Optional[Dict[str, float]] = None,
         initial_env: Optional[Dict[str, ObjectSignature]] = None,
+        allowed_effect_rows: Optional[Iterable[str]] = None,
     ) -> DerivationResult:
+        if max_derivations is None or max_expansions is None:
+            budget_mode = str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower()
+            if budget_mode == "auto":
+                dyn_beam, dyn_exp = compute_beam_budget(
+                    candidates_by_term,
+                    universe_size=self._universe_size,
+                )
+            else:
+                dyn_beam, dyn_exp = 8, 400
+            if max_derivations is None:
+                max_derivations = dyn_beam
+            if max_expansions is None:
+                max_expansions = dyn_exp
         dag_errs = program.validate_dag()
         if dag_errs:
             return DerivationResult(
@@ -4454,7 +4724,7 @@ class CategoricalPlanner:
             fp_s = str(fp).strip()
             if fp_s and fp_s not in seeded_env:
                 if fp_s in (program.function_defaults or {}) and program.function_defaults[fp_s] is not None:
-                    def_car = _python_value_carrier(program.function_defaults[fp_s])
+                    def_car = _literal_value_carrier(program.function_defaults[fp_s])
                 else:
                     def_car = "any"
                 proto = self.carrier_prototypes.get(parse_carrier(def_car).head)
@@ -4483,7 +4753,7 @@ class CategoricalPlanner:
             for rv in (getattr(program, "return_vars", None) or ())
             if str(rv).strip()
         )
-        return self._plan_block(
+        d_res = self._plan_block(
             program.terms,
             program.source_mode,
             candidates_by_term,
@@ -4506,6 +4776,93 @@ class CategoricalPlanner:
             return_vars=ret_vars_tup,
             is_function_body=bool(program.function_name),
             relevant_context_vars=tuple(seeded_env.keys()),
+        )
+        if not d_res.ok or not d_res.candidates:
+            return d_res
+
+        def _collect_steps_effect_rows(steps: Sequence[DerivationStep]) -> Tuple[str, ...]:
+            acc: List[str] = []
+            for st in steps:
+                m_obj = st.morphism
+                if m_obj is not None:
+                    er_raw = get_attr(m_obj, "effect_rows", None)
+                    if er_raw:
+                        acc.extend(EffectRowAlgebra.normalize(er_raw))
+                    mut_t = str(get_attr(m_obj, "mutation_type", "pure") or "pure").strip().lower()
+                    if mut_t and mut_t not in ("pure", "immutable", "combinator"):
+                        eff_g = (getattr(self.lattice, "effect_grades", None) or {}).get(mut_t)
+                        if eff_g is not None:
+                            acc.extend(EffectRowAlgebra.from_legacy_grade(eff_g))
+                if st.body_steps:
+                    acc.extend(_collect_steps_effect_rows(st.body_steps))
+                if st.else_steps:
+                    acc.extend(_collect_steps_effect_rows(st.else_steps))
+            return EffectRowAlgebra.compose(acc)
+
+        def _collect_step_morphisms(steps: Sequence[DerivationStep]) -> List[Any]:
+            out_m: List[Any] = []
+            for st in steps:
+                if st.morphism is not None:
+                    out_m.append(st.morphism)
+                if st.body_steps:
+                    out_m.extend(_collect_step_morphisms(st.body_steps))
+                if st.else_steps:
+                    out_m.extend(_collect_step_morphisms(st.else_steps))
+            return out_m
+
+        def _compute_max_order(steps: Sequence[DerivationStep]) -> int:
+            best = 0
+            for st in steps:
+                if st.codomain_sig is not None and getattr(st.codomain_sig, "carrier", None):
+                    best = max(best, exponential_order(st.codomain_sig.carrier))
+                if st.morphism is not None:
+                    for side in ("domain", "codomain"):
+                        s_map = get_attr(st.morphism, side, None) or {}
+                        if isinstance(s_map, dict):
+                            for sl in s_map.values():
+                                c_str = str(get_attr(sl, "carrier", "") or "")
+                                if c_str:
+                                    best = max(best, exponential_order(c_str))
+                if st.kind == "lambda":
+                    best = max(best, 1)
+                if st.body_steps:
+                    best = max(best, _compute_max_order(st.body_steps))
+                if st.else_steps:
+                    best = max(best, _compute_max_order(st.else_steps))
+            return best
+
+        enriched: List[CandidateDerivation] = []
+        eff_rejected_reasons: List[str] = []
+        eff_allowed_norm = (
+            EffectRowAlgebra.normalize(allowed_effect_rows) if allowed_effect_rows is not None else None
+        )
+        for cand in d_res.candidates:
+            c_rows = _collect_steps_effect_rows(cand.steps)
+            c_morphs = _collect_step_morphisms(cand.steps)
+            c_axes = (
+                self.lattice.active_axis_names(c_morphs)
+                if self.lattice is not None and hasattr(self.lattice, "active_axis_names")
+                else ()
+            )
+            c_max_ord = _compute_max_order(cand.steps)
+            if eff_allowed_norm is not None and not EffectRowAlgebra.entails_allowed(c_rows, eff_allowed_norm):
+                disallowed = sorted(set(c_rows) - set(eff_allowed_norm))
+                eff_rejected_reasons.append(f"effect_rows {disallowed} exceed allowed {list(eff_allowed_norm)}")
+                continue
+            enriched.append(replace(cand, effect_rows=c_rows, active_axes=c_axes, max_order=c_max_ord))
+
+        if not enriched:
+            return DerivationResult(
+                ok=False,
+                chosen_derivation=None,
+                candidates=(),
+                refusal_kind="EFFECT_ROW_VIOLATION",
+                reason=eff_rejected_reasons[0] if eff_rejected_reasons else "Effect row policy violated",
+            )
+        return replace(
+            d_res,
+            chosen_derivation=enriched[0],
+            candidates=tuple(enriched),
         )
 
 

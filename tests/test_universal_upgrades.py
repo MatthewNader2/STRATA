@@ -303,6 +303,8 @@ def test_contract_test_manifests_detects_bad_kw_and_arity():
         "morphism_id": "STD_ROUND",
         "module_name": "python_core",
         "dependencies": ["import math"],
+        "domain": {"x": {"carrier": "float"}},
+        "codomain": {"out": {"carrier": "int"}},
         "code_template": "{out} = math.floor({x})",
     }
     assert check_morphism_signature(good)["status"] == "PASS"
@@ -311,6 +313,8 @@ def test_contract_test_manifests_detects_bad_kw_and_arity():
         "morphism_id": "STD_BAD_KW",
         "module_name": "python_core",
         "dependencies": ["import math"],
+        "domain": {"a": {"carrier": "float"}, "b": {"carrier": "float"}},
+        "codomain": {"out": {"carrier": "bool"}},
         "code_template": "{out} = math.isclose({a}, {b}, nonexistent_flag=True)",
     }
     assert check_morphism_signature(bad_kw)["status"] == "FAIL_UNKNOWN_KW"
@@ -319,6 +323,8 @@ def test_contract_test_manifests_detects_bad_kw_and_arity():
         "morphism_id": "STD_BAD_ARITY",
         "module_name": "python_core",
         "dependencies": ["import math"],
+        "domain": {"a": {"carrier": "float"}, "b": {"carrier": "float"}, "c": {"carrier": "float"}},
+        "codomain": {"out": {"carrier": "int"}},
         "code_template": "{out} = math.floor({a}, {b}, {c})",
     }
     assert check_morphism_signature(bad_arity)["status"] == "FAIL_ARITY"

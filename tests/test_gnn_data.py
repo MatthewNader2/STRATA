@@ -13,8 +13,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import HELD_OUT, generate_dataset, write_jsonl
-from src.gnn.graph_builder import build_bipartite, graph_stats, load_lattice
+from experiments.gnn.dataset import HELD_OUT, generate_dataset, write_jsonl
+from experiments.gnn.graph_builder import build_bipartite, graph_stats, load_lattice
 
 
 class TestGnnDataPipeline(unittest.TestCase):

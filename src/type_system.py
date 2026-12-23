@@ -13,6 +13,7 @@ Implements the formal graded slot type algebra T = <carrier, properties, (typest
 """
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from fractions import Fraction
@@ -20,12 +21,14 @@ from functools import lru_cache
 import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+import unicodedata
 
 try:
     from .schema import (
         TOP_CARRIERS,
         UNIVERSAL_BOTTOM_SYMBOLS,
         VOID_CARRIERS,
+        AxisAlgebraSpec,
         EffectGrade,
         PropertyLawSpec,
         get_attr,
@@ -37,6 +40,7 @@ except (ImportError, ValueError):
         TOP_CARRIERS,
         UNIVERSAL_BOTTOM_SYMBOLS,
         VOID_CARRIERS,
+        AxisAlgebraSpec,
         EffectGrade,
         PropertyLawSpec,
         get_attr,
@@ -356,6 +360,7 @@ class CarrierLattice:
         precomputed_type_lubs: Optional[Dict[Tuple[str, str], str]] = None,
         type_aliases: Optional[Dict[str, str]] = None,
         property_schema: Optional[Dict[str, Any]] = None,
+        axis_schema: Optional[Dict[str, Any]] = None,
         effect_grades: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.property_schema: Dict[str, PropertyLawSpec] = {}
@@ -367,6 +372,15 @@ class CarrierLattice:
                 self.property_schema[k_l] = pspec
             elif isinstance(pspec, dict):
                 self.property_schema[k_l] = PropertyLawSpec(**pspec)
+        self.axis_schema: Dict[str, AxisAlgebraSpec] = {}
+        for ak, aspec in (axis_schema or {}).items():
+            k_l = str(ak or "").strip().lower()
+            if not k_l:
+                continue
+            if isinstance(aspec, AxisAlgebraSpec):
+                self.axis_schema[k_l] = aspec
+            elif isinstance(aspec, dict):
+                self.axis_schema[k_l] = AxisAlgebraSpec(**aspec)
         self.effect_grades: Dict[str, EffectGrade] = {}
         for ek, ev in (effect_grades or {}).items():
             ek_l = str(ek or "").strip().lower()
@@ -465,6 +479,14 @@ class CarrierLattice:
         if vv:
             return vv
         return "="
+
+    def active_axis_names(self, morphisms: Optional[Iterable[Any]] = None) -> Tuple[str, ...]:
+        """Return sorted extra fibered axis names active in this lattice and optional morphisms."""
+        return AxisAlgebra.active_axis_names(morphisms=morphisms, axis_schema=self.axis_schema)
+
+    def active_axis_count(self, morphisms: Optional[Iterable[Any]] = None) -> int:
+        """Return dynamic total axis dimensionality: 5 core axes + len(active extra axes)."""
+        return 5 + len(self.active_axis_names(morphisms=morphisms))
 
     def resolve_path_formats(self, path_str: str) -> List[Any]:
         """Resolve matching Format Ontology entries from a file path or URI extension."""
@@ -595,8 +617,28 @@ class CarrierLattice:
         sub_ct: CarrierType,
         lo_bounds: Dict[str, CarrierType],
         hi_bounds: Dict[str, CarrierType],
+        _visited: Optional[Set[Tuple[str, str]]] = None,
     ) -> bool:
-        if sub_ct.is_var or sub_ct.head in UNIVERSAL_BOTTOM_SYMBOLS:
+        if sub_ct.head in UNIVERSAL_BOTTOM_SYMBOLS:
+            return True
+        if sub_ct.is_var:
+            if sub_ct.head == var_head:
+                return True
+            vis = _visited if _visited is not None else set()
+            edge = ("lo", f"{var_head}:{sub_ct.head}")
+            if edge in vis:
+                return True
+            vis.add(edge)
+            # Propagate transitive var-to-var constraint: sub_ct <: var_head
+            if sub_ct.head in lo_bounds:
+                if not self._bind_var_lower(var_head, lo_bounds[sub_ct.head], lo_bounds, hi_bounds, vis):
+                    return False
+            elif sub_ct.bound is not None and var_head in hi_bounds:
+                if not self._is_carrier_subtype(sub_ct.bound, hi_bounds[var_head]):
+                    return False
+            if var_head in hi_bounds:
+                if not self._bind_var_upper(sub_ct.head, hi_bounds[var_head], lo_bounds, hi_bounds, vis):
+                    return False
             return True
         if var_head in lo_bounds:
             prev = lo_bounds[var_head]
@@ -619,8 +661,28 @@ class CarrierLattice:
         sup_ct: CarrierType,
         lo_bounds: Dict[str, CarrierType],
         hi_bounds: Dict[str, CarrierType],
+        _visited: Optional[Set[Tuple[str, str]]] = None,
     ) -> bool:
-        if sup_ct.is_var or sup_ct.head in self.top_types:
+        if sup_ct.head in self.top_types:
+            return True
+        if sup_ct.is_var:
+            if sup_ct.head == var_head:
+                return True
+            vis = _visited if _visited is not None else set()
+            edge = ("hi", f"{var_head}:{sup_ct.head}")
+            if edge in vis:
+                return True
+            vis.add(edge)
+            # Propagate transitive var-to-var constraint: var_head <: sup_ct
+            if sup_ct.head in hi_bounds:
+                if not self._bind_var_upper(var_head, hi_bounds[sup_ct.head], lo_bounds, hi_bounds, vis):
+                    return False
+            elif sup_ct.bound is not None and var_head in lo_bounds:
+                if not self._is_carrier_subtype(lo_bounds[var_head], sup_ct.bound):
+                    return False
+            if var_head in lo_bounds:
+                if not self._bind_var_lower(sup_ct.head, lo_bounds[var_head], lo_bounds, hi_bounds, vis):
+                    return False
             return True
         if var_head in hi_bounds:
             prev = hi_bounds[var_head]
@@ -743,6 +805,39 @@ class CarrierLattice:
         if s.head == "optional" and len(s.args) == 1:
             return self._is_head_subtype("optional", p.head) and not p.args
 
+        # Universal k-th order CCC exponential subtyping:
+        # (A1..Am -> B) <: (A1'..Am' -> B') iff forall i, Ai' <: Ai and B <: B'.
+        p_exp = parse_exponential_carrier(format_carrier(p))
+        if p_exp is not None:
+            s_exp = parse_exponential_carrier(format_carrier(s))
+            if s_exp is None:
+                if p_exp.is_variadic and p_exp.return_carrier.strip().lower() in self.top_types:
+                    return self._is_head_subtype(s.head, "callable")
+                return False
+            lo_c = dict(lo_bounds) if lo_bounds is not None else None
+            hi_c = dict(hi_bounds) if hi_bounds is not None else None
+            if p_exp.is_variadic:
+                pass
+            elif s_exp.is_variadic:
+                return False
+            else:
+                if len(s_exp.param_carriers) != len(p_exp.param_carriers):
+                    return False
+                for sa_raw, pa_raw in zip(s_exp.param_carriers, p_exp.param_carriers):
+                    if not self._is_carrier_subtype(parse_carrier(pa_raw), parse_carrier(sa_raw), lo_c, hi_c):
+                        return False
+            if not self._is_carrier_subtype(
+                parse_carrier(s_exp.return_carrier),
+                parse_carrier(p_exp.return_carrier),
+                lo_c,
+                hi_c,
+            ):
+                return False
+            if lo_bounds is not None and hi_bounds is not None and lo_c is not None and hi_c is not None:
+                lo_bounds.update(lo_c)
+                hi_bounds.update(hi_c)
+            return True
+
         if p.head == "callable":
             if s.head != "callable":
                 return self._is_head_subtype(s.head, "callable") if not p.args else False
@@ -767,7 +862,13 @@ class CarrierLattice:
                 p_params, p_ret = p.args
                 lo_c = dict(lo_bounds) if lo_bounds is not None else None
                 hi_c = dict(hi_bounds) if hi_bounds is not None else None
-                if not s_params.is_ellipsis and not p_params.is_ellipsis:
+                if p_params.is_ellipsis:
+                    # Consumer accepts any parameter signature; check return covariance only.
+                    pass
+                elif s_params.is_ellipsis:
+                    # Producer has unspecified parameters; cannot safely satisfy a concrete param contract.
+                    return False
+                else:
                     if not (s_params.is_arg_list and p_params.is_arg_list and len(s_params.args) == len(p_params.args)):
                         return False
                     # Contravariant on parameter types
@@ -1817,36 +1918,67 @@ class RefinementAlgebra:
             return True
 
         norm_bounds = {str(k).strip().lower(): v for k, v in bound_values.items()}
+        undecided_msg: Optional[str] = None
         for slot_k, invs in slot_invariants.items():
             if not invs:
                 continue
             sk_l = str(slot_k).strip().lower()
             if sk_l not in norm_bounds:
                 continue
+            alg = RefinementAlgebra.from_invariants(invs)
+            if not alg.relational_predicates:
+                continue
             lhs = _to_frac(norm_bounds[sk_l])
             if lhs is None:
+                if undecided_msg is None:
+                    undecided_msg = (
+                        f"slot '{slot_k}' value {norm_bounds[sk_l]!r} is non-numeric; "
+                        f"cannot decide relational invariant(s)"
+                    )
                 continue
-            alg = RefinementAlgebra.from_invariants(invs)
             for rel in alg.relational_predicates:
                 parts = rel.split(":")
                 if len(parts) < 2:
+                    if undecided_msg is None:
+                        undecided_msg = f"malformed relational invariant '{rel}' on slot '{slot_k}'"
                     continue
                 op = parts[0]
-                other_k = parts[1].lstrip("@").strip().lower()
+                other_raw = parts[1].lstrip("@")
+                other_k = other_raw.strip().lower()
                 if other_k not in norm_bounds:
+                    if undecided_msg is None:
+                        undecided_msg = (
+                            f"slot '{slot_k}' relational invariant '{rel}' undecided because "
+                            f"'{other_raw}' is unbound"
+                        )
                     continue
                 rhs = _to_frac(norm_bounds[other_k])
                 if rhs is None:
+                    if undecided_msg is None:
+                        undecided_msg = (
+                            f"slot '{slot_k}' relational invariant '{rel}' undecided because "
+                            f"'{other_raw}' ({norm_bounds[other_k]!r}) is non-numeric"
+                        )
                     continue
                 if "_" not in op:
                     if not _cmp(op, lhs, rhs):
-                        return REFINEMENT_UNSAT, f"slot '{slot_k}' ({lhs}) violates relational invariant '{rel}' vs '{parts[1].lstrip('@')}' ({rhs})"
+                        return REFINEMENT_UNSAT, f"slot '{slot_k}' ({lhs}) violates relational invariant '{rel}' vs '{other_raw}' ({rhs})"
                 elif len(parts) == 3:
                     comb_kind, cmp_op = op.split("_", 1)
-                    target_q = Fraction(parts[2])
+                    try:
+                        target_q = Fraction(parts[2])
+                    except Exception:
+                        if undecided_msg is None:
+                            undecided_msg = f"malformed relational target in '{rel}' on slot '{slot_k}'"
+                        continue
                     val_expr = (lhs + rhs) if comb_kind == "sum" else (lhs * rhs)
                     if not _cmp(cmp_op, val_expr, target_q):
-                        return REFINEMENT_UNSAT, f"slots '{slot_k}' ({lhs}) & '{parts[1].lstrip('@')}' ({rhs}) violate '{rel}'"
+                        return REFINEMENT_UNSAT, f"slots '{slot_k}' ({lhs}) & '{other_raw}' ({rhs}) violate '{rel}'"
+                else:
+                    if undecided_msg is None:
+                        undecided_msg = f"malformed relational invariant '{rel}' on slot '{slot_k}'"
+        if undecided_msg is not None:
+            return REFINEMENT_UNDECIDED, undecided_msg
         return REFINEMENT_SAT, None
 
     def join(self, other: "RefinementAlgebra") -> "RefinementAlgebra":
@@ -2115,35 +2247,78 @@ class UnitAlgebra:
 
 
 class TemporalAlgebra:
-    """Domain-agnostic calendar date normalization and grounding verifier via stdlib datetime."""
+    """Domain-agnostic, locale-independent calendar date normalization and grounding verifier."""
 
-    _DATE_FORMATS: Tuple[str, ...] = (
-        "%Y-%m-%d",
-        "%Y/%m/%d",
-        "%m/%d/%Y",
-        "%d/%m/%Y",
-        "%m-%d-%Y",
-        "%d-%m-%Y",
-        "%B %d %Y",
-        "%b %d %Y",
-        "%d %B %Y",
-        "%d %b %Y",
-        "%B %d, %Y",
-        "%b %d, %Y",
-        "%Y %B %d",
-        "%Y %b %d",
-    )
+    _ENGLISH_MONTHS: Dict[str, int] = {
+        "jan": 1, "january": 1,
+        "feb": 2, "february": 2,
+        "mar": 3, "march": 3,
+        "apr": 4, "april": 4,
+        "may": 5,
+        "jun": 6, "june": 6,
+        "jul": 7, "july": 7,
+        "aug": 8, "august": 8,
+        "sep": 9, "sept": 9, "september": 9,
+        "oct": 10, "october": 10,
+        "nov": 11, "november": 11,
+        "dec": 12, "december": 12,
+    }
+    _CJK_DATE_RE = re.compile(r"(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?")
+    _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?\b")
+    _NUM_DATE_RE = re.compile(r"^(\d{1,4})([-/.])(\d{1,2})\2(\d{1,4})$")
+    _ORDINAL_SYMBOLS: Set[str] = {"º", "ª"}
+    _MONTH_TABLE_CACHE: Optional[Dict[str, int]] = None
+
+    @classmethod
+    def _month_lookup(cls) -> Dict[str, int]:
+        if cls._MONTH_TABLE_CACHE is not None:
+            return cls._MONTH_TABLE_CACHE
+        table = dict(cls._ENGLISH_MONTHS)
+        try:
+            for idx in range(1, 13):
+                for raw_nm in (calendar.month_name[idx], calendar.month_abbr[idx]):
+                    norm_nm = unicodedata.normalize("NFKC", str(raw_nm or "")).strip(".").casefold()
+                    if norm_nm:
+                        table.setdefault(norm_nm, idx)
+        except Exception:
+            pass
+        cls._MONTH_TABLE_CACHE = table
+        return table
+
+    @classmethod
+    def _strip_unicode_edge_punct(cls, token: str) -> str:
+        s = unicodedata.normalize("NFKC", str(token or ""))
+        start = 0
+        end = len(s)
+        while start < end and unicodedata.category(s[start]).startswith(("P", "S")):
+            start += 1
+        while end > start and unicodedata.category(s[end - 1]).startswith(("P", "S")):
+            if s[end - 1] in cls._ORDINAL_SYMBOLS:
+                break
+            end -= 1
+        return s[start:end]
 
     @classmethod
     def _clean_ordinal_tokens(cls, text: str) -> str:
-        """Locale-agnostic strip of alphabetic ordinal suffixes attached to calendar day integers (1..31)."""
+        """Locale-agnostic strip of Unicode punctuation and ordinal suffixes on day integers (1..31)."""
+        norm = unicodedata.normalize("NFKC", str(text or ""))
         out: List[str] = []
-        for raw_tok in str(text or "").split():
-            core = raw_tok.strip(",.;:!?()[]{}")
+        for raw_tok in norm.split():
+            core = cls._strip_unicode_edge_punct(raw_tok)
+            if not core:
+                continue
             idx = 0
             while idx < len(core) and core[idx].isdigit():
                 idx += 1
-            if 1 <= idx <= 2 and idx < len(core) and core[idx:].isalpha() and 1 <= len(core[idx:]) <= 2:
+            suffix = core[idx:]
+            if (
+                1 <= idx <= 2
+                and suffix
+                and (
+                    (suffix.isalpha() and 1 <= len(suffix) <= 2)
+                    or all(ch in cls._ORDINAL_SYMBOLS for ch in suffix)
+                )
+            ):
                 day_num = int(core[:idx])
                 if 1 <= day_num <= 31:
                     out.append(core[:idx])
@@ -2152,26 +2327,89 @@ class TemporalAlgebra:
         return " ".join(out)
 
     @classmethod
-    def parse_calendar_date(cls, text: str) -> Optional[Tuple[int, int, int]]:
-        """Parse an isolated date expression into canonical `(year, month, day)`."""
-        s = cls._clean_ordinal_tokens(str(text or "").strip())
-        if not s or len(s) > 48:
+    def _safe_date_tuple(cls, year: int, month: int, day: int) -> Optional[Tuple[int, int, int]]:
+        try:
+            dt = datetime(int(year), int(month), int(day))
+            return (dt.year, dt.month, dt.day)
+        except ValueError:
             return None
-        for fmt in cls._DATE_FORMATS:
+
+    @classmethod
+    def _lookup_month(cls, tok: str) -> Optional[int]:
+        clean = cls._strip_unicode_edge_punct(tok).casefold()
+        return cls._month_lookup().get(clean)
+
+    @classmethod
+    def parse_calendar_date(cls, text: str) -> Optional[Tuple[int, int, int]]:
+        """Parse an isolated date or ISO-8601 timestamp into canonical `(year, month, day)` without locale dependency."""
+        raw = unicodedata.normalize("NFKC", str(text or "").strip())
+        if not raw or len(raw) > 48:
+            return None
+
+        # 1. CJK numeric calendar date (e.g. 2025年3月15日, 2025년 3월 15일)
+        m_cjk = cls._CJK_DATE_RE.fullmatch(raw)
+        if m_cjk is not None:
+            return cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
+
+        # 2. ISO-8601 full date or timestamp
+        iso_cand = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+        if len(iso_cand) >= 10 and iso_cand[4] == "-" and iso_cand[7] == "-":
             try:
-                dt = datetime.strptime(s, fmt)
+                dt = datetime.fromisoformat(iso_cand)
                 return (dt.year, dt.month, dt.day)
             except ValueError:
-                continue
+                pass
+
+        # 3. Numeric separator dates (YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, DD.MM.YYYY, MM/DD/YYYY, DD/MM/YYYY, ...)
+        s = cls._clean_ordinal_tokens(raw)
+        if not s:
+            return None
+        m_num = cls._NUM_DATE_RE.fullmatch(s)
+        if m_num is not None:
+            a, sep, b, c = int(m_num.group(1)), m_num.group(2), int(m_num.group(3)), int(m_num.group(4))
+            if len(m_num.group(1)) == 4:
+                return cls._safe_date_tuple(a, b, c)
+            if len(m_num.group(4)) == 4:
+                # Dot separator defaults to DD.MM.YYYY; slash/dash tries MM/DD/YYYY then DD/MM/YYYY.
+                order = ((c, b, a), (c, a, b)) if sep == "." else ((c, a, b), (c, b, a))
+                for y_v, m_v, d_v in order:
+                    parsed = cls._safe_date_tuple(y_v, m_v, d_v)
+                    if parsed is not None:
+                        return parsed
+            return None
+
+        # 4. Named-month dates using locale-independent month lookup table (no strptime %B/%b).
+        parts = s.split()
+        if len(parts) == 3:
+            p0, p1, p2 = parts[0], parts[1], parts[2]
+            m0 = cls._lookup_month(p0)
+            m1 = cls._lookup_month(p1)
+            # <Month> <D> <Y>
+            if m0 is not None and p1.isdigit() and p2.isdigit() and len(p2) == 4:
+                return cls._safe_date_tuple(int(p2), m0, int(p1))
+            # <D> <Month> <Y>
+            if p0.isdigit() and m1 is not None and p2.isdigit() and len(p2) == 4:
+                return cls._safe_date_tuple(int(p2), m1, int(p0))
+            # <Y> <Month> <D>
+            if p0.isdigit() and len(p0) == 4 and m1 is not None and p2.isdigit():
+                return cls._safe_date_tuple(int(p0), m1, int(p2))
         return None
 
     @classmethod
     def extract_prompt_dates(cls, prompt: str) -> Set[Tuple[int, int, int]]:
-        """Extract all normalized `(year, month, day)` tuples appearing across token windows in `prompt`."""
+        """Extract all normalized `(year, month, day)` tuples appearing across token windows and ISO/CJK spans."""
         dates: Set[Tuple[int, int, int]] = set()
-        raw = str(prompt or "")
+        raw = unicodedata.normalize("NFKC", str(prompt or ""))
+        for m_iso in cls._ISO_TS_RE.finditer(raw):
+            parsed = cls.parse_calendar_date(m_iso.group(0))
+            if parsed is not None:
+                dates.add(parsed)
+        for m_cjk in cls._CJK_DATE_RE.finditer(raw):
+            parsed = cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
+            if parsed is not None:
+                dates.add(parsed)
         for tok in raw.split():
-            core = tok.strip(",.;:!?()[]{}'\"")
+            core = cls._strip_unicode_edge_punct(tok)
             parsed = cls.parse_calendar_date(core)
             if parsed is not None:
                 dates.add(parsed)
@@ -2468,7 +2706,7 @@ class PropertyAlgebra:
             if not req_items:
                 return True
             if prod_val is None:
-                return True if law_spec.strict_absent is None else (not bool(law_spec.strict_absent))
+                return (not eff_strict) if law_spec.strict_absent is None else (not bool(law_spec.strict_absent))
             if isinstance(prod_val, (list, tuple, set)):
                 avail_items = {str(x) for x in prod_val}
             else:
@@ -2640,6 +2878,71 @@ class PropertyAlgebra:
                 out[ak] = int(av) - 1
         return out
 
+    @classmethod
+    def propagate_shape_operation(
+        cls,
+        op_kind: str,
+        shapes: Sequence[Any],
+        *,
+        axis: Optional[int] = None,
+        env: Optional[Dict[str, int]] = None,
+        sym_eq: Optional[Dict[str, str]] = None,
+    ) -> Tuple[bool, Optional[str], Dict[str, int]]:
+        """
+        Dispatch declarative N-D shape algebra operations ('unify', 'broadcast',
+        'contract', 'validate_axis') through ShapeAlgebra with shared symbolic env.
+        """
+        cur_env = dict(env or {})
+        cur_eq = dict(sym_eq) if sym_eq is not None else {}
+        op = str(op_kind or "").strip().lower()
+        parsed: List[ShapeType] = []
+        for raw_s in shapes:
+            st = raw_s if isinstance(raw_s, ShapeType) else ShapeAlgebra.parse(raw_s)
+            if st is None:
+                return False, None, cur_env
+            parsed.append(st)
+        if op == "unify":
+            if len(parsed) != 2:
+                return False, None, cur_env
+            ok, out_env = ShapeAlgebra.unify(parsed[0], parsed[1], env=cur_env, sym_eq=cur_eq)
+            if sym_eq is not None:
+                sym_eq.clear()
+                sym_eq.update(cur_eq)
+            return ok, (parsed[0].format() if ok else None), out_env
+        if op == "broadcast":
+            if len(parsed) != 2:
+                return False, None, cur_env
+            res, out_env = ShapeAlgebra.broadcast(parsed[0], parsed[1], env=cur_env, sym_eq=cur_eq)
+            if sym_eq is not None:
+                sym_eq.clear()
+                sym_eq.update(cur_eq)
+            return (res is not None), (res.format() if res is not None else None), out_env
+        if op == "contract":
+            if len(parsed) != 2:
+                return False, None, cur_env
+            res, out_env = ShapeAlgebra.contract(parsed[0], parsed[1], env=cur_env, sym_eq=cur_eq)
+            if sym_eq is not None:
+                sym_eq.clear()
+                sym_eq.update(cur_eq)
+            return (res is not None), (res.format() if res is not None else None), out_env
+        if op == "validate_axis":
+            if len(parsed) != 1 or axis is None:
+                return False, None, cur_env
+            ok = ShapeAlgebra.validate_axis(int(axis), parsed[0])
+            return ok, (parsed[0].format() if ok else None), cur_env
+        if op == "reduce":
+            if len(parsed) != 1:
+                return False, None, cur_env
+            red_axes = (int(axis),) if axis is not None else None
+            res = ShapeAlgebra.reduce(parsed[0], red_axes)
+            return (res is not None), (res.format() if res is not None else None), cur_env
+        if op == "permute":
+            if len(parsed) != 1:
+                return False, None, cur_env
+            res = ShapeAlgebra.permute(parsed[0], None)
+            return (res is not None), (res.format() if res is not None else None), cur_env
+        return False, None, cur_env
+
 
 @dataclass(frozen=True)
 class ExponentialType:
@@ -2649,13 +2952,52 @@ class ExponentialType:
     is_variadic: bool = False
 
 
+def _strip_outer_parens(raw: str) -> str:
+    s = str(raw or "").strip()
+    while s.startswith("(") and s.endswith(")"):
+        depth = 0
+        matched = True
+        for i, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and i < len(s) - 1:
+                    matched = False
+                    break
+        if matched and depth == 0:
+            s = s[1:-1].strip()
+        else:
+            break
+    return s
+
+
+def _find_first_top_level_arrow(s: str) -> int:
+    depth = 0
+    i = 0
+    while i < len(s) - 1:
+        ch = s[i]
+        if ch == "-" and s[i + 1] == ">":
+            if depth == 0:
+                return i
+            i += 2
+            continue
+        if ch in "([<":
+            depth += 1
+        elif ch in ")]>" and depth > 0:
+            depth -= 1
+        i += 1
+    return -1
+
+
 def parse_exponential_carrier(carrier: Any) -> Optional[ExponentialType]:
-    """Parse first-class function carriers (`Callable[[A], B]`, `Fn[A -> B]`, `A -> B`)."""
-    s = str(carrier or "").strip()
+    """Parse first-class & k-th order function carriers (`Callable[[A], B]`, `Fn[A -> B]`, `A -> B -> C`)."""
+    s = _strip_outer_parens(str(carrier or "").strip())
     if not s:
         return None
-    if s.startswith("Callable[") and s.endswith("]"):
-        inner = s[len("Callable[") : -1].strip()
+    s_low = s.lower()
+    if s_low.startswith("callable[") and s.endswith("]"):
+        inner = s[len("callable[") : -1].strip()
         if inner.startswith("["):
             depth = 0
             close_idx = -1
@@ -2679,14 +3021,19 @@ def parse_exponential_carrier(carrier: Any) -> Optional[ExponentialType]:
             ret_raw = inner[len("...,") :].strip()
             if ret_raw:
                 return ExponentialType(param_carriers=(), return_carrier=ret_raw, is_variadic=True)
-    if (s.startswith("Fn[") and s.endswith("]")) or (s.startswith("Fn(") and s.endswith(")")):
-        if s.startswith("Fn["):
+    if (s_low.startswith("fn[") and s.endswith("]")) or (s_low.startswith("fn(") and s.endswith(")")):
+        if s_low.startswith("fn["):
             inner = s[3:-1].strip()
-            if "->" in inner:
-                lhs, rhs = inner.rsplit("->", 1)
-                p_parts = tuple(p.strip() for p in _split_top_level_args(lhs) if p.strip())
-                if rhs.strip():
-                    return ExponentialType(param_carriers=p_parts, return_carrier=rhs.strip())
+            sep = _find_first_top_level_arrow(inner)
+            if sep != -1:
+                lhs = inner[:sep].strip()
+                rhs = inner[sep + 2 :].strip()
+                if lhs.startswith("(") and lhs.endswith(")") and _strip_outer_parens(lhs) != lhs:
+                    p_parts = tuple(p.strip() for p in _split_top_level_args(lhs[1:-1]) if p.strip())
+                else:
+                    p_parts = tuple(p.strip() for p in _split_top_level_args(lhs) if p.strip())
+                if rhs:
+                    return ExponentialType(param_carriers=p_parts, return_carrier=rhs)
         else:
             sep = s.rfind(")->")
             if sep == -1:
@@ -2697,21 +3044,51 @@ def parse_exponential_carrier(carrier: Any) -> Optional[ExponentialType]:
                 p_parts = tuple(p.strip() for p in _split_top_level_args(lhs) if p.strip())
                 if rhs:
                     return ExponentialType(param_carriers=p_parts, return_carrier=rhs)
-    if "->" in s and not s.startswith(("Optional[", "Union[", "list[", "tuple[", "dict[")):
-        lhs, rhs = s.rsplit("->", 1)
-        lhs_s = lhs.strip()
-        rhs_s = rhs.strip()
-        if lhs_s.startswith("(") and lhs_s.endswith(")"):
+    top_arrow = _find_first_top_level_arrow(s)
+    if top_arrow != -1:
+        lhs_s = s[:top_arrow].strip()
+        rhs_s = s[top_arrow + 2 :].strip()
+        if lhs_s.startswith("(") and lhs_s.endswith(")") and _strip_outer_parens(lhs_s) != lhs_s:
             p_parts = tuple(p.strip() for p in _split_top_level_args(lhs_s[1:-1]) if p.strip())
         else:
             p_parts = (lhs_s,) if lhs_s else ()
-        if rhs_s and all(p for p in p_parts):
+        if rhs_s and (not lhs_s or all(p for p in p_parts)):
             return ExponentialType(param_carriers=p_parts, return_carrier=rhs_s)
     return None
 
 
+def format_exponential_carrier(exp: ExponentialType) -> str:
+    """Format an `ExponentialType` canonically using right-associative arrow notation."""
+    if exp.is_variadic:
+        return f"Callable[..., {exp.return_carrier}]"
+    if len(exp.param_carriers) == 1:
+        p0 = str(exp.param_carriers[0]).strip()
+        p_str = f"({p0})" if parse_exponential_carrier(p0) is not None else p0
+        return f"{p_str} -> {exp.return_carrier}"
+    return f"({', '.join(exp.param_carriers)}) -> {exp.return_carrier}"
+
+
+def exponential_order(carrier: Any) -> int:
+    """Compute functional order k of a carrier (0=first-order value, 1=A->B, 2=(A->B)->C, ...)."""
+    exp = parse_exponential_carrier(carrier)
+    if exp is None:
+        return 0
+    param_ord = max((exponential_order(p) for p in exp.param_carriers), default=0)
+    ret_ord = exponential_order(exp.return_carrier)
+    return max(param_ord + 1, ret_ord)
+
+
+def exponential_nesting_depth(carrier: Any) -> int:
+    """Compute maximum syntactic arrow nesting depth of a carrier."""
+    exp = parse_exponential_carrier(carrier)
+    if exp is None:
+        return 0
+    param_d = max((exponential_nesting_depth(p) for p in exp.param_carriers), default=0)
+    return 1 + max(param_d, exponential_nesting_depth(exp.return_carrier))
+
+
 def instantiate_exponential(exp: ExponentialType, subst: Dict[str, str]) -> ExponentialType:
-    """Substitute type variables in an ExponentialType using concrete carrier bindings."""
+    """Recursively substitute type variables across arbitrary k-th order ExponentialTypes & generics."""
     if not subst:
         return exp
 
@@ -2719,11 +3096,16 @@ def instantiate_exponential(exp: ExponentialType, subst: Dict[str, str]) -> Expo
         c = str(car or "").strip()
         if c in subst:
             return subst[c]
-        if "[" in c and c.endswith("]"):
-            head = c[: c.find("[")]
-            inner = c[c.find("[") + 1 : -1]
-            args = [_subst_one(a) for a in _split_top_level_args(inner)]
-            return f"{head}[{', '.join(args)}]"
+        nested = parse_exponential_carrier(c)
+        if nested is not None and not (c == format_exponential_carrier(exp)):
+            return format_exponential_carrier(instantiate_exponential(nested, subst))
+        for open_ch, close_ch in (("[", "]"), ("<", ">")):
+            if open_ch in c and c.endswith(close_ch):
+                idx = c.find(open_ch)
+                head = c[:idx]
+                inner = c[idx + 1 : -1]
+                args = [_subst_one(a) for a in _split_top_level_args(inner)]
+                return f"{head}{open_ch}{', '.join(args)}{close_ch}"
         return c
 
     return ExponentialType(
@@ -2847,6 +3229,19 @@ class ShapeType:
     def rank(self) -> Optional[int]:
         return None if self.has_ellipsis else len(self.dims)
 
+    def format(self) -> str:
+        parts: List[str] = []
+        for d in self.dims:
+            if d.is_ellipsis:
+                parts.append("...")
+            elif d.value is not None:
+                parts.append(str(d.value))
+            elif d.symbol is not None:
+                parts.append(d.symbol)
+            else:
+                parts.append("?")
+        return f"Shape[{', '.join(parts)}]"
+
 
 class ShapeAlgebra:
     """Universal rank-polymorphic N-D shape unification, broadcasting, contraction, and axis validation."""
@@ -2908,33 +3303,78 @@ class ShapeAlgebra:
         return ShapeType(dims=tuple(dims_s))
 
     @classmethod
-    def _unify_dim(cls, d1: ShapeDim, d2: ShapeDim, env: Dict[str, int]) -> Tuple[bool, Optional[ShapeDim]]:
+    def _find_root(cls, sym: str, sym_eq: Dict[str, str]) -> str:
+        cur = sym
+        while cur in sym_eq and sym_eq[cur] != cur:
+            cur = sym_eq[cur]
+        return cur
+
+    @classmethod
+    def _bind_sym_value(
+        cls,
+        sym: str,
+        val: int,
+        env: Dict[str, int],
+        sym_eq: Dict[str, str],
+    ) -> bool:
+        root = cls._find_root(sym, sym_eq)
+        members = {sym, root} | {k for k in list(sym_eq.keys()) if cls._find_root(k, sym_eq) == root}
+        for m in members:
+            if m in env and env[m] != val:
+                return False
+        for m in members:
+            env[m] = val
+        return True
+
+    @classmethod
+    def _unify_dim(
+        cls,
+        d1: ShapeDim,
+        d2: ShapeDim,
+        env: Dict[str, int],
+        sym_eq: Optional[Dict[str, str]] = None,
+    ) -> Tuple[bool, Optional[ShapeDim]]:
+        eq_map = sym_eq if sym_eq is not None else {}
         if d1.is_dynamic or d2.is_dynamic:
             return True, (d2 if d1.is_dynamic else d1)
         if d1.value is not None and d2.value is not None:
             return (d1.value == d2.value), (d1 if d1.value == d2.value else None)
         if d1.symbol is not None and d2.value is not None:
-            if d1.symbol in env and env[d1.symbol] != d2.value:
+            if not cls._bind_sym_value(d1.symbol, d2.value, env, eq_map):
                 return False, None
-            env[d1.symbol] = d2.value
             return True, d2
         if d2.symbol is not None and d1.value is not None:
-            if d2.symbol in env and env[d2.symbol] != d1.value:
+            if not cls._bind_sym_value(d2.symbol, d1.value, env, eq_map):
                 return False, None
-            env[d2.symbol] = d1.value
             return True, d1
         if d1.symbol is not None and d2.symbol is not None:
-            if d1.symbol == d2.symbol:
+            r1 = cls._find_root(d1.symbol, eq_map)
+            r2 = cls._find_root(d2.symbol, eq_map)
+            if r1 == r2:
+                if r1 in env:
+                    return True, ShapeDim(value=env[r1])
                 return True, d1
-            if d1.symbol in env and d2.symbol in env:
-                return (env[d1.symbol] == env[d2.symbol]), ShapeDim(value=env[d1.symbol])
-            if d1.symbol in env:
-                env[d2.symbol] = env[d1.symbol]
-                return True, ShapeDim(value=env[d1.symbol])
-            if d2.symbol in env:
-                env[d1.symbol] = env[d2.symbol]
-                return True, ShapeDim(value=env[d2.symbol])
-            return True, d1
+            if r1 in env and r2 in env:
+                if env[r1] != env[r2]:
+                    return False, None
+                canon = min(r1, r2)
+                other = max(r1, r2)
+                eq_map[other] = canon
+                return True, ShapeDim(value=env[r1])
+            if r1 in env:
+                if not cls._bind_sym_value(r2, env[r1], env, eq_map):
+                    return False, None
+                eq_map[r2] = r1
+                return True, ShapeDim(value=env[r1])
+            if r2 in env:
+                if not cls._bind_sym_value(r1, env[r2], env, eq_map):
+                    return False, None
+                eq_map[r1] = r2
+                return True, ShapeDim(value=env[r2])
+            canon = min(r1, r2)
+            other = max(r1, r2)
+            eq_map[other] = canon
+            return True, ShapeDim(symbol=canon)
         return True, ShapeDim(is_dynamic=True)
 
     @classmethod
@@ -2943,23 +3383,31 @@ class ShapeAlgebra:
         s1: ShapeType,
         s2: ShapeType,
         env: Optional[Dict[str, int]] = None,
+        sym_eq: Optional[Dict[str, str]] = None,
     ) -> Tuple[bool, Dict[str, int]]:
         cur_env = dict(env or {})
+        cur_eq = dict(sym_eq) if sym_eq is not None else {}
         if s1.has_ellipsis or s2.has_ellipsis:
             tail1 = [d for d in s1.dims if not d.is_ellipsis]
             tail2 = [d for d in s2.dims if not d.is_ellipsis]
             k = min(len(tail1), len(tail2))
             for idx in range(1, k + 1):
-                ok_d, _ = cls._unify_dim(tail1[-idx], tail2[-idx], cur_env)
+                ok_d, _ = cls._unify_dim(tail1[-idx], tail2[-idx], cur_env, cur_eq)
                 if not ok_d:
                     return False, cur_env
+            if sym_eq is not None:
+                sym_eq.clear()
+                sym_eq.update(cur_eq)
             return True, cur_env
         if len(s1.dims) != len(s2.dims):
             return False, cur_env
         for d1, d2 in zip(s1.dims, s2.dims):
-            ok_d, _ = cls._unify_dim(d1, d2, cur_env)
+            ok_d, _ = cls._unify_dim(d1, d2, cur_env, cur_eq)
             if not ok_d:
                 return False, cur_env
+        if sym_eq is not None:
+            sym_eq.clear()
+            sym_eq.update(cur_eq)
         return True, cur_env
 
     @classmethod
@@ -2968,8 +3416,10 @@ class ShapeAlgebra:
         s1: ShapeType,
         s2: ShapeType,
         env: Optional[Dict[str, int]] = None,
+        sym_eq: Optional[Dict[str, str]] = None,
     ) -> Tuple[Optional[ShapeType], Dict[str, int]]:
         cur_env = dict(env or {})
+        cur_eq = dict(sym_eq) if sym_eq is not None else {}
         d1_list = [d for d in s1.dims if not d.is_ellipsis]
         d2_list = [d for d in s2.dims if not d.is_ellipsis]
         has_ell = s1.has_ellipsis or s2.has_ellipsis
@@ -2988,13 +3438,16 @@ class ShapeAlgebra:
                 elif b.value == 1:
                     rev_out.append(a)
                 else:
-                    ok_d, merged = cls._unify_dim(a, b, cur_env)
+                    ok_d, merged = cls._unify_dim(a, b, cur_env, cur_eq)
                     if not ok_d or merged is None:
                         return None, cur_env
                     rev_out.append(merged)
         res_dims = list(reversed(rev_out))
         if has_ell:
             res_dims.insert(0, ShapeDim(is_ellipsis=True))
+        if sym_eq is not None:
+            sym_eq.clear()
+            sym_eq.update(cur_eq)
         return ShapeType(dims=tuple(res_dims)), cur_env
 
     @classmethod
@@ -3003,14 +3456,16 @@ class ShapeAlgebra:
         s1: ShapeType,
         s2: ShapeType,
         env: Optional[Dict[str, int]] = None,
+        sym_eq: Optional[Dict[str, str]] = None,
     ) -> Tuple[Optional[ShapeType], Dict[str, int]]:
         """Check general N-D matrix/tensor contraction [..., M, K] x [..., K, N] -> [..., M, N]."""
         cur_env = dict(env or {})
+        cur_eq = dict(sym_eq) if sym_eq is not None else {}
         d1 = [d for d in s1.dims if not d.is_ellipsis]
         d2 = [d for d in s2.dims if not d.is_ellipsis]
         if len(d1) < 2 or len(d2) < 2:
             return None, cur_env
-        ok_k, _ = cls._unify_dim(d1[-1], d2[-2], cur_env)
+        ok_k, _ = cls._unify_dim(d1[-1], d2[-2], cur_env, cur_eq)
         if not ok_k:
             return None, cur_env
         b_prefix: Tuple[ShapeDim, ...] = ()
@@ -3018,7 +3473,7 @@ class ShapeAlgebra:
             p1 = ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if s1.has_ellipsis else []) + d1[:-2]))
             p2 = ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if s2.has_ellipsis else []) + d2[:-2]))
             if p1.dims and p2.dims:
-                bp, cur_env = cls.broadcast(p1, p2, cur_env)
+                bp, cur_env = cls.broadcast(p1, p2, cur_env, sym_eq=cur_eq)
                 if bp is None:
                     return None, cur_env
                 b_prefix = bp.dims
@@ -3026,6 +3481,9 @@ class ShapeAlgebra:
                 b_prefix = p1.dims or p2.dims
         elif s1.has_ellipsis or s2.has_ellipsis:
             b_prefix = (ShapeDim(is_ellipsis=True),)
+        if sym_eq is not None:
+            sym_eq.clear()
+            sym_eq.update(cur_eq)
         return ShapeType(dims=b_prefix + (d1[-2], d2[-1])), cur_env
 
     @classmethod
@@ -3034,6 +3492,401 @@ class ShapeAlgebra:
             return True
         rank = len(shape.dims)
         return -rank <= int(axis) < rank
+
+    @classmethod
+    def reduce(
+        cls,
+        shape: ShapeType,
+        axes: Optional[Sequence[int]] = None,
+        *,
+        keepdims: bool = False,
+    ) -> Optional[ShapeType]:
+        """Arbitrary N-D multi-axis reduction preserving batch ellipsis when present."""
+        has_ell = shape.has_ellipsis
+        dims = [d for d in shape.dims if not d.is_ellipsis]
+        rank = len(dims)
+        if axes is None:
+            if keepdims:
+                kept = tuple(ShapeDim(value=1) for _ in dims)
+                return ShapeType(dims=((ShapeDim(is_ellipsis=True),) if has_ell else ()) + kept)
+            return ShapeType(dims=(ShapeDim(is_ellipsis=True),) if has_ell else ())
+        norm_axes: Set[int] = set()
+        for raw_ax in axes:
+            ax = int(raw_ax)
+            if ax < 0:
+                ax += rank
+            if not (0 <= ax < rank) or ax in norm_axes:
+                if has_ell and int(raw_ax) < 0:
+                    continue
+                return None
+            norm_axes.add(ax)
+        out_dims: List[ShapeDim] = []
+        if has_ell:
+            out_dims.append(ShapeDim(is_ellipsis=True))
+        for idx, d in enumerate(dims):
+            if idx in norm_axes:
+                if keepdims:
+                    out_dims.append(ShapeDim(value=1))
+            else:
+                out_dims.append(d)
+        return ShapeType(dims=tuple(out_dims))
+
+    @classmethod
+    def permute(
+        cls,
+        shape: ShapeType,
+        order: Optional[Sequence[int]] = None,
+    ) -> Optional[ShapeType]:
+        """Arbitrary N-D axis permutation (validating bijection over 0..rank-1)."""
+        has_ell = shape.has_ellipsis
+        dims = [d for d in shape.dims if not d.is_ellipsis]
+        rank = len(dims)
+        if order is None:
+            out = list(reversed(dims))
+            return ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if has_ell else []) + out))
+        if len(order) != rank:
+            return None
+        norm_order: List[int] = []
+        seen: Set[int] = set()
+        for raw_ax in order:
+            ax = int(raw_ax)
+            if ax < 0:
+                ax += rank
+            if not (0 <= ax < rank) or ax in seen:
+                return None
+            seen.add(ax)
+            norm_order.append(ax)
+        out = [dims[i] for i in norm_order]
+        return ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if has_ell else []) + out))
+
+    @classmethod
+    def einsum_contract(
+        cls,
+        subscripts: str,
+        shapes: Sequence[ShapeType],
+        env: Optional[Dict[str, int]] = None,
+        sym_eq: Optional[Dict[str, str]] = None,
+    ) -> Tuple[Optional[ShapeType], Dict[str, int]]:
+        """General k-way Einstein index contraction over arbitrary N-D symbolic shapes."""
+        cur_env = dict(env or {})
+        cur_eq = dict(sym_eq) if sym_eq is not None else {}
+        spec = str(subscripts or "").replace(" ", "")
+        if "->" not in spec or not shapes:
+            return None, cur_env
+        lhs_raw, rhs_raw = spec.split("->", 1)
+        lhs_parts = lhs_raw.split(",")
+        if len(lhs_parts) != len(shapes):
+            return None, cur_env
+
+        def _parse_tokens(part: str) -> Tuple[bool, List[str]]:
+            has_ell = "..." in part
+            cleaned = part.replace("...", "")
+            return has_ell, list(cleaned)
+
+        label_dim: Dict[str, ShapeDim] = {}
+        batch_shapes: List[ShapeType] = []
+        any_ell = False
+        for part, sh in zip(lhs_parts, shapes):
+            p_ell, toks = _parse_tokens(part)
+            non_ell_dims = [d for d in sh.dims if not d.is_ellipsis]
+            if p_ell:
+                any_ell = True
+                if len(non_ell_dims) < len(toks):
+                    if not sh.has_ellipsis:
+                        return None, cur_env
+                    batch_dims: List[ShapeDim] = []
+                    idx_toks = toks[len(toks) - len(non_ell_dims) :]
+                    idx_dims = non_ell_dims
+                else:
+                    split_at = len(non_ell_dims) - len(toks)
+                    batch_dims = non_ell_dims[:split_at]
+                    idx_toks = toks
+                    idx_dims = non_ell_dims[split_at:]
+                batch_shapes.append(
+                    ShapeType(dims=tuple(([ShapeDim(is_ellipsis=True)] if sh.has_ellipsis else []) + batch_dims))
+                )
+            else:
+                if len(non_ell_dims) != len(toks):
+                    return None, cur_env
+                idx_toks = toks
+                idx_dims = non_ell_dims
+            for lbl, d in zip(idx_toks, idx_dims):
+                if lbl in label_dim:
+                    ok_u, merged = cls._unify_dim(label_dim[lbl], d, cur_env, cur_eq)
+                    if not ok_u or merged is None:
+                        return None, cur_env
+                    label_dim[lbl] = merged
+                else:
+                    label_dim[lbl] = d
+
+        rhs_ell, rhs_toks = _parse_tokens(rhs_raw)
+        out_prefix: Tuple[ShapeDim, ...] = ()
+        if rhs_ell or (any_ell and not rhs_ell):
+            if rhs_ell and batch_shapes:
+                acc = batch_shapes[0]
+                for bs in batch_shapes[1:]:
+                    bp, cur_env = cls.broadcast(acc, bs, cur_env, sym_eq=cur_eq)
+                    if bp is None:
+                        return None, cur_env
+                    acc = bp
+                out_prefix = acc.dims
+            elif rhs_ell:
+                out_prefix = (ShapeDim(is_ellipsis=True),)
+
+        out_dims: List[ShapeDim] = list(out_prefix)
+        for lbl in rhs_toks:
+            if lbl not in label_dim:
+                return None, cur_env
+            out_dims.append(label_dim[lbl])
+        if sym_eq is not None:
+            sym_eq.clear()
+            sym_eq.update(cur_eq)
+        return ShapeType(dims=tuple(out_dims)), cur_env
+
+
+class EffectRowAlgebra:
+    """Universal Plotkin-Pretnar style algebraic effect row semilattice."""
+
+    @staticmethod
+    def normalize(rows: Optional[Iterable[Any]]) -> Tuple[str, ...]:
+        if rows is None:
+            return ()
+        if isinstance(rows, str):
+            s = rows.strip().lower()
+            return (s,) if s else ()
+        return tuple(sorted({str(r).strip().lower() for r in rows if str(r or "").strip()}))
+
+    @classmethod
+    def compose(cls, *row_sets: Optional[Iterable[Any]]) -> Tuple[str, ...]:
+        acc: Set[str] = set()
+        for rs in row_sets:
+            acc.update(cls.normalize(rs))
+        return tuple(sorted(acc))
+
+    @classmethod
+    def entails_allowed(
+        cls,
+        actual_rows: Optional[Iterable[Any]],
+        allowed_rows: Optional[Iterable[Any]],
+    ) -> bool:
+        if allowed_rows is None:
+            return True
+        return set(cls.normalize(actual_rows)).issubset(set(cls.normalize(allowed_rows)))
+
+    @staticmethod
+    def from_legacy_grade(grade: Optional[EffectGrade]) -> Tuple[str, ...]:
+        if grade is None or grade == EffectGrade.PURE:
+            return ()
+        if grade == EffectGrade.ALLOC:
+            return ("alloc",)
+        if grade == EffectGrade.MUTATING:
+            return ("alloc", "mutating")
+        return ("alloc", "mutating", "external_io")
+
+
+class AxisAlgebra:
+    """Universal N-axis fibered type algebra supporting 6 declarative laws."""
+
+    @staticmethod
+    def resolve_spec(axis_name: str, axis_schema: Optional[Dict[str, Any]]) -> AxisAlgebraSpec:
+        if axis_schema:
+            key = str(axis_name or "").strip().lower()
+            raw = axis_schema.get(key) or axis_schema.get(axis_name)
+            if isinstance(raw, AxisAlgebraSpec):
+                return raw
+            if isinstance(raw, dict):
+                return AxisAlgebraSpec(**raw)
+        return AxisAlgebraSpec()
+
+    @staticmethod
+    def _is_wildcard(val: Any, spec: AxisAlgebraSpec) -> bool:
+        if val is None:
+            return True
+        if isinstance(val, str):
+            vl = val.strip().lower()
+            return vl == "" or vl in {str(w).strip().lower() for w in (spec.wildcards or ())}
+        return False
+
+    @staticmethod
+    def _poset_ancestors(start: str, parents: Dict[str, List[str]], *, reverse: bool = False) -> Dict[str, int]:
+        graph: Dict[str, Set[str]] = {}
+        for child, ps in (parents or {}).items():
+            c_l = str(child).strip().lower()
+            for p in (ps or ()):
+                p_l = str(p).strip().lower()
+                if reverse:
+                    graph.setdefault(p_l, set()).add(c_l)
+                else:
+                    graph.setdefault(c_l, set()).add(p_l)
+        dist: Dict[str, int] = {start: 0}
+        queue: List[str] = [start]
+        while queue:
+            cur = queue.pop(0)
+            for nxt in graph.get(cur, ()):
+                if nxt not in dist:
+                    dist[nxt] = dist[cur] + 1
+                    queue.append(nxt)
+        return dist
+
+    @classmethod
+    def is_compatible(cls, prod_val: Any, cons_val: Any, spec: AxisAlgebraSpec) -> bool:
+        if cls._is_wildcard(cons_val, spec):
+            return True
+        if prod_val is None:
+            if spec.strict_absent or spec.law != "row_union":
+                return False
+            return EffectRowAlgebra.entails_allowed((), cons_val)
+        if cls._is_wildcard(prod_val, spec):
+            return False
+        law = spec.law
+        if law == "equality":
+            if isinstance(prod_val, str) and isinstance(cons_val, str):
+                return prod_val.strip().lower() == cons_val.strip().lower()
+            return prod_val == cons_val
+        if law == "poset":
+            p_l = str(prod_val).strip().lower()
+            c_l = str(cons_val).strip().lower()
+            if p_l == c_l:
+                return True
+            ancs = cls._poset_ancestors(p_l, spec.parents, reverse=(spec.direction == "contravariant"))
+            return c_l in ancs
+        if law == "row_union":
+            return EffectRowAlgebra.entails_allowed(prod_val, cons_val)
+        if law == "row_subset":
+            return set(EffectRowAlgebra.normalize(cons_val)).issubset(set(EffectRowAlgebra.normalize(prod_val)))
+        if law in ("monoid_add", "monoid_max"):
+            try:
+                pv = float(prod_val)
+                cv = float(cons_val)
+            except (TypeError, ValueError):
+                return False
+            return (pv <= cv) if spec.order == "le" else (pv >= cv)
+        return False
+
+    @classmethod
+    def unify_axes(
+        cls,
+        prod_axes: Optional[Dict[str, Any]],
+        cons_axes: Optional[Dict[str, Any]],
+        axis_schema: Optional[Dict[str, Any]] = None,
+    ) -> bool:
+        c_map = {str(k).strip().lower(): v for k, v in (cons_axes or {}).items()}
+        if not c_map:
+            return True
+        p_map = {str(k).strip().lower(): v for k, v in (prod_axes or {}).items()}
+        for axis_name, c_val in c_map.items():
+            spec = cls.resolve_spec(axis_name, axis_schema)
+            p_val = p_map.get(axis_name, spec.identity if spec.law == "row_union" else None)
+            if not cls.is_compatible(p_val, c_val, spec):
+                return False
+        return True
+
+    @classmethod
+    def join_axes(
+        cls,
+        a_axes: Optional[Dict[str, Any]],
+        b_axes: Optional[Dict[str, Any]],
+        axis_schema: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        a_map = {str(k).strip().lower(): v for k, v in (a_axes or {}).items()}
+        b_map = {str(k).strip().lower(): v for k, v in (b_axes or {}).items()}
+        out: Dict[str, Any] = {}
+        for axis_name in sorted(set(a_map.keys()) | set(b_map.keys())):
+            spec = cls.resolve_spec(axis_name, axis_schema)
+            in_a = axis_name in a_map
+            in_b = axis_name in b_map
+            if in_a and not in_b:
+                if spec.law == "row_union":
+                    out[axis_name] = list(EffectRowAlgebra.normalize(a_map[axis_name]))
+                continue
+            if in_b and not in_a:
+                if spec.law == "row_union":
+                    out[axis_name] = list(EffectRowAlgebra.normalize(b_map[axis_name]))
+                continue
+            va, vb = a_map[axis_name], b_map[axis_name]
+            if spec.law == "equality":
+                if va == vb:
+                    out[axis_name] = va
+            elif spec.law == "poset":
+                al, bl = str(va).strip().lower(), str(vb).strip().lower()
+                if al == bl:
+                    out[axis_name] = va
+                else:
+                    rev = spec.direction == "contravariant"
+                    anc_a = cls._poset_ancestors(al, spec.parents, reverse=rev)
+                    anc_b = cls._poset_ancestors(bl, spec.parents, reverse=rev)
+                    common = set(anc_a.keys()) & set(anc_b.keys())
+                    if common:
+                        out[axis_name] = min(common, key=lambda n: (anc_a[n] + anc_b[n], n))
+            elif spec.law == "row_union":
+                out[axis_name] = list(EffectRowAlgebra.compose(va, vb))
+            elif spec.law == "row_subset":
+                out[axis_name] = sorted(set(EffectRowAlgebra.normalize(va)) & set(EffectRowAlgebra.normalize(vb)))
+            elif spec.law in ("monoid_add", "monoid_max"):
+                try:
+                    fa, fb = float(va), float(vb)
+                    out[axis_name] = max(fa, fb) if spec.order == "le" else min(fa, fb)
+                except (TypeError, ValueError):
+                    pass
+        return out
+
+    @classmethod
+    def compose_axes(
+        cls,
+        first_axes: Optional[Dict[str, Any]],
+        second_axes: Optional[Dict[str, Any]],
+        axis_schema: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        f_map = {str(k).strip().lower(): v for k, v in (first_axes or {}).items()}
+        s_map = {str(k).strip().lower(): v for k, v in (second_axes or {}).items()}
+        out: Dict[str, Any] = {}
+        for axis_name in sorted(set(f_map.keys()) | set(s_map.keys())):
+            spec = cls.resolve_spec(axis_name, axis_schema)
+            vf, vs = f_map.get(axis_name), s_map.get(axis_name)
+            if spec.law == "monoid_add":
+                try:
+                    out[axis_name] = float(vf or 0.0) + float(vs or 0.0)
+                except (TypeError, ValueError):
+                    pass
+            elif spec.law == "monoid_max":
+                try:
+                    vals = [float(v) for v in (vf, vs) if v is not None]
+                    if vals:
+                        out[axis_name] = max(vals)
+                except (TypeError, ValueError):
+                    pass
+            elif spec.law == "row_union":
+                out[axis_name] = list(EffectRowAlgebra.compose(vf, vs))
+            elif spec.law == "row_subset":
+                if vf is not None and vs is not None:
+                    out[axis_name] = sorted(set(EffectRowAlgebra.normalize(vf)) & set(EffectRowAlgebra.normalize(vs)))
+                elif vf is not None:
+                    out[axis_name] = list(EffectRowAlgebra.normalize(vf))
+                elif vs is not None:
+                    out[axis_name] = list(EffectRowAlgebra.normalize(vs))
+            elif spec.law == "poset":
+                joined = cls.join_axes({axis_name: vf} if vf is not None else {}, {axis_name: vs} if vs is not None else {}, axis_schema)
+                if axis_name in joined:
+                    out[axis_name] = joined[axis_name]
+            elif vf == vs and vf is not None:
+                out[axis_name] = vf
+        return out
+
+    @staticmethod
+    def active_axis_names(
+        morphisms: Optional[Iterable[Any]] = None,
+        axis_schema: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, ...]:
+        names: Set[str] = {str(k).strip().lower() for k in (axis_schema or {}).keys() if str(k).strip()}
+        for m in (morphisms or ()):
+            for side in ("domain", "codomain"):
+                slots = get_attr(m, side, None) or {}
+                if isinstance(slots, dict):
+                    for s in slots.values():
+                        ax = get_attr(s, "axes", None)
+                        if isinstance(ax, dict):
+                            names.update(str(k).strip().lower() for k in ax.keys() if str(k).strip())
+        return tuple(sorted(names))
 
 
 __all__ = [
@@ -3055,9 +3908,14 @@ __all__ = [
     "join_indexed_product",
     "ExponentialType",
     "parse_exponential_carrier",
+    "format_exponential_carrier",
+    "exponential_order",
+    "exponential_nesting_depth",
     "instantiate_exponential",
     "FractionalPermissionTable",
     "ShapeDim",
     "ShapeType",
     "ShapeAlgebra",
+    "EffectRowAlgebra",
+    "AxisAlgebra",
 ]

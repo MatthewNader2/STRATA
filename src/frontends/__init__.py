@@ -10,6 +10,7 @@ from .neural_frontend import (
     SchemaBindResult,
     SchemaGroundedBinder,
     bind_program_to_schemas,
+    compile_hierarchical_program_term,
     compile_neural_program_term,
     parse_slm_json_to_program_term,
 )
@@ -74,6 +75,7 @@ __all__ = [
     "IntentDecomposer",
     "SchemaGroundedBinder",
     "bind_program_to_schemas",
+    "compile_hierarchical_program_term",
     "compile_neural_program_term",
     "parse_slm_json_to_program_term",
     "compile_prompt_to_term",

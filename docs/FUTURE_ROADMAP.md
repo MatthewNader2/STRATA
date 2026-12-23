@@ -1,6 +1,6 @@
 # Task List 2: Post-Review Roadmap — State-Dependent Control, Automation & End-to-End Product System
 
-*(Lower priority than **Task List 1 ([PEER_REVIEW_TASK_LIST.md](PEER_REVIEW_TASK_LIST.md))** — execute after Peer-Review Waves 1–3 are clean so product features build on a sound, uncontaminated core.)*
+*(Lower priority than **Task List 1 ([PEER_REVIEW_TASK_LIST.md](archive/PEER_REVIEW_TASK_LIST.md))** — execute after Peer-Review Waves 1–3 are clean so product features build on a sound, uncontaminated core.)*
 
 ---
 

@@ -161,7 +161,7 @@ class StrataSettings(BaseSettings):
     reranker_model: Optional[str] = Field(default=None, description="Configured neural reranker identifier.")
     reranker_cascade_model: Optional[str] = Field(
         default=None,
-        description="Optional Stage-2 cascade decision/reranker model (e.g. 'valen-decision-1.5-2b') invoked only in the uncertainty band.",
+        description="Optional Stage-2 cascade decision/reranker model (e.g. '<local-decision-model>') invoked only in the uncertainty band.",
     )
     reranker_cascade_band: str = Field(
         default="auto",
@@ -169,7 +169,7 @@ class StrataSettings(BaseSettings):
     )
     decision_model: Optional[str] = Field(
         default=None,
-        description="Optional dedicated System-One decision model (e.g. 'valen-decision-1.5-2b') wired into native STRATA decision roles without replacing the Layer-1 cross-encoder.",
+        description="Optional dedicated System-One decision model (e.g. '<local-decision-model>') wired into native STRATA decision roles without replacing the Layer-1 cross-encoder.",
     )
     decision_roles: str = Field(
         default="choice,entailment",
@@ -189,8 +189,8 @@ class StrataSettings(BaseSettings):
     )
     use_reranker: bool = Field(default=False, description="Whether neural reranking is explicitly forced on/off.")
     preferred_embedders: List[str] = Field(
-        default_factory=lambda: ["embeddinggemma-300m", "jina-embeddings-v5-text-nano"],
-        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL). Defaults to native PyTorch embedder requiring no remote model code.",
+        default_factory=list,
+        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL). When empty, local discovery prefers native PyTorch embedders without remote model code.",
     )
     preferred_llms: List[str] = Field(default_factory=list, description="Optional preference order for LLM discovery.")
     preferred_rerankers: List[str] = Field(default_factory=list, description="Optional preference order for reranker discovery.")
@@ -360,6 +360,32 @@ class StrataSettings(BaseSettings):
         default=True,
         description="Retrieve structurally similar universe-derived 1-step/2-step few-shot exemplars for Stage-1 IntentDecomposer.",
     )
+    enable_hierarchical_stage1: bool = Field(
+        default=True,
+        description="Enable macro-stage clause-segmented hierarchical decomposition for long-horizon Stage-1 prompts.",
+    )
+    hierarchical_stage1_min_chars: int = Field(
+        default=420,
+        ge=120,
+        le=4000,
+        description="Minimum prompt length (characters) to trigger hierarchical Stage-1 decomposition.",
+    )
+    hierarchical_stage1_min_clauses: int = Field(
+        default=7,
+        ge=3,
+        le=32,
+        description="Minimum structural punctuation-delimited clause count to trigger hierarchical Stage-1 decomposition.",
+    )
+    hierarchical_stage1_leaf_clauses: int = Field(
+        default=4,
+        ge=2,
+        le=16,
+        description="Target maximum structural clause budget per leaf segment in recursive D-depth Stage-1 decomposition.",
+    )
+    dynamic_budget_mode: str = Field(
+        default="auto",
+        description="Search/decomposition/repair budgeting mode: 'auto' (dynamically derived from graph diameter, conformal entropy, clause complexity, and monotone CEGIS progress) or 'fixed' (static configured ceilings).",
+    )
     dynamic_few_shot_k: int = Field(
         default=2,
         ge=0,
@@ -375,8 +401,12 @@ class StrataSettings(BaseSettings):
         description="Allow loading custom Python model code from remote/non-local paths (default False for supply-chain safety).",
     )
     allow_local_custom_model_code: bool = Field(
-        default=True,
+        default=False,
         description="Allow loading custom Python modeling files ONLY when strictly required by config.json auto_map and residing under MODELS_DIR.",
+    )
+    allowed_external_syntax_checkers: List[str] = Field(
+        default_factory=list,
+        description="Optional override allowlist of bare binary names permitted by ExternalCommandDriver.check_syntax.",
     )
     llm_quant_preference: str = Field(
         default="auto",
@@ -512,7 +542,7 @@ def register_strata_runtime_flags(parser: Any) -> None:
         "--decision-model",
         type=str,
         default=None,
-        help="Optional dedicated System-One decision model (e.g. valen-decision-1.5-2b) for native decision roles",
+        help="Optional dedicated System-One decision model (e.g. <local-decision-model>) for native decision roles",
     )
     parser.add_argument(
         "--decision-roles",
@@ -524,7 +554,7 @@ def register_strata_runtime_flags(parser: Any) -> None:
         "--reranker-cascade-model",
         type=str,
         default=None,
-        help="Optional secondary cascade reranker/decision model (e.g. valen-decision-1.5-2b)",
+        help="Optional secondary cascade reranker/decision model (e.g. <local-decision-model>)",
     )
     parser.add_argument(
         "--reranker-cascade-band",

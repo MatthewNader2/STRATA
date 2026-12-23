@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import sqlite3
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import urllib.parse
 
 
 _MAX_FIELDS = 128
@@ -79,21 +80,19 @@ def _resolve_safe_path(raw_path: str, workspace_root: Optional[str] = None) -> O
     if not s or "://" in s or s.startswith(":"):
         return None
     try:
+        root_res = (Path(workspace_root) if workspace_root else Path.cwd()).resolve()
         cand = Path(s)
         if not cand.is_absolute():
-            base = Path(workspace_root) if workspace_root else Path.cwd()
-            cand = base / cand
+            cand = root_res / cand
         resolved = cand.resolve(strict=True)
-        if workspace_root:
-            root_res = Path(workspace_root).resolve()
-            try:
-                resolved.relative_to(root_res)
-            except ValueError:
-                return None
+        try:
+            resolved.relative_to(root_res)
+        except ValueError:
+            return None
         if not resolved.is_file():
             return None
         return resolved
-    except Exception:
+    except (OSError, ValueError, RuntimeError):
         return None
 
 
@@ -128,7 +127,8 @@ def _read_sqlite_catalog(path: Path, probe_spec: Any) -> Tuple[str, ...]:
     del probe_spec
     conn: Optional[sqlite3.Connection] = None
     try:
-        uri = f"file:{os.fspath(path)}?mode=ro"
+        quoted = urllib.parse.quote(os.fspath(path), safe="/:")
+        uri = f"file:{quoted}?mode=ro&immutable=1"
         conn = sqlite3.connect(uri, uri=True, timeout=1.0)
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT ?",
@@ -139,7 +139,7 @@ def _read_sqlite_catalog(path: Path, probe_spec: Any) -> Tuple[str, ...]:
         if conn is not None:
             try:
                 conn.close()
-            except Exception:
+            except sqlite3.Error:
                 pass
 
 

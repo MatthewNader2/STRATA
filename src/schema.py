@@ -631,6 +631,7 @@ class AmbientEffectSpec(BaseModel):
 
     capability: str
     mode: Literal["acquire", "borrow", "release"]
+    idempotent: bool = False
     description: Optional[str] = None
 
 
@@ -658,22 +659,22 @@ class LanguageSpec(BaseModel):
     forbidden_identifiers: List[str] = Field(default_factory=list)
     permitted_builtins: List[str] = Field(default_factory=list)
     variadic_markers: List[str] = Field(default_factory=list)
-    null_literal: str = "None"
-    bool_literals: List[str] = Field(default_factory=lambda: ["True", "False"])
+    null_literal: str = "null"
+    bool_literals: List[str] = Field(default_factory=lambda: ["true", "false"])
     empty_collection_literals: List[str] = Field(default_factory=lambda: ["[]", "()"])
-    method_receiver_names: List[str] = Field(default_factory=lambda: ["self", "cls"])
+    method_receiver_names: List[str] = Field(default_factory=list)
     debug_builtins: List[str] = Field(default_factory=list)
     union_type_constructors: List[str] = Field(default_factory=lambda: ["Union"])
-    noop_statement: str = "pass"
+    noop_statement: str = ""
     return_keyword: str = "return"
     loop_keyword: str = "for"
     loop_in_keyword: str = "in"
-    block_suffix: str = ":"
+    block_suffix: str = ""
     container_constructors: Dict[str, str] = Field(default_factory=dict)
     collection_append_templates: Dict[str, str] = Field(default_factory=dict)
     reserved_keywords: List[str] = Field(default_factory=list)
-    import_keywords: List[str] = Field(default_factory=lambda: ["import"])
-    from_import_keywords: List[str] = Field(default_factory=lambda: ["from"])
+    import_keywords: List[str] = Field(default_factory=list)
+    from_import_keywords: List[str] = Field(default_factory=list)
     alias_keyword: str = "as"
     literal_formatters: Dict[str, str] = Field(default_factory=dict)
     generic_variance_defaults: Dict[str, List[str]] = Field(default_factory=dict)
@@ -682,6 +683,8 @@ class LanguageSpec(BaseModel):
     driver: str = "lexical"
     fence_aliases: List[str] = Field(default_factory=list)
     syntax_check_cmd: Optional[List[str]] = None
+    type_check_cmd: Optional[List[str]] = None
+    diagnostic_format: str = "text"
     run_cmd: Optional[List[str]] = None
     import_template: str = ""
     sample_literals: Dict[str, str] = Field(default_factory=dict)
@@ -724,6 +727,20 @@ class TypestateDefinition(BaseModel):
     properties: Dict[str, Any] = Field(default_factory=dict)
 
 
+class AxisAlgebraSpec(BaseModel):
+    """Manifest-declared algebraic law for an arbitrary extra fibered type axis."""
+    model_config = ConfigDict(extra="forbid")
+
+    law: Literal["equality", "poset", "row_union", "row_subset", "monoid_add", "monoid_max"] = "equality"
+    parents: Dict[str, List[str]] = Field(default_factory=dict)
+    direction: Literal["covariant", "contravariant"] = "covariant"
+    order: Literal["le", "ge"] = "le"
+    identity: Optional[Any] = None
+    strict_absent: bool = False
+    wildcards: List[str] = Field(default_factory=lambda: ["any", "*"])
+    description: Optional[str] = None
+
+
 class PropertyLawSpec(BaseModel):
     """Manifest-declared algebraic unification law for an Axis-2 structural property."""
     model_config = ConfigDict(extra="forbid")
@@ -764,6 +781,8 @@ class PolymorphicPropagationSchema(BaseModel):
 
     preserves_properties: bool = False
     preserved_property_keys: List[str] = Field(default_factory=list)
+    preserves_axes: bool = False
+    preserved_axis_keys: List[str] = Field(default_factory=list)
     preserves_typestate: bool = False
     preserves_semantics: bool = False
     preserves_nominal: bool = False
@@ -799,6 +818,7 @@ class SlotSpec(BaseModel):
     accepted_states: List[str] = Field(default_factory=list)
     properties: Dict[str, Any] = Field(default_factory=dict)
     property_polymorphic: bool = False
+    axes: Dict[str, Any] = Field(default_factory=dict)
     invariants: List[str] = Field(default_factory=list)
     value_class: Literal["data", "literal", "external_asset", "identifier", "enum"] = "data"
     resource_mode: Literal["value", "acquire", "borrow", "borrow_mut", "release"] = "value"
@@ -829,6 +849,8 @@ class SlotSpec(BaseModel):
             d["accepted_states"] = []
         if d.get("properties") is None:
             d["properties"] = {}
+        if d.get("axes") is None:
+            d["axes"] = {}
         if d.get("invariants") is None:
             d["invariants"] = []
         if d.get("qualifier_tags") is None:
@@ -860,6 +882,7 @@ class SlotSpec(BaseModel):
             "carrier": str(self.carrier or "any").strip(),
             "properties": dict(self.properties or ()),
             "property_polymorphic": bool(self.property_polymorphic),
+            "axes": dict(self.axes or ()),
             "typestate": ts,
             "accepted_states": norm_acc,
             "invariants": list(self.invariants or ()),
@@ -891,6 +914,8 @@ class MorphismSpec(BaseModel):
     primary_codomain_slot: Optional[str] = None
     effects: List[Union[ConditionPredicate, str, Dict[str, Any]]] = Field(default_factory=list)
     ambient_effects: List[AmbientEffectSpec] = Field(default_factory=list)
+    effect_rows: List[str] = Field(default_factory=list)
+    allowed_effect_rows: Optional[List[str]] = None
     mutation_type: str = "pure"
     coercion_spec: Optional[CoercionSpec] = None
     polymorphic_propagation: Optional[PolymorphicPropagationSchema] = None
@@ -969,7 +994,9 @@ class ModuleManifest(BaseModel):
     types: Dict[str, Any] = Field(default_factory=dict)
     top_types: List[str] = Field(default_factory=list)
     property_schema: Dict[str, PropertyLawSpec] = Field(default_factory=dict)
+    axis_schema: Dict[str, AxisAlgebraSpec] = Field(default_factory=dict)
     effect_grades: Dict[str, Literal["pure", "alloc", "mutating", "external_io"]] = Field(default_factory=dict)
+    effect_row_vocabulary: List[str] = Field(default_factory=list)
     pure_methods: List[str] = Field(default_factory=list)
     typestates: Optional[TypestateVocabularySchema] = None
     formats: Dict[str, FormatSpec] = Field(default_factory=dict)

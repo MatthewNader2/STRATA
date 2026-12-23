@@ -1516,7 +1516,7 @@
           "module": "matplotlib"
         },
         "x": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1536,7 +1536,7 @@
           "module": "matplotlib"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {

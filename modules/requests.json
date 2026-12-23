@@ -1587,7 +1587,7 @@
       "morphism_id": "REQ_SESSION_CONTEXT",
       "module_name": "requests",
       "docstring": "Resource context manager: creates a scoped HTTP Session that auto-closes upon block exit.",
-      "code_template": "with requests.Session() as {session}:\n    ({body_fn})({session})",
+      "code_template": "with requests.Session() as _strata_session:\n    ({body_fn})(_strata_session)",
       "code_templates": {},
       "dependencies": [
         "import requests"

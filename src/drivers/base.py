@@ -33,6 +33,8 @@ class ElaborationOutcome:
     imports_elaborated: List[str] = field(default_factory=list)
     suggested_morphisms: List[Any] = field(default_factory=list)
     stripped_fixture_vars: List[str] = field(default_factory=list)
+    certificate_tier: str = "BOUNDARY_VERIFIED"
+    used_open_world_external: bool = False
 
 
 def strip_reasoning_spans(text: str) -> str:
@@ -521,6 +523,16 @@ class LanguageDriver:
         constrained import or concrete typed-attribute site, else `None` (gradual typing).
         """
         del prefix_text, initial_env, sig_index, lattice, allowed_modules
+        return None
+
+    def is_intrinsic_runtime_error(self, err_msg: str) -> bool:
+        """Return True if `err_msg` indicates an intrinsic code crash (fail-closed default)."""
+        del err_msg
+        return True
+
+    def detect_requested_function_signature(self, prompt: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
+        """Detect an explicit target-language function signature requested in `prompt`, if any."""
+        del prompt
         return None
 
 

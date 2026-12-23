@@ -54,11 +54,14 @@ def _run_one(model: str, args: argparse.Namespace, out_dir: Path) -> Dict[str, A
     if summaries:
         try:
             data = json.loads(summaries[-1].read_text(encoding="utf-8"))
-            summary = data.get("summary") or {}
+            summary = data.get("run_summary") or data.get("summary") or {}
+            tokens = summary.get("tokens") if isinstance(summary.get("tokens"), dict) else {}
+            proc_res = summary.get("process_resources") if isinstance(summary.get("process_resources"), dict) else {}
+            rec["quant"] = data.get("quant")
             rec["pass_rate"] = summary.get("pass_rate")
             rec["acceptable_rate"] = summary.get("acceptable_rate")
-            rec["total_tokens"] = summary.get("total_tokens")
-            rec["peak_vram_mb"] = summary.get("peak_vram_mb")
+            rec["total_tokens"] = summary.get("total_tokens") if summary.get("total_tokens") is not None else tokens.get("total_all")
+            rec["peak_vram_mb"] = summary.get("peak_vram_mb") if summary.get("peak_vram_mb") is not None else proc_res.get("peak_proc_vram_mb")
             rec["result_file"] = str(summaries[-1])
         except Exception as exc:
             rec["parse_error"] = str(exc)

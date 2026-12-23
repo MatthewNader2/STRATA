@@ -18,7 +18,7 @@
     },
     "ndarray": {
       "parents": [
-        "array-like",
+        "tensor",
         "Array"
       ],
       "kind": "array",
@@ -42,7 +42,7 @@
       }
     },
     "array-like": {
-      "parent": "tensor",
+      "parent": "collection",
       "kind": "array",
       "properties": {
         "is_composite": true,
@@ -52,8 +52,14 @@
         ]
       }
     },
+    "sequence": {
+      "parents": [
+        "array-like"
+      ],
+      "kind": "collection"
+    },
     "tensor": {
-      "parent": "sequence",
+      "parent": "array-like",
       "kind": "array",
       "properties": {
         "is_composite": true,

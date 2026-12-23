@@ -19,6 +19,7 @@ try:
     from .intent_ir import IntentTerm, ProgramTerm
     from .language_backend import LexicalLanguageBackend, get_active_language_backend
     from .schema import (
+        TOP_CARRIERS,
         VOID_OR_EMPTY_CARRIERS,
         align_term_params_to_domain,
         coerce_literal_for_slot,
@@ -37,6 +38,7 @@ except (ImportError, ValueError):
     from intent_ir import IntentTerm, ProgramTerm
     from language_backend import LexicalLanguageBackend, get_active_language_backend
     from schema import (
+        TOP_CARRIERS,
         VOID_OR_EMPTY_CARRIERS,
         align_term_params_to_domain,
         coerce_literal_for_slot,
@@ -414,7 +416,7 @@ def _deduplicate_pure_value_steps(
     Deduplicate identical pure value calls within a block while preserving stateful/IO/control calls.
     """
     eff_backend = backend or get_active_language_backend()
-    allowed_prov = ("prompt", "default", "estimated") if allow_estimated else ("prompt", "default")
+    allowed_prov = ("prompt", "schema_closed", "default", "estimated") if allow_estimated else ("prompt", "schema_closed", "default")
     alias_map: Dict[str, str] = {}
 
     def _resolve_var(name: str) -> str:
@@ -734,6 +736,13 @@ def lower_and_emit(
     } | {
         _safe_v(str(p).strip()) for p in (program.function_params or ()) if str(p).strip()
     } | set(all_vars)
+    dynamic_vars: Set[str] = {
+        _safe_v(str(k).strip())
+        for k, v in (program.initial_context or {}).items()
+        if str(k).strip() and str(v or "").strip().lower() in (set(TOP_CARRIERS) | {"dynamic"})
+    }
+    emitted_guards: Set[Tuple[str, str, Tuple[str, ...]]] = set()
+    prop_schema_ref = getattr(lattice, "property_schema", None) if lattice is not None else None
 
     def _emit_step(step: DerivationStep, indent_level: int) -> Optional[LowerEmitResult]:
         indent = "    " * indent_level
@@ -808,6 +817,67 @@ def lower_and_emit(
             if blk_end:
                 lines.append(f"{indent}{blk_end}")
             return LowerEmitResult(ok=True, code="\n".join(lines))
+
+        if step.kind == "lambda":
+            safe_out = _safe_v(step.output_var)
+            param_names = [str(pk).strip() for pk, _ in (getattr(step, "lambda_params", None) or ()) if str(pk).strip()]
+            body_lines: List[str] = []
+            body_out_var: Optional[str] = None
+            body_last_out_var: Optional[str] = None
+            for sub_step in (step.body_steps or ()):
+                sub_res = _emit_step(sub_step, 0)
+                if sub_res is not None:
+                    if not sub_res.ok:
+                        return sub_res
+                    if sub_res.code:
+                        body_lines.extend(sub_res.code.splitlines())
+                if sub_step.output_var:
+                    body_last_out_var = _safe_v(sub_step.output_var)
+                    if (
+                        sub_step.codomain_sig is None
+                        or (sub_step.codomain_sig.carrier or "").strip().lower() not in VOID_OR_EMPTY_CARRIERS
+                    ):
+                        body_out_var = body_last_out_var
+            assign_op = backend.assignment_operator
+            stmt_term = backend.statement_terminator
+            non_empty_lines = [ln.strip() for ln in body_lines if ln.strip()]
+            rendered_lam: Optional[str] = None
+            if len(non_empty_lines) == 1 and f" {assign_op} " in non_empty_lines[0]:
+                lhs_part, rhs_part = non_empty_lines[0].split(f" {assign_op} ", 1)
+                rhs_clean = rhs_part.strip()
+                if stmt_term and rhs_clean.endswith(stmt_term):
+                    rhs_clean = rhs_clean[: -len(stmt_term)].strip()
+                match_out = body_out_var or body_last_out_var
+                if match_out and (lhs_part.strip() == match_out or lhs_part.strip().endswith(f" {match_out}")):
+                    lam_expr = backend.render_lambda(param_names, rhs_clean)
+                    rendered_lam = f"{indent}{safe_out} {assign_op} {lam_expr}{stmt_term}"
+            if rendered_lam is None:
+                fn_lines = [f"{indent}{backend.format_function_header(safe_out, param_names, {})}"]
+                for ln in body_lines:
+                    fn_lines.append(f"{indent}    {ln}" if ln.strip() else ln)
+                if body_out_var:
+                    fn_lines.append(f"{indent}    {backend.format_return_statement(body_out_var)}")
+                elif not body_lines and backend.noop_statement:
+                    fn_lines.append(f"{indent}    {backend.noop_statement}")
+                blk_end = backend.format_block_end()
+                if blk_end:
+                    fn_lines.append(f"{indent}{blk_end}")
+                rendered_lam = "\n".join(fn_lines)
+            lowered_steps.append(
+                LoweredStep(
+                    morphism_id=step.morphism_id,
+                    intent_term_id=step.intent_term_id,
+                    is_coercion=False,
+                    bindings={},
+                    code=rendered_lam.strip(),
+                    dependencies=(),
+                    param_provenance={"lambda": "PROMPT_GROUNDED"},
+                )
+            )
+            live_emit_vars.add(safe_out)
+            if step.output_var:
+                live_emit_vars.add(step.output_var)
+            return LowerEmitResult(ok=True, code=rendered_lam)
 
         morphism = step.morphism
         mid = step.morphism_id
@@ -901,12 +971,41 @@ def lower_and_emit(
             omitted_null_phs: Set[str] = set()
             bound_literal_vals: Dict[str, Any] = {}
             slot_inv_map: Dict[str, Sequence[str]] = {}
+            guard_lines: List[str] = []
+
+            def _maybe_emit_gradual_guard(wired_var_name: str, slot_obj_g: Any) -> None:
+                if wired_var_name not in dynamic_vars:
+                    return
+                if bool(get_attr(slot_obj_g, "property_polymorphic", False)):
+                    return
+                req_props_raw = get_attr(slot_obj_g, "properties", None)
+                if not isinstance(req_props_raw, dict) or not req_props_raw:
+                    return
+                deduped_props: Dict[str, Any] = {}
+                for pk_g, pv_g in req_props_raw.items():
+                    if isinstance(pv_g, (list, tuple, set)) and pv_g:
+                        vals_t = tuple(str(x) for x in pv_g if str(x))
+                        if vals_t:
+                            gk = (wired_var_name, str(pk_g).strip().lower(), vals_t)
+                            if gk not in emitted_guards:
+                                emitted_guards.add(gk)
+                                deduped_props[str(pk_g)] = list(vals_t)
+                if deduped_props:
+                    guard_lines.extend(
+                        render_gradual_schema_guard(
+                            wired_var_name,
+                            deduped_props,
+                            backend,
+                            property_schema=prop_schema_ref,
+                        )
+                    )
 
             for sname, s_obj in raw_dom.items():
                 s_str = str(sname)
                 ph_name = dom_to_ph.get(s_str)
                 if s_str in step.domain_wiring:
                     wired_var = _safe_v(step.domain_wiring[s_str])
+                    _maybe_emit_gradual_guard(wired_var, s_obj)
                     if fmap_container and fmap_slot == s_str and fmap_elem_var:
                         fmap_src_var = wired_var
                         bindings[s_str] = fmap_elem_var
@@ -920,6 +1019,7 @@ def lower_and_emit(
                     continue
                 if ph_name and ph_name in step.domain_wiring:
                     wired_var = _safe_v(step.domain_wiring[ph_name])
+                    _maybe_emit_gradual_guard(wired_var, s_obj)
                     if fmap_container and fmap_slot == s_str and fmap_elem_var:
                         fmap_src_var = wired_var
                         bindings[s_str] = fmap_elem_var
@@ -1072,9 +1172,9 @@ def lower_and_emit(
                 if p_entry is None and ph_name:
                     p_entry = term_params.get(ph_name)
                 allowed_scalar_prov = (
-                    ("prompt", "default", "estimated")
+                    ("prompt", "schema_closed", "default", "estimated")
                     if (eff_est and vc != "external_asset")
-                    else ("prompt", "default")
+                    else (("prompt", "schema_closed", "default") if vc != "external_asset" else ("prompt", "default"))
                 )
                 if p_entry is not None and p_entry.provenance in allowed_scalar_prov and p_entry.value is not None:
                     param_val = p_entry.value
@@ -1082,7 +1182,11 @@ def lower_and_emit(
                     param_provenance[s_str] = (
                         "MODEL_ESTIMATED"
                         if p_entry.provenance == "estimated"
-                        else ("PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT")
+                        else (
+                            "SCHEMA_CLOSED"
+                            if p_entry.provenance == "schema_closed"
+                            else ("PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT")
+                        )
                     )
                 elif raw_def_val is not None:
                     param_val = def_val
@@ -1288,9 +1392,16 @@ def lower_and_emit(
                 param_provenance=param_provenance,
             )
         )
+        if step.codomain_sig is not None and step.output_var:
+            safe_out_dyn = _safe_v(step.output_var)
+            if getattr(step.codomain_sig, "is_dynamic", False):
+                dynamic_vars.add(safe_out_dyn)
+            else:
+                dynamic_vars.discard(safe_out_dyn)
+        all_step_lines = (guard_lines + rendered.splitlines()) if guard_lines else rendered.splitlines()
         indented = "\n".join(
             f"{indent}{ln}" if ln.strip() else ln
-            for ln in rendered.splitlines()
+            for ln in all_step_lines
         )
         return LowerEmitResult(ok=True, code=indented)
 

@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import ast
 import builtins
+import contextlib
+import contextvars
 from functools import lru_cache
 import json
 import keyword
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 try:
     from .schema import TOP_CARRIERS, TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
@@ -751,7 +753,7 @@ class LexicalLanguageBackend:
             try:
                 if s[0] == '"':
                     return True, json.loads(s)
-            except Exception:
+            except (ValueError, TypeError, json.JSONDecodeError):
                 pass
             return True, s[1:-1]
         if (s.startswith("(") and s.endswith(")")) or (s.startswith("[") and s.endswith("]")):
@@ -1191,8 +1193,15 @@ class PythonASTBackend(LexicalLanguageBackend):
         return list(_cached_python_lhs_placeholders(tmpl, tuple(placeholders)) or super().extract_lhs_placeholders(tmpl, placeholders))
 
 
-_ACTIVE_LANGUAGE_SPEC: Optional[Any] = None
-_ACTIVE_BACKEND: LexicalLanguageBackend = LexicalLanguageBackend(None)
+_DEFAULT_BACKEND: LexicalLanguageBackend = LexicalLanguageBackend(None)
+_ACTIVE_LANGUAGE_SPEC_VAR: contextvars.ContextVar[Optional[Any]] = contextvars.ContextVar(
+    "strata_active_language_spec",
+    default=None,
+)
+_ACTIVE_BACKEND_VAR: contextvars.ContextVar[LexicalLanguageBackend] = contextvars.ContextVar(
+    "strata_active_language_backend",
+    default=_DEFAULT_BACKEND,
+)
 
 
 def get_language_backend(spec: Optional[Any] = None) -> LexicalLanguageBackend:
@@ -1207,27 +1216,41 @@ def get_language_backend(spec: Optional[Any] = None) -> LexicalLanguageBackend:
 
 
 def set_active_language_spec(spec: Optional[Any]) -> LexicalLanguageBackend:
-    """Set the active LanguageSpec registered by the loaded core module."""
-    global _ACTIVE_LANGUAGE_SPEC, _ACTIVE_BACKEND
-    _ACTIVE_LANGUAGE_SPEC = spec
-    _ACTIVE_BACKEND = get_language_backend(spec)
-    return _ACTIVE_BACKEND
+    """Set the active LanguageSpec in the current thread/task context."""
+    backend = get_language_backend(spec)
+    _ACTIVE_LANGUAGE_SPEC_VAR.set(spec)
+    _ACTIVE_BACKEND_VAR.set(backend)
+    return backend
 
 
 def get_active_language_spec() -> Optional[Any]:
-    """Return the currently active LanguageSpec registered by the loaded core module."""
-    return _ACTIVE_LANGUAGE_SPEC
+    """Return the currently active LanguageSpec in the current thread/task context."""
+    return _ACTIVE_LANGUAGE_SPEC_VAR.get()
 
 
 def get_active_language_backend() -> LexicalLanguageBackend:
-    """Return the active LanguageBackend."""
-    return _ACTIVE_BACKEND
+    """Return the active LanguageBackend in the current thread/task context."""
+    return _ACTIVE_BACKEND_VAR.get()
+
+
+@contextlib.contextmanager
+def active_language_context(spec: Optional[Any]) -> Iterator[LexicalLanguageBackend]:
+    """Thread- and async-task-isolated context manager binding the active LanguageSpec/Backend."""
+    backend = get_language_backend(spec)
+    tok_spec = _ACTIVE_LANGUAGE_SPEC_VAR.set(spec)
+    tok_be = _ACTIVE_BACKEND_VAR.set(backend)
+    try:
+        yield backend
+    finally:
+        _ACTIVE_BACKEND_VAR.reset(tok_be)
+        _ACTIVE_LANGUAGE_SPEC_VAR.reset(tok_spec)
 
 
 __all__ = [
     "TOP_STATES",
     "LexicalLanguageBackend",
     "PythonASTBackend",
+    "active_language_context",
     "get_language_backend",
     "set_active_language_spec",
     "get_active_language_spec",

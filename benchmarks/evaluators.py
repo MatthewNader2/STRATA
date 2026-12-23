@@ -517,8 +517,10 @@ def verify_task_artifacts(
 
     csv_candidate: Optional[Path] = Path(input_csv_path) if input_csv_path is not None else None
     if (csv_candidate is None or not csv_candidate.is_file()) and source_csv:
-        cand = wd / source_csv
-        csv_candidate = cand if cand.is_file() else (ROOT_DIR / source_csv)
+        for cand in (wd / source_csv, MEDIA_FIXTURES_DIR / source_csv, ROOT_DIR / source_csv):
+            if cand.is_file():
+                csv_candidate = cand
+                break
     if csv_candidate is None or not csv_candidate.is_file():
         return f"Reference CSV '{source_csv or '<unspecified>'}' unavailable for SQLite artifact verification"
 
