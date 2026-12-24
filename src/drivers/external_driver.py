@@ -27,7 +27,7 @@ except (ImportError, ValueError):
     from drivers.base import ElaborationOutcome, LanguageDriver
 
 
-DEFAULT_ALLOWED_SYNTAX_CHECKERS: frozenset[str] = frozenset({
+DEFAULT_ALLOWED_SYNTAX_CHECKERS: Tuple[str, ...] = tuple(sorted({
     "rustc", "gcc", "g++", "clang", "clang++",
     "node", "tsc", "deno", "go", "gofmt",
     "dart", "javac", "tidy", "xmllint", "yamllint",
@@ -35,7 +35,7 @@ DEFAULT_ALLOWED_SYNTAX_CHECKERS: frozenset[str] = frozenset({
     "wat2wasm", "wasm-validate", "wasm-tools",
     "swiftc", "kotlinc", "zig", "dotnet",
     "mypy", "pyright",
-})
+}))
 _SAFE_EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,12}$")
 _TEXT_DIAG_COLON_RE = re.compile(
     r"^(?P<file>[^:\n]+):(?P<line>\d+)(?::(?P<col>\d+))?:\s*(?P<level>fatal error|error|warning|note)\s*(?:\[(?P<code>[^\]]+)\])?:\s*(?P<msg>.+)$",
@@ -335,7 +335,7 @@ class ExternalCommandDriver(LanguageDriver):
             return -1, "", "", f"External checker '{exe}' must be a bare allowlisted binary name."
         configured_allow = list(getattr(settings, "allowed_external_syntax_checkers", None) or ())
         allowed_bins = (
-            frozenset(str(x).strip() for x in configured_allow if str(x).strip())
+            tuple(str(x).strip() for x in configured_allow if str(x).strip())
             if configured_allow
             else DEFAULT_ALLOWED_SYNTAX_CHECKERS
         )

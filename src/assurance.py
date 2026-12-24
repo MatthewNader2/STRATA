@@ -12,7 +12,7 @@ Projects monotonically onto canonical tier labels (`CERTIFIED_SMC`, `COMPILER_VE
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, FrozenSet, Iterable, Sequence, Tuple
+from typing import Any, Dict, Iterable, Sequence, Tuple
 
 SYNTAX_VALID = "SYNTAX_VALID"
 SECURITY_CLEAN = "SECURITY_CLEAN"
@@ -46,22 +46,22 @@ CORE_OBLIGATIONS: Tuple[str, ...] = (
     OPEN_WORLD,
 )
 
-_SMC_REQUIRED: FrozenSet[str] = frozenset({
+_SMC_REQUIRED: Tuple[str, ...] = tuple(sorted({
     UNIVERSE_CLOSED,
     TYPES_VERIFIED,
     TYPESTATE_VERIFIED,
     LINEAR_RESOURCES_VERIFIED,
-})
+}))
 
-_STRICT_TIERS: FrozenSet[str] = frozenset({
+_STRICT_TIERS: Tuple[str, ...] = tuple(sorted({
     "CERTIFIED_SMC",
     "COMPILER_VERIFIED",
     "BOUNDARY_VERIFIED",
-})
+}))
 
 
-def _norm_obligations(items: Iterable[str]) -> FrozenSet[str]:
-    return frozenset(str(x).strip().upper() for x in (items or ()) if str(x).strip())
+def _norm_obligations(items: Iterable[str]) -> Tuple[str, ...]:
+    return tuple(sorted({str(x).strip().upper() for x in (items or ()) if str(x).strip()}))
 
 
 def _norm_axes(items: Iterable[str]) -> Tuple[str, ...]:
@@ -72,14 +72,14 @@ def _norm_axes(items: Iterable[str]) -> Tuple[str, ...]:
 class AssuranceVector:
     """Element of the bounded compositional assurance lattice (P(O) u {bot}, <=, join, meet)."""
 
-    obligations: FrozenSet[str] = frozenset()
+    obligations: Tuple[str, ...] = ()
     refused: bool = False
     active_axes: Tuple[str, ...] = ()
     max_order: int = 0
 
     def __post_init__(self) -> None:
         ref = bool(self.refused)
-        obs = frozenset() if ref else _norm_obligations(self.obligations)
+        obs = () if ref else _norm_obligations(self.obligations)
         axes = _norm_axes(self.active_axes)
         order = max(0, int(self.max_order or 0))
         object.__setattr__(self, "refused", ref)
@@ -93,7 +93,7 @@ class AssuranceVector:
             return True
         if other.refused:
             return False
-        return self.obligations.issubset(other.obligations)
+        return set(self.obligations).issubset(other.obligations)
 
     def join(self, other: "AssuranceVector") -> "AssuranceVector":
         """Least upper bound (union of obligations established by independent checks on one artifact)."""
@@ -104,7 +104,7 @@ class AssuranceVector:
         if other.refused:
             return self
         return AssuranceVector(
-            obligations=self.obligations | other.obligations,
+            obligations=tuple(sorted(set(self.obligations) | set(other.obligations))),
             refused=False,
             active_axes=self.active_axes + other.active_axes,
             max_order=max(self.max_order, other.max_order),
@@ -116,7 +116,7 @@ class AssuranceVector:
             return AssuranceLattice.bottom()
         shared_axes = tuple(sorted(set(self.active_axes) & set(other.active_axes)))
         return AssuranceVector(
-            obligations=self.obligations & other.obligations,
+            obligations=tuple(sorted(set(self.obligations) & set(other.obligations))),
             refused=False,
             active_axes=shared_axes,
             max_order=max(self.max_order, other.max_order),
@@ -127,7 +127,7 @@ class AssuranceVector:
         if self.refused:
             return self
         return AssuranceVector(
-            obligations=self.obligations | _norm_obligations(obs),
+            obligations=tuple(sorted(set(self.obligations) | set(_norm_obligations(obs)))),
             refused=False,
             active_axes=self.active_axes,
             max_order=self.max_order,
@@ -137,7 +137,7 @@ class AssuranceVector:
         """Monotone projection from the assurance lattice to canonical STRATA tier names."""
         if self.refused:
             return "REFUSED"
-        if _SMC_REQUIRED.issubset(self.obligations):
+        if set(_SMC_REQUIRED).issubset(self.obligations):
             return "CERTIFIED_SMC"
         if COMPILER_TYPECHECKED in self.obligations and SECURITY_CLEAN in self.obligations:
             return "COMPILER_VERIFIED"
@@ -174,7 +174,7 @@ class AssuranceVector:
         except (TypeError, ValueError):
             order = 0
         return cls(
-            obligations=frozenset() if ref else _norm_obligations(raw_obs),
+            obligations=() if ref else _norm_obligations(raw_obs),
             refused=ref,
             active_axes=tuple(str(a) for a in raw_axes),
             max_order=order,
@@ -186,7 +186,7 @@ class AssuranceLattice:
 
     @staticmethod
     def bottom() -> AssuranceVector:
-        return AssuranceVector(obligations=frozenset(), refused=True)
+        return AssuranceVector(obligations=(), refused=True)
 
     @staticmethod
     def for_smc_derivation(
@@ -223,7 +223,7 @@ class AssuranceLattice:
             obs.add(SANDBOX_EXECUTED)
         obs.update(_norm_obligations(extra_obligations))
         return AssuranceVector(
-            obligations=frozenset(obs),
+            obligations=tuple(sorted(obs)),
             refused=False,
             active_axes=axes_t,
             max_order=max_order,
@@ -256,7 +256,7 @@ class AssuranceLattice:
         if sandbox_executed:
             obs.add(SANDBOX_EXECUTED)
         return AssuranceVector(
-            obligations=frozenset(obs),
+            obligations=tuple(sorted(obs)),
             refused=False,
             active_axes=_norm_axes(active_axes),
             max_order=max_order,
@@ -284,7 +284,7 @@ class AssuranceLattice:
         if sandbox_executed:
             obs.add(SANDBOX_EXECUTED)
         return AssuranceVector(
-            obligations=frozenset(obs),
+            obligations=tuple(sorted(obs)),
             refused=False,
             active_axes=_norm_axes(active_axes),
             max_order=max_order,
@@ -322,21 +322,21 @@ class AssuranceLattice:
                 extra_obligations=extra_obligations,
             )
         if t == "OPEN_WORLD_UNVERIFIED":
-            obs = {SYNTAX_VALID, OPEN_WORLD} | _norm_obligations(extra_obligations)
+            obs = {SYNTAX_VALID, OPEN_WORLD} | set(_norm_obligations(extra_obligations))
             if sandbox_executed:
                 obs.add(SANDBOX_EXECUTED)
             return AssuranceVector(
-                obligations=frozenset(obs),
+                obligations=tuple(sorted(obs)),
                 refused=False,
                 active_axes=_norm_axes(active_axes),
                 max_order=max_order,
             )
         if t == "SYNTAX_ONLY":
-            obs = {SYNTAX_VALID} | _norm_obligations(extra_obligations)
+            obs = {SYNTAX_VALID} | set(_norm_obligations(extra_obligations))
             if sandbox_executed:
                 obs.add(SANDBOX_EXECUTED)
             return AssuranceVector(
-                obligations=frozenset(obs),
+                obligations=tuple(sorted(obs)),
                 refused=False,
                 active_axes=_norm_axes(active_axes),
                 max_order=max_order,

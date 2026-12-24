@@ -133,7 +133,7 @@ class PythonLanguageDriver(LanguageDriver):
         self._sandbox: Optional[GEVRSandbox] = None
         self._elaborator: Optional[BidirectionalElaborator] = None
         self._runtime_carrier_attr_cache: Dict[
-            Tuple[str, frozenset[str]], Tuple[str, Optional[Set[str]]]
+            Tuple[str, Tuple[str, ...]], Tuple[str, Optional[Set[str]]]
         ] = {}
         self._runtime_mod_attr_cache: Dict[str, Optional[Set[str]]] = {}
 
@@ -781,11 +781,11 @@ class PythonLanguageDriver(LanguageDriver):
         if not raw_head:
             return ("manifest_only", None)
         raw_head_l = raw_head.lower()
-        roots = frozenset(
+        roots = tuple(sorted({
             str(r).strip()
             for r in (getattr(sig_index, "allowed_import_roots", ()) or ())
             if str(r).strip()
-        )
+        }))
         cache_key = (raw_head_l, roots)
         cached = self._runtime_carrier_attr_cache.get(cache_key)
         if cached is not None:

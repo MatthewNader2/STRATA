@@ -62,8 +62,8 @@ def test_assurance_lattice_algebraic_laws_and_canonical_projection() -> None:
     assert smc.meet(comp).meet(bnd) == smc.meet(comp.meet(bnd))
 
     # Antisymmetry
-    a = AssuranceVector(obligations=frozenset({SYNTAX_VALID, SECURITY_CLEAN}))
-    b = AssuranceVector(obligations=frozenset({SECURITY_CLEAN, SYNTAX_VALID}))
+    a = AssuranceVector(obligations={SYNTAX_VALID, SECURITY_CLEAN})
+    b = AssuranceVector(obligations={SECURITY_CLEAN, SYNTAX_VALID})
     assert a.leq(b) and b.leq(a) and a == b
 
     # Transitivity
@@ -91,9 +91,9 @@ def test_assurance_lattice_algebraic_laws_and_canonical_projection() -> None:
     assert bnd.canonical_tier() == "BOUNDARY_VERIFIED"
     assert ow.canonical_tier() == "OPEN_WORLD_UNVERIFIED"
     assert syn.canonical_tier() == "SYNTAX_ONLY"
-    assert AssuranceVector(obligations=frozenset({TYPES_VERIFIED, TYPESTATE_VERIFIED, LINEAR_RESOURCES_VERIFIED})).canonical_tier() == "REFUSED"
-    assert AssuranceVector(obligations=frozenset({BOUNDARY_VERIFIED})).canonical_tier() == "BOUNDARY_VERIFIED"
-    assert AssuranceVector(obligations=frozenset({SYNTAX_VALID, OPEN_WORLD})).canonical_tier() == "OPEN_WORLD_UNVERIFIED"
+    assert AssuranceVector(obligations={TYPES_VERIFIED, TYPESTATE_VERIFIED, LINEAR_RESOURCES_VERIFIED}).canonical_tier() == "REFUSED"
+    assert AssuranceVector(obligations={BOUNDARY_VERIFIED}).canonical_tier() == "BOUNDARY_VERIFIED"
+    assert AssuranceVector(obligations={SYNTAX_VALID, OPEN_WORLD}).canonical_tier() == "OPEN_WORLD_UNVERIFIED"
 
 
 def test_language_spec_defaults_are_language_neutral() -> None:
