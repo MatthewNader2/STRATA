@@ -415,6 +415,7 @@ class LanguageDriver:
         fn: str,
         call_args: Sequence[str],
         expected_return_arity: Optional[int] = None,
+        expected_return_carriers: Optional[Sequence[str]] = None,
     ) -> List[str]:
         return []
 

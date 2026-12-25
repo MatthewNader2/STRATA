@@ -72,14 +72,16 @@ try:
         VOID_CARRIERS,
         ModuleManifest,
         align_term_params_to_domain,
+        coerce_literal_for_slot,
         derive_value_class,
         get_attr,
+        is_value_compatible_with_primitive_carrier,
         normalize_typestate,
     )
     from .schema_provider import probe_program_asset_schemas
-    from .type_system import UnitAlgebra, parse_carrier
+    from .type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra, parse_carrier
     from .utils import extract_json_object
-    from .witness_synthesizer import synthesize_type_directed_witness
+    from .witness_synthesizer import synthesize_type_directed_script_witness, synthesize_type_directed_witness
 except (ImportError, ValueError):
     from assurance import AssuranceLattice
     from categorical_planner import (
@@ -127,14 +129,16 @@ except (ImportError, ValueError):
         VOID_CARRIERS,
         ModuleManifest,
         align_term_params_to_domain,
+        coerce_literal_for_slot,
         derive_value_class,
         get_attr,
+        is_value_compatible_with_primitive_carrier,
         normalize_typestate,
     )
     from schema_provider import probe_program_asset_schemas
-    from type_system import UnitAlgebra, parse_carrier
+    from type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra, parse_carrier
     from utils import extract_json_object
-    from witness_synthesizer import synthesize_type_directed_witness
+    from witness_synthesizer import synthesize_type_directed_script_witness, synthesize_type_directed_witness
 
 
 @dataclass(frozen=True)
@@ -2075,6 +2079,7 @@ class StrataPipeline:
         non_coercion_steps: Sequence[DerivationStep],
         *,
         term_by_id: Optional[Dict[str, IntentTerm]] = None,
+        operation_only: bool = False,
     ) -> Tuple[bool, str]:
         """Compositional step-count-agnostic entailment check (decision model or GBNF LLM)."""
         if not non_coercion_steps:
@@ -2089,7 +2094,7 @@ class StrataPipeline:
             bound_parts: List[str] = []
             t_obj = term_by_id.get(st.intent_term_id) if (term_by_id is not None and st.intent_term_id) else None
             t_pmap = dict(t_obj.params) if (t_obj is not None and t_obj.params) else {}
-            if isinstance(raw_dom, dict):
+            if not operation_only and isinstance(raw_dom, dict):
                 for sk in list(raw_dom.keys())[:6]:
                     sk_s = str(sk)
                     if sk_s in t_pmap and getattr(t_pmap[sk_s], "value", None) is not None:
@@ -2103,20 +2108,38 @@ class StrataPipeline:
                 if (t_obj is not None and getattr(t_obj, "intent", None))
                 else ""
             )
-            op_lines.append(f"{idx}. {st.morphism_id}({', '.join(bound_parts)}){subgoal_tag}: {doc}")
+            sig_args = f"({', '.join(bound_parts)})" if not operation_only else ""
+            op_lines.append(f"{idx}. {st.morphism_id}{sig_args}{subgoal_tag}: {doc}")
         if self.entailment_verify_fn is not None:
             try:
+                sig_ev = inspect.signature(self.entailment_verify_fn)
+                accepts_op_only = "operation_only" in sig_ev.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_ev.parameters.values()
+                )
+                if accepts_op_only:
+                    return self.entailment_verify_fn(prompt.strip(), "\n".join(op_lines), operation_only=operation_only)
                 return self.entailment_verify_fn(prompt.strip(), "\n".join(op_lines))
             except Exception as exc:
                 logger.warning("[ENTAILMENT] Custom entailment verifier failed closed: %s", exc)
                 return False, f"Semantic entailment verifier failed: {exc}"
-        user_msg = (
-            f"User request: {prompt.strip()}\n\n"
-            f"Candidate operation pipeline ({len(op_lines)} step(s)):\n" + "\n".join(op_lines) + "\n"
-            + "\nDo these candidate operation(s), taken together as a pipeline, match the user request's "
-            "requested actions, direction/polarity, and deliverable (without substituting an opposite or incompatible operation)? "
-            "Return {\"entailed\": true/false, \"mismatch_reason\": \"...\"}."
-        )
+        if operation_only:
+            user_msg = (
+                f"User request: {prompt.strip()}\n\n"
+                f"Candidate operation(s) ({len(op_lines)}):\n" + "\n".join(op_lines) + "\n"
+                + "\nIgnore any missing or unprovided parameter values. Does the user request actually ask "
+                "for these candidate operation(s)/domain (even if required arguments are missing)? "
+                "Return {\"entailed\": true} if the operation itself matches what the user wants to do, "
+                "or {\"entailed\": false, \"mismatch_reason\": \"...\"} if the operation is irrelevant or "
+                "incompatible with the user's intent."
+            )
+        else:
+            user_msg = (
+                f"User request: {prompt.strip()}\n\n"
+                f"Candidate operation pipeline ({len(op_lines)} step(s)):\n" + "\n".join(op_lines) + "\n"
+                + "\nDo these candidate operation(s), taken together as a pipeline, match the user request's "
+                "requested actions, direction/polarity, and deliverable (without substituting an opposite or incompatible operation)? "
+                "Return {\"entailed\": true/false, \"mismatch_reason\": \"...\"}."
+            )
         sys_msg = (
             "You verify compositional semantic entailment between a user request and a candidate API pipeline. "
             "Respond ONLY with JSON matching the schema."
@@ -2124,10 +2147,16 @@ class StrataPipeline:
         try:
             raw_out = self.generate_fn(user_msg, _ENTAILMENT_JSON_SCHEMA, sys_msg)
         except Exception as exc:
+            if operation_only:
+                logger.warning("[ENTAILMENT] Operation-only refusal check unavailable; preserving original refusal: %s", exc)
+                return True, ""
             logger.warning("[ENTAILMENT] LLM entailment call failed closed: %s", exc)
             return False, f"Semantic entailment verifier failed: {exc}"
         parsed = extract_json_object(str(raw_out or ""))
         if not isinstance(parsed, dict) or not isinstance(parsed.get("entailed"), bool):
+            if operation_only:
+                logger.warning("[ENTAILMENT] Malformed operation-only refusal-check output; preserving original refusal.")
+                return True, ""
             logger.warning("[ENTAILMENT] Malformed entailment verifier output; failing closed.")
             return False, "Semantic entailment verifier returned malformed or non-boolean JSON."
         if parsed["entailed"] is False:
@@ -2354,50 +2383,60 @@ class StrataPipeline:
 
         p_terms: List[IntentTerm] = []
         p_cands: Dict[str, List[CandidateMatch]] = {}
-        step_by_tid: Dict[str, int] = {}
-        for step_idx, st in enumerate(chosen.steps):
-            if not st.is_prerequisite or st.morphism is None:
-                continue
-            raw_dom = get_attr(st.morphism, "domain", {}) or {}
-            if not isinstance(raw_dom, dict) or not raw_dom:
-                continue
-            existing_params = dict(getattr(st, "prereq_params", None) or {})
-            wired = set((st.domain_wiring or {}).keys())
-            unbound_cfg = [
-                str(sk)
-                for sk, sv in raw_dom.items()
-                if str(sk) not in wired
-                and str(sk) not in existing_params
-                and get_attr(sv, "hole_spec", None) is None
-                and derive_value_class(sv) in ("literal", "enum", "identifier")
-            ]
-            if not unbound_cfg:
-                continue
-            tid = f"_pbind_{step_idx}"
-            mod = str(get_attr(st.morphism, "module_name", None) or "").strip().lower()
-            intent_s = str(get_attr(st.morphism, "docstring", "") or st.morphism_id).strip()
-            p_terms.append(
-                IntentTerm(
-                    id=tid,
-                    kind="call",
-                    intent=intent_s,
-                    inputs=[],
-                    outputs=[st.output_var],
-                    params=existing_params,
-                    module_hint=mod or None,
-                )
-            )
-            p_cands[tid] = [
-                CandidateMatch(
-                    morphism=st.morphism,
-                    morphism_id=st.morphism_id,
-                    module=mod,
-                    score=1.0,
-                    match_mode="protocol_bridge",
-                )
-            ]
-            step_by_tid[tid] = step_idx
+        step_path_by_tid: Dict[str, Tuple[int, ...]] = {}
+        step_obj_by_tid: Dict[str, DerivationStep] = {}
 
+        def _collect_prereq_steps(step_seq: Sequence[DerivationStep], prefix: Tuple[int, ...]) -> None:
+            for s_i, st in enumerate(step_seq):
+                cur_path = prefix + (s_i,)
+                if st.body_steps:
+                    _collect_prereq_steps(st.body_steps, cur_path + (-1,))
+                if st.else_steps:
+                    _collect_prereq_steps(st.else_steps, cur_path + (-2,))
+                if not st.is_prerequisite or st.morphism is None:
+                    continue
+                raw_dom = get_attr(st.morphism, "domain", {}) or {}
+                if not isinstance(raw_dom, dict) or not raw_dom:
+                    continue
+                existing_params = dict(getattr(st, "prereq_params", None) or {})
+                wired = set((st.domain_wiring or {}).keys())
+                unbound_cfg = [
+                    str(sk)
+                    for sk, sv in raw_dom.items()
+                    if str(sk) not in wired
+                    and str(sk) not in existing_params
+                    and get_attr(sv, "hole_spec", None) is None
+                    and derive_value_class(sv) in ("literal", "enum", "identifier")
+                ]
+                if not unbound_cfg:
+                    continue
+                tid = f"_pbind_{'_'.join(str(x) for x in cur_path).replace('-', 'b')}"
+                mod = str(get_attr(st.morphism, "module_name", None) or "").strip().lower()
+                intent_s = str(get_attr(st.morphism, "docstring", "") or st.morphism_id).strip()
+                p_terms.append(
+                    IntentTerm(
+                        id=tid,
+                        kind="call",
+                        intent=intent_s,
+                        inputs=[],
+                        outputs=[st.output_var],
+                        params=existing_params,
+                        module_hint=mod or None,
+                    )
+                )
+                p_cands[tid] = [
+                    CandidateMatch(
+                        morphism=st.morphism,
+                        morphism_id=st.morphism_id,
+                        module=mod,
+                        score=1.0,
+                        match_mode="protocol_bridge",
+                    )
+                ]
+                step_path_by_tid[tid] = cur_path
+                step_obj_by_tid[tid] = st
+
+        _collect_prereq_steps(chosen.steps, ())
         if not p_terms:
             return chosen, []
 
@@ -2417,31 +2456,66 @@ class StrataPipeline:
 
         bound_prog = bind_res.program
         warns = list(getattr(bind_res, "warnings", ()) or ())
-        steps_list = list(chosen.steps)
-        changed = False
+        updates_by_path: Dict[Tuple[int, ...], Dict[str, Any]] = {}
         for bt in (getattr(bound_prog, "terms", None) or ()):
-            s_idx = step_by_tid.get(bt.id)
-            if s_idx is None:
+            s_path = step_path_by_tid.get(bt.id)
+            orig_st = step_obj_by_tid.get(bt.id)
+            if s_path is None or orig_st is None or orig_st.morphism is None:
                 continue
-            orig_st = steps_list[s_idx]
+            raw_dom = get_attr(orig_st.morphism, "domain", {}) or {}
             merged_p = dict(getattr(orig_st, "prereq_params", None) or {})
             step_changed = False
             for pk, pv in (bt.params or {}).items():
                 if (
-                    pv is not None
-                    and pv.value is not None
-                    and pv.provenance == "prompt"
-                    and pk not in merged_p
+                    pv is None
+                    or pv.value is None
+                    or pv.provenance != "prompt"
+                    or getattr(pv, "value_class", None) == "external_asset"
+                    or pk in merged_p
                 ):
-                    merged_p[pk] = pv
-                    step_changed = True
+                    continue
+                s_obj = raw_dom.get(pk) if isinstance(raw_dom, dict) else None
+                if s_obj is not None:
+                    try:
+                        coerced_v = coerce_literal_for_slot(pv.value, s_obj, unit_algebra=self.unit_algebra)
+                    except ValueError:
+                        continue
+                    if coerced_v is not None and not is_value_compatible_with_primitive_carrier(coerced_v, s_obj):
+                        continue
+                    ref_invs = get_attr(s_obj, "invariants", ()) or ()
+                    if coerced_v is not None and ref_invs:
+                        ev_s, _ = RefinementAlgebra.from_invariants(ref_invs).evaluate_literal(
+                            coerced_v, enum_values=get_attr(s_obj, "enum_values", None) or None
+                        )
+                        if ev_s != REFINEMENT_SAT:
+                            continue
+                merged_p[pk] = pv
+                step_changed = True
             if step_changed:
-                steps_list[s_idx] = replace(orig_st, prereq_params=merged_p)
-                changed = True
+                updates_by_path[s_path] = merged_p
 
-        if not changed:
+        if not updates_by_path:
             return chosen, warns
-        return replace(chosen, steps=tuple(steps_list)), warns
+
+        def _apply_updates(step_seq: Sequence[DerivationStep], prefix: Tuple[int, ...]) -> Tuple[DerivationStep, ...]:
+            out: List[DerivationStep] = []
+            for s_i, st in enumerate(step_seq):
+                cur_path = prefix + (s_i,)
+                new_st = st
+                if st.body_steps:
+                    new_body = _apply_updates(st.body_steps, cur_path + (-1,))
+                    if new_body is not st.body_steps:
+                        new_st = replace(new_st, body_steps=new_body)
+                if st.else_steps:
+                    new_else = _apply_updates(st.else_steps, cur_path + (-2,))
+                    if new_else is not st.else_steps:
+                        new_st = replace(new_st, else_steps=new_else)
+                if cur_path in updates_by_path:
+                    new_st = replace(new_st, prereq_params=updates_by_path[cur_path])
+                out.append(new_st)
+            return tuple(out)
+
+        return replace(chosen, steps=_apply_updates(chosen.steps, ())), warns
 
     def _run_skeleton_decomposition_elaboration(
         self,
@@ -2594,6 +2668,10 @@ class StrataPipeline:
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
         allow_external_open_world: bool = False,
+        allowed_modules_override: Optional[Set[str]] = None,
+        input_assets: Sequence[str] = (),
+        egress_paths: Sequence[str] = (),
+        require_grounded_assets: Sequence[str] = (),
     ) -> Optional[PipelineRunResult]:
         """
         Execute Judgment 2 (`lambda_STRATA` bidirectional typed elaboration) through
@@ -2614,9 +2692,14 @@ class StrataPipeline:
             if mapped_mod:
                 inferred_mods.add(mapped_mod)
         non_core_inferred = inferred_mods - set(self.core_modules)
-        scoped_modules: Optional[Set[str]] = (
-            (non_core_inferred | set(self.core_modules)) if non_core_inferred else None
-        )
+        if allowed_modules_override is not None:
+            scoped_modules: Optional[Set[str]] = {
+                str(m).strip().lower() for m in allowed_modules_override if str(m).strip()
+            } | set(self.core_modules)
+        else:
+            scoped_modules = (
+                (non_core_inferred | set(self.core_modules)) if non_core_inferred else None
+            )
 
         card_morphs = self.retriever.pre_retrieve_morphisms(
             prompt, top_m=6, allowed_modules=scoped_modules
@@ -2697,6 +2780,15 @@ class StrataPipeline:
                     lattice=self.lattice,
                     expected_return_arity=expected_return_arity,
                     expected_return_carriers=expected_return_carriers,
+                    driver=driver,
+                )
+                using_synthetic_witness = witness_spec is not None
+            elif witness_spec is None and not function_name and target_var and normalized_env:
+                witness_spec = synthesize_type_directed_script_witness(
+                    target_var=target_var,
+                    initial_env=normalized_env,
+                    morphisms=self.morphisms,
+                    lattice=self.lattice,
                     driver=driver,
                 )
                 using_synthetic_witness = witness_spec is not None
@@ -2895,6 +2987,17 @@ class StrataPipeline:
                         if not ok_syn:
                             compile_err = syn_err or "Compiled code syntax error"
                             compile_refusal_kind = "SYNTAX_ERROR"
+                    if compile_err is None and require_grounded_assets:
+                        missing_req_assets = [
+                            str(ap) for ap in require_grounded_assets
+                            if str(ap).strip() and str(ap).strip() not in (cand_elab.code or "")
+                        ]
+                        if missing_req_assets:
+                            compile_err = (
+                                "Prompt-grounded external asset(s) missing from generated code: "
+                                + ", ".join(missing_req_assets)
+                            )
+                            compile_refusal_kind = "MISSING_EXTERNAL_ASSET"
                     if compile_err is None and candidate_verifier is not None:
                         try:
                             if not bool(candidate_verifier(cand_elab.code)):
@@ -3026,7 +3129,24 @@ class StrataPipeline:
         sb_ms: Optional[float] = None
         if execute and self.sandbox_exec_fn is not None:
             t_sb0 = time.perf_counter()
-            sb_res = self.sandbox_exec_fn(last_code, runtime_setups=[], input_assets=[], egress_paths=[])
+            j2_mods: Set[str] = set(inferred_mods)
+            if scoped_modules:
+                j2_mods.update(scoped_modules)
+            for imp_m in (getattr(last_elab, "imports_elaborated", ()) or ()):
+                imp_root = str(imp_m or "").strip().lower().split(".", 1)[0]
+                if imp_root:
+                    j2_mods.add(self._alias_to_module.get(imp_root, imp_root))
+            j2_setups = [
+                self.module_runtime_setups[m]
+                for m in sorted(j2_mods)
+                if m in self.module_runtime_setups
+            ]
+            sb_res = self.sandbox_exec_fn(
+                last_code,
+                runtime_setups=j2_setups,
+                input_assets=list(input_assets),
+                egress_paths=list(egress_paths),
+            )
             sb_ms = round((time.perf_counter() - t_sb0) * 1000.0, 2)
             if not isinstance(sb_res, dict) or not sb_res.get("success", False):
                 err_msg = (
@@ -3561,6 +3681,11 @@ class StrataPipeline:
         lower_res = None
         coercion_count = 0
         j1_failure: Optional[PipelineRunResult] = None
+        j1_entailment_incomplete = False
+        j1_planner_capacity_exhausted = False
+        j1_dropped_grounded_assets = False
+        last_ret_allowed_modules: Optional[Set[str]] = None
+        last_grounded_paths: List[str] = []
 
         dyn_few_shot: Optional[List[Dict[str, str]]] = None
         if (
@@ -3757,7 +3882,21 @@ class StrataPipeline:
             )
 
             # Layer 1: Calibrated Hybrid Per-Subgoal Morphism Retrieval with H_0 OOD Gate
+            j1_entailment_incomplete = False
+            j1_planner_capacity_exhausted = False
+            j1_dropped_grounded_assets = False
+            last_ret_allowed_modules = ret_allowed_modules
+            last_grounded_paths = sorted({
+                str(v).strip()
+                for v in program.grounded_assets().values()
+                if v is not None and str(v).strip()
+            })
             t_ret0 = time.perf_counter()
+            if active_retriever is not None:
+                active_retriever._entailment_adjudicator_available = bool(
+                    ((self.has_llm and self.generate_fn is not None) or self.entailment_verify_fn is not None)
+                    and bool(getattr(settings, "enable_semantic_entailment_gate", True))
+                )
             ret_res = active_retriever.retrieve_program_with_diagnostics(
                 program,
                 top_k=top_k,
@@ -4003,17 +4142,15 @@ class StrataPipeline:
                     rkind == "UNDER_SPECIFIED"
                     and program.source_mode == "slm_compiled"
                     and active_retriever is not None
-                    and (
-                        getattr(active_retriever, "rerank_entailment_fn", None) is not None
-                        or getattr(active_retriever, "rerank_fn", None) is not None
-                        or getattr(active_retriever, "rerank_batch_fn", None) is not None
-                    )
                 ):
                     seen_top_mids: Set[str] = set()
                     top_morphs: List[Any] = []
+                    top_steps_pre: List[DerivationStep] = []
+                    pre_term_map: Dict[str, IntentTerm] = {}
                     for ft in program.flatten_terms():
                         if ft.kind != "call":
                             continue
+                        pre_term_map[ft.id] = ft
                         fcands = cands_by_term.get(ft.id) or []
                         if not fcands:
                             continue
@@ -4023,7 +4160,38 @@ class StrataPipeline:
                         if top_m is not None and top_mid not in seen_top_mids:
                             seen_top_mids.add(top_mid)
                             top_morphs.append(top_m)
-                    if top_morphs:
+                            top_steps_pre.append(
+                                DerivationStep(
+                                    intent_term_id=ft.id,
+                                    morphism=top_m,
+                                    morphism_id=top_mid,
+                                    is_coercion=False,
+                                    is_prerequisite=False,
+                                    domain_wiring={},
+                                    output_var="",
+                                    codomain_sig=ObjectSignature(carrier="any"),
+                                    step_cost=0.0,
+                                )
+                            )
+                    has_rr_pre = (
+                        getattr(active_retriever, "rerank_entailment_fn", None) is not None
+                        or getattr(active_retriever, "rerank_fn", None) is not None
+                        or getattr(active_retriever, "rerank_batch_fn", None) is not None
+                    )
+                    max_rr_pre: Optional[float] = None
+                    tau_pre = float(getattr(active_retriever, "ood_rerank_threshold", 0.55))
+                    tau_ent_upper_pre = round(0.5 * (tau_pre + 1.0), 4)
+                    if hasattr(active_retriever, "effective_rerank_threshold"):
+                        tau_pre = float(active_retriever.effective_rerank_threshold())
+                    elif getattr(active_retriever, "_conformal_threshold", None) is not None:
+                        tau_pre = float(getattr(active_retriever, "_conformal_threshold"))
+                    if hasattr(active_retriever, "effective_entailment_upper_threshold"):
+                        tau_ent_upper_pre = float(active_retriever.effective_entailment_upper_threshold())
+                    elif getattr(active_retriever, "_conformal_median", None) is not None:
+                        tau_ent_upper_pre = float(getattr(active_retriever, "_conformal_median"))
+                    else:
+                        tau_ent_upper_pre = round(0.5 * (tau_pre + 1.0), 4)
+                    if top_morphs and has_rr_pre:
                         ent_docs_pre = [build_morphism_document(m) for m in top_morphs]
                         _ent_fn_pre = (
                             getattr(active_retriever, "_run_reranker_entailment", None)
@@ -4031,15 +4199,6 @@ class StrataPipeline:
                         )
                         prompt_rr_pre = _ent_fn_pre(prompt, ent_docs_pre)
                         if prompt_rr_pre:
-                            if hasattr(active_retriever, "effective_rerank_threshold"):
-                                tau_pre = float(active_retriever.effective_rerank_threshold())
-                            else:
-                                tau_pre_c = getattr(active_retriever, "_conformal_threshold", None)
-                                tau_pre = float(
-                                    tau_pre_c
-                                    if tau_pre_c is not None
-                                    else getattr(active_retriever, "ood_rerank_threshold", 0.55)
-                                )
                             max_rr_pre = max(float(v) for v in prompt_rr_pre)
                             if max_rr_pre < tau_pre:
                                 rkind = "OUT_OF_UNIVERSE"
@@ -4057,6 +4216,34 @@ class StrataPipeline:
                                     derivation_candidates=deriv_res.candidates,
                                 )
                                 break
+                    if (
+                        rkind == "UNDER_SPECIFIED"
+                        and top_steps_pre
+                        and ((self.has_llm and self.generate_fn is not None) or self.entailment_verify_fn is not None)
+                        and bool(getattr(settings, "enable_semantic_entailment_gate", True))
+                        and (max_rr_pre is None or max_rr_pre < tau_ent_upper_pre)
+                    ):
+                        ent_ok_pre, ent_reason_pre = self._verify_semantic_entailment(
+                            prompt,
+                            top_steps_pre,
+                            term_by_id=pre_term_map,
+                            operation_only=True,
+                        )
+                        if not ent_ok_pre:
+                            rkind = "OUT_OF_UNIVERSE"
+                            j1_failure = PipelineRunResult(
+                                ok=False,
+                                stage_failed="entailment",
+                                refusal_kind="OUT_OF_UNIVERSE",
+                                error=(
+                                    f"OUT_OF_UNIVERSE: operation not entailed by request ({ent_reason_pre}) "
+                                    f"(takes precedence over slot-level UNDER_SPECIFIED: {deriv_res.reason})"
+                                ),
+                                warnings=warnings_tup,
+                                program=program,
+                                derivation_candidates=deriv_res.candidates,
+                            )
+                            break
                 should_retry_plan = False
                 if can_retry:
                     if rkind in ("UNCOMPOSABLE_TYPES", "FORMAT_MISMATCH", "UNBOUND_PORT"):
@@ -4094,6 +4281,14 @@ class StrataPipeline:
                         continue
                     dyn_budget.cegis_stop_reason = stop_pl
                     _sync_budget()
+                call_terms_here = [t for t in program.flatten_terms() if t.kind == "call"]
+                if (
+                    deriv_res.refusal_kind == "UNCOMPOSABLE_TYPES"
+                    and len(call_terms_here) >= 3
+                    and not ret_res.ood_terms
+                    and not ret_res.missing_terms
+                ):
+                    j1_planner_capacity_exhausted = True
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="planning",
@@ -4194,6 +4389,66 @@ class StrataPipeline:
                 )
                 break
 
+            # C3: Prompt-Asset Conservation Gate — never certify CERTIFIED_SMC if a grounded asset was dropped
+            if program.source_mode == "slm_compiled" and last_grounded_paths:
+                def _find_dropped_assets(lr: Any) -> List[str]:
+                    consumed_p = {str(p).strip() for p in (lr.input_assets or ())} | {
+                        str(p).strip() for p in (lr.egress_paths or ())
+                    }
+                    code_txt = str(lr.code or "")
+                    return [p for p in last_grounded_paths if p not in consumed_p and p not in code_txt]
+
+                dropped_assets = _find_dropped_assets(lower_res)
+                if dropped_assets and deriv_res.candidates:
+                    for cand_d in list(deriv_res.candidates)[:12]:
+                        if cand_d is chosen:
+                            continue
+                        alt_lr = lower_and_emit(
+                            cand_d,
+                            program,
+                            language_backend=active_backend,
+                            unit_algebra=self.unit_algebra,
+                            lattice=getattr(active_planner, "lattice", self.lattice),
+                            allow_model_estimated_scalars=self.allow_model_estimated_scalars,
+                        )
+                        if alt_lr.ok and not _find_dropped_assets(alt_lr) and _passes_candidate_checks(alt_lr.code)[0]:
+                            chosen = cand_d
+                            lower_res = alt_lr
+                            coercion_count = _count_coercions(chosen.steps)
+                            dropped_assets = []
+                            break
+                if dropped_assets:
+                    if can_retry:
+                        go_ast, stop_ast = j1_progress_guard.should_continue(
+                            refusal_kind="MISSING_EXTERNAL_ASSET",
+                            error_count=len(dropped_assets),
+                            diagnostics=dropped_assets,
+                        )
+                        if go_ast:
+                            sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                            repair_feedback = (
+                                f"Prompt-grounded external asset(s) {dropped_assets} were never read or written by any "
+                                f"operation. Emit an explicit file/asset I/O step consuming {dropped_assets} with a "
+                                f"matching loaded operation.\nCandidate signatures:\n{sig_hints}"
+                            )
+                            continue
+                        dyn_budget.cegis_stop_reason = stop_ast
+                        _sync_budget()
+                    if not ret_res.ood_terms:
+                        j1_dropped_grounded_assets = True
+                    j1_failure = PipelineRunResult(
+                        ok=False,
+                        stage_failed="lowering",
+                        refusal_kind="MISSING_EXTERNAL_ASSET",
+                        error=f"Prompt-grounded external asset(s) dropped from derivation: {', '.join(dropped_assets)}",
+                        warnings=warnings_tup,
+                        program=program,
+                        derivation=chosen,
+                        derivation_candidates=deriv_res.candidates,
+                        coercion_count=coercion_count,
+                    )
+                    break
+
             if witness_fail_msg:
                 if can_retry:
                     go_wf, stop_wf = j1_progress_guard.should_continue(
@@ -4272,6 +4527,12 @@ class StrataPipeline:
                             raw_rr = _ent_fn(prompt, ent_docs)
                             if raw_rr is not None and len(raw_rr) == len(ent_docs):
                                 prompt_rr = [float(v) for v in raw_rr]
+                    ent_term_map = {t.id: t for t in program.flatten_terms()}
+                    if hasattr(active_retriever, "effective_entailment_upper_threshold"):
+                        tau_ent_upper = float(active_retriever.effective_entailment_upper_threshold())
+                    else:
+                        ent_upper = getattr(active_retriever, "_conformal_median", None)
+                        tau_ent_upper = float(ent_upper) if ent_upper is not None else round(0.5 * (float(getattr(active_retriever, "ood_rerank_threshold", 0.55)) + 1.0), 4)
                     if prompt_rr is not None:
                         if eligible_elaboration_fallback:
                             min_step_sc = min(min_step_sc, min(prompt_rr))
@@ -4283,7 +4544,12 @@ class StrataPipeline:
                                 tau_ent = float(
                                     tau_ent_c if tau_ent_c is not None else getattr(active_retriever, "ood_rerank_threshold", 0.55)
                                 )
-                            if max(prompt_rr) < tau_ent:
+                            if hasattr(active_retriever, "effective_rerank_low_threshold"):
+                                tau_low = float(active_retriever.effective_rerank_low_threshold())
+                            else:
+                                tau_low = round(max(0.0, tau_ent - 0.05), 4)
+                            max_prompt_rr = max(prompt_rr)
+                            if max_prompt_rr < tau_low:
                                 _add_ms("layer3_5_entailment_ms", t_ent0)
                                 j1_failure = PipelineRunResult(
                                     ok=False,
@@ -4291,7 +4557,7 @@ class StrataPipeline:
                                     refusal_kind="OUT_OF_UNIVERSE",
                                     error=(
                                         f"Single operation '{non_coercions[0].morphism_id}' is not entailed by the request "
-                                        f"(prompt entailment {max(prompt_rr):.3f} < H_0 threshold {tau_ent:.2f})."
+                                        f"(prompt entailment {max_prompt_rr:.3f} < conformal lower floor {tau_low:.2f})."
                                     ),
                                     warnings=warnings_tup,
                                     program=program,
@@ -4300,12 +4566,8 @@ class StrataPipeline:
                                     coercion_count=coercion_count,
                                 )
                                 break
-                    ent_term_map = {t.id: t for t in program.flatten_terms()}
-                    if hasattr(active_retriever, "effective_entailment_upper_threshold"):
-                        tau_ent_upper = float(active_retriever.effective_entailment_upper_threshold())
-                    else:
-                        ent_upper = getattr(active_retriever, "_conformal_median", None)
-                        tau_ent_upper = float(ent_upper) if ent_upper is not None else round(0.5 * (float(getattr(active_retriever, "ood_rerank_threshold", 0.55)) + 1.0), 4)
+                            if max_prompt_rr < tau_ent_upper:
+                                min_step_sc = min(min_step_sc, max_prompt_rr)
                     if min_step_sc < tau_ent_upper:
                         ent_ok, ent_reason = self._verify_semantic_entailment(
                             prompt,
@@ -4334,10 +4596,17 @@ class StrataPipeline:
                                 dyn_budget.cegis_stop_reason = stop_ent
                                 _sync_budget()
                             _add_ms("layer3_5_entailment_ms", t_ent0)
+                            is_multistep_in_universe = (
+                                len(non_coercions) >= 2
+                                and not ret_res.ood_terms
+                                and not ret_res.missing_terms
+                            )
+                            if is_multistep_in_universe:
+                                j1_entailment_incomplete = True
                             j1_failure = PipelineRunResult(
                                 ok=False,
                                 stage_failed="entailment",
-                                refusal_kind="ENTAILMENT_MISMATCH" if eligible_elaboration_fallback else "OUT_OF_UNIVERSE",
+                                refusal_kind="ENTAILMENT_MISMATCH" if (eligible_elaboration_fallback or is_multistep_in_universe) else "OUT_OF_UNIVERSE",
                                 error=f"Operation failed semantic entailment verification: {ent_reason}",
                                 warnings=warnings_tup,
                                 program=program,
@@ -4364,6 +4633,17 @@ class StrataPipeline:
                 "LINEAR_CLOSURE_CAPTURE_VIOLATION",
                 "EFFECT_ROW_VIOLATION",
             }
+            can_escalate_closed_j2 = (
+                not eligible_elaboration_fallback
+                and self.enable_bidirectional_elaboration
+                and self.has_llm
+                and self.generate_fn is not None
+                and (j1_entailment_incomplete or j1_planner_capacity_exhausted or j1_dropped_grounded_assets)
+                and (
+                    j1_failure.refusal_kind not in preservable_j1_refusals
+                    or (j1_dropped_grounded_assets and j1_failure.refusal_kind == "MISSING_EXTERNAL_ASSET")
+                )
+            )
             if (
                 eligible_elaboration_fallback
                 and self.has_llm
@@ -4393,6 +4673,40 @@ class StrataPipeline:
                     allow_external_open_world=allow_external_open_world,
                 )
                 if elab_fb is not None:
+                    return _merge_elab_timings(elab_fb, t_el0)
+            elif can_escalate_closed_j2:
+                esc_reason = (
+                    "entailment_incomplete"
+                    if j1_entailment_incomplete
+                    else ("planner_capacity_exhausted" if j1_planner_capacity_exhausted else "dropped_grounded_assets")
+                )
+                warnings_acc.append(
+                    f"Monotonic escalation: Judgment 1 ({esc_reason}) -> closed-universe Judgment 2 (BOUNDARY_VERIFIED)."
+                )
+                t_el0 = time.perf_counter()
+                elab_fb = self._run_bidirectional_elaboration(
+                    prompt,
+                    execute=execute,
+                    normalized_env=normalized_env,
+                    init_ctx=init_ctx,
+                    function_name=function_name,
+                    function_params=function_params,
+                    function_defaults=function_defaults,
+                    target_var=target_var,
+                    expected_return_arity=expected_return_arity,
+                    expected_return_carriers=expected_return_carriers,
+                    is_function_body=is_function_body,
+                    warnings_acc=warnings_acc,
+                    allow_program_term_passthrough=False,
+                    candidate_verifier=candidate_verifier,
+                    public_spec=public_spec,
+                    allow_external_open_world=False,
+                    allowed_modules_override=last_ret_allowed_modules,
+                    input_assets=last_grounded_paths,
+                    egress_paths=last_grounded_paths,
+                    require_grounded_assets=last_grounded_paths,
+                )
+                if elab_fb is not None and elab_fb.ok:
                     return _merge_elab_timings(elab_fb, t_el0)
             return j1_failure
 

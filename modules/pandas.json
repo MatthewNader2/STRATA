@@ -2541,7 +2541,7 @@
       ],
       "domain": {
         "data": {
-          "carrier": "dict",
+          "carrier": "Union[dict, list, ndarray, DataFrame]",
           "typestate": "pandas::in_memory_data",
           "accepted_states": [],
           "properties": {
@@ -2594,7 +2594,7 @@
       ],
       "domain": {
         "data": {
-          "carrier": "list",
+          "carrier": "Union[list, ndarray, dict, scalar]",
           "typestate": "pandas::raw_sequence",
           "accepted_states": [],
           "properties": {
@@ -13227,7 +13227,7 @@
           "slot_role": "data_input"
         },
         "func": {
-          "carrier": "AggFuncType",
+          "carrier": "Union[callable, str, list, dict]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16830,7 +16830,7 @@
           "slot_role": "data_input"
         },
         "func": {
-          "carrier": "AggFuncType",
+          "carrier": "Union[callable, str, list, dict]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -18902,7 +18902,7 @@
           "slot_role": "literal_parameter"
         },
         "fill_value": {
-          "carrier": "Hashable",
+          "carrier": "Union[Hashable, scalar, int, float, str, bool]",
           "typestate": "any",
           "accepted_states": [
             "any"

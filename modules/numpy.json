@@ -7387,7 +7387,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7439,7 +7439,7 @@
       ],
       "domain": {
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7526,7 +7526,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7596,7 +7596,7 @@
       ],
       "domain": {
         "a": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence[T], int]",
           "typestate": "numpy::1d_vector",
           "accepted_states": [
             "1d_vector",
@@ -7614,7 +7614,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -8955,7 +8955,7 @@
           },
           "property_polymorphic": false,
           "invariants": [
-            "min=1"
+            ">= 1 | == -1"
           ],
           "value_class": "literal",
           "resource_mode": "value",
@@ -12971,6 +12971,181 @@
       "primary_domain_slot": "array",
       "primary_codomain_slot": "output_var",
       "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_ARRAY_RESHAPE_2D",
+      "module_name": "numpy",
+      "docstring": "Reshape an array into a two-dimensional shape with optional inferred dimension.",
+      "code_template": "{output_var} = {array}.reshape({rows}, {cols})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "numpy::ndarray_generic",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "D"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source array to reshape",
+          "module": "numpy"
+        },
+        "rows": {
+          "carrier": "int",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            ">= 1 | == -1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target row count or sentinel for automatic dimension inference",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        },
+        "cols": {
+          "carrier": "int",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            ">= 1 | == -1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target column count or sentinel for automatic dimension inference",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "numpy::2d_matrix",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reshaped 2D matrix of shape (-1, n_columns)",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "preserves:is_complex",
+        {
+          "property": "ndim",
+          "operator": "==",
+          "value": 2,
+          "expression": "output_var.ndim == 2",
+          "target": "output_var",
+          "description": "Dimensionality must be strictly 2"
+        }
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_ARRAY_RESHAPE_1D",
+      "module_name": "numpy",
+      "docstring": "Reshape an array to a target integer length or tuple shape.",
+      "code_template": "{output_var} = {array}.reshape({shape})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "numpy::ndarray_generic",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "D"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source array to reshape",
+          "module": "numpy"
+        },
+        "shape": {
+          "carrier": "Union[int, tuple]",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target length or dimension tuple for reshaping",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "numpy::2d_matrix",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reshaped 2D matrix of shape (-1, n_columns)",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "preserves:is_complex",
+        {
+          "property": "ndim",
+          "operator": "==",
+          "value": 2,
+          "expression": "output_var.ndim == 2",
+          "target": "output_var",
+          "description": "Dimensionality must be strictly 2"
+        }
+      ],
       "mutation_type": "pure",
       "is_context_manager": false
     }

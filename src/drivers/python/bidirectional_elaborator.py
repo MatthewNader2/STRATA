@@ -194,6 +194,7 @@ class UniverseSignatureIndex:
     symbol_to_morphisms: Dict[str, List[Any]]
     void_only_symbols: Set[str]
     dynamic_carrier_signatures: Dict[str, ObjectSignature]
+    pre_transition_states: Set[str] = field(default_factory=set)
 
     @classmethod
     def build(
@@ -317,6 +318,42 @@ class UniverseSignatureIndex:
             sym for sym, flags in all_void_flags.items()
             if flags and all(flags)
         }
+        # Graph-derive pre-transition typestates purely from state-transitioning morphisms
+        # (source states of in_place / stateful_allocation morphisms that are never produced as post-states).
+        src_states: Set[str] = set()
+        prod_states: Set[str] = set()
+        for morph in morphisms:
+            mut_t = str(get_attr(morph, "mutation_type", None) or "").strip().lower()
+            if mut_t not in ("in_place", "stateful_allocation"):
+                continue
+            mod_m = str(get_attr(morph, "module_name", None) or "").strip().lower()
+            raw_dom = get_attr(morph, "domain", {}) or {}
+            raw_cod = get_attr(morph, "codomain", {}) or {}
+            if not isinstance(raw_dom, dict) or not isinstance(raw_cod, dict):
+                continue
+            cod_ts_set: Set[str] = set()
+            for cv in raw_cod.values():
+                cts = str(get_attr(cv, "typestate", None) or "").strip().lower()
+                if cts and cts not in TOP_STATES:
+                    full_c = cts if ("::" in cts or not mod_m) else f"{mod_m}::{cts}"
+                    cod_ts_set.add(full_c)
+                    cod_ts_set.add(cts.split("::", 1)[-1])
+            if not cod_ts_set:
+                continue
+            dom_ts_set: Set[str] = set()
+            for dv in raw_dom.values():
+                if derive_value_class(dv) != "data":
+                    continue
+                dts = str(get_attr(dv, "typestate", None) or "").strip().lower()
+                if dts and dts not in TOP_STATES:
+                    full_d = dts if ("::" in dts or not mod_m) else f"{mod_m}::{dts}"
+                    dom_ts_set.add(full_d)
+                    dom_ts_set.add(dts.split("::", 1)[-1])
+            if dom_ts_set - cod_ts_set:
+                src_states.update(dom_ts_set)
+                prod_states.update(cod_ts_set)
+        pre_ts_set: Set[str] = (src_states - prod_states) | {"uninitialized"}
+
         return cls(
             loaded_modules=loaded_set,
             allowed_import_roots=allowed_roots,
@@ -328,6 +365,7 @@ class UniverseSignatureIndex:
             symbol_to_morphisms=symbol_to_morphs,
             void_only_symbols=void_only,
             dynamic_carrier_signatures=dict(carrier_prototypes or {}),
+            pre_transition_states=pre_ts_set,
         )
 
     def format_api_card(self, morphisms_subset: Sequence[Any]) -> str:
@@ -800,15 +838,57 @@ class BidirectionalElaborator:
         if key in self._runtime_sig_cache:
             return self._runtime_sig_cache[key]
         target_fn: Any = None
+        from_class_attr = False
+        raw_attr: Any = None
         if key[1] and key[1].lower() not in TOP_CARRIERS:
             cls_obj = self._resolve_runtime_class(mod_name, key[1])
             if cls_obj is not None and hasattr(cls_obj, key[2]):
+                raw_attr = inspect.getattr_static(cls_obj, key[2], None)
                 target_fn = getattr(cls_obj, key[2], None)
+                from_class_attr = True
         if target_fn is None and key[0]:
             mod_obj = self._load_runtime_module(mod_name)
             if mod_obj is not None and hasattr(mod_obj, key[2]):
+                raw_attr = inspect.getattr_static(mod_obj, key[2], None)
                 target_fn = getattr(mod_obj, key[2], None)
-        if target_fn is None or not callable(target_fn):
+        if target_fn is None:
+            self._runtime_sig_cache[key] = None
+            return None
+        # Unwrap non-function descriptors / callable accessor classes accessed on a class
+        # (e.g., cached accessor descriptors exposing an accessor class whose __call__ accepts **kwargs).
+        if from_class_attr and raw_attr is not None:
+            is_std_callable_desc = (
+                inspect.isfunction(raw_attr)
+                or inspect.isbuiltin(raw_attr)
+                or isinstance(raw_attr, (staticmethod, classmethod))
+            )
+            if not is_std_callable_desc and hasattr(raw_attr, "__get__"):
+                acc_cls = getattr(raw_attr, "_accessor", None)
+                if acc_cls is not None and callable(getattr(acc_cls, "__call__", None)):
+                    acc_call = getattr(acc_cls, "__call__", None)
+                    if acc_call not in (type.__call__, object.__call__):
+                        target_fn = acc_call
+                    else:
+                        self._runtime_sig_cache[key] = None
+                        return None
+                elif inspect.isclass(target_fn):
+                    cls_call = getattr(target_fn, "__call__", None)
+                    if callable(cls_call) and cls_call not in (type.__call__, object.__call__):
+                        target_fn = cls_call
+                    else:
+                        self._runtime_sig_cache[key] = None
+                        return None
+                elif not inspect.ismethoddescriptor(raw_attr):
+                    self._runtime_sig_cache[key] = None
+                    return None
+        elif from_class_attr and inspect.isclass(target_fn):
+            cls_call = getattr(target_fn, "__call__", None)
+            if callable(cls_call) and cls_call not in (type.__call__, object.__call__):
+                target_fn = cls_call
+            else:
+                self._runtime_sig_cache[key] = None
+                return None
+        if not callable(target_fn):
             self._runtime_sig_cache[key] = None
             return None
         try:
@@ -1467,6 +1547,12 @@ class BidirectionalElaborator:
                         if orig_callee:
                             orig_ids = {id(m) for m in self.index.symbol_to_morphisms.get(orig_callee, ())}
                             orig_cands = [m for m in cands if id(m) in orig_ids]
+                        elif not recv_sig.is_dynamic and recv_sig.carrier.lower() not in TOP_CARRIERS:
+                            ctor_needle = f"{recv_sig.carrier}("
+                            orig_cands = [
+                                m for m in cands
+                                if ctor_needle in str(get_attr(m, "code_template", None) or "")
+                            ]
                         search_cands = (
                             orig_cands
                             if orig_cands
@@ -1490,7 +1576,7 @@ class BidirectionalElaborator:
                                 c_sig_ch = self._sig_for_carrier(c_car_ch)
                                 if orig_cands or self._carriers_compatible(recv_sig, c_car_ch) or self._carriers_compatible(c_sig_ch, recv_sig.carrier):
                                     full_ts_ch = c_ts_ch.lower() if ("::" in c_ts_ch or not mod_ch) else f"{mod_ch}::{c_ts_ch.lower()}"
-                                    base_ch = c_sig_ch if orig_cands else recv_sig
+                                    base_ch = recv_sig if (not recv_sig.is_dynamic and recv_sig.carrier.lower() not in TOP_CARRIERS) else c_sig_ch
                                     cand_sigs_fit.append(
                                         replace(base_ch, typestate=full_ts_ch, module=(mod_ch or recv_sig.module))
                                     )
@@ -1509,6 +1595,10 @@ class BidirectionalElaborator:
                                 return joined_ch, []
                     # Invoked on a data object via overloaded method without explicit slot receiver template (e.g. df.plot())
                     return ObjectSignature(carrier="any", property_polymorphic=True, is_dynamic=True), []
+            else:
+                non_inst_cands = [m for m in cands if self._method_receiver_slot_for_symbol(m, sym_name) is None]
+                if non_inst_cands:
+                    cands = non_inst_cands
 
             # Check concrete receiver carrier compatibility only on morphisms invoking `{slot}.{sym_name}(`
             if recv_sig is not None and not recv_sig.is_dynamic and recv_sig.carrier.lower() not in TOP_CARRIERS:
@@ -1780,6 +1870,13 @@ class BidirectionalElaborator:
                     if isinstance(cm_dom, dict) and kw.arg in cm_dom:
                         kw_entries.append((cm, cm_dom[kw.arg], str(get_attr(cm, "module_name", None) or "").strip().lower()))
                 if not kw_entries:
+                    cand_accepts_varkw = any(
+                        bool(get_attr(cm, "accepts_kwargs", False))
+                        or "**" in str(get_attr(cm, "code_template", None) or "")
+                        for cm in cands
+                    )
+                    if cand_accepts_varkw:
+                        continue
                     recv_car_kw = (
                         recv_sig.carrier
                         if (recv_sig is not None and not recv_sig.is_dynamic and recv_sig.carrier.lower() not in TOP_CARRIERS)
@@ -1854,7 +1951,10 @@ class BidirectionalElaborator:
                     if len(cands) == 1 and len(kw_entries) == 1:
                         _check_slot_unit(kw_entries[0][1], c_val, kw.arg)
 
-            if any(str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower() == "in_place" for cm_ip in cands):
+            if any(
+                str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower() in ("in_place", "stateful_allocation")
+                for cm_ip in cands
+            ):
                 in_place_vars: Set[str] = set()
                 if isinstance(call_node.func, ast.Attribute) and isinstance(call_node.func.value, ast.Name):
                     if call_node.func.value.id in cur_env:
@@ -1865,14 +1965,21 @@ class BidirectionalElaborator:
                 for kw in call_node.keywords:
                     if kw.arg and isinstance(kw.value, ast.Name) and kw.value.id in cur_env:
                         in_place_vars.add(kw.value.id)
+                recv_name_ip = (
+                    call_node.func.value.id
+                    if (isinstance(call_node.func, ast.Attribute) and isinstance(call_node.func.value, ast.Name))
+                    else None
+                )
                 for ip_var in in_place_vars:
                     cur_v_sig = cur_env.get(ip_var)
                     if cur_v_sig is None or cur_v_sig.carrier.lower() in TOP_CARRIERS:
                         continue
                     cand_out_sigs: List[ObjectSignature] = []
                     for cm_ip in cands:
-                        if str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower() != "in_place":
-                            continue
+                        mut_ip = str(get_attr(cm_ip, "mutation_type", "") or "").strip().lower()
+                        if mut_ip != "in_place":
+                            if not (mut_ip == "stateful_allocation" and ip_var == recv_name_ip):
+                                continue
                         mod_ip = str(get_attr(cm_ip, "module_name", None) or "").strip().lower()
                         raw_cod_ip = get_attr(cm_ip, "codomain", {}) or {}
                         if not isinstance(raw_cod_ip, dict):
@@ -1882,7 +1989,19 @@ class BidirectionalElaborator:
                             c_ts_ip = str(get_attr(cv_ip, "typestate", None) or "any").strip()
                             if c_ts_ip.lower() in TOP_STATES or not c_car_ip:
                                 continue
-                            if c_car_ip.lower() == "self" or self._carriers_compatible(cur_v_sig, c_car_ip):
+                            c_sig_ip = self._sig_for_carrier(c_car_ip)
+                            tmpl_ip = str(get_attr(cm_ip, "code_template", None) or "")
+                            ctor_cls_match = (
+                                mut_ip == "stateful_allocation"
+                                and bool(cur_v_sig.carrier)
+                                and f"{cur_v_sig.carrier}(" in tmpl_ip
+                            )
+                            if (
+                                c_car_ip.lower() == "self"
+                                or self._carriers_compatible(cur_v_sig, c_car_ip)
+                                or ctor_cls_match
+                                or (mut_ip == "stateful_allocation" and self._carriers_compatible(c_sig_ip, cur_v_sig.carrier))
+                            ):
                                 full_ts = c_ts_ip.lower() if ("::" in c_ts_ip or not mod_ip) else f"{mod_ip}::{c_ts_ip.lower()}"
                                 cand_out_sigs.append(
                                     replace(cur_v_sig, typestate=full_ts, module=(mod_ip or cur_v_sig.module))
@@ -2063,9 +2182,29 @@ class BidirectionalElaborator:
                 recv_attr_sig = _check_expr(expr.value, cur_env)
                 if isinstance(expr.value, ast.Name) and not expr.attr.startswith("_"):
                     recv_ts_l = str(recv_attr_sig.typestate or "").strip().lower()
-                    if recv_ts_l == "uninitialized" or recv_ts_l.endswith("::uninitialized"):
-                        orig_cls_name = var_origin_callee.get(expr.value.id, "")
-                        cls_obj = self._resolve_runtime_class(recv_attr_sig.module, orig_cls_name) if orig_cls_name else None
+                    ts_bare = recv_ts_l.split("::", 1)[-1] if "::" in recv_ts_l else recv_ts_l
+                    is_pre_ts = (
+                        recv_ts_l == "uninitialized"
+                        or recv_ts_l.endswith("::uninitialized")
+                        or recv_ts_l in self.index.pre_transition_states
+                        or ts_bare in self.index.pre_transition_states
+                    )
+                    if is_pre_ts:
+                        orig_cls_name = var_origin_callee.get(expr.value.id, "") or (
+                            recv_attr_sig.carrier
+                            if (not recv_attr_sig.is_dynamic and recv_attr_sig.carrier.lower() not in TOP_CARRIERS)
+                            else ""
+                        )
+                        cls_obj = None
+                        if orig_cls_name:
+                            if recv_attr_sig.module:
+                                cls_obj = self._resolve_runtime_class(recv_attr_sig.module, orig_cls_name)
+                            if cls_obj is None:
+                                cand_mods = sorted(allowed_l) if allowed_l else sorted(self.index.loaded_modules)
+                                for cm_name in cand_mods:
+                                    cls_obj = self._resolve_runtime_class(cm_name, orig_cls_name)
+                                    if cls_obj is not None:
+                                        break
                         if isinstance(cls_obj, type):
                             valid_pre_attrs: Set[str] = set(dir(cls_obj))
                             try:
@@ -2075,7 +2214,7 @@ class BidirectionalElaborator:
                             if expr.attr not in valid_pre_attrs:
                                 _add_diag(
                                     "TYPESTATE_MISMATCH",
-                                    f"Line {getattr(expr, 'lineno', 0)}: Attribute '{expr.attr}' is unavailable on uninitialized '{cls_obj.__name__}' variable '{expr.value.id}' before state transition.",
+                                    f"Line {getattr(expr, 'lineno', 0)}: Attribute '{expr.attr}' is unavailable on '{cls_obj.__name__}' variable '{expr.value.id}' in pre-transition typestate '{recv_attr_sig.typestate}'; invoke a state-transitioning method before accessing it.",
                                 )
                 # Check explicit non-call attribute-read morphisms declaring a required typestate
                 if (

@@ -441,6 +441,152 @@ def _is_exponential_slot(sval: Any) -> bool:
     return parse_exponential_carrier(get_attr(sval, "carrier", None) or "") is not None
 
 
+def _is_redundant_duplicate_step(
+    prior_steps: Sequence[DerivationStep],
+    morphism_id: str,
+    final_wiring: Dict[str, str],
+    aligned_params: Dict[str, Any],
+    morphism: Any,
+    terms_by_id: Dict[str, IntentTerm],
+) -> bool:
+    """
+    Return True when adding `(morphism_id, final_wiring, aligned_params)` duplicates an earlier
+    pure/read-only non-coercion, non-prerequisite call with identical inputs and prompt params.
+    Never treats linear resource releases, ambient transitions, sinks, or asset I/O as duplicates.
+    """
+    if not prior_steps or not morphism_id or morphism is None:
+        return False
+    raw_dom = get_attr(morphism, "domain", {}) or {}
+    if isinstance(raw_dom, dict):
+        for sv in raw_dom.values():
+            if str(get_attr(sv, "resource_mode", None) or "").strip().lower() == "release":
+                return False
+            if derive_value_class(sv) == "external_asset":
+                return False
+    if get_attr(morphism, "ambient_effects", None):
+        return False
+    mut_kind = str(get_attr(morphism, "mutation_type", None) or "pure").strip().lower()
+    if mut_kind in ("sink", "io", "in_place", "stateful", "ambient_state"):
+        return False
+
+    def _param_sig(pmap: Dict[str, Any]) -> Tuple[Tuple[str, str], ...]:
+        items: List[Tuple[str, str]] = []
+        for pk, pv in (pmap or {}).items():
+            val = getattr(pv, "value", pv)
+            prov = getattr(pv, "provenance", "prompt")
+            if val is not None and prov == "prompt":
+                items.append((str(pk), repr(val)))
+        return tuple(sorted(items))
+
+    cand_wiring = tuple(sorted((str(k), str(v)) for k, v in (final_wiring or {}).items()))
+    cand_psig = _param_sig(aligned_params)
+    for prev in prior_steps:
+        if prev.kind != "call" or prev.is_coercion or prev.is_prerequisite:
+            continue
+        if prev.morphism_id != morphism_id:
+            continue
+        prev_wiring = tuple(sorted((str(k), str(v)) for k, v in (prev.domain_wiring or {}).items()))
+        if prev_wiring != cand_wiring:
+            continue
+        prev_term = terms_by_id.get(prev.intent_term_id) if prev.intent_term_id else None
+        prev_raw_dom = get_attr(prev.morphism, "domain", {}) or {}
+        if prev_term is not None and prev_term.params and isinstance(prev_raw_dom, dict):
+            prev_aligned = align_term_params_to_domain(prev_term.params, prev_raw_dom)
+        else:
+            prev_aligned = {}
+        if _param_sig(prev_aligned) == cand_psig:
+            return True
+    return False
+
+
+def _count_unconsumed_grounded_assets(
+    steps: Sequence[DerivationStep],
+    grounded_assets: Dict[str, Any],
+    terms_by_id: Dict[str, IntentTerm],
+) -> int:
+    """Count distinct non-empty prompt-grounded external asset paths never bound by any step."""
+    if not grounded_assets:
+        return 0
+    grounded_paths = {
+        str(v).strip() for v in grounded_assets.values() if v is not None and str(v).strip()
+    }
+    if not grounded_paths:
+        return 0
+    used_paths: Set[str] = set()
+    used_asset_keys: Set[str] = set()
+
+    def _walk(step_seq: Sequence[DerivationStep]) -> None:
+        for st in step_seq:
+            if st.body_steps:
+                _walk(st.body_steps)
+            if st.else_steps:
+                _walk(st.else_steps)
+            if st.kind != "call" or st.morphism is None:
+                continue
+            for wv in (st.domain_wiring or {}).values():
+                if str(wv) in grounded_assets and grounded_assets[str(wv)] is not None:
+                    used_asset_keys.add(str(wv))
+                    used_paths.add(str(grounded_assets[str(wv)]).strip())
+            st_term = terms_by_id.get(st.intent_term_id) if st.intent_term_id else None
+            if st_term is not None:
+                for inp in (st_term.inputs or ()):
+                    if str(inp) in grounded_assets and grounded_assets[str(inp)] is not None:
+                        used_asset_keys.add(str(inp))
+                        used_paths.add(str(grounded_assets[str(inp)]).strip())
+                for pv in (st_term.params or {}).values():
+                    if (
+                        pv is not None
+                        and pv.value_class == "external_asset"
+                        and pv.provenance == "prompt"
+                        and pv.value is not None
+                    ):
+                        used_paths.add(str(pv.value).strip())
+            for pv in (getattr(st, "prereq_params", None) or {}).values():
+                if (
+                    pv is not None
+                    and getattr(pv, "value_class", None) == "external_asset"
+                    and getattr(pv, "value", None) is not None
+                ):
+                    used_paths.add(str(pv.value).strip())
+
+    _walk(steps)
+    return sum(1 for p in grounded_paths if p not in used_paths)
+
+
+def _count_dead_duplicate_steps(
+    steps: Sequence[DerivationStep],
+    terms_by_id: Dict[str, IntentTerm],
+    protected_vars: Set[str],
+) -> int:
+    """Count exact duplicate pure calls whose outputs are never referenced downstream."""
+    if not steps:
+        return 0
+    referenced: Set[str] = set(protected_vars)
+    for st in steps:
+        for wv in (st.domain_wiring or {}).values():
+            referenced.add(str(wv))
+    dead_dups = 0
+    seen_so_far: List[DerivationStep] = []
+    for st in steps:
+        if st.kind == "call" and not st.is_coercion and not st.is_prerequisite and st.morphism is not None:
+            st_term = terms_by_id.get(st.intent_term_id) if st.intent_term_id else None
+            raw_dom = get_attr(st.morphism, "domain", {}) or {}
+            st_aligned = (
+                align_term_params_to_domain(st_term.params, raw_dom)
+                if (st_term is not None and st_term.params and isinstance(raw_dom, dict))
+                else {}
+            )
+            if (
+                st.output_var not in referenced
+                and _is_redundant_duplicate_step(
+                    seen_so_far, st.morphism_id, st.domain_wiring, st_aligned, st.morphism, terms_by_id
+                )
+            ):
+                dead_dups += 1
+        seen_so_far.append(st)
+    return dead_dups
+
+
 def _required_data_slots(morphism: Any) -> List[Tuple[str, Any]]:
     raw_dom = get_attr(morphism, "domain", {}) or {}
     if not isinstance(raw_dom, dict):
@@ -2905,12 +3051,20 @@ class CategoricalPlanner:
                     if leaked or fin_ambient_tup:
                         continue
                 unused_ctx = 0
+                t_by_id_fin = {
+                    t.id: t for t in (all_call_terms if all_call_terms is not None else terms)
+                }
                 if relevant_context_vars:
-                    t_by_id = {
-                        t.id: t for t in (all_call_terms if all_call_terms is not None else terms)
-                    }
-                    used_ctx_vars = self._collect_used_ctx_vars(fin_steps_tup, t_by_id)
+                    used_ctx_vars = self._collect_used_ctx_vars(fin_steps_tup, t_by_id_fin)
                     unused_ctx = sum(1 for rk in relevant_context_vars if rk not in used_ctx_vars)
+                extra_dropped = 0
+                if source_mode == "slm_compiled":
+                    if grounded_assets:
+                        extra_dropped += _count_unconsumed_grounded_assets(fin_steps_tup, grounded_assets, t_by_id_fin)
+                    protected_vars: Set[str] = set()
+                    if deliverable:
+                        protected_vars.add(str(deliverable))
+                    extra_dropped += _count_dead_duplicate_steps(fin_steps_tup, t_by_id_fin, protected_vars)
                 raw_complete_derivations.append(
                     CandidateDerivation(
                         steps=fin_steps_tup,
@@ -2930,7 +3084,7 @@ class CategoricalPlanner:
                         transferred_resources=tuple(sorted(transferred & set(fin_open_tup))),
                         tier2_count=cur_t2,
                         prerequisite_count=fin_prereq,
-                        dropped_param_count=cur_dropped,
+                        dropped_param_count=cur_dropped + extra_dropped,
                         semantic_nll=round(cur_sem_nll, 6),
                         mdl_cost=round(fin_mdl, 6),
                     )
@@ -4318,12 +4472,24 @@ class CategoricalPlanner:
                     and len(nxt_ambient_tup) >= len(ambient_tup)
                 )
                 step_dropped = len(prompt_cfg_params) if drops_params_here else 0
+                is_exact_dup = (
+                    source_mode == "slm_compiled"
+                    and _is_redundant_duplicate_step(
+                        steps_tup,
+                        cm.morphism_id,
+                        final_wiring,
+                        cand_aligned_params,
+                        morphism,
+                        t_by_id_block,
+                    )
+                )
                 feasible_transitions.append(
                     {
                         "morphism_id": cm.morphism_id,
                         "p_ch": p_ch,
                         "prompt_bound_count": prompt_bound_count,
                         "step_dropped": step_dropped,
+                        "is_exact_duplicate": is_exact_dup,
                         "connects_explicit": connects_explicit,
                         "step_tier2": step_tier2,
                         "step_prereqs": step_prereqs,
@@ -4353,6 +4519,8 @@ class CategoricalPlanner:
                         if not tr["connects_explicit"]:
                             uncomposable_notes.append(f"{term.id}:{tr['morphism_id']}:disconnected_dataflow")
                     filtered = connected
+            if source_mode == "slm_compiled" and any(not tr.get("is_exact_duplicate", False) for tr in filtered):
+                filtered = [tr for tr in filtered if not tr.get("is_exact_duplicate", False)]
 
             feas_p_ch_max = max((float(tr.get("p_ch", 0.0)) for tr in filtered), default=0.0)
             if len(filtered) > 1 and feas_p_ch_max > 0.0 and self.choice_scorer_weight > 0.0:

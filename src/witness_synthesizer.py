@@ -54,41 +54,19 @@ def _carrier_satisfies(prod_carrier: str, target_carrier: str, lattice: Any = No
     return False
 
 
-def synthesize_type_directed_witness(
+def _synthesize_producer_helper(
     *,
-    function_name: str,
-    function_params: Sequence[str] = (),
-    function_defaults: Optional[Dict[str, Any]] = None,
-    initial_env: Optional[Dict[str, Any]] = None,
-    morphisms: Iterable[Any] = (),
-    lattice: Any = None,
-    expected_return_arity: Optional[int] = None,
-    expected_return_carriers: Optional[Sequence[str]] = None,
-    driver: Optional[LanguageDriver] = None,
-) -> Optional[Tuple[str, str]]:
-    """
-    Generate a standalone `(setup_code, post_assert)` witness directly from declared
-    parameter 5-axis types and `PURE`/`ALLOC` universe producers via `LanguageDriver`.
-    Returns `None` if any required parameter cannot be instantiated cleanly.
-    """
-    del expected_return_carriers
-    fn = str(function_name or "").strip()
-    if not fn or not function_params:
-        return None
-
+    morphisms: Iterable[Any],
+    lattice: Any,
+    driver: Optional[LanguageDriver],
+):
     active_driver = driver if driver is not None else get_language_driver(None)
-    params_list = [str(p).strip() for p in function_params if str(p).strip()]
-    if not params_list:
-        return None
-    defs_map = dict(function_defaults or {})
-    env_map = dict(initial_env or {})
     morph_list = list(morphisms)
     effect_grade_map = getattr(lattice, "effect_grades", None) or {}
-
     dep_lines: List[str] = []
     seen_deps: Set[str] = set()
     setup_lines: List[str] = []
-    var_counter = 0
+    state = {"var_counter": 0}
 
     def _add_dep(raw_dep: str) -> None:
         line = active_driver.format_dependency(raw_dep)
@@ -96,8 +74,8 @@ def synthesize_type_directed_witness(
             seen_deps.add(line)
             dep_lines.append(line)
 
-    def _find_producers(target_carrier: str) -> List[Tuple[int, int, str, Any, str, Dict[str, Any]]]:
-        cands: List[Tuple[int, int, str, Any, str, Dict[str, Any]]] = []
+    def _find_producers(target_carrier: str) -> List[Tuple[int, int, int, str, Any, str, Dict[str, Any]]]:
+        cands: List[Tuple[int, int, int, str, Any, str, Dict[str, Any]]] = []
         for m in morph_list:
             if morphism_effect_grade(m, effect_grade_map) > EffectGrade.ALLOC:
                 continue
@@ -119,6 +97,7 @@ def synthesize_type_directed_witness(
             has_req_asset = False
             req_data_cnt = 0
             req_tot_cnt = 0
+            str_slot_cnt = 0
             for sv in raw_dom.values():
                 if not bool(get_attr(sv, "required", True)):
                     continue
@@ -129,20 +108,18 @@ def synthesize_type_directed_witness(
                     req_tot_cnt += 1
                     if derive_value_class(sv) == "data":
                         req_data_cnt += 1
+                    sv_car = str(get_attr(sv, "carrier", None) or "").strip()
+                    if lattice is not None and sv_car:
+                        if lattice.is_subtype(sv_car, "str") and not lattice.is_subtype(sv_car, "numeric"):
+                            str_slot_cnt += 1
             if has_req_asset:
                 continue
             mid = str(get_attr(m, "morphism_id", "") or "").strip()
-            cands.append((req_data_cnt, req_tot_cnt, mid, m, cod_k, raw_dom))
-        cands.sort(key=lambda it: (it[0], it[1], it[2]))
+            cands.append((req_data_cnt, str_slot_cnt, req_tot_cnt, mid, m, cod_k, raw_dom))
+        cands.sort(key=lambda it: (it[0], it[1], it[2], it[3]))
         return cands
 
-    def _expr_for_carrier(
-        carrier: str,
-        *,
-        depth: int,
-        visiting: Set[str],
-    ) -> Optional[str]:
-        nonlocal var_counter
+    def _expr_for_carrier(carrier: str, *, depth: int, visiting: Set[str]) -> Optional[str]:
         c_clean = str(carrier or "").strip()
         core_lit = active_driver.sample_literal_for_carrier(c_clean, lattice=lattice, depth=depth)
         if core_lit is not None:
@@ -150,9 +127,8 @@ def synthesize_type_directed_witness(
         c_head = parse_carrier(c_clean).head.lower()
         if not c_head or depth >= 2 or c_head in visiting:
             return None
-
         next_visiting = visiting | {c_head}
-        for _, _, _, m, cod_k, raw_dom in _find_producers(c_clean):
+        for _, _, _, _, m, cod_k, raw_dom in _find_producers(c_clean):
             bindings: Dict[str, str] = {}
             failed_slot = False
             for sk, sv in raw_dom.items():
@@ -184,9 +160,8 @@ def synthesize_type_directed_witness(
                 bindings[sk_s] = sub_expr
             if failed_slot:
                 continue
-
-            var_counter += 1
-            out_var = f"_w_arg_{var_counter}"
+            state["var_counter"] += 1
+            out_var = f"_w_arg_{state['var_counter']}"
             tpl = str(get_attr(m, "code_template", "") or "").strip()
             tpl_vals = dict(bindings)
             tpl_vals[cod_k] = out_var
@@ -196,8 +171,7 @@ def synthesize_type_directed_witness(
                 rendered = tpl.format(**tpl_vals)
             except Exception:
                 continue
-            placeholders_left = re.findall(r"\{[A-Za-z_][A-Za-z0-9_]*\}", rendered)
-            if placeholders_left:
+            if re.findall(r"\{[A-Za-z_][A-Za-z0-9_]*\}", rendered):
                 continue
             ok_syn, _ = active_driver.check_syntax(rendered)
             if not ok_syn:
@@ -207,6 +181,38 @@ def synthesize_type_directed_witness(
             setup_lines.append(rendered)
             return out_var
         return None
+
+    return active_driver, dep_lines, setup_lines, _expr_for_carrier
+
+
+def synthesize_type_directed_witness(
+    *,
+    function_name: str,
+    function_params: Sequence[str] = (),
+    function_defaults: Optional[Dict[str, Any]] = None,
+    initial_env: Optional[Dict[str, Any]] = None,
+    morphisms: Iterable[Any] = (),
+    lattice: Any = None,
+    expected_return_arity: Optional[int] = None,
+    expected_return_carriers: Optional[Sequence[str]] = None,
+    driver: Optional[LanguageDriver] = None,
+) -> Optional[Tuple[str, str]]:
+    """
+    Generate a standalone `(setup_code, post_assert)` witness directly from declared
+    parameter 5-axis types and `PURE`/`ALLOC` universe producers via `LanguageDriver`.
+    Returns `None` if any required parameter cannot be instantiated cleanly.
+    """
+    fn = str(function_name or "").strip()
+    if not fn or not function_params:
+        return None
+    params_list = [str(p).strip() for p in function_params if str(p).strip()]
+    if not params_list:
+        return None
+    defs_map = dict(function_defaults or {})
+    env_map = dict(initial_env or {})
+    active_driver, dep_lines, setup_lines, _expr_for_carrier = _synthesize_producer_helper(
+        morphisms=morphisms, lattice=lattice, driver=driver,
+    )
 
     call_args: List[str] = []
     for p in params_list:
@@ -236,14 +242,66 @@ def synthesize_type_directed_witness(
         if not ok_setup:
             return None
 
-    post_lines = active_driver.build_witness_assertions(
-        fn=fn,
-        call_args=call_args,
-        expected_return_arity=expected_return_arity,
-    )
+    try:
+        import inspect as _ins
+        b_sig = _ins.signature(active_driver.build_witness_assertions)
+        b_kw: Dict[str, Any] = {
+            "fn": fn,
+            "call_args": call_args,
+            "expected_return_arity": expected_return_arity,
+        }
+        if "expected_return_carriers" in b_sig.parameters:
+            b_kw["expected_return_carriers"] = expected_return_carriers
+        post_lines = active_driver.build_witness_assertions(**b_kw)
+    except Exception:
+        post_lines = active_driver.build_witness_assertions(
+            fn=fn,
+            call_args=call_args,
+            expected_return_arity=expected_return_arity,
+        )
     if not post_lines:
         return None
     return setup_src, "\n".join(post_lines)
+
+
+def synthesize_type_directed_script_witness(
+    *,
+    target_var: str,
+    initial_env: Optional[Dict[str, Any]] = None,
+    morphisms: Iterable[Any] = (),
+    lattice: Any = None,
+    driver: Optional[LanguageDriver] = None,
+) -> Optional[Tuple[str, str]]:
+    """
+    Generate a sandbox-safe `(setup_code, post_assert)` witness for a script task
+    binding `target_var` from typed pre-bound `initial_env` variables (no `locals()`/`globals()`).
+    """
+    tv = str(target_var or "").strip()
+    env_map = dict(initial_env or {})
+    if not tv or not tv.isidentifier() or not env_map:
+        return None
+    active_driver, dep_lines, setup_lines, _expr_for_carrier = _synthesize_producer_helper(
+        morphisms=morphisms, lattice=lattice, driver=driver,
+    )
+    init_lines: List[str] = []
+    for k in sorted(env_map.keys()):
+        k_s = str(k).strip()
+        if not k_s or not k_s.isidentifier():
+            continue
+        sig_obj = env_map[k]
+        p_car = str(getattr(sig_obj, "carrier", sig_obj) or "any").strip()
+        expr = _expr_for_carrier(p_car, depth=0, visiting=set())
+        if expr is None:
+            return None
+        init_lines.append(f"{k_s} = {expr}")
+    if not init_lines:
+        return None
+    setup_src = "\n".join(dep_lines + setup_lines + init_lines).strip()
+    ok_setup, _ = active_driver.check_syntax(setup_src)
+    if not ok_setup:
+        return None
+    post_src = f"_strata_target = ({tv})\nassert _strata_target is not None, 'Target variable {tv} evaluated to None'"
+    return setup_src, post_src
 
 
 __all__ = ["synthesize_type_directed_witness"]

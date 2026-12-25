@@ -13,7 +13,7 @@
       "parent": "any"
     },
     "scalar": {
-      "parent": "object",
+      "parent": "Hashable",
       "kind": "scalar",
       "properties": {
         "is_atomic": true,
@@ -120,7 +120,6 @@
       }
     },
     "sequence": {
-      "parent": "collection",
       "kind": "collection",
       "empty_expr": "[]",
       "variance": [
@@ -129,7 +128,11 @@
       "properties": {
         "is_composite": true,
         "is_compound_structure": true
-      }
+      },
+      "parents": [
+        "collection",
+        "ArrayLike"
+      ]
     },
     "mapping": {
       "parent": "collection",
@@ -170,14 +173,17 @@
       }
     },
     "tuple": {
-      "parent": "sequence",
       "kind": "collection",
       "empty_expr": "()",
       "variadic_variance": "+",
       "properties": {
         "is_composite": true,
         "is_compound_structure": true
-      }
+      },
+      "parents": [
+        "sequence",
+        "Hashable"
+      ]
     },
     "set": {
       "parent": "collection",
@@ -445,6 +451,20 @@
     "plot_format": {
       "parent": "format",
       "kind": "format"
+    },
+    "Hashable": {
+      "parent": "object",
+      "kind": "protocol",
+      "properties": {
+        "is_atomic": false
+      }
+    },
+    "ArrayLike": {
+      "parent": "object",
+      "kind": "protocol",
+      "properties": {
+        "is_composite": true
+      }
     }
   },
   "top_types": [
@@ -453,7 +473,7 @@
     "top",
     "unknown",
     "generic",
-    "\u22a4"
+    "⊤"
   ],
   "typestates": {
     "module": "python_core",
@@ -2901,8 +2921,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5s",
-        "\u03bcs",
+        "µs",
+        "μs",
         "usec",
         "microsecond",
         "microseconds"
@@ -2992,8 +3012,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5A",
-        "\u03bcA",
+        "µA",
+        "μA",
         "microamp",
         "microamps",
         "microampere"
@@ -3030,8 +3050,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "\u00b5m",
-        "\u03bcm",
+        "µm",
+        "μm",
         "micrometer",
         "micrometers",
         "micron"

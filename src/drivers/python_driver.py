@@ -20,7 +20,7 @@ try:
         extract_python_code_block,
     )
     from .python.gevr_sandbox import GEVRSandbox
-    from ..schema import TOP_CARRIERS
+    from ..schema import TOP_CARRIERS, VOID_CARRIERS
     from ..type_system import parse_carrier
     from .base import ElaborationOutcome, LanguageDriver
 except (ImportError, ValueError):
@@ -30,7 +30,7 @@ except (ImportError, ValueError):
         extract_python_code_block,
     )
     from drivers.python.gevr_sandbox import GEVRSandbox
-    from schema import TOP_CARRIERS
+    from schema import TOP_CARRIERS, VOID_CARRIERS
     from type_system import parse_carrier
     from drivers.base import ElaborationOutcome, LanguageDriver
 
@@ -402,7 +402,34 @@ class PythonLanguageDriver(LanguageDriver):
         has_soft_confinement = any(tok in err_m for tok in soft_confinement_markers)
         if is_synthetic_witness:
             schema_inapplicable = ("KeyError", "IndexError", "ValueError")
-            if any(tok in err_m for tok in schema_inapplicable) or is_extrinsic or has_soft_confinement:
+            synthetic_type_error_markers = (
+                "resolved dtypes are not compatible",
+                "ufunc",
+                "not supported between instances of",
+                "cannot cast",
+                "unsupported operand type(s)",
+                "can only concatenate",
+                "has no len()",
+                "is not subscriptable",
+                "is not iterable",
+            )
+            real_bug_type_error_markers = (
+                "required positional argument",
+                "unexpected keyword argument",
+                "object is not callable",
+                "takes ",
+            )
+            is_synthetic_dtype_err = (
+                "TypeError" in err_m
+                and any(tok in err_m for tok in synthetic_type_error_markers)
+                and not any(tok in err_m for tok in real_bug_type_error_markers)
+            )
+            if (
+                any(tok in err_m for tok in schema_inapplicable)
+                or is_synthetic_dtype_err
+                or is_extrinsic
+                or has_soft_confinement
+            ):
                 return True, "WITNESS_INAPPLICABLE"
         if not has_intrinsic and (is_extrinsic or has_soft_confinement):
             return True, "WITNESS_INAPPLICABLE"
@@ -414,6 +441,7 @@ class PythonLanguageDriver(LanguageDriver):
         fn: str,
         call_args: Sequence[str],
         expected_return_arity: Optional[int] = None,
+        expected_return_carriers: Optional[Sequence[str]] = None,
     ) -> List[str]:
         post_lines: List[str] = [f"_strata_res = {fn}({', '.join(call_args)})"]
         if expected_return_arity is not None and expected_return_arity >= 2:
@@ -424,6 +452,14 @@ class PythonLanguageDriver(LanguageDriver):
             post_lines.append(
                 f"assert isinstance(_strata_res, tuple) and len(_strata_res) >= {abs(int(expected_return_arity))}"
             )
+        if expected_return_carriers:
+            non_void = [
+                str(c).strip().lower()
+                for c in expected_return_carriers
+                if str(c).strip()
+            ]
+            if non_void and all(c not in VOID_CARRIERS and c not in ("none", "null") for c in non_void):
+                post_lines.append("assert _strata_res is not None, 'Function returned None'")
         return post_lines
 
     def extract_public_smoke_witness(
@@ -445,12 +481,22 @@ class PythonLanguageDriver(LanguageDriver):
         lines = str(prompt or "").splitlines()
         assertions: List[str] = [f"assert callable({fn})"]
         found_doctest = False
-        for idx, ln in enumerate(lines[:-1]):
-            s = ln.strip()
+        doctest_count = 0
+        idx = 0
+        n_lines = len(lines)
+        while idx < n_lines - 1 and doctest_count < 6:
+            s = lines[idx].strip()
             if not s.startswith(">>> "):
+                idx += 1
                 continue
-            expr_s = s[4:].strip()
-            if not expr_s or fn not in expr_s:
+            expr_parts = [s[4:].strip()]
+            j = idx + 1
+            while j < n_lines and lines[j].strip().startswith("... "):
+                expr_parts.append(lines[j].strip()[4:].strip())
+                j += 1
+            idx = j
+            expr_s = " ".join(p for p in expr_parts if p).strip()
+            if not expr_s or fn not in expr_s or j >= n_lines:
                 continue
             try:
                 expr_tree = ast.parse(expr_s, mode="eval")
@@ -468,7 +514,7 @@ class PythonLanguageDriver(LanguageDriver):
                     break
             if unsafe_expr:
                 continue
-            nxt = lines[idx + 1].strip()
+            nxt = lines[j].strip()
             if not nxt or nxt.startswith((">>>", "...", "Traceback")) or "..." in nxt:
                 continue
             try:
@@ -477,10 +523,11 @@ class PythonLanguageDriver(LanguageDriver):
                 continue
             if isinstance(exp_val, (int, float, bool, str, tuple, list, dict, type(None))):
                 assertions.append(
-                    f"_w_out = ({expr_s})\nassert _w_out == {exp_val!r}, f'Witness mismatch: {{_w_out!r}}'"
+                    f"_w_out_{doctest_count} = ({expr_s})\nassert _w_out_{doctest_count} == {exp_val!r}, f'Witness mismatch: {{_w_out_{doctest_count}!r}}'"
                 )
                 found_doctest = True
-                break
+                doctest_count += 1
+                idx = j + 1
         if not found_doctest and function_params and len(fn_defs) == len(list(function_params)):
             assertions.append(f"_w_ret = {fn}()\nassert _w_ret is not None, 'Function returned None'")
         return "", "\n".join(assertions)
@@ -954,6 +1001,119 @@ class PythonLanguageDriver(LanguageDriver):
                 var_carriers[str(k)] = car
 
         live_mod_aliases: Dict[str, str] = {}
+
+        def _is_inst_method_only(morph_obj: Any, sym: str) -> bool:
+            tmpl = str(
+                (morph_obj.get("code_template") if isinstance(morph_obj, dict) else getattr(morph_obj, "code_template", ""))
+                or ""
+            ).strip()
+            raw_d = (morph_obj.get("domain") if isinstance(morph_obj, dict) else getattr(morph_obj, "domain", {})) or {}
+            if not tmpl or not isinstance(raw_d, dict) or not sym:
+                return False
+            needle = f"}}.{sym}("
+            pos = tmpl.find(needle)
+            if pos == -1:
+                return False
+            lb = tmpl.rfind("{", 0, pos)
+            if lb == -1:
+                return False
+            return tmpl[lb + 1 : pos].strip() in raw_d
+
+        def _infer_call_codomain_carriers(call_node: ast.Call) -> Optional[Tuple[str, ...]]:
+            sym_map = getattr(sig_index, "symbol_to_morphisms", None) or {}
+            cands_m: List[Any] = []
+            if isinstance(call_node.func, ast.Name):
+                cands_m = list(sym_map.get(call_node.func.id) or ())
+            elif isinstance(call_node.func, ast.Attribute):
+                attr_s = call_node.func.attr
+                raw_cands = list(sym_map.get(attr_s) or ())
+                if not raw_cands:
+                    return None
+                if isinstance(call_node.func.value, ast.Name) and call_node.func.value.id in live_mod_aliases:
+                    mod_full = live_mod_aliases[call_node.func.value.id].lower()
+                    mod_root_c = mod_full.split(".", 1)[0]
+                    mod_map_c = getattr(sig_index, "import_root_to_modules", None) or {}
+                    scope_c = {str(m).strip().lower() for m in (mod_map_c.get(mod_root_c) or set())} | {mod_root_c}
+                    filtered_m = [
+                        m for m in raw_cands
+                        if str(
+                            (m.get("module") or m.get("module_name") if isinstance(m, dict) else getattr(m, "module", getattr(m, "module_name", "")))
+                            or ""
+                        ).strip().lower() in scope_c
+                        and not _is_inst_method_only(m, attr_s)
+                    ]
+                    exact_mods = {mod_full, mod_root_c}
+                    alias_mod_c = str((getattr(sig_index, "alias_to_module", None) or {}).get(call_node.func.value.id) or "").strip().lower()
+                    if alias_mod_c:
+                        exact_mods.add(alias_mod_c)
+                    exact_m = [
+                        m for m in filtered_m
+                        if str(
+                            (m.get("module") or m.get("module_name") if isinstance(m, dict) else getattr(m, "module", getattr(m, "module_name", "")))
+                            or ""
+                        ).strip().lower() in exact_mods
+                    ]
+                    cands_m = exact_m if exact_m else filtered_m
+                else:
+                    cands_m = raw_cands
+            if not cands_m:
+                return None
+            # Single-carrier unanimous primary codomain or unanimous multi-output tuple
+            multi_tuples: List[Tuple[str, ...]] = []
+            prim_heads: List[str] = []
+            for m in cands_m:
+                raw_cod = (m.get("codomain") if isinstance(m, dict) else getattr(m, "codomain", {})) or {}
+                if not isinstance(raw_cod, dict) or not raw_cod:
+                    continue
+                if len(raw_cod) >= 2:
+                    tup_cars: List[str] = []
+                    for cv in raw_cod.values():
+                        cc = str((cv.get("carrier") if isinstance(cv, dict) else getattr(cv, "carrier", "")) or "").strip()
+                        tup_cars.append(cc)
+                    if all(cc and parse_carrier(cc).head.lower() not in TOP_CARRIERS for cc in tup_cars):
+                        multi_tuples.append(tuple(tup_cars))
+                p_k = (m.get("primary_codomain_slot") if isinstance(m, dict) else getattr(m, "primary_codomain_slot", None))
+                p_slot = raw_cod.get(p_k) if (p_k and p_k in raw_cod) else next(iter(raw_cod.values()))
+                p_car = str((p_slot.get("carrier") if isinstance(p_slot, dict) else getattr(p_slot, "carrier", "")) or "").strip()
+                if p_car and parse_carrier(p_car).head.lower() not in TOP_CARRIERS:
+                    prim_heads.append(p_car)
+            if multi_tuples:
+                distinct_multi = {tuple(parse_carrier(c).head.lower() for c in t) for t in multi_tuples}
+                if len(distinct_multi) == 1:
+                    return multi_tuples[0]
+                call_kw_names = {kw.arg for kw in call_node.keywords if kw.arg}
+                call_pos_n = len(call_node.args)
+                scored_multi: List[Tuple[Tuple[int, int], Tuple[str, ...]]] = []
+                for m in cands_m:
+                    raw_cod_m = (m.get("codomain") if isinstance(m, dict) else getattr(m, "codomain", {})) or {}
+                    if not isinstance(raw_cod_m, dict) or len(raw_cod_m) < 2:
+                        continue
+                    tup_m = tuple(
+                        str((cv.get("carrier") if isinstance(cv, dict) else getattr(cv, "carrier", "")) or "").strip()
+                        for cv in raw_cod_m.values()
+                    )
+                    if not all(cc and parse_carrier(cc).head.lower() not in TOP_CARRIERS for cc in tup_m):
+                        continue
+                    raw_dom_m = (m.get("domain") if isinstance(m, dict) else getattr(m, "domain", {})) or {}
+                    if isinstance(raw_dom_m, dict):
+                        req_keys_m = {
+                            str(dk) for dk, dv in raw_dom_m.items()
+                            if bool(dv.get("required", True) if isinstance(dv, dict) else getattr(dv, "required", True))
+                            and (dv.get("default_value") if isinstance(dv, dict) else getattr(dv, "default_value", None)) is None
+                        }
+                        dom_keys_m = {str(dk) for dk in raw_dom_m.keys()}
+                        unmatched_req_m = len(req_keys_m - call_kw_names - set(list(raw_dom_m.keys())[:call_pos_n]))
+                        extra_kw_miss = len(call_kw_names - dom_keys_m)
+                        scored_multi.append(((extra_kw_miss, unmatched_req_m), tup_m))
+                if scored_multi:
+                    best_sc_m = min(sc for sc, _ in scored_multi)
+                    best_tups = [t for sc, t in scored_multi if sc == best_sc_m]
+                    if len({tuple(parse_carrier(c).head.lower() for c in t) for t in best_tups}) == 1:
+                        return best_tups[0]
+            if prim_heads and len({parse_carrier(c).head.lower() for c in prim_heads}) == 1:
+                return (prim_heads[0],)
+            return None
+
         prior_src = "\n".join(lines[:-1])
         if prior_src.strip():
             try:
@@ -974,10 +1134,22 @@ class PythonLanguageDriver(LanguageDriver):
                             var_carriers[node.target.id] = ast.unparse(node.annotation)
                         except (ValueError, TypeError, AttributeError):
                             pass
-                    elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                        inf = _infer_ast_carrier(node.value)
-                        if inf and inf not in TOP_CARRIERS:
-                            var_carriers[node.targets[0].id] = inf
+                    elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                        tgt = node.targets[0]
+                        if isinstance(tgt, ast.Name):
+                            inf = _infer_ast_carrier(node.value)
+                            if (not inf or inf in TOP_CARRIERS) and isinstance(node.value, ast.Call):
+                                call_cars = _infer_call_codomain_carriers(node.value)
+                                if call_cars and len(call_cars) == 1:
+                                    inf = call_cars[0]
+                            if inf and inf not in TOP_CARRIERS:
+                                var_carriers[tgt.id] = inf
+                        elif isinstance(tgt, (ast.Tuple, ast.List)) and isinstance(node.value, ast.Call):
+                            call_cars = _infer_call_codomain_carriers(node.value)
+                            if call_cars and len(call_cars) == len(tgt.elts):
+                                for el_node, el_car in zip(tgt.elts, call_cars):
+                                    if isinstance(el_node, ast.Name) and el_car and parse_carrier(el_car).head.lower() not in TOP_CARRIERS:
+                                        var_carriers[el_node.id] = el_car
             except SyntaxError:
                 pass
 
@@ -1010,7 +1182,7 @@ class PythonLanguageDriver(LanguageDriver):
                             or ""
                         ).strip().lower()
                         tmpl = str((m.get("code_template") if isinstance(m, dict) else getattr(m, "code_template", "")) or "")
-                        if (not m_mod or m_mod in scope_mods) and f".{attr_name}" in tmpl:
+                        if (not m_mod or m_mod in scope_mods) and f".{attr_name}" in tmpl and not _is_inst_method_only(m, attr_name):
                             mod_attrs.add(attr_name)
                             break
                 if mod_attrs:

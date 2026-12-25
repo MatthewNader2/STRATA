@@ -783,7 +783,18 @@ class CarrierLattice:
 
         # Source union decomposes first: (S1 | S2) <= T  iff  S1 <= T and S2 <= T.
         if s.head == "union" and s.args:
-            return all(self._is_carrier_subtype(sa, p, lo_bounds, hi_bounds) for sa in s.args)
+            lo_c = dict(lo_bounds) if lo_bounds is not None else None
+            hi_c = dict(hi_bounds) if hi_bounds is not None else None
+            if all(self._is_carrier_subtype(sa, p, lo_c, hi_c) for sa in s.args):
+                if lo_bounds is not None and lo_c is not None:
+                    lo_bounds.update(lo_c)
+                if hi_bounds is not None and hi_c is not None:
+                    hi_bounds.update(hi_c)
+                return True
+            return False
+        if s.head == "optional" and len(s.args) == 1 and p.head == "union" and p.args:
+            opt_as_union = CarrierType(head="union", args=(s.args[0], CarrierType(head="none")))
+            return self._is_carrier_subtype(opt_as_union, p, lo_bounds, hi_bounds)
         if p.head == "union" and p.args:
             for pa in p.args:
                 lo_c = dict(lo_bounds) if lo_bounds is not None else None
@@ -1331,6 +1342,7 @@ class RefinementAlgebra:
     prop_eq: Tuple[Tuple[str, str], ...] = ()
     relational_predicates: Tuple[str, ...] = ()
     unknown_predicates: Tuple[str, ...] = ()
+    disjuncts: Tuple[Tuple["RefinementAlgebra", ...], ...] = ()
     unsatisfiable: bool = False
     unsat_reason: Optional[str] = None
 
@@ -1385,6 +1397,7 @@ class RefinementAlgebra:
             or self.finite
             or self.parity is not None
             or self.divisible_by
+            or any(br._has_numeric_constraint() for grp in self.disjuncts for br in grp)
         )
 
     @classmethod
@@ -1412,7 +1425,55 @@ class RefinementAlgebra:
         prop_eq_map: Dict[str, str] = {}
         rel_preds: Set[str] = set()
         unknown_preds: Set[str] = set()
+        disjunct_groups: List[Tuple["RefinementAlgebra", ...]] = []
         unsat_reasons: List[str] = []
+
+        _CMP_SHORTHAND_RE = re.compile(r"^(>=|<=|==|!=|>|<)\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$")
+
+        def _split_disjunction(expr_s: str) -> List[str]:
+            parts: List[str] = []
+            buf: List[str] = []
+            depth = 0
+            quote: Optional[str] = None
+            i = 0
+            n_e = len(expr_s)
+            while i < n_e:
+                ch = expr_s[i]
+                if quote is not None:
+                    buf.append(ch)
+                    if ch == quote and (i == 0 or expr_s[i - 1] != "\\"):
+                        quote = None
+                    i += 1
+                    continue
+                if ch in ("'", '"'):
+                    quote = ch
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if ch in "([{":
+                    depth += 1
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if ch in ")]}" and depth > 0:
+                    depth -= 1
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if depth == 0 and ch == "|":
+                    parts.append("".join(buf).strip())
+                    buf = []
+                    i += 1
+                    continue
+                if depth == 0 and expr_s[i : i + 4].lower() == " or " and buf:
+                    parts.append("".join(buf).strip())
+                    buf = []
+                    i += 4
+                    continue
+                buf.append(ch)
+                i += 1
+            parts.append("".join(buf).strip())
+            return [p for p in parts if p]
 
         _NUMERIC_OR_BOOL_KV_KEYS: Set[str] = {
             "min", "gte", "ge", "gt", "max", "lte", "le", "lt", "eq", "ne", "neq",
@@ -1441,7 +1502,36 @@ class RefinementAlgebra:
             s = str(raw or "").strip()
             if not s:
                 continue
+            disj_parts = _split_disjunction(s)
+            if len(disj_parts) > 1:
+                branches = tuple(RefinementAlgebra._from_invariants_tuple((dp,)) for dp in disj_parts)
+                sat_branches = tuple(br for br in branches if not br.unsatisfiable)
+                if not sat_branches:
+                    unsat_reasons.append(f"unsatisfiable disjunction '{s}'")
+                else:
+                    disjunct_groups.append(sat_branches)
+                continue
             low = s.lower()
+
+            m_cmp = _CMP_SHORTHAND_RE.match(low)
+            if m_cmp is not None:
+                c_op, c_num_s = m_cmp.group(1), m_cmp.group(2)
+                c_num = _parse_float_token(c_num_s)
+                if c_num is not None:
+                    if c_op == ">=":
+                        _tighten_lo(c_num, False)
+                    elif c_op == ">":
+                        _tighten_lo(c_num, True)
+                    elif c_op == "<=":
+                        _tighten_hi(c_num, False)
+                    elif c_op == "<":
+                        _tighten_hi(c_num, True)
+                    elif c_op == "==":
+                        _tighten_lo(c_num, False)
+                        _tighten_hi(c_num, False)
+                    elif c_op == "!=":
+                        ne_set.add(c_num)
+                    continue
 
             if low in ("non_empty", "nonempty"):
                 non_empty = True
@@ -1663,6 +1753,7 @@ class RefinementAlgebra:
             prop_eq=tuple(sorted(prop_eq_map.items())),
             relational_predicates=tuple(sorted(rel_preds)),
             unknown_predicates=tuple(sorted(unknown_preds)),
+            disjuncts=tuple(disjunct_groups),
             unsatisfiable=bool(unsat_reasons),
             unsat_reason="; ".join(unsat_reasons) if unsat_reasons else None,
         )
@@ -1672,6 +1763,41 @@ class RefinementAlgebra:
         if other.unsatisfiable:
             return REFINEMENT_UNSAT
         if self.unsatisfiable:
+            return REFINEMENT_SAT
+
+        if self.disjuncts:
+            # (A1 v A2) & rest |= other  iff  for every branch Ai, (Ai & rest) |= other.
+            base_self = replace(self, disjuncts=())
+            first_grp = self.disjuncts[0]
+            rest_grps = self.disjuncts[1:]
+            statuses: List[str] = []
+            for br in first_grp:
+                br_combined = (
+                    RefinementAlgebra.from_invariants(br.to_invariants() + base_self.to_invariants())
+                    if base_self.to_invariants()
+                    else br
+                )
+                if rest_grps:
+                    br_combined = replace(br_combined, disjuncts=rest_grps)
+                statuses.append(br_combined.entails_status(other, prod_props=prod_props))
+            if all(st == REFINEMENT_SAT for st in statuses):
+                return REFINEMENT_SAT
+            if any(st == REFINEMENT_UNSAT for st in statuses):
+                return REFINEMENT_UNSAT
+            return REFINEMENT_UNDECIDED
+
+        if other.disjuncts:
+            base_other = replace(other, disjuncts=())
+            base_st = self.entails_status(base_other, prod_props=prod_props)
+            if base_st != REFINEMENT_SAT:
+                return base_st
+            for grp in other.disjuncts:
+                grp_sts = [self.entails_status(br, prod_props=prod_props) for br in grp]
+                if any(st == REFINEMENT_SAT for st in grp_sts):
+                    continue
+                if any(st == REFINEMENT_UNDECIDED for st in grp_sts):
+                    return REFINEMENT_UNDECIDED
+                return REFINEMENT_UNSAT
             return REFINEMENT_SAT
 
         if other.lo is not None:
@@ -1778,6 +1904,22 @@ class RefinementAlgebra:
             )
             if not matched_enum:
                 return REFINEMENT_UNSAT, f"value {val!r} not in allowed enum {list(enum_values)}"
+
+        if self.disjuncts:
+            base_self = replace(self, disjuncts=())
+            base_st, base_err = base_self.evaluate_literal(val, enum_values=enum_values)
+            if base_st != REFINEMENT_SAT:
+                return base_st, base_err
+            for grp in self.disjuncts:
+                br_results = [br.evaluate_literal(val) for br in grp]
+                if any(st == REFINEMENT_SAT for st, _ in br_results):
+                    continue
+                if any(st == REFINEMENT_UNDECIDED for st, _ in br_results):
+                    und_msg = next((msg for st, msg in br_results if st == REFINEMENT_UNDECIDED and msg), "undecidable disjunction")
+                    return REFINEMENT_UNDECIDED, und_msg
+                branch_desc = " | ".join(" ".join(br.to_invariants()) or "pred" for br in grp)
+                return REFINEMENT_UNSAT, f"value {val!r} violates ({branch_desc})"
+            return REFINEMENT_SAT, None
 
         has_num = self._has_numeric_constraint()
         eff_lmin = self.effective_len_min
@@ -2022,6 +2164,11 @@ class RefinementAlgebra:
         other_pmap = dict(other.prop_eq)
         j_prop_eq = tuple((k, v) for k, v in self.prop_eq if other_pmap.get(k) == v)
         j_unk = tuple(sorted(set(self.unknown_predicates) & set(other.unknown_predicates)))
+        j_disj: Tuple[Tuple["RefinementAlgebra", ...], ...] = ()
+        if self.disjuncts and other.disjuncts:
+            # Outer hull over matching disjunctive groups: preserve branches present on both sides.
+            common_grps = tuple(g for g in self.disjuncts if g in other.disjuncts)
+            j_disj = common_grps
 
         return RefinementAlgebra(
             lo=j_lo,
@@ -2039,6 +2186,7 @@ class RefinementAlgebra:
             prop_eq=j_prop_eq,
             relational_predicates=tuple(sorted(set(self.relational_predicates) & set(other.relational_predicates))),
             unknown_predicates=j_unk,
+            disjuncts=j_disj,
         )
 
     def to_invariants(self) -> Tuple[str, ...]:
@@ -2069,6 +2217,8 @@ class RefinementAlgebra:
             items.append(f"{pk}={pv}")
         items.extend(self.relational_predicates)
         items.extend(self.unknown_predicates)
+        for grp in self.disjuncts:
+            items.append(" | ".join(",".join(br.to_invariants()) for br in grp))
         return tuple(items)
 
 

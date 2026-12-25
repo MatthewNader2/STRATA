@@ -1435,7 +1435,7 @@
           "module": "matplotlib"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3248,7 +3248,7 @@
           "module": "matplotlib"
         },
         "xs": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3267,7 +3267,7 @@
           "module": "matplotlib"
         },
         "ys": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3286,7 +3286,7 @@
           "module": "matplotlib"
         },
         "zs": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -8328,7 +8328,7 @@
       "morphism_id": "MATPLOTLIB_PLT_HIST",
       "module_name": "matplotlib",
       "docstring": "Compute and plot a histogram.",
-      "code_template": "{result} = plt.hist({x}, bins={bins}, range={range})",
+      "code_template": "{result} = plt.hist({x}, bins={bins}, range={range}, density={density}, color={color}, alpha={alpha}, edgecolor={edgecolor}, label={label})",
       "code_templates": {},
       "dependencies": [
         "import matplotlib.pyplot as plt"
@@ -8378,6 +8378,81 @@
           "required": false,
           "description": "Parameter range.",
           "slot_role": "literal_parameter"
+        },
+        "density": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "False",
+          "description": "Whether to normalize histogram counts to form a probability density."
+        },
+        "color": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Color specification for histogram bars."
+        },
+        "alpha": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Opacity value for histogram bars."
+        },
+        "edgecolor": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Edge color specification for histogram bars."
+        },
+        "label": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Legend label for the histogram series."
         }
       },
       "codomain": {
@@ -9237,6 +9312,107 @@
       "primary_domain_slot": "axis",
       "primary_codomain_slot": "out_axis",
       "effects": [],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "matplotlib_ax_plot_xy",
+      "module_name": "matplotlib",
+      "docstring": "Plot paired horizontal and vertical coordinates onto the provided Axes.",
+      "code_template": "{ax}.plot({x}, {y})\n{out_ax} = {ax}",
+      "code_templates": {},
+      "dependencies": [
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::axes_initialized",
+          "accepted_states": [
+            "axes_initialized",
+            "axes_with_content"
+          ],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Target Axes for line rendering.",
+          "module": "matplotlib"
+        },
+        "x": {
+          "carrier": "Union[ndarray, sequence, scalar]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Horizontal coordinate values",
+          "slot_role": "data_input",
+          "module": "matplotlib"
+        },
+        "y": {
+          "carrier": "Union[ndarray, sequence, scalar]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Vertical coordinate values",
+          "slot_role": "data_input",
+          "module": "matplotlib"
+        }
+      },
+      "codomain": {
+        "out_ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::axes_with_content",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Axes with plotted line artist.",
+          "module": "matplotlib"
+        }
+      },
+      "primary_domain_slot": "y",
+      "primary_codomain_slot": "out_ax",
+      "effects": [
+        "Adds Line2D artist to axes lines collection.",
+        {
+          "expression": "len(out_ax.lines) > 0",
+          "description": "Line2D element added into axes.",
+          "variable": "out_ax",
+          "state": "axes_with_content",
+          "predicate": "has_lines"
+        }
+      ],
       "mutation_type": "in_place",
       "is_context_manager": false
     }

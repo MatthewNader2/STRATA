@@ -1123,6 +1123,9 @@ class MorphismRetriever:
             best_rejected: Optional[Tuple[float, float, str]] = None
             n_q_toks = len(prep.unique_q_tokens)
             w_dense = self._effective_rrf_dense_weight()
+            has_reranker_local = self.rerank_fn is not None or self.rerank_batch_fn is not None
+            dense_gray_floor = self.effective_dense_gray_floor()
+            gray_candidates: List[Dict[str, Any]] = []
             for r in raw_rows:
                 idx = r["idx"]
                 d_sim = float(r["raw_dense"])
@@ -1148,10 +1151,25 @@ class MorphismRetriever:
                     )
                     passing.append(r)
                 else:
+                    if has_reranker_local and d_sim >= dense_gray_floor:
+                        rrf = w_dense / (self.rrf_k + dense_ranks[idx])
+                        if idx in bm25_ranks:
+                            rrf += 1.0 / (self.rrf_k + bm25_ranks[idx])
+                        r["rrf"] = rrf
+                        r["lex_override"] = False
+                        r["dense_gray_zone"] = True
+                        r["type_feasible"] = self._is_morphism_type_feasible(
+                            self._morphisms[idx],
+                            prep,
+                            live_in_carriers=live_set,
+                        )
+                        gray_candidates.append(r)
                     cand_rej = (d_sim, lex_cov, r["mid"])
                     if best_rejected is None or cand_rej[0] > best_rejected[0]:
                         best_rejected = cand_rej
 
+            if not passing and gray_candidates:
+                passing = gray_candidates
             return passing, best_rejected, len(raw_rows)
 
         if prep.top_k is not None:
@@ -1240,6 +1258,22 @@ class MorphismRetriever:
             return float(self._conformal_median)
         tau_h0 = self.effective_rerank_threshold()
         return round(0.5 * (tau_h0 + 1.0), 4)
+
+    def effective_rerank_low_threshold(self) -> float:
+        """Return lower conformal fast-reject floor below H_0 defining the [tau_low, tau_high) gray band."""
+        tau_h0 = self.effective_rerank_threshold()
+        tau_hi = self.effective_entailment_upper_threshold()
+        margin = max(0.04, min(0.10, 0.25 * max(0.0, tau_hi - tau_h0)))
+        return round(max(0.0, tau_h0 - margin), 4)
+
+    def effective_dense_gray_floor(self) -> float:
+        """Return lower bi-encoder floor for admitting gray-band candidates to cross-encoder reranking."""
+        eff_dense_floor = (
+            float(self._conformal_dense_threshold)
+            if self._conformal_dense_threshold is not None
+            else float(self.ood_dense_threshold)
+        )
+        return round(max(0.0, eff_dense_floor - 0.05), 4)
 
     def _effective_rrf_dense_weight(self) -> float:
         mode = str(getattr(settings, "retrieval_rrf_dense_weight_mode", "auto") or "auto").strip().lower()
@@ -1609,7 +1643,13 @@ class MorphismRetriever:
                 if self._conformal_threshold is not None
                 else self.ood_rerank_threshold
             )
+            gray_band_enabled = (
+                prep.source_mode == "slm_compiled"
+                and bool(getattr(self, "_entailment_adjudicator_available", False))
+            )
+            eff_rerank_low = self.effective_rerank_low_threshold() if gray_band_enabled else eff_rerank_floor
             reranked_pairs: List[Tuple[bool, CandidateMatch]] = []
+            gray_reranked_pairs: List[Tuple[bool, CandidateMatch]] = []
             best_rr_fail: Optional[Tuple[float, str]] = None
             for row, r_raw in zip(pool, rerank_scores):
                 r_sc = float(r_raw)
@@ -1619,6 +1659,24 @@ class MorphismRetriever:
                 if r_sc < eff_rerank_floor:
                     if best_rr_fail is None or r_sc > best_rr_fail[0]:
                         best_rr_fail = (r_sc, row["mid"])
+                    if gray_band_enabled and r_sc >= eff_rerank_low:
+                        idx = row["idx"]
+                        gray_reranked_pairs.append(
+                            (
+                                t_feas,
+                                CandidateMatch(
+                                    morphism=self._morphisms[idx],
+                                    morphism_id=row["mid"],
+                                    module=row["mod"],
+                                    score=r_sc,
+                                    match_mode=mode_tag,
+                                    dense_score=d_sc,
+                                    bm25_score=float(row["bm25"]),
+                                    lex_coverage=l_cov,
+                                    rerank_score=r_sc,
+                                ),
+                            )
+                        )
                     continue
                 idx = row["idx"]
                 reranked_pairs.append(
@@ -1637,6 +1695,10 @@ class MorphismRetriever:
                         ),
                     )
                 )
+            used_gray = False
+            if not reranked_pairs and gray_reranked_pairs:
+                reranked_pairs = gray_reranked_pairs
+                used_gray = True
             if not reranked_pairs:
                 b_rr, b_mid = best_rr_fail if best_rr_fail is not None else (0.0, "")
                 return TermRetrievalResult(
@@ -1649,19 +1711,22 @@ class MorphismRetriever:
                 reranked_pairs = [pair for pair in reranked_pairs if pair[0]]
             reranked_pairs.sort(key=lambda pair: (-int(pair[0]), -pair[1].score, pair[1].morphism_id))
             if prep.top_k is not None:
-                eff_k = int(prep.top_k)
+                eff_k = max(1, int(prep.top_k))
             elif str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower() == "auto":
-                eff_k = adaptive_retrieval_top_k(
-                    [pair[1].score for pair in reranked_pairs],
-                    eff_rerank_floor,
-                    universe_size=len(self._morphisms),
+                eff_k = max(
+                    1,
+                    adaptive_retrieval_top_k(
+                        [pair[1].score for pair in reranked_pairs],
+                        eff_rerank_low if used_gray else eff_rerank_floor,
+                        universe_size=len(self._morphisms),
+                    ),
                 )
             else:
                 eff_k = 8
             return TermRetrievalResult(
                 candidates=[pair[1] for pair in reranked_pairs[:eff_k]],
                 ood_rejected=False,
-                h0_threshold=eff_rerank_floor,
+                h0_threshold=eff_rerank_low if used_gray else eff_rerank_floor,
             )
 
         eff_dense_floor = (

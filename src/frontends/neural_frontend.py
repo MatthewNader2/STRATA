@@ -2717,6 +2717,7 @@ class SchemaGroundedBinder:
 
         # Build per-term ordered candidate slot specifications
         term_specs: List[Tuple[IntentTerm, Dict[str, Dict[str, Any]]]] = []
+        cand_op_summaries: Dict[str, List[str]] = {}
         for term in all_flat_terms:
             if term.kind != "call":
                 for out_name in (term.outputs or ()):
@@ -2730,12 +2731,19 @@ class SchemaGroundedBinder:
                         known_data_symbols.add(str(out_name).strip())
                 continue
 
+            op_sums: List[str] = []
+            seen_op_ids: Set[str] = set()
             slot_records: Dict[str, Dict[str, Any]] = {}
             data_slot_candidates: Set[str] = set()
             non_data_slot_candidates: Set[str] = set()
             slot_objs_all: Dict[str, List[Any]] = {}
             for cand in cands:
                 morph = get_attr(cand, "morphism", cand)
+                mid_s = str(get_attr(morph, "morphism_id", None) or get_attr(cand, "morphism_id", None) or "").strip()
+                if mid_s and mid_s not in seen_op_ids:
+                    seen_op_ids.add(mid_s)
+                    doc_s = " ".join(str(get_attr(morph, "docstring", None) or "").split())[:220]
+                    op_sums.append(f"{mid_s}: {doc_s}" if doc_s else mid_s)
                 raw_dom = get_attr(morph, "domain", {}) or {}
                 if not isinstance(raw_dom, dict):
                     continue
@@ -3061,6 +3069,8 @@ class SchemaGroundedBinder:
             )[: self.max_slots_per_term]
             term_slots = {k: slot_records[k] for k in ordered_names}
             non_data_slots_by_term[term.id] = set(non_data_slot_candidates)
+            if op_sums:
+                cand_op_summaries[term.id] = op_sums
             term_specs.append((term, term_slots))
 
         # Optional single-pass System-One shared_state resolution for bool & single-value closed-enum slots
@@ -3226,12 +3236,16 @@ class SchemaGroundedBinder:
                 ]
                 hint_str = f" (extracted hints: {', '.join(hint_pairs)})" if hint_pairs else ""
                 prompt_sections.append(f"Step {term.id} ({term.intent}){hint_str}:")
+                op_sum_list = cand_op_summaries.get(term.id) or []
+                if op_sum_list:
+                    prompt_sections.append(f"  Candidate operation(s): {' | '.join(op_sum_list)}")
                 for sk, srec in term_slots.items():
                     req_tag = "required" if (srec["required"] and srec["default_value"] is None) else f"optional, default={srec['default_value']!r}"
                     unit_tag = f", unit={srec['unit']}" if srec["unit"] else ""
                     enum_tag = f", allowed={srec['enum_values']}" if srec["enum_values"] else ""
                     inv_tag = f", constraints={srec['invariants']}" if srec["invariants"] else ""
-                    desc_tag = f": {srec['description']}" if srec["description"] else ""
+                    desc_txt = " ".join(str(srec["description"] or "").split())[:240]
+                    desc_tag = f": {desc_txt}" if desc_txt else ""
                     prompt_sections.append(
                         f"  - {sk} ({srec['carrier']}, {req_tag}{unit_tag}{enum_tag}{inv_tag}){desc_tag}"
                     )
