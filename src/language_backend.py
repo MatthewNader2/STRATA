@@ -1120,9 +1120,10 @@ class PythonASTBackend(LexicalLanguageBackend):
         else:
             target_expr = v_s
         label = p_l or "fields"
+        msg_prefix = f"Missing required {label}: "
         return (
             f"if not all(_k in {target_expr} for _k in ({key_repr},)):\n"
-            f"    raise KeyError(f'Missing required {label}: {{[k for k in ({key_repr},) if k not in {target_expr}]}}')"
+            f"    raise KeyError({msg_prefix!r} + str([k for k in ({key_repr},) if k not in {target_expr}]))"
         )
 
     @property
