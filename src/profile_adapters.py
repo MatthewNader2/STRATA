@@ -173,6 +173,7 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             return None
 
     _generate.build_type_logits_processor = _build_type_logits_processor  # type: ignore[attr-defined]
+    _generate.supports_structured_aux_calls = True  # type: ignore[attr-defined]
     return _generate
 
 

@@ -1879,7 +1879,9 @@ class RefinementAlgebra:
 
         if other.relational_predicates:
             if not set(other.relational_predicates).issubset(set(self.relational_predicates)):
-                return REFINEMENT_UNDECIDED
+                rel_ok = self.entails_relational(other)
+                if rel_ok is not True:
+                    return REFINEMENT_UNSAT if rel_ok is False else REFINEMENT_UNDECIDED
 
         if other.unknown_predicates:
             u_set = set(self.unknown_predicates)
@@ -1887,6 +1889,40 @@ class RefinementAlgebra:
                 return REFINEMENT_UNDECIDED
 
         return REFINEMENT_SAT
+
+    def entails_relational(self, target: "RefinementAlgebra", *, var_name: str = "x") -> Optional[bool]:
+        """Prove `self |= target.relational_predicates` using the SMT/LRA refinement engine."""
+        if not target.relational_predicates:
+            return True
+        assumptions: List[str] = []
+        if self.lo is not None and math.isfinite(self.lo):
+            op = ">" if self.lo_strict else ">="
+            assumptions.append(f"{var_name} {op} {self.lo!r}")
+        if self.hi is not None and math.isfinite(self.hi):
+            op = "<" if self.hi_strict else "<="
+            assumptions.append(f"{var_name} {op} {self.hi!r}")
+        if self.effective_nonzero:
+            assumptions.append(f"{var_name} != 0")
+        for nv in self.ne_vals:
+            if math.isfinite(nv):
+                assumptions.append(f"{var_name} != {nv!r}")
+        assumptions.extend(self.relational_predicates)
+        try:
+            try:
+                from .smt_refinement import SMTRefinementEngine
+            except (ImportError, ValueError):
+                from smt_refinement import SMTRefinementEngine
+            engine = SMTRefinementEngine()
+            saw_unknown = False
+            for pred in target.relational_predicates:
+                verdict = engine.entails(assumptions, pred)
+                if verdict.entailed is False:
+                    return False
+                if verdict.entailed is None:
+                    saw_unknown = True
+            return None if saw_unknown else True
+        except Exception:
+            return None
 
     def entails(self, other: "RefinementAlgebra", *, prod_props: Optional[Dict[str, Any]] = None) -> bool:
         """Return True iff `self |= other` evaluates strictly to REFINEMENT_SAT."""

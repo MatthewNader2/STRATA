@@ -536,6 +536,76 @@ class LanguageDriver:
         del prompt
         return None
 
+    def extract_doctest_io_samples(
+        self,
+        prompt: str,
+        function_name: Optional[str],
+        function_params: Sequence[str],
+    ) -> List[Tuple[Dict[str, Any], Any]]:
+        """Extract concrete `(input_env, expected_output)` pairs from explicit prompt doctests."""
+        del prompt, function_name, function_params
+        return []
+
+    def compile_contract_assertions(
+        self,
+        contract: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        result_var: str = "_strata_res",
+        target_var: Optional[str] = None,
+    ) -> Tuple[str, str]:
+        """Compile a `FormalContractSpec` into `(pre_snippet, post_snippet)` assertions."""
+        del contract, function_name, function_params, result_var, target_var
+        return "", ""
+
+    def wrap_witness_with_contract(
+        self,
+        witness_spec: Optional[Tuple[str, str]],
+        contract: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        target_var: Optional[str] = None,
+        doctest_io_samples: Sequence[Tuple[Dict[str, Any], Any]] = (),
+    ) -> Optional[Tuple[str, str]]:
+        """Attach compiled contract frame/postcondition checks to a witness harness."""
+        del contract, function_name, function_params, target_var, doctest_io_samples
+        return witness_spec
+
+    def compile_metamorphic_probe(
+        self,
+        oracle: Any,
+        *,
+        function_name: str,
+        function_params: Sequence[str],
+        seed_inputs: Optional[Dict[str, Any]] = None,
+    ) -> Optional[str]:
+        """Compile a `BehavioralOracleSpec` into an isolated target-language probe script."""
+        del oracle, function_name, function_params, seed_inputs
+        return None
+
+    def parse_metamorphic_probe_output(self, exec_result: Any) -> Optional[Any]:
+        """Parse `__STRATA_ORACLE_JSON__:` marker output from a confined probe execution."""
+        if not isinstance(exec_result, dict):
+            return None
+        raw_parts = [
+            str(exec_result.get("stdout") or ""),
+            str(exec_result.get("stderr") or ""),
+            str(exec_result.get("error") or ""),
+        ]
+        blob = "\n".join(p for p in raw_parts if p)
+        if not blob:
+            return None
+        try:
+            try:
+                from ..behavioral_oracle import parse_oracle_marker_text
+            except (ImportError, ValueError):
+                from behavioral_oracle import parse_oracle_marker_text
+            return parse_oracle_marker_text(blob)
+        except Exception:
+            return None
+
     def extract_referenced_identifiers(self, expr: str) -> Set[str]:
         """Extract identifier names referenced outside string literals."""
         s = str(expr or "")

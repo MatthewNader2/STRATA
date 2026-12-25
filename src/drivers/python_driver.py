@@ -1321,5 +1321,464 @@ class PythonLanguageDriver(LanguageDriver):
             return None
         return (f"attr:{recv_head}", tuple(sorted(allowed_attrs)), partial_attr)
 
+    def extract_doctest_io_samples(
+        self,
+        prompt: str,
+        function_name: Optional[str],
+        function_params: Sequence[str],
+    ) -> List[Tuple[Dict[str, Any], Any]]:
+        """Extract concrete literal `(input_env, expected_output)` pairs from prompt doctests."""
+        fn = str(function_name or "").strip()
+        if not fn or not fn.isidentifier():
+            return []
+        params = [str(p).strip() for p in function_params if str(p or "").strip().isidentifier()]
+        lines = str(prompt or "").splitlines()
+        samples: List[Tuple[Dict[str, Any], Any]] = []
+        idx = 0
+        n_lines = len(lines)
+        while idx < n_lines - 1 and len(samples) < 12:
+            s = lines[idx].strip()
+            if not s.startswith(">>> "):
+                idx += 1
+                continue
+            expr_parts = [s[4:].strip()]
+            j = idx + 1
+            while j < n_lines and lines[j].strip().startswith("... "):
+                expr_parts.append(lines[j].strip()[4:].strip())
+                j += 1
+            idx = j
+            expr_s = " ".join(p for p in expr_parts if p).strip()
+            if not expr_s or fn not in expr_s or j >= n_lines:
+                continue
+            try:
+                tree = ast.parse(expr_s, mode="eval")
+            except SyntaxError:
+                continue
+            body = tree.body
+            if not (isinstance(body, ast.Call) and isinstance(body.func, ast.Name) and body.func.id == fn):
+                continue
+            env: Dict[str, Any] = {}
+            ok_args = True
+            for pos_i, arg_node in enumerate(body.args):
+                if pos_i >= len(params):
+                    ok_args = False
+                    break
+                try:
+                    env[params[pos_i]] = ast.literal_eval(arg_node)
+                except Exception:
+                    ok_args = False
+                    break
+            if not ok_args:
+                continue
+            for kw in body.keywords:
+                if not kw.arg or not kw.arg.isidentifier():
+                    ok_args = False
+                    break
+                try:
+                    env[kw.arg] = ast.literal_eval(kw.value)
+                except Exception:
+                    ok_args = False
+                    break
+            if not ok_args:
+                continue
+            nxt = lines[j].strip()
+            if not nxt or nxt.startswith((">>>", "...", "Traceback")) or "..." in nxt:
+                continue
+            try:
+                exp_val = ast.literal_eval(nxt)
+            except Exception:
+                continue
+            if isinstance(exp_val, (int, float, bool, str, tuple, list, dict, type(None))):
+                samples.append((env, exp_val))
+                idx = j + 1
+        return samples
+
+    def compile_contract_assertions(
+        self,
+        contract: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        result_var: str = "_strata_res",
+        target_var: Optional[str] = None,
+    ) -> Tuple[str, str]:
+        """Compile a `FormalContractSpec` into safe Python `(pre_snippet, post_snippet)` assertions."""
+        del function_name
+        if contract is None or (hasattr(contract, "is_empty") and contract.is_empty()):
+            return "", ""
+
+        params_list = [str(p).strip() for p in function_params if str(p or "").strip().isidentifier()]
+        eff_res_var = str(result_var or target_var or "_strata_res").strip()
+        if not eff_res_var.isidentifier():
+            eff_res_var = "_strata_res"
+
+        allowed_names: Set[str] = set(params_list)
+        allowed_names.add("result")
+        allowed_names.add(eff_res_var)
+        if target_var and str(target_var).strip().isidentifier():
+            allowed_names.add(str(target_var).strip())
+
+        safe_funcs = {"len", "sum", "min", "max", "abs", "all", "any", "sorted", "round", "isinstance"}
+        safe_types = {"int", "float", "bool", "str", "list", "tuple", "dict", "set", "bytes"}
+        safe_nodes = (
+            ast.Expression, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
+            ast.Is, ast.IsNot, ast.In, ast.NotIn,
+            ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+            ast.UnaryOp, ast.UAdd, ast.USub, ast.Not,
+            ast.BoolOp, ast.And, ast.Or,
+            ast.Constant, ast.Name, ast.Load, ast.Subscript, ast.Slice,
+            ast.Tuple, ast.List, ast.Call,
+        )
+
+        class _ResultRewriter(ast.NodeTransformer):
+            def visit_Name(self, node: ast.Name) -> ast.AST:
+                if node.id == "result":
+                    return ast.copy_location(ast.Name(id=eff_res_var, ctx=node.ctx), node)
+                return node
+
+        pre_lines: List[str] = []
+        post_lines: List[str] = []
+
+        # Frame assertions for inputs declared unmodified.
+        unmod = list(contract.unmodified_vars()) if hasattr(contract, "unmodified_vars") else []
+        unmod = [v for v in unmod if v in allowed_names and v not in ("result", eff_res_var)]
+        if unmod:
+            pre_lines.extend([
+                "import copy as _strata_copy",
+                "def _strata_frame_eq(_a, _b):",
+                "    if _a is _b:",
+                "        return True",
+                "    if type(_a) is not type(_b):",
+                "        return False",
+                "    if hasattr(_a, 'equals'):",
+                "        try:",
+                "            return bool(_a.equals(_b))",
+                "        except Exception:",
+                "            pass",
+                "    if hasattr(_a, 'tolist'):",
+                "        try:",
+                "            return _a.tolist() == _b.tolist()",
+                "        except Exception:",
+                "            pass",
+                "    return _a == _b",
+            ])
+            for vn in unmod:
+                snap = f"_strata_snap_{vn}"
+                pre_lines.append(f"{snap} = _strata_copy.deepcopy({vn})")
+                post_lines.append(
+                    f"assert _strata_frame_eq({vn}, {snap}), 'Contract frame violation: input {vn} was mutated in place'"
+                )
+
+        # Postcondition assertions.
+        rewriter = _ResultRewriter()
+        for clause in (getattr(contract, "postconditions", None) or ()):
+            raw_expr = str(getattr(clause, "expr", "") or "").strip()
+            if not raw_expr:
+                continue
+            try:
+                tree = ast.parse(raw_expr, mode="eval")
+            except SyntaxError:
+                continue
+            valid = True
+            for nd in ast.walk(tree):
+                if not isinstance(nd, safe_nodes):
+                    valid = False
+                    break
+                if isinstance(nd, ast.Call):
+                    if not isinstance(nd.func, ast.Name) or nd.func.id not in safe_funcs:
+                        valid = False
+                        break
+                    if nd.keywords:
+                        valid = False
+                        break
+                elif isinstance(nd, ast.Name):
+                    if nd.id.startswith("_") and nd.id != eff_res_var:
+                        valid = False
+                        break
+                    if nd.id not in allowed_names and nd.id not in safe_funcs and nd.id not in safe_types:
+                        valid = False
+                        break
+            if not valid:
+                continue
+            rewritten = ast.fix_missing_locations(rewriter.visit(tree))
+            try:
+                compiled_expr = ast.unparse(rewritten)
+            except Exception:
+                continue
+            msg = f"Contract postcondition failed: {raw_expr}"
+            post_lines.append(f"assert ({compiled_expr}), {msg!r}")
+
+        return "\n".join(pre_lines), "\n".join(post_lines)
+
+    def wrap_witness_with_contract(
+        self,
+        witness_spec: Optional[Tuple[str, str]],
+        contract: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        target_var: Optional[str] = None,
+        doctest_io_samples: Sequence[Tuple[Dict[str, Any], Any]] = (),
+    ) -> Optional[Tuple[str, str]]:
+        """Attach compiled Python Hoare frame and postcondition assertions to `witness_spec`."""
+        if contract is None or (hasattr(contract, "is_empty") and contract.is_empty()):
+            return witness_spec
+        if witness_spec is None:
+            return None
+        setup_prefix, witness_assertions = witness_spec
+        fn = str(function_name or "").strip()
+        params_list = [str(p).strip() for p in function_params if str(p or "").strip().isidentifier()]
+        if not fn:
+            eff_res = str(target_var or "_strata_res").strip()
+            pre_s, post_s = self.compile_contract_assertions(
+                contract,
+                function_name=None,
+                function_params=params_list,
+                result_var=eff_res,
+                target_var=target_var,
+            )
+            if not pre_s and not post_s:
+                return witness_spec
+            new_setup = "\n".join(p for p in (setup_prefix, pre_s) if p and p.strip())
+            new_post = "\n".join(p for p in (witness_assertions, post_s) if p and p.strip())
+            return new_setup, new_post
+
+        pre_s, post_s = self.compile_contract_assertions(
+            contract,
+            function_name=fn,
+            function_params=params_list,
+            result_var="_strata_res",
+            target_var=None,
+        )
+        if not pre_s and not post_s:
+            return witness_spec
+        if not doctest_io_samples:
+            return witness_spec
+
+        extra_blocks: List[str] = []
+        for s_idx, (inp_env, _exp_out) in enumerate(doctest_io_samples):
+            if not isinstance(inp_env, dict):
+                continue
+            bind_lines: List[str] = []
+            arg_assigns: List[str] = []
+            for p_name in params_list:
+                if p_name in inp_env:
+                    bind_lines.append(f"{p_name} = {inp_env[p_name]!r}")
+                    arg_assigns.append(f"{p_name}={p_name}")
+            if not arg_assigns and params_list:
+                continue
+            if pre_s:
+                bind_lines.extend(pre_s.splitlines())
+            bind_lines.append(f"_strata_res = {fn}({', '.join(arg_assigns)})")
+            if post_s:
+                bind_lines.extend(post_s.splitlines())
+            extra_blocks.append("\n".join(bind_lines))
+
+        if not extra_blocks:
+            return witness_spec
+        new_post = "\n\n".join(p for p in (witness_assertions, *extra_blocks) if p and p.strip())
+        return setup_prefix, new_post
+
+    def compile_metamorphic_probe(
+        self,
+        oracle: Any,
+        *,
+        function_name: str,
+        function_params: Sequence[str],
+        seed_inputs: Optional[Dict[str, Any]] = None,
+    ) -> Optional[str]:
+        """Compile a `BehavioralOracleSpec` into a self-contained Python probe script."""
+        fn = str(function_name or "").strip()
+        if not fn or not fn.isidentifier() or oracle is None:
+            return None
+        rels = list(getattr(oracle, "relations", None) or ())
+        bnds = list(getattr(oracle, "boundaries", None) or ())
+        if not rels and not bnds:
+            return None
+        params_list = [str(p).strip() for p in function_params if str(p or "").strip().isidentifier()]
+        seeds = dict(seed_inputs or {})
+        rel_payload = [r.to_dict() if hasattr(r, "to_dict") else dict(r) for r in rels]
+        bnd_payload = [b.to_dict() if hasattr(b, "to_dict") else dict(b) for b in bnds]
+
+        lines = [
+            "import copy as _m_copy",
+            "import json as _m_json",
+            "import math as _m_math",
+            f"_m_params = {params_list!r}",
+            f"_m_seeds = {seeds!r}",
+            f"_m_rels = {rel_payload!r}",
+            f"_m_bnds = {bnd_payload!r}",
+            "def _m_is_num(_v):",
+            "    return isinstance(_v, (int, float)) and not isinstance(_v, bool) and _m_math.isfinite(float(_v))",
+            "def _m_eq(_a, _b, _tol=1e-5):",
+            "    if _m_is_num(_a) and _m_is_num(_b):",
+            "        return _m_math.isclose(float(_a), float(_b), rel_tol=_tol, abs_tol=_tol)",
+            "    if isinstance(_a, (list, tuple)) and isinstance(_b, (list, tuple)):",
+            "        return len(_a) == len(_b) and all(_m_eq(_x, _y, _tol) for _x, _y in zip(_a, _b))",
+            "    if hasattr(_a, 'tolist') and hasattr(_b, 'tolist'):",
+            "        return _m_eq(_a.tolist(), _b.tolist(), _tol)",
+            "    if type(_a) is type(_b):",
+            "        return bool(_a == _b)",
+            "    return False",
+            "def _m_scale(_v, _k):",
+            "    if _m_is_num(_v):",
+            "        return float(_v) * float(_k)",
+            "    if isinstance(_v, list) and all(_m_is_num(_x) for _x in _v):",
+            "        return [float(_x) * float(_k) for _x in _v]",
+            "    if isinstance(_v, tuple) and all(_m_is_num(_x) for _x in _v):",
+            "        return tuple(float(_x) * float(_k) for _x in _v)",
+            "    if hasattr(_v, 'tolist'):",
+            "        try:",
+            "            return _v * float(_k)",
+            "        except Exception:",
+            "            return None",
+            "    return None",
+            "def _m_shift(_v, _d):",
+            "    if _m_is_num(_v):",
+            "        return float(_v) + float(_d)",
+            "    if isinstance(_v, list) and all(_m_is_num(_x) for _x in _v):",
+            "        return [float(_x) + float(_d) for _x in _v]",
+            "    if isinstance(_v, tuple) and all(_m_is_num(_x) for _x in _v):",
+            "        return tuple(float(_x) + float(_d) for _x in _v)",
+            "    if hasattr(_v, 'tolist'):",
+            "        try:",
+            "            return _v + float(_d)",
+            "        except Exception:",
+            "            return None",
+            "    return None",
+            "def _m_perm(_v):",
+            "    if isinstance(_v, list) and len(_v) >= 2:",
+            "        return list(reversed(_v))",
+            "    if isinstance(_v, tuple) and len(_v) >= 2:",
+            "        return tuple(reversed(_v))",
+            "    return None",
+            "def _m_default_args(_rel_kind):",
+            "    _base = {}",
+            "    for _p in _m_params:",
+            "        if _p in _m_seeds:",
+            "            _base[_p] = _m_copy.deepcopy(_m_seeds[_p])",
+            "        elif _rel_kind == 'permutation_invariance':",
+            "            _base[_p] = [3.0, 1.0, 2.0]",
+            "        else:",
+            "            _base[_p] = 2.0",
+            "    return _base",
+            "def _m_call(_env):",
+            f"    return {fn}(**{{_k: _m_copy.deepcopy(_v) for _k, _v in _env.items() if _k in _m_params}})",
+            "_m_hard_fails = []",
+            "_m_bnd_fails = []",
+            "_m_soft_p = 0",
+            "_m_soft_t = 0",
+            "_m_ce = None",
+            "for _r in _m_rels:",
+            "    _kind = _r.get('kind', '')",
+            "    _pname = _r.get('param_name', '') or (_m_params[0] if _m_params else '')",
+            "    _hard = bool(_r.get('hard', False))",
+            "    _sf = float(_r.get('scale_factor', 2.0))",
+            "    _sd = float(_r.get('shift_delta', 1.0))",
+            "    _deg = float(_r.get('degree', 1.0))",
+            "    _ok = None",
+            "    _msg = ''",
+            "    try:",
+            "        _e1 = _m_default_args(_kind)",
+            "        if _pname not in _e1:",
+            "            continue",
+            "        _x1 = _e1[_pname]",
+            "        if _kind in ('scaling_invariance', 'homogeneity'):",
+            "            _x2 = _m_scale(_x1, _sf)",
+            "            if _x2 is None and isinstance(_x1, (int, float)):",
+            "                continue",
+            "            if _x2 is None:",
+            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _x1 = _e1[_pname]",
+            "                _x2 = _m_scale(_x1, _sf)",
+            "            _y1 = _m_call(_e1)",
+            "            _e2 = _m_copy.deepcopy(_e1)",
+            "            _e2[_pname] = _x2",
+            "            _y2 = _m_call(_e2)",
+            "            _exp = _y1 if _kind == 'scaling_invariance' else _m_scale(_y1, _sf ** _deg)",
+            "            if _exp is None:",
+            "                continue",
+            "            _ok = _m_eq(_y2, _exp)",
+            "            if not _ok:",
+            "                _msg = f'{_kind}({_pname}): f({_x1!r})={_y1!r}, f({_x2!r})={_y2!r} (expected {_exp!r})'",
+            "        elif _kind == 'permutation_invariance':",
+            "            _x2 = _m_perm(_x1)",
+            "            if _x2 is None:",
+            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _x1 = _e1[_pname]",
+            "                _x2 = _m_perm(_x1)",
+            "            _y1 = _m_call(_e1)",
+            "            _e2 = _m_copy.deepcopy(_e1)",
+            "            _e2[_pname] = _x2",
+            "            _y2 = _m_call(_e2)",
+            "            _ok = _m_eq(_y1, _y2)",
+            "            if not _ok:",
+            "                _msg = f'permutation_invariance({_pname}): f({_x1!r})={_y1!r} != f({_x2!r})={_y2!r}'",
+            "        elif _kind == 'shift_invariance':",
+            "            _x2 = _m_shift(_x1, _sd)",
+            "            if _x2 is None:",
+            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _x1 = _e1[_pname]",
+            "                _x2 = _m_shift(_x1, _sd)",
+            "            _y1 = _m_call(_e1)",
+            "            _e2 = _m_copy.deepcopy(_e1)",
+            "            _e2[_pname] = _x2",
+            "            _y2 = _m_call(_e2)",
+            "            _ok = _m_eq(_y1, _y2)",
+            "            if not _ok:",
+            "                _msg = f'shift_invariance({_pname}): f({_x1!r})={_y1!r} != f({_x2!r})={_y2!r}'",
+            "        elif _kind == 'monotonicity':",
+            "            _x2 = _m_shift(_x1, abs(_sd) if _sd != 0 else 1.0)",
+            "            if _x2 is None:",
+            "                continue",
+            "            _y1 = _m_call(_e1)",
+            "            _e2 = _m_copy.deepcopy(_e1)",
+            "            _e2[_pname] = _x2",
+            "            _y2 = _m_call(_e2)",
+            "            if _m_is_num(_y1) and _m_is_num(_y2):",
+            "                _ok = float(_y2) >= float(_y1) - 1e-6",
+            "                if not _ok:",
+            "                    _msg = f'monotonicity({_pname}): f({_x1!r})={_y1!r} > f({_x2!r})={_y2!r}'",
+            "        elif _kind == 'idempotence':",
+            "            _y1 = _m_call(_e1)",
+            "            _e2 = _m_copy.deepcopy(_e1)",
+            "            _e2[_pname] = _y1",
+            "            _y2 = _m_call(_e2)",
+            "            _ok = _m_eq(_y1, _y2)",
+            "            if not _ok:",
+            "                _msg = f'idempotence({_pname}): f(f({_x1!r}))={_y2!r} != f({_x1!r})={_y1!r}'",
+            "    except Exception as _exc:",
+            "        _ok = None",
+            "    if _ok is None:",
+            "        continue",
+            "    if _hard:",
+            "        if not _ok:",
+            "            _m_hard_fails.append(_msg or _kind)",
+            "            if _m_ce is None:",
+            "                _m_ce = _msg or _kind",
+            "    else:",
+            "        _m_soft_t += 1",
+            "        if _ok:",
+            "            _m_soft_p += 1",
+            "for _b in _m_bnds:",
+            "    _binp = _b.get('inputs') or {}",
+            "    _bprop = str(_b.get('expected_property') or 'no_crash').strip()",
+            "    try:",
+            "        _bout = _m_call(_binp)",
+            "        if _bprop == 'non_null' and _bout is None:",
+            "            _m_bnd_fails.append(f'boundary({_binp!r}): returned None')",
+            "    except Exception as _bexc:",
+            "        _m_bnd_fails.append(f'boundary({_binp!r}): raised {type(_bexc).__name__}: {_bexc}')",
+            "print('__STRATA_ORACLE_JSON__:' + _m_json.dumps({",
+            "    'passed_hard': len(_m_hard_fails) == 0,",
+            "    'hard_failures': _m_hard_fails,",
+            "    'soft_passed': _m_soft_p,",
+            "    'soft_total': _m_soft_t,",
+            "    'boundary_failures': _m_bnd_fails,",
+            "    'counterexample': _m_ce,",
+            "}))",
+        ]
+        return "\n".join(lines) + "\n"
+
 
 __all__ = ["PythonLanguageDriver"]

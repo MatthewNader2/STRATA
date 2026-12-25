@@ -27,6 +27,12 @@ logger = logging.getLogger(__name__)
 
 try:
     from .assurance import AssuranceLattice
+    from .behavioral_oracle import (
+        BehavioralOracleSpec,
+        filter_behavioral_oracle,
+        rank_candidates_with_oracle,
+        synthesize_behavioral_oracle,
+    )
     from .categorical_planner import (
         CandidateDerivation,
         CategoricalPlanner,
@@ -44,6 +50,7 @@ try:
     from .config import effective_allow_estimated_scalars, settings
     from .conformal_calibrator import analytical_conformal_band
     from .constrained_decoder import TypeConstraintOracle
+    from .contract_ir import FormalContractSpec, synthesize_formal_contract
     from .derivation_lowerer import LoweredStep, lower_and_emit
     from .drivers import ElaborationOutcome, LanguageDriver, get_language_driver
     from .dynamic_budget import (
@@ -80,6 +87,7 @@ try:
         normalize_typestate,
     )
     from .schema_provider import probe_program_asset_schemas
+    from .smt_refinement import SMTRefinementEngine
     from .token_budget import (
         allocate_context_budget,
         fit_items_to_token_budget,
@@ -91,6 +99,12 @@ try:
     from .witness_synthesizer import synthesize_type_directed_script_witness, synthesize_type_directed_witness
 except (ImportError, ValueError):
     from assurance import AssuranceLattice
+    from behavioral_oracle import (
+        BehavioralOracleSpec,
+        filter_behavioral_oracle,
+        rank_candidates_with_oracle,
+        synthesize_behavioral_oracle,
+    )
     from categorical_planner import (
         CandidateDerivation,
         CategoricalPlanner,
@@ -108,6 +122,7 @@ except (ImportError, ValueError):
     from config import effective_allow_estimated_scalars, settings
     from conformal_calibrator import analytical_conformal_band
     from constrained_decoder import TypeConstraintOracle
+    from contract_ir import FormalContractSpec, synthesize_formal_contract
     from derivation_lowerer import LoweredStep, lower_and_emit
     from drivers import ElaborationOutcome, LanguageDriver, get_language_driver
     from dynamic_budget import (
@@ -144,6 +159,7 @@ except (ImportError, ValueError):
         normalize_typestate,
     )
     from schema_provider import probe_program_asset_schemas
+    from smt_refinement import SMTRefinementEngine
     from token_budget import (
         allocate_context_budget,
         fit_items_to_token_budget,
@@ -1025,6 +1041,10 @@ class StrataPipeline:
         enable_bidirectional_elaboration: Optional[bool] = None,
         max_elaboration_repairs: Optional[int] = None,
         allow_model_estimated_scalars: Optional[bool] = None,
+        enable_dynamic_contract_synthesis: Optional[bool] = None,
+        enable_behavioral_oracle: Optional[bool] = None,
+        contract_generate_fn: Optional[Callable[..., str]] = None,
+        oracle_generate_fn: Optional[Callable[..., str]] = None,
         precomputed_coercion_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
         precomputed_bm25: Optional[Dict[str, Any]] = None,
         scheme_universe: Optional[CompiledSchemeUniverse] = None,
@@ -1058,6 +1078,10 @@ class StrataPipeline:
             int(settings.max_elaboration_repairs if max_elaboration_repairs is None else max_elaboration_repairs),
         )
         self.allow_model_estimated_scalars = allow_model_estimated_scalars
+        self._enable_dynamic_contract_synthesis = enable_dynamic_contract_synthesis
+        self._enable_behavioral_oracle = enable_behavioral_oracle
+        self.contract_generate_fn = contract_generate_fn
+        self.oracle_generate_fn = oracle_generate_fn
         self._universe_sig_index: Optional[Any] = None
         self.generate_fn = generate_fn
         self.entailment_verify_fn = entailment_verify_fn
@@ -1647,6 +1671,63 @@ class StrataPipeline:
         return self.language_driver.classify_witness_failure(
             w_res, is_synthetic_witness=is_synthetic_witness
         )
+
+    def _should_run_aux_synthesis(
+        self,
+        explicit_flag: Optional[bool],
+        setting_name: str,
+        dedicated_fn: Optional[Callable[..., str]],
+    ) -> Optional[Callable[..., str]]:
+        """
+        Return the generator callable for optional Layer S / Layer M auxiliary synthesis,
+        or None when disabled or when `self.generate_fn` lacks `supports_structured_aux_calls`
+        (preventing unexpected extra calls on legacy mock lambdas).
+        """
+        if explicit_flag is False:
+            return None
+        if dedicated_fn is not None:
+            return dedicated_fn
+        if self.generate_fn is None:
+            return None
+        if explicit_flag is True:
+            return self.generate_fn
+        if bool(getattr(settings, setting_name, True)) and bool(
+            getattr(self.generate_fn, "supports_structured_aux_calls", False)
+        ):
+            return self.generate_fn
+        return None
+
+    def _run_behavioral_oracle_probe(
+        self,
+        candidate_code: str,
+        oracle_spec: BehavioralOracleSpec,
+        *,
+        function_name: str,
+        function_params: Sequence[str],
+        seed_inputs: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Any]:
+        """Execute a compiled Layer M metamorphic probe inside confined execution."""
+        probe_code = self.language_driver.compile_metamorphic_probe(
+            oracle_spec,
+            function_name=function_name,
+            function_params=function_params,
+            seed_inputs=seed_inputs,
+        )
+        if not probe_code:
+            return None
+        full_src = f"{candidate_code}\n\n{probe_code}\n"
+        try:
+            p_res = self.language_driver.execute_confined(
+                full_src,
+                sandbox_exec_fn=self.sandbox_exec_fn,
+                timeout=4.0,
+                input_assets=[],
+                egress_paths=[],
+                runtime_setups=[],
+            )
+        except Exception:
+            return None
+        return self.language_driver.parse_metamorphic_probe_output(p_res)
 
     @classmethod
     def from_modules(cls, modules: Iterable[Any], **kwargs: Any) -> "StrataPipeline":
@@ -2824,6 +2905,66 @@ class StrataPipeline:
         else:
             witness_spec = None
 
+        # Layer S (Dynamic Hoare Contract Synthesis) & Layer M (Metamorphic Behavioral Oracle)
+        smt_engine = SMTRefinementEngine()
+        doctest_io_samples = driver.extract_doctest_io_samples(
+            prompt, function_name, fn_params_list
+        )
+        formal_contract = FormalContractSpec()
+        contract_gen_fn = self._should_run_aux_synthesis(
+            self._enable_dynamic_contract_synthesis,
+            "enable_dynamic_contract_synthesis",
+            self.contract_generate_fn,
+        )
+        if contract_gen_fn is not None and (witness_spec is not None or function_name or target_var):
+            raw_contract = synthesize_formal_contract(
+                prompt,
+                generate_fn=contract_gen_fn,
+                function_name=function_name,
+                function_params=fn_params_list,
+                target_var=target_var,
+                initial_env={k: str(v) for k, v in (init_ctx or {}).items()},
+            )
+            if not raw_contract.is_empty():
+                formal_contract = smt_engine.filter_sound_contract(
+                    raw_contract,
+                    witness_io_samples=doctest_io_samples,
+                    result_var="result",
+                )
+                if not formal_contract.is_empty() and witness_spec is not None:
+                    witness_spec = driver.wrap_witness_with_contract(
+                        witness_spec,
+                        formal_contract,
+                        function_name=function_name,
+                        function_params=fn_params_list,
+                        target_var=target_var,
+                        doctest_io_samples=doctest_io_samples,
+                    )
+
+        behavioral_oracle = BehavioralOracleSpec()
+        oracle_gen_fn = self._should_run_aux_synthesis(
+            self._enable_behavioral_oracle,
+            "enable_behavioral_oracle",
+            self.oracle_generate_fn,
+        )
+        if oracle_gen_fn is not None and function_name:
+            raw_oracle = synthesize_behavioral_oracle(
+                prompt,
+                generate_fn=oracle_gen_fn,
+                function_name=function_name,
+                function_params=fn_params_list,
+                contract=formal_contract if not formal_contract.is_empty() else None,
+            )
+            if not raw_oracle.is_empty():
+                behavioral_oracle = filter_behavioral_oracle(
+                    raw_oracle,
+                    function_params=fn_params_list,
+                    witness_io_samples=doctest_io_samples,
+                    contract=formal_contract if not formal_contract.is_empty() else None,
+                    smt_engine=smt_engine,
+                )
+        oracle_seed_inputs = doctest_io_samples[0][0] if doctest_io_samples else None
+
         for attempt_idx in range(max_attempts):
             seen_card_mids: Set[str] = set()
             merged_card_morphs: List[Any] = []
@@ -2932,6 +3073,7 @@ class StrataPipeline:
             best_failed_elab: Optional[ElaborationOutcome] = None
             base_seed = getattr(settings, "llm_seed", None)
             accepted_sample = False
+            oracle_ranked_cands: List[Tuple[ElaborationOutcome, Any]] = []
             for _sample_idx in range(sample_budget):
                 s_temp = 0.0 if _sample_idx == 0 else 0.45
                 s_seed = (int(base_seed) + _sample_idx * 97) if (_sample_idx > 0 and base_seed is not None) else base_seed
@@ -3071,6 +3213,33 @@ class StrataPipeline:
                                 best_ok_witness_fail = (cand_elab, w_err_msg)
                             witness_err = w_err_msg
                             continue
+                    if not behavioral_oracle.is_empty() and function_name:
+                        o_res = self._run_behavioral_oracle_probe(
+                            cand_elab.code,
+                            behavioral_oracle,
+                            function_name=function_name,
+                            function_params=fn_params_list,
+                            seed_inputs=oracle_seed_inputs,
+                        )
+                        if o_res is not None:
+                            if not o_res.passed_hard:
+                                ce_msg = (
+                                    f"Metamorphic behavioral oracle failed: {o_res.counterexample}"
+                                    if o_res.counterexample
+                                    else f"Metamorphic behavioral oracle failed: {', '.join(o_res.hard_failures)}"
+                                )
+                                if best_ok_witness_fail is None:
+                                    best_ok_witness_fail = (cand_elab, ce_msg)
+                                witness_err = ce_msg
+                                continue
+                            if sample_budget > 1 and o_res.soft_total > 0:
+                                oracle_ranked_cands.append((cand_elab, o_res))
+                                if o_res.soft_passed == o_res.soft_total and not o_res.boundary_failures:
+                                    last_valid_elab = cand_elab
+                                    witness_err = None
+                                    accepted_sample = True
+                                    break
+                                continue
                     last_valid_elab = cand_elab
                     witness_err = None
                     accepted_sample = True
@@ -3080,6 +3249,13 @@ class StrataPipeline:
                     or len(cand_elab.diagnostics) < len(best_failed_elab.diagnostics)
                 ):
                     best_failed_elab = cand_elab
+
+            if not accepted_sample and oracle_ranked_cands:
+                top_elab, _top_ores = rank_candidates_with_oracle(oracle_ranked_cands)[0]
+                elab = top_elab
+                last_valid_elab = top_elab
+                witness_err = None
+                accepted_sample = True
 
             if not accepted_sample:
                 if best_ok_witness_fail is not None:

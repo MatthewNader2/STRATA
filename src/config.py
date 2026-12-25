@@ -483,6 +483,18 @@ class StrataSettings(BaseSettings):
         default=True,
         description="Enable GBNF binary semantic entailment verification on borderline H_0 derivations.",
     )
+    enable_dynamic_contract_synthesis: bool = Field(
+        default=True,
+        description="Enable Layer S dynamic Hoare contract synthesis and SMT-filtered assertions in J2.",
+    )
+    enable_behavioral_oracle: bool = Field(
+        default=True,
+        description="Enable Layer M dynamic metamorphic & boundary behavioral oracle in J2.",
+    )
+    enable_micro_universe_injection: bool = Field(
+        default=False,
+        description="Enable Layer U live contract-probed micro-universe injection (off by default in strict closed mode).",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         if self.modules_dir is None:
