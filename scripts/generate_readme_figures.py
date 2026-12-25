@@ -9,7 +9,10 @@ Contains zero frozenset calls and passes scripts/check_static.py.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+import argparse
+import hashlib
+import json
 
 import matplotlib
 
@@ -532,9 +535,225 @@ def make_fig4_bugfix_and_resources(theme_name: str, t: Dict[str, str]) -> Path:
     return out
 
 
-def main() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_benchmark_summaries(results_dirs: Sequence[Path]) -> List[Dict[str, Any]]:
+    """Recursively load `results_*.json` payloads with SHA-256 provenance and normalized metrics."""
+    rows: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for d in results_dirs:
+        root = Path(d)
+        if not root.exists():
+            continue
+        files = [root] if root.is_file() else sorted(root.rglob("results_*.json"))
+        for fp in files:
+            key = str(fp.resolve())
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                data = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not isinstance(data, dict):
+                continue
+            summary = data.get("run_summary") or data.get("summary") or {}
+            if not isinstance(summary, dict):
+                summary = {}
+            tokens = summary.get("tokens") if isinstance(summary.get("tokens"), dict) else {}
+            lat = summary.get("latency_ms") if isinstance(summary.get("latency_ms"), dict) else {}
+            proc = summary.get("process_resources") if isinstance(summary.get("process_resources"), dict) else {}
+
+            pass_rate = summary.get("pass_rate")
+            acc_rate = summary.get("acceptable_rate")
+            if pass_rate is None and isinstance(data.get("records"), list) and data["records"]:
+                recs = data["records"]
+                pass_rate = sum(1 for r in recs if r.get("passed")) / float(len(recs))
+                acc_rate = sum(1 for r in recs if r.get("acceptable")) / float(len(recs))
+
+            mean_wall = float(lat.get("mean_wall_ms") or 0.0)
+            mean_non_llm = float(lat.get("mean_non_llm_wall_ms") or 0.0)
+            non_llm_pct = round(100.0 * mean_non_llm / mean_wall, 2) if mean_wall > 0.0 else 0.0
+            peak_vram_mb = proc.get("peak_proc_vram_mb")
+            peak_rss_mb = proc.get("peak_proc_rss_mb")
+
+            rows.append(
+                {
+                    "source_file": str(fp),
+                    "sha256": _file_sha256(fp),
+                    "benchmark": str(data.get("benchmark") or fp.parent.name or "internal"),
+                    "suite": str(fp.parent.name or data.get("benchmark") or "internal"),
+                    "arm": str(data.get("arm") or ""),
+                    "model_display": str(data.get("model_display") or data.get("model_id") or fp.stem),
+                    "family": str(data.get("family") or ""),
+                    "params_b": data.get("params_b"),
+                    "quant": str(data.get("quant") or "unknown"),
+                    "seed": data.get("seed"),
+                    "n_tasks": int(summary.get("n_tasks") or len(data.get("records") or ())),
+                    "pass_rate_pct": round(100.0 * float(pass_rate or 0.0), 2),
+                    "acceptable_rate_pct": round(100.0 * float(acc_rate if acc_rate is not None else (pass_rate or 0.0)), 2),
+                    "total_tokens": int(tokens.get("total_all") or summary.get("total_tokens") or 0),
+                    "peak_vram_gib": round(float(peak_vram_mb) / 1024.0, 3) if peak_vram_mb is not None else None,
+                    "peak_rss_gib": round(float(peak_rss_mb) / 1024.0, 3) if peak_rss_mb is not None else None,
+                    "non_llm_overhead_pct": non_llm_pct,
+                }
+            )
+    return rows
+
+
+def make_dynamic_suite_comparison(
+    rows: Sequence[Dict[str, Any]],
+    theme_name: str,
+    t: Dict[str, str],
+    out_dir: Path,
+) -> Path:
+    """Render suite-grouped bar chart directly from loaded benchmark JSON summaries."""
+    _apply_theme(t)
+    suites = sorted({str(r["suite"]) for r in rows}) or ["none"]
+    n_suites = len(suites)
+    cols = min(2, n_suites)
+    nrows = (n_suites + cols - 1) // cols
+    fig, axes = plt.subplots(nrows, cols, figsize=(7.2 * cols, 4.6 * nrows), dpi=200, squeeze=False)
+    for ax in axes.flat[n_suites:]:
+        ax.set_visible(False)
+
+    for ax, suite_name in zip(axes.flat, suites):
+        _style_ax(ax, t, axis="x")
+        s_rows = sorted(
+            [r for r in rows if r["suite"] == suite_name],
+            key=lambda r: (r["acceptable_rate_pct"], r["pass_rate_pct"]),
+        )
+        y = np.arange(len(s_rows))
+        labels = [f"{r['model_display']} [{r['quant']}]" for r in s_rows]
+        acc_vals = [float(r["acceptable_rate_pct"]) for r in s_rows]
+        pass_vals = [float(r["pass_rate_pct"]) for r in s_rows]
+
+        ax.barh(y + 0.17, acc_vals, height=0.32, color=t["accent_strata"], label="Acceptable %", zorder=3)
+        ax.barh(y - 0.17, pass_vals, height=0.32, color=t["good"], alpha=0.85, label="Exact Pass %", zorder=3)
+        ax.set_yticks(y)
+        ax.set_yticklabels(labels, fontsize=7.8)
+        ax.set_xlim(0, 114)
+        ax.set_xlabel("Score (%)")
+        ax.set_title(f"{suite_name}", loc="left", pad=8)
+        for yi, av, pv in zip(y, acc_vals, pass_vals):
+            ax.text(av + 1.0, yi + 0.17, f"{av:.1f}%", va="center", fontsize=7.0, color=t["accent_strata"])
+            ax.text(pv + 1.0, yi - 0.17, f"{pv:.1f}%", va="center", fontsize=7.0, color=t["good"])
+        ax.legend(loc="lower right", frameon=True, fontsize=7.5)
+
+    fig.suptitle("STRATA Benchmark Comparison (Generated Directly from JSON Logs)", fontsize=12.8, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    out = out_dir / f"fig_suite_comparison_{theme_name}.png"
+    fig.savefig(out)
+    plt.close(fig)
+    return out
+
+
+def make_dynamic_resource_efficiency(
+    rows: Sequence[Dict[str, Any]],
+    theme_name: str,
+    t: Dict[str, str],
+    out_dir: Path,
+) -> Path:
+    """Render memory/token efficiency figure directly from loaded benchmark JSON summaries."""
+    _apply_theme(t)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.0, 4.8), dpi=200)
+    labels = [f"{r['model_display']}\n({r['suite']})" for r in rows]
+    x = np.arange(len(rows))
+
+    _style_ax(ax1, t, axis="y")
+    vram_vals = [float(r["peak_vram_gib"] or 0.0) for r in rows]
+    rss_vals = [float(r["peak_rss_gib"] or 0.0) for r in rows]
+    ax1.bar(x - 0.18, vram_vals, width=0.34, color=t["accent_strata"], label="Peak VRAM (GiB)", zorder=3)
+    ax1.bar(x + 0.18, rss_vals, width=0.34, color=t["good"], alpha=0.82, label="Peak RSS (GiB)", zorder=3)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=7.0, rotation=20, ha="right")
+    ax1.set_ylabel("Memory (GiB)")
+    ax1.set_title("Process Memory Footprint", loc="left", pad=8)
+    ax1.legend(loc="upper left", frameon=True, fontsize=7.5)
+
+    _style_ax(ax2, t, axis="y")
+    tok_k = [float(r["total_tokens"] or 0) / 1000.0 for r in rows]
+    ax2.bar(x, tok_k, width=0.52, color=t["accent_frontier_nt"], label="Total Tokens (k)", zorder=3)
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(labels, fontsize=7.0, rotation=20, ha="right")
+    ax2.set_ylabel("Tokens (thousands)")
+    ax2.set_title("Total Token Spend per Run", loc="left", pad=8)
+    for xi, tk, r in zip(x, tok_k, rows):
+        ax2.text(xi, tk + max(0.05, max(tok_k or [1.0]) * 0.02), f"{tk:.1f}k\n({r['non_llm_overhead_pct']:.0f}% CPU)", ha="center", va="bottom", fontsize=6.5, color=t["text"])
+    ax2.legend(loc="upper left", frameon=True, fontsize=7.5)
+
+    fig.suptitle("STRATA Resource & Token Telemetry (Data-Driven)", fontsize=12.8, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out = out_dir / f"fig_resource_efficiency_{theme_name}.png"
+    fig.savefig(out)
+    plt.close(fig)
+    return out
+
+
+def generate_figures_from_results(
+    results_dirs: Sequence[Path],
+    out_dir: Path,
+) -> Tuple[List[Path], Path]:
+    """Generate dynamic light/dark PNG figures and `figure_sources.json` provenance ledger."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows = load_benchmark_summaries(results_dirs)
+    if not rows:
+        raise ValueError(f"No readable results_*.json files found under {[str(p) for p in results_dirs]}")
+
     generated: List[Path] = []
+    for theme_name, theme_cfg in THEMES.items():
+        generated.append(make_dynamic_suite_comparison(rows, theme_name, theme_cfg, out_dir))
+        generated.append(make_dynamic_resource_efficiency(rows, theme_name, theme_cfg, out_dir))
+
+    manifest_path = out_dir / "figure_sources.json"
+    manifest_payload = {
+        "schema_version": "strata_figure_sources_v1",
+        "results_dirs": [str(p) for p in results_dirs],
+        "figures": [str(p.name) for p in generated],
+        "sources": rows,
+    }
+    manifest_path.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+    return generated, manifest_path
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Generate STRATA figures from benchmark JSON logs (or legacy snapshot).")
+    parser.add_argument(
+        "--results-dirs",
+        nargs="*",
+        default=[],
+        help="Directories or results_*.json files to ingest dynamically with SHA-256 provenance.",
+    )
+    parser.add_argument("--out-dir", type=str, default=str(OUT_DIR), help="Output directory for PNGs and figure_sources.json.")
+    parser.add_argument(
+        "--legacy-snapshot",
+        action="store_true",
+        default=False,
+        help="Regenerate the archived pre-audit hardcoded snapshot figures instead of data-driven generation.",
+    )
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    out_dir = Path(args.out_dir)
+    if args.results_dirs:
+        generated, manifest_path = generate_figures_from_results([Path(p) for p in args.results_dirs], out_dir)
+        for p in generated:
+            print(f"[fig] wrote {p} ({p.stat().st_size // 1024} KB)")
+        print(f"[fig] provenance ledger -> {manifest_path}")
+        return 0
+
+    if not args.legacy_snapshot:
+        print("[fig] Pass --results-dirs <dir ...> for data-driven figures, or --legacy-snapshot for archived figures.")
+        return 1
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    generated = []
     for theme_name, theme_cfg in THEMES.items():
         generated.append(make_fig1_local_vs_frontier(theme_name, theme_cfg))
         generated.append(make_fig2_scaling_and_pareto(theme_name, theme_cfg))

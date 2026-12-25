@@ -109,3 +109,5 @@ output_1.npy
 *.pptx
 *.apk
 *.exe
+modules/*.db-shm
+modules/*.db-wal

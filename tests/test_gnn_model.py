@@ -15,11 +15,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import HELD_OUT, generate_dataset
-from src.gnn.graph_builder import build_bipartite, load_lattice
-from src.gnn.model import BipartiteAStarGNN, build_graph_tensors
-from src.gnn.search import gnn_beam_search
-from src.gnn.train import _run_trajectory_batch, prepare_trajectories
+from experiments.gnn.dataset import HELD_OUT, generate_dataset
+from experiments.gnn.graph_builder import build_bipartite, load_lattice
+from experiments.gnn.model import BipartiteAStarGNN, build_graph_tensors
+from experiments.gnn.search import gnn_beam_search
+from experiments.gnn.train import _run_trajectory_batch, prepare_trajectories
 
 
 class TestGnnModel(unittest.TestCase):

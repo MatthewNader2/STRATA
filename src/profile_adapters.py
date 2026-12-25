@@ -104,6 +104,7 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
     accepts_temperature = False
     accepts_seed = False
     accepts_attach_schema_hint = False
+    accepts_logits_processor = False
     gen_method = getattr(model_manager, "generate_text", None)
     if callable(gen_method):
         try:
@@ -114,12 +115,14 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             accepts_temperature = "temperature" in sig.parameters or has_varkw
             accepts_seed = "seed" in sig.parameters or has_varkw
             accepts_attach_schema_hint = "attach_schema_hint" in sig.parameters or has_varkw
+            accepts_logits_processor = "logits_processor" in sig.parameters or has_varkw
         except (TypeError, ValueError):
             accepts_few_shot = False
             accepts_disable_thinking = False
             accepts_temperature = False
             accepts_seed = False
             accepts_attach_schema_hint = False
+            accepts_logits_processor = False
 
     def _generate(
         user_prompt: str,
@@ -132,6 +135,7 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
         temperature: Optional[float] = None,
         seed: Optional[int] = None,
         attach_schema_hint: Optional[bool] = None,
+        logits_processor: Optional[Any] = None,
     ) -> str:
         eff_max_tokens = int(max_tokens if max_tokens is not None else (getattr(settings, "llm_max_tokens", 1024) or 1024))
         extra_kw: Dict[str, Any] = {}
@@ -145,6 +149,8 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             extra_kw["seed"] = int(seed)
         if accepts_attach_schema_hint and attach_schema_hint is not None:
             extra_kw["attach_schema_hint"] = bool(attach_schema_hint)
+        if accepts_logits_processor and logits_processor is not None:
+            extra_kw["logits_processor"] = logits_processor
         return model_manager.generate_text(
             user_prompt,
             max_tokens=eff_max_tokens,
@@ -153,6 +159,20 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             **extra_kw,
         )
 
+    def _build_type_logits_processor(oracle: Any) -> Optional[Any]:
+        llm = getattr(model_manager, "llm", None)
+        if llm is None or oracle is None:
+            return None
+        try:
+            try:
+                from .constrained_decoder import build_llama_type_constrained_processor
+            except (ImportError, ValueError):
+                from constrained_decoder import build_llama_type_constrained_processor
+            return build_llama_type_constrained_processor(llm, oracle)
+        except Exception:
+            return None
+
+    _generate.build_type_logits_processor = _build_type_logits_processor  # type: ignore[attr-defined]
     return _generate
 
 

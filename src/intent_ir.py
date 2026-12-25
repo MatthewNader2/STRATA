@@ -14,12 +14,12 @@ class TermArg(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     value: Any = None
-    provenance: Literal["prompt", "estimated", "default", "missing"] = "prompt"
+    provenance: Literal["prompt", "schema_closed", "estimated", "default", "missing"] = "prompt"
     value_class: Literal["literal", "external_asset", "identifier", "enum", "expr"] = "literal"
 
     @model_validator(mode="after")
     def _validate_asset_honesty(self) -> "TermArg":
-        if self.value_class == "external_asset" and self.provenance == "estimated":
+        if self.value_class == "external_asset" and self.provenance in ("estimated", "schema_closed"):
             raise ValueError("External assets cannot be estimated or fabricated; use provenance='missing'.")
         if self.provenance == "missing" and self.value is not None:
             raise ValueError("Missing parameter must have value=None.")
@@ -30,7 +30,7 @@ class IntentTerm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["call", "loop", "branch", "expr", "bind"] = "call"
+    kind: Literal["call", "loop", "branch", "expr", "bind", "lambda"] = "call"
     intent: str
     module_hint: Optional[str] = None
     inputs: List[str] = Field(default_factory=list)
@@ -38,6 +38,8 @@ class IntentTerm(BaseModel):
     params: Dict[str, TermArg] = Field(default_factory=dict)
     condition: Optional[str] = None
     expr: Optional[str] = None
+    lambda_params: Dict[str, str] = Field(default_factory=dict)
+    return_carrier: Optional[str] = None
     body: List["IntentTerm"] = Field(default_factory=list)
     else_body: List["IntentTerm"] = Field(default_factory=list)
 
@@ -126,6 +128,9 @@ class ProgramTerm(BaseModel):
             for out_sym in term.outputs:
                 if out_sym:
                     all_defined.add(out_sym)
+            for lp_sym in (term.lambda_params or {}).keys():
+                if lp_sym:
+                    all_defined.add(lp_sym)
 
         def _validate_block(term_list: List[IntentTerm], outer_defined: Set[str]) -> None:
             defined_symbols = set(outer_defined)
@@ -141,6 +146,11 @@ class ProgramTerm(BaseModel):
                         errs.append(f"{term.kind} term '{term.id}' requires non-empty condition.")
                     if not term.body:
                         errs.append(f"{term.kind} term '{term.id}' requires non-empty body.")
+                elif term.kind == "lambda":
+                    if not term.body:
+                        errs.append(f"Lambda term '{term.id}' requires non-empty body.")
+                    if term.else_body:
+                        errs.append(f"Lambda term '{term.id}' cannot contain else_body.")
                 elif term.kind == "expr":
                     if not (term.expr and term.expr.strip()):
                         errs.append(f"Expr term '{term.id}' requires non-empty expr.")
@@ -165,6 +175,8 @@ class ProgramTerm(BaseModel):
                         lv = infer_loop_var(term)
                         if lv:
                             body_scope = body_scope | {lv}
+                    elif term.kind == "lambda":
+                        body_scope = body_scope | {str(lp).strip() for lp in (term.lambda_params or {}).keys() if str(lp).strip()}
                     _validate_block(term.body, body_scope)
                 if term.else_body:
                     _validate_block(term.else_body, defined_symbols | {term.id})

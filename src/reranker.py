@@ -248,26 +248,53 @@ class LocalReranker:
         load_target = "cpu" if self.offload_to_cpu else self.device
 
         load_dtype: object = self.target_dtype
+        in_decision_dir = False
+        try:
+            in_decision_dir = (
+                os.path.commonpath([os.path.abspath(model_path), os.path.abspath(str(d_dir))])
+                == os.path.abspath(str(d_dir))
+            )
+        except ValueError:
+            in_decision_dir = False
+        has_decision_meta = False
         cfg_path = os.path.join(model_path, "config.json")
         if os.path.isfile(cfg_path):
             try:
-                cfg_data = json.loads(open(cfg_path, encoding="utf-8").read())
-                if "valen_decision_version" in cfg_data:
-                    load_dtype = "auto"
-            except Exception:
-                pass
+                with open(cfg_path, encoding="utf-8") as cfg_fh:
+                    cfg_data = json.load(cfg_fh)
+                if isinstance(cfg_data, dict):
+                    has_decision_meta = (
+                        any(str(k).endswith("_decision_version") for k in cfg_data)
+                        or str(cfg_data.get("dtype") or "").strip().lower() == "auto"
+                    )
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                logger.debug("[RERANKER] Could not inspect config '%s': %s", cfg_path, exc)
+        if in_decision_dir or has_decision_meta:
+            load_dtype = "auto"
+
+        trust_code = False
+        try:
+            try:
+                from .inference import resolve_trust_remote_code
+            except (ImportError, ValueError):
+                from inference import resolve_trust_remote_code
+            trust_code = resolve_trust_remote_code(model_path)
+        except PermissionError:
+            raise
+        except Exception:
+            trust_code = False
 
         try:
             try:
                 loaded = AutoModel.from_pretrained(
                     model_path,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_code,
                     dtype=load_dtype,
                 )
             except TypeError:
                 loaded = AutoModel.from_pretrained(
                     model_path,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_code,
                     torch_dtype=load_dtype,
                 )
             try:
@@ -305,14 +332,14 @@ class LocalReranker:
                 try:
                     cls_loaded = AutoModelForSequenceClassification.from_pretrained(
                         model_path,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_code,
                         torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
                     )
                     self.model = cls_loaded.to("cpu" if self.offload_to_cpu else load_target)
                     self.model.eval()
                 except Exception:
                     pass
-                self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+                self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=trust_code)
                 self._is_cross_encoder = True
                 self._supports_max_query_len = False
         except Exception as e:

@@ -16,6 +16,7 @@ import argparse
 import functools
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -113,6 +114,36 @@ class LlamaTelemetry:
         Llama.create_chat_completion = wrapped_chat
         Llama.__call__ = wrapped_call
         self._installed = True
+
+
+_GGUF_QUANT_RE = re.compile(
+    r"(?<![A-Za-z0-9])("
+    r"(?:UD-)?(?:IQ[1-4]_(?:XXS|XS|S|M|NL)|TQ[12]_0|Q[2-8]_(?:K_(?:XL|L|M|S|XS)|[01]|K)|"
+    r"BF16|FP16|FP32|F16|F32|MXFP4|NVFP4)"
+    r")(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def infer_gguf_quant(
+    model_path_or_name: Any = "",
+    *,
+    mm: Any = None,
+    llm_name: str = "",
+) -> str:
+    """Extract the actual GGUF quantization tag from the loaded model path or name."""
+    candidates = (
+        str(getattr(mm, "llm_model_path", "") or "") if mm is not None else "",
+        str(model_path_or_name or ""),
+        str(llm_name or ""),
+    )
+    for cand in candidates:
+        if not cand:
+            continue
+        m = _GGUF_QUANT_RE.search(cand)
+        if m:
+            return m.group(1).upper()
+    return "unknown"
 
 
 def _infer_params_b(model_name: str, fallback: float = 0.8) -> float:
@@ -252,6 +283,7 @@ def _run_strata_arm(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=0.8)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -321,7 +353,7 @@ def _run_strata_arm(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -401,7 +433,7 @@ def _run_strata_arm(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -430,7 +462,8 @@ def _run_gguf_baseline_arm(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_llm
 
     max_turns = max(1, int(getattr(args, "max_turns", 3) or 3))
     arm_cfg = {
@@ -486,6 +519,7 @@ def _run_gguf_baseline_arm(
                 print(f"[warn] RAG embedder unavailable ({exc}); falling back to lexical BM25 retriever.")
 
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -529,9 +563,9 @@ def _run_gguf_baseline_arm(
                         }
                         if args.seed is not None:
                             chat_kw["seed"] = int(args.seed)
-                        resp = mm.llm.create_chat_completion(**chat_kw)
+                        resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                         msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                        raw_reply = str(msg.get("content") or "").strip()
+                        raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
                         code = extract_code_clean(raw_reply)
                         ev = evaluate_task_response(raw_reply, code, task, timeout=float(args.timeout))
                         if not is_react or turn >= turns_limit:
@@ -564,7 +598,7 @@ def _run_gguf_baseline_arm(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -637,7 +671,7 @@ def _run_gguf_baseline_arm(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,

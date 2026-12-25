@@ -1,8 +1,8 @@
 # STRATA Layer-1 Decision & Reranking Ablation Study: Cross-Encoder Reranking vs. Open-Weight "System One" Decision Models
 
-**Clean (`v2`) Results JSON:** [layer1_decision_ablation_results.json](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/layer1_decision_ablation_results.json)  
-**Archived (`v1`, Pre-Audit) Results JSON:** [layer1_decision_ablation_results_v1.json](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/layer1_decision_ablation_results_v1.json)  
-**Clean Unified Benchmark Runner:** [eval_decision_layer_v2.py](file:///home/matthew/.gemini/antigravity/brain/f8fc9b8f-86a5-47c3-8dd4-eac64456ba52/scratch/eval_decision_layer_v2.py)
+**Clean (`v2`) Results JSON:** [layer1_decision_ablation_results.json](layer1_decision_ablation_results.json)  
+**Archived (`v1`, Pre-Audit) Results JSON:** [layer1_decision_ablation_results_v1.json](layer1_decision_ablation_results_v1.json)  
+**Clean Unified Benchmark Runner:** archived scratch runner `eval_decision_layer_v2.py` (results captured verbatim in `layer1_decision_ablation_results.json`)
 
 ---
 
@@ -23,7 +23,7 @@ STRATA's Layer-1 retrieval stack pairs hybrid sparse+dense retrieval (`BM25 + ji
 
 ### Test-Harness Audit & Fixes Between `v1` and `v2`
 
-An audit of `v1` ([layer1_decision_ablation_results_v1.json](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/layer1_decision_ablation_results_v1.json)) uncovered four objective test-construction bugs that unfairly penalized System-One models relative to `jina-reranker-v3.5` (fixed in `v2` without any model-specific tuning or heuristics):
+An audit of `v1` ([layer1_decision_ablation_results_v1.json](layer1_decision_ablation_results_v1.json)) uncovered four objective test-construction bugs that unfairly penalized System-One models relative to `jina-reranker-v3.5` (fixed in `v2` without any model-specific tuning or heuristics):
 
 1. **Cross-Task Duplicate Poisoning in BFCL `multiple` (`27/40` tasks):** `v1` padded BFCL `multiple`'s native 2–4 function pools (`avg = 2.77`) up to 8 candidates from a global pool across *other* tasks, injecting semantically identical tools (e.g., `convert_currency` alongside `currency_exchange.convert`, `calculate_gcd` alongside `math.hcf`, `calculate_vehicle_emission` alongside `calculate_emissions`) and scoring them as wrong. `v2` uses each task's authentic local function pool (`2–4` candidates), preserving every pool member even if `MorphismRetriever` gives a low-similarity distractor `0.0` score (which previously left `multiple_145` with only 1 candidate).
 2. **Ground-Truth Contradiction (`uni_1_PD_SERIES_NORMALIZE`):** `v1` asked for `"z-score standardization"` while marking `PD_SERIES_NORMALIZE` (`"Normalize values of a pandas Series using min-max scaling."`) as ground truth. `v2` aligns the query to `"normalize series column using min-max scaling"`.
@@ -44,7 +44,7 @@ An audit of `v1` ([layer1_decision_ablation_results_v1.json](file:///media/matth
 
 ## 3. Clean (`v2`) 5-Way Quantitative Results
 
-All metrics below match [layer1_decision_ablation_results.json](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/layer1_decision_ablation_results.json) verbatim.
+All metrics below match [layer1_decision_ablation_results.json](layer1_decision_ablation_results.json) verbatim.
 
 | Model | Load (s) | Peak VRAM | Task A Top-1 (`n=60`) | BFCL / Universe Split | Top-3 / MRR | Task A Latency | Task B AUROC (`n=80`) | Best F1 / Acc (`opt th`) | Acc@0.55 (`FP`/`FN`) | Task B Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |

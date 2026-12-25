@@ -8,7 +8,7 @@ This guide provides exact, reproducible commands for verifying STRATA's static n
 
 | Tier | Capabilities Verified | Hardware Requirements | Neural Weights Required |
 | :--- | :--- | :--- | :--- |
-| **CPU-Only Core (Profile `0`)** | Static neutrality/AST audits, manifest linter & 5-axis auditor, SQLite v`7` compilation, `70` pytest tests, Profile `0` theorem matrix, Rust + HTML5 proof-of-theory | Linux/macOS Python `3.10+` CPU (`>= 4 GB` RAM) | **None** |
+| **CPU-Only Core (Profile `0`)** | Static neutrality/AST audits, manifest linter & 5-axis auditor, SQLite Schema v`8` compilation, full `pytest` suite (`260+` tests), Profile `0` theorem matrix, zero-LLM `certificate_v1` verification, Rust + HTML5 proof-of-theory | Linux/macOS Python `3.10+` CPU (`>= 4 GB` RAM) | **None** |
 | **Local Single-GPU Primary (`0.8B`)** | Neural Profiles `A, B, E, O` + Phase 8/9 evaluations (`internal_full`, `BFCL v3`, `DS-1000`, `BigCodeBench`, `Ablations`) | Linux x86_64 GPU (`<= 4 GB` VRAM for `0.8B`; tested on RTX 3070 Ti `8 GB` VRAM, `14 GB` host RAM) | `jina-embeddings-v5-text-nano` + `jina-reranker-v3.5` + `qwen3.5-0.8b-instruct` (`scripts/download_model.py --tier default`) |
 | **Local Single-GPU Scale Reference (`1.5B` / `7B`)** | Scale comparison runs (`qwen2.5-coder-1.5b-instruct`, `Qwen2.5-Coder-7B-Instruct-GGUF`) | Same single `8 GB` GPU + `14 GB` host RAM | `1.5B` / `7B` GGUF + cross-encoder reranker under [`models/`](../models/) |
 
@@ -46,16 +46,26 @@ python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-f
 # 4. Canonical manifest idempotency dry-run
 python3 scripts/neutralize_modules.py --check --include-fixtures
 
-# 5. Recompile SQLite v7 universe DB, validate AST/templates, and audit coercion topology
-python3 strata_cli.py compile --clean
+# 5. Live manifest signature & placeholder contract tests
+python3 scripts/contract_test_manifests.py --include-fixtures --strict
+
+# 6. Recompile SQLite Schema v8 universe DB, validate AST/templates, and audit coercion topology
+python3 tools/compile_universe.py
 python3 strata_cli.py validate
 python3 strata_cli.py audit
 
-# 6. Full deterministic unit/property/regression test suite (70 tests)
+# 7. Full deterministic unit/property/regression test suite (260+ tests)
 python3 -m pytest tests/ -v
 
-# 7. Pure-symbolic theory matrix (Profile 0 passable & expected-refusal proofs)
+# 8. Pure-symbolic theory matrix (Profile 0 passable & expected-refusal proofs)
 python3 test.py --profiles 0 --early-stop
+
+# 9. Standalone zero-LLM replayable proof certificate verification
+python3 -m strata run "NUMPY_LINSPACE(start=0.0, stop=1.0, num=5)" --profile 0 --no-exec --cert-out /tmp/strata_cert.json
+python3 -m strata verify-cert /tmp/strata_cert.json --db modules/universe.db --require-certified
+
+# Or execute all 9 gates in one command:
+bash scripts/reproduce_paper.sh --cpu-only
 ```
 
 ---

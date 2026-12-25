@@ -14,6 +14,7 @@ import builtins
 import collections
 import json
 from pathlib import Path
+import textwrap
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 _STD_CONTAINER_METHODS: Set[str] = {
@@ -94,21 +95,35 @@ def load_universe_api_symbols(modules_dir: Path) -> Set[str]:
     return syms
 
 
-def extract_code_api_symbols(code_text: str) -> Set[str]:
+def _parse_python_snippet(code_text: str) -> Optional[ast.AST]:
+    """Parse standalone Python code or indented/return fragments safely."""
+    dedented = textwrap.dedent(str(code_text or "")).strip("\n")
+    if not dedented.strip():
+        return None
+    try:
+        return ast.parse(dedented)
+    except SyntaxError:
+        wrapped = "def _strata_snippet():\n" + textwrap.indent(dedented, "    ")
+        try:
+            return ast.parse(wrapped)
+        except SyntaxError:
+            return None
+
+
+def extract_code_api_symbols(code_text: str) -> Optional[Set[str]]:
     """
     Offline benchmark curation helper: AST-parse `code_text` and extract invoked
     third-party/library API symbol names (excluding builtins, container methods, and local defs).
+    Returns `None` when `code_text` is non-empty yet unparseable (fail closed).
     NEVER called inside STRATA synthesis!
     """
-    src = str(code_text or "").strip()
-    if not src:
+    if not str(code_text or "").strip():
         return set()
-    try:
-        tree = ast.parse(src)
-    except SyntaxError:
-        return set()
+    tree = _parse_python_snippet(code_text)
+    if tree is None:
+        return None
 
-    local_defs: Set[str] = set()
+    local_defs: Set[str] = {"_strata_snippet"}
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             local_defs.add(node.name)
@@ -142,6 +157,8 @@ def is_task_basis_complete(
     if missing_doms:
         return False, missing_doms
     api_syms = extract_code_api_symbols(str(row.get(code_field) or ""))
+    if api_syms is None:
+        return False, ["UNPARSEABLE_CODE"]
     missing_apis = sorted(s for s in api_syms if s not in universe_api_symbols)
     return len(missing_apis) == 0, missing_apis
 

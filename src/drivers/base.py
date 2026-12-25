@@ -33,6 +33,8 @@ class ElaborationOutcome:
     imports_elaborated: List[str] = field(default_factory=list)
     suggested_morphisms: List[Any] = field(default_factory=list)
     stripped_fixture_vars: List[str] = field(default_factory=list)
+    certificate_tier: str = "BOUNDARY_VERIFIED"
+    used_open_world_external: bool = False
 
 
 def strip_reasoning_spans(text: str) -> str:
@@ -505,6 +507,33 @@ class LanguageDriver:
             "error": err or ("" if ok else "Syntax/validation error"),
             "extrinsic": False,
         }
+
+    def inspect_decoding_prefix(
+        self,
+        prefix_text: str,
+        initial_env: Dict[str, Any],
+        sig_index: Any,
+        lattice: Any,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, Tuple[str, ...], str]]:
+        """
+        Inspect an incremental generation prefix and return
+        `(state_tag, allowed_symbols, partial_prefix)` when positioned at a statically
+        constrained import or concrete typed-attribute site, else `None` (gradual typing).
+        """
+        del prefix_text, initial_env, sig_index, lattice, allowed_modules
+        return None
+
+    def is_intrinsic_runtime_error(self, err_msg: str) -> bool:
+        """Return True if `err_msg` indicates an intrinsic code crash (fail-closed default)."""
+        del err_msg
+        return True
+
+    def detect_requested_function_signature(self, prompt: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
+        """Detect an explicit target-language function signature requested in `prompt`, if any."""
+        del prompt
+        return None
 
 
 __all__ = ["ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]

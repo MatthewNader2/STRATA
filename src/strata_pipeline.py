@@ -15,13 +15,18 @@ from dataclasses import dataclass, field, replace
 import importlib
 import inspect
 import json
+import logging
 import math
 import os
 import re
 import time
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
+logger = logging.getLogger(__name__)
+
 try:
+    from .assurance import AssuranceLattice
     from .categorical_planner import (
         CandidateDerivation,
         CategoricalPlanner,
@@ -37,15 +42,22 @@ try:
         build_carrier_entry_prototypes,
     )
     from .config import effective_allow_estimated_scalars, settings
+    from .constrained_decoder import TypeConstraintOracle
     from .derivation_lowerer import LoweredStep, lower_and_emit
     from .drivers import ElaborationOutcome, LanguageDriver, get_language_driver
-    from .frontends import compile_prompt_to_term, parse_formal_term
+    from .dynamic_budget import (
+        MonotoneProgressGuard,
+        compute_beam_budget,
+        compute_cegis_ceiling,
+        compute_dynamic_budget,
+    )
+    from .exemplar_bank import UniverseExemplarBank
+    from .frontends import compile_hierarchical_program_term, compile_prompt_to_term, parse_formal_term
+    from .frontends.neural_frontend import _count_structural_clauses
     from .intent_ir import IntentTerm, ProgramTerm, TermArg
     from .language_backend import (
+        active_language_context,
         get_active_language_backend,
-        get_active_language_spec,
-        get_language_backend,
-        set_active_language_spec,
     )
     from .morphism_retriever import CandidateMatch, MorphismRetriever, _tokenize_bm25, build_morphism_document
     from .scheme_db import (
@@ -69,6 +81,7 @@ try:
     from .utils import extract_json_object
     from .witness_synthesizer import synthesize_type_directed_witness
 except (ImportError, ValueError):
+    from assurance import AssuranceLattice
     from categorical_planner import (
         CandidateDerivation,
         CategoricalPlanner,
@@ -84,15 +97,22 @@ except (ImportError, ValueError):
         build_carrier_entry_prototypes,
     )
     from config import effective_allow_estimated_scalars, settings
+    from constrained_decoder import TypeConstraintOracle
     from derivation_lowerer import LoweredStep, lower_and_emit
     from drivers import ElaborationOutcome, LanguageDriver, get_language_driver
-    from frontends import compile_prompt_to_term, parse_formal_term
+    from dynamic_budget import (
+        MonotoneProgressGuard,
+        compute_beam_budget,
+        compute_cegis_ceiling,
+        compute_dynamic_budget,
+    )
+    from exemplar_bank import UniverseExemplarBank
+    from frontends import compile_hierarchical_program_term, compile_prompt_to_term, parse_formal_term
+    from frontends.neural_frontend import _count_structural_clauses
     from intent_ir import IntentTerm, ProgramTerm, TermArg
     from language_backend import (
+        active_language_context,
         get_active_language_backend,
-        get_active_language_spec,
-        get_language_backend,
-        set_active_language_spec,
     )
     from morphism_retriever import CandidateMatch, MorphismRetriever, _tokenize_bm25, build_morphism_document
     from scheme_db import (
@@ -134,6 +154,9 @@ class PipelineRunResult:
     runtime_setups: Tuple[Dict[str, Any], ...] = ()
     sandbox_result: Optional[Dict[str, Any]] = None
     layer_timings_ms: Dict[str, float] = field(default_factory=dict)
+    certificate: Optional[Dict[str, Any]] = None
+    dynamic_budget: Optional[Dict[str, Any]] = None
+    assurance_vector: Optional[Dict[str, Any]] = None
 
 
 def _count_coercions(steps: Iterable[DerivationStep]) -> int:
@@ -156,6 +179,51 @@ def _iter_leaf_steps(steps: Iterable[DerivationStep]) -> Iterable[DerivationStep
             yield from _iter_leaf_steps(step.body_steps)
         if step.else_steps:
             yield from _iter_leaf_steps(step.else_steps)
+
+
+def _iter_all_steps(steps: Iterable[DerivationStep]) -> Iterable[DerivationStep]:
+    for step in steps:
+        yield step
+        if step.body_steps:
+            yield from _iter_all_steps(step.body_steps)
+        if step.else_steps:
+            yield from _iter_all_steps(step.else_steps)
+
+
+def _program_has_grounded_computation(program: ProgramTerm, env_keys: Set[str]) -> bool:
+    """
+    Closed-world non-vacuity check for Judgment 1:
+    Returns True iff `program` invokes at least one `kind == "call"` term, OR
+    `env_keys` is non-empty and at least one `expr`/`bind` leaf term references
+    a pre-bound context variable in `env_keys`.
+    """
+    def _walk(terms: Iterable[Any]) -> bool:
+        for t in terms:
+            kind = str(getattr(t, "kind", "call") or "call").strip().lower()
+            if kind == "call":
+                return True
+            if kind in ("loop", "branch", "lambda"):
+                if _walk(getattr(t, "body", None) or ()) or _walk(getattr(t, "else_body", None) or ()):
+                    return True
+                continue
+            if env_keys and kind in ("expr", "bind"):
+                for inp in (getattr(t, "inputs", None) or ()):
+                    if str(inp or "").strip() in env_keys:
+                        return True
+                params = getattr(t, "params", None) or {}
+                if isinstance(params, dict):
+                    for pv in params.values():
+                        val = getattr(pv, "value", pv)
+                        if isinstance(val, str) and val.strip() in env_keys:
+                            return True
+                expr_txt = str(getattr(t, "expr", None) or "")
+                if expr_txt:
+                    for tok in re.findall(r"\w+", expr_txt):
+                        if tok.isidentifier() and tok in env_keys:
+                            return True
+        return False
+
+    return _walk(getattr(program, "terms", None) or ())
 
 
 def _tokenize_prompt_words(text: str) -> Set[str]:
@@ -264,7 +332,7 @@ def _should_repair_under_specified(
                         if lattice is not None:
                             if car and lattice.is_subtype(car, "numeric"):
                                 return True
-                        elif car in ("int", "float", "numeric"):
+                        elif car and get_active_language_backend()._is_numeric_carrier(car, None):
                             return True
     return False
 
@@ -463,8 +531,11 @@ def _prune_unentailed_disconnected_terms(
     if raw_scores is None or len(raw_scores) != len(scored_terms):
         return program, cands_by_term, h0_thresholds, warns
 
-    tau_conf = getattr(retriever, "_conformal_threshold", None)
-    tau_h0 = float(tau_conf if tau_conf is not None else getattr(retriever, "ood_rerank_threshold", 0.55))
+    if hasattr(retriever, "effective_rerank_threshold"):
+        tau_h0 = float(retriever.effective_rerank_threshold())
+    else:
+        tau_conf = getattr(retriever, "_conformal_threshold", None)
+        tau_h0 = float(tau_conf if tau_conf is not None else getattr(retriever, "ood_rerank_threshold", 0.55))
     tau_med = getattr(retriever, "_conformal_median", None)
     rel_margin = (
         max(0.0, (float(tau_med) - tau_h0) * 0.5)
@@ -490,7 +561,7 @@ def _prune_unentailed_disconnected_terms(
     def _collect_referenced(t: IntentTerm) -> Set[str]:
         refs: Set[str] = {str(iv).strip() for iv in (t.inputs or ()) if str(iv).strip()}
         if t.condition:
-            refs.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(t.condition)))
+            refs.update(tok for tok in re.findall(r"\w+", str(t.condition)) if tok.isidentifier())
         for sub in list(t.body or ()) + list(t.else_body or ()):
             refs.update(_collect_referenced(sub))
         return refs
@@ -512,8 +583,7 @@ def _prune_unentailed_disconnected_terms(
     score_by_id = {t.id: sc for t, sc in zip(scored_terms, scores)}
 
     def _content_tokens(text: str) -> Set[str]:
-        spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(text or ""))
-        return {tok for tok in re.findall(r"[a-z0-9]+", spaced.lower()) if len(tok) >= 4}
+        return {tok for tok in _tokenize_bm25(str(text or "")) if len(tok) >= 4 or (len(tok) >= 2 and not tok.isascii())}
 
     prompt_tokens = _content_tokens(program.raw_prompt)
 
@@ -578,16 +648,15 @@ def _collect_term_produced_vars(term: IntentTerm) -> Set[str]:
 def _collect_term_referenced_vars(term: IntentTerm) -> Set[str]:
     refs: Set[str] = {str(iv).strip() for iv in (term.inputs or ()) if str(iv).strip()}
     if term.condition:
-        refs.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(term.condition)))
+        refs.update(tok for tok in re.findall(r"\w+", str(term.condition)) if tok.isidentifier())
     for sub in list(term.body or ()) + list(term.else_body or ()):
         refs.update(_collect_term_referenced_vars(sub))
     return refs
 
 
 def _intent_content_tokens(text: str) -> Set[str]:
-    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(text or ""))
     return {
-        tok for tok in re.findall(r"[a-z0-9]+", spaced.lower())
+        tok for tok in _tokenize_bm25(str(text or ""))
         if len(tok) >= 2 and not tok.isdigit()
     }
 
@@ -707,7 +776,7 @@ def _collect_step_referenced_vars(steps: Sequence[DerivationStep]) -> Set[str]:
             if s:
                 refs.add(s)
         if st.condition:
-            refs.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(st.condition)))
+            refs.update(tok for tok in re.findall(r"\w+", str(st.condition)) if tok.isidentifier())
         if st.body_steps:
             refs.update(_collect_step_referenced_vars(st.body_steps))
         if st.else_steps:
@@ -715,15 +784,11 @@ def _collect_step_referenced_vars(steps: Sequence[DerivationStep]) -> Set[str]:
     return refs
 
 
-def _is_list_carrier(carrier: Any) -> bool:
+def _is_list_carrier(carrier: Any, lattice: Any = None) -> bool:
     s = str(carrier or "").strip()
     if not s:
         return False
-    try:
-        parsed = parse_carrier(s)
-        return str(parsed.head or "").strip().lower() in ("list", "sequence", "array")
-    except Exception:
-        return s.split("[", 1)[0].strip().lower() in ("list", "sequence", "array")
+    return get_active_language_backend()._is_sequence_carrier(s, lattice)
 
 
 def _coalesce_redundant_pure_calls(
@@ -735,7 +800,6 @@ def _coalesce_redundant_pure_calls(
     Pure-call idempotent deduplication, list-slot monoid coalescing, and single-slot
     refinement substring deduplication across independent parallel leaf call steps.
     """
-    del lattice  # reserved for future carrier lattice checks
     if program.source_mode != "slm_compiled" or len(derivation.steps) < 2:
         return derivation, program, []
 
@@ -820,7 +884,7 @@ def _coalesce_redundant_pure_calls(
                     slot_carrier = get_attr(slot_def, "carrier", None) if slot_def is not None else None
                     if (
                         slot_def is not None
-                        and _is_list_carrier(slot_carrier)
+                        and _is_list_carrier(slot_carrier, lattice)
                         and sk in vals_i
                         and sk in vals_j
                         and isinstance(vals_i[sk], list)
@@ -843,7 +907,7 @@ def _coalesce_redundant_pure_calls(
                         )
                     elif (
                         slot_def is not None
-                        and not _is_list_carrier(slot_carrier)
+                        and not _is_list_carrier(slot_carrier, lattice)
                         and derive_value_class(slot_def) not in ("identifier", "external_asset")
                         and sk in vals_i
                         and sk in vals_j
@@ -851,8 +915,8 @@ def _coalesce_redundant_pure_calls(
                         and isinstance(vals_j[sk], str)
                     ):
                         # Case C: Single-slot refinement substring duplicate
-                        norm_a = " ".join(re.findall(r"[a-z0-9]+", vals_i[sk].lower()))
-                        norm_b = " ".join(re.findall(r"[a-z0-9]+", vals_j[sk].lower()))
+                        norm_a = " ".join(_tokenize_bm25(vals_i[sk]))
+                        norm_b = " ".join(_tokenize_bm25(vals_j[sk]))
                         if norm_a and norm_b and (norm_a in norm_b or norm_b in norm_a):
                             in_p_a = vals_i[sk].strip().lower() in prompt_low
                             in_p_b = vals_j[sk].strip().lower() in prompt_low
@@ -961,6 +1025,7 @@ class StrataPipeline:
             if enable_stage1_preretrieval is None
             else bool(enable_stage1_preretrieval)
         )
+        self._explicit_max_repair_turns = max_repair_turns is not None
         self.max_repair_turns = max(
             0,
             int(settings.max_repair_turns if max_repair_turns is None else max_repair_turns),
@@ -970,6 +1035,7 @@ class StrataPipeline:
             if enable_bidirectional_elaboration is None
             else bool(enable_bidirectional_elaboration)
         )
+        self._explicit_max_elaboration_repairs = max_elaboration_repairs is not None
         self.max_elaboration_repairs = max(
             0,
             int(settings.max_elaboration_repairs if max_elaboration_repairs is None else max_elaboration_repairs),
@@ -981,8 +1047,8 @@ class StrataPipeline:
         self.schema_bind_fn = schema_bind_fn
         self.sandbox_exec_fn = sandbox_exec_fn
         self.language_spec = language_spec
-        self.language_backend = get_language_backend(language_spec) if language_spec is not None else None
         self.language_driver: LanguageDriver = get_language_driver(language_spec)
+        self.language_backend = self.language_driver.backend if language_spec is not None else None
         self.module_runtime_setups: Dict[str, Dict[str, Any]] = {
             str(k).strip().lower(): dict(v)
             for k, v in (module_runtime_setups or {}).items()
@@ -1404,7 +1470,7 @@ class StrataPipeline:
         if not os.path.isfile(ckpt_path):
             return existing_scorer
         temp = float(getattr(settings, "gnn_scorer_temperature", 1.0) or 1.0)
-        for mod_name in ("src.gnn.strata_adapter", "gnn.strata_adapter"):
+        for mod_name in ("experiments.gnn.strata_adapter",):
             try:
                 adapter_mod = importlib.import_module(mod_name)
                 scorer_cls = getattr(adapter_mod, "GNNChoiceScorer", None)
@@ -1572,6 +1638,7 @@ class StrataPipeline:
         aliases_map: Dict[str, List[str]] = {}
         core_set: Set[str] = set()
         prop_schema_map: Dict[str, Any] = {}
+        axis_schema_map: Dict[str, Any] = {}
         eff_grades_map: Dict[str, Any] = {}
         pure_methods_map: Dict[str, List[str]] = {}
         lang_spec: Any = kwargs.pop("language_spec", None)
@@ -1610,6 +1677,10 @@ class StrataPipeline:
                     pk_l = str(pk or "").strip().lower()
                     if pk_l:
                         prop_schema_map[pk_l] = pspec
+                for ak, aspec in (getattr(manifest, "axis_schema", None) or {}).items():
+                    ak_l = str(ak or "").strip().lower()
+                    if ak_l:
+                        axis_schema_map[ak_l] = aspec
                 for ek, eg in (getattr(manifest, "effect_grades", None) or {}).items():
                     ek_l = str(ek or "").strip().lower()
                     if ek_l and eg:
@@ -1732,6 +1803,7 @@ class StrataPipeline:
             formats=formats_map,
             type_aliases=getattr(lang_spec, "type_aliases", None),
             property_schema=prop_schema_map,
+            axis_schema=axis_schema_map,
             effect_grades=eff_grades_map,
         )
         if kwargs.get("choice_scorer_fn") is None:
@@ -1793,6 +1865,7 @@ class StrataPipeline:
             precomputed_type_lubs=pre_type_lubs,
             type_aliases=getattr(lang_spec, "type_aliases", None),
             property_schema=getattr(compiled, "property_schema", None),
+            axis_schema=getattr(compiled, "axis_schema", None),
             effect_grades=getattr(compiled, "effect_grades", None),
         )
         if kwargs.get("choice_scorer_fn") is None:
@@ -2034,8 +2107,9 @@ class StrataPipeline:
         if self.entailment_verify_fn is not None:
             try:
                 return self.entailment_verify_fn(prompt.strip(), "\n".join(op_lines))
-            except Exception:
-                return True, ""
+            except Exception as exc:
+                logger.warning("[ENTAILMENT] Custom entailment verifier failed closed: %s", exc)
+                return False, f"Semantic entailment verifier failed: {exc}"
         user_msg = (
             f"User request: {prompt.strip()}\n\n"
             f"Candidate operation pipeline ({len(op_lines)} step(s)):\n" + "\n".join(op_lines) + "\n"
@@ -2049,13 +2123,16 @@ class StrataPipeline:
         )
         try:
             raw_out = self.generate_fn(user_msg, _ENTAILMENT_JSON_SCHEMA, sys_msg)
-        except Exception:
-            return True, ""
+        except Exception as exc:
+            logger.warning("[ENTAILMENT] LLM entailment call failed closed: %s", exc)
+            return False, f"Semantic entailment verifier failed: {exc}"
         parsed = extract_json_object(str(raw_out or ""))
-        if isinstance(parsed, dict) and parsed.get("entailed") is False:
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("entailed"), bool):
+            logger.warning("[ENTAILMENT] Malformed entailment verifier output; failing closed.")
+            return False, "Semantic entailment verifier returned malformed or non-boolean JSON."
+        if parsed["entailed"] is False:
             reason = str(parsed.get("mismatch_reason") or "").strip()
-            if reason:
-                return False, reason
+            return False, reason or "Candidate pipeline does not semantically entail the user request."
         return True, ""
 
     def _build_stage2_bind_kwargs(
@@ -2383,6 +2460,7 @@ class StrataPipeline:
         warnings_acc: List[str],
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
+        allow_external_open_world: bool = False,
     ) -> Optional[PipelineRunResult]:
         """
         Bounded 2-level type-directed skeleton-first synthesis for open-assisted mode:
@@ -2515,6 +2593,7 @@ class StrataPipeline:
         allow_program_term_passthrough: bool = False,
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
+        allow_external_open_world: bool = False,
     ) -> Optional[PipelineRunResult]:
         """
         Execute Judgment 2 (`lambda_STRATA` bidirectional typed elaboration) through
@@ -2579,7 +2658,20 @@ class StrataPipeline:
         last_valid_elab = None
         last_code = ""
         loaded_str = ", ".join(self.loaded_modules)
-        max_attempts = max(1, self.max_elaboration_repairs + 1)
+        j2_budget_mode = str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower()
+        if self._explicit_max_elaboration_repairs or j2_budget_mode == "fixed":
+            eff_elab_repairs = int(self.max_elaboration_repairs)
+        else:
+            eff_elab_repairs = compute_cegis_ceiling(
+                _count_structural_clauses(prompt),
+                base_repairs=int(self.max_elaboration_repairs),
+                hard_cap=6,
+            )
+        j2_progress_guard = MonotoneProgressGuard(
+            max_repairs=eff_elab_repairs,
+            allow_non_strict_same_tier=1,
+        )
+        max_attempts = max(1, eff_elab_repairs + 1)
         best_of_k = max(1, int(getattr(settings, "elaboration_best_of_k", 1) or 1))
         using_synthetic_witness = False
         if candidate_verifier is not None:
@@ -2645,6 +2737,24 @@ class StrataPipeline:
                     f"{repair_feedback}"
                 )
 
+            j2_proc_builder: Optional[Callable[[Any], Optional[Any]]] = None
+            j2_oracle: Optional[TypeConstraintOracle] = None
+            if bool(getattr(settings, "enable_j2_type_constrained_decoding", True)):
+                proc_builder = getattr(self.generate_fn, "build_type_logits_processor", None)
+                if callable(proc_builder):
+                    try:
+                        j2_oracle = TypeConstraintOracle(
+                            driver,
+                            normalized_env,
+                            sig_index,
+                            self.lattice,
+                            allowed_modules=scoped_modules,
+                        )
+                        j2_proc_builder = proc_builder
+                    except Exception:
+                        j2_proc_builder = None
+                        j2_oracle = None
+
             def _call_j2_generate(
                 u_msg: str,
                 s_msg: str,
@@ -2654,6 +2764,14 @@ class StrataPipeline:
                 temperature: Optional[float] = None,
                 seed: Optional[int] = None,
             ) -> str:
+                j2_logits_processor: Optional[Any] = None
+                if j2_proc_builder is not None and j2_oracle is not None:
+                    try:
+                        # Build a fresh processor per call so prompt offset and incremental
+                        # buffer reset cleanly on retries/samples while reusing the cached masker.
+                        j2_logits_processor = j2_proc_builder(j2_oracle)
+                    except Exception:
+                        j2_logits_processor = None
                 try:
                     sig_g = inspect.signature(self.generate_fn)
                     has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_g.parameters.values())
@@ -2666,6 +2784,8 @@ class StrataPipeline:
                         extra_g["temperature"] = float(temperature)
                     if seed is not None and ("seed" in sig_g.parameters or has_varkw):
                         extra_g["seed"] = int(seed)
+                    if j2_logits_processor is not None and ("logits_processor" in sig_g.parameters or has_varkw):
+                        extra_g["logits_processor"] = j2_logits_processor
                     if extra_g:
                         return self.generate_fn(u_msg, None, s_msg, **extra_g)
                 except (TypeError, ValueError):
@@ -2737,7 +2857,7 @@ class StrataPipeline:
                     expected_return_arity=expected_return_arity,
                     expected_return_carriers=expected_return_carriers,
                     is_function_body=is_function_body,
-                    allow_external_open_world=(not bool(scoped_modules)),
+                    allow_external_open_world=allow_external_open_world,
                 )
                 has_clobber_diag = cand_elab.refusal_kind == "INPUT_VAR_CLOBBERED"
                 if not cand_elab.ok and has_clobber_diag:
@@ -2758,7 +2878,7 @@ class StrataPipeline:
                         expected_return_carriers=expected_return_carriers,
                         is_function_body=is_function_body,
                         strip_pure_fixture_clobbers=True,
-                        allow_external_open_world=(not bool(scoped_modules)),
+                        allow_external_open_world=allow_external_open_world,
                     )
                     if stripped_elab.ok or stripped_elab.stripped_fixture_vars or stripped_elab.refusal_kind != "INPUT_VAR_CLOBBERED":
                         cand_elab = stripped_elab
@@ -2770,10 +2890,11 @@ class StrataPipeline:
                 if cand_elab.ok:
                     compile_err: Optional[str] = None
                     compile_refusal_kind: Optional[str] = None
-                    ok_syn, syn_err = driver.check_syntax(cand_elab.code)
-                    if not ok_syn:
-                        compile_err = syn_err or "Compiled code syntax error"
-                        compile_refusal_kind = "SYNTAX_ERROR"
+                    if str(getattr(cand_elab, "certificate_tier", "") or "") != "COMPILER_VERIFIED":
+                        ok_syn, syn_err = driver.check_syntax(cand_elab.code)
+                        if not ok_syn:
+                            compile_err = syn_err or "Compiled code syntax error"
+                            compile_refusal_kind = "SYNTAX_ERROR"
                     if compile_err is None and candidate_verifier is not None:
                         try:
                             if not bool(candidate_verifier(cand_elab.code)):
@@ -2819,7 +2940,8 @@ class StrataPipeline:
             if not accepted_sample:
                 if best_ok_witness_fail is not None:
                     elab, w_err_msg = best_ok_witness_fail
-                    if using_synthetic_witness and attempt_idx == max_attempts - 1:
+                    is_intrinsic_crash = driver.is_intrinsic_runtime_error(str(w_err_msg or ""))
+                    if using_synthetic_witness and attempt_idx == max_attempts - 1 and not is_intrinsic_crash:
                         warnings_acc.append(
                             f"Type-directed synthetic witness skipped on final attempt: {w_err_msg[:180]}"
                         )
@@ -2836,8 +2958,13 @@ class StrataPipeline:
                 last_code = elab.code
                 break
             if elab.ok and witness_err is not None:
+                go_w, _ = j2_progress_guard.should_continue(
+                    refusal_kind="WITNESS_FAILED",
+                    error_count=1,
+                    diagnostics=[witness_err[:320]],
+                )
                 repair_feedback = f"- Dependent witness runtime check failed: {witness_err[:320]}"
-                if attempt_idx == max_attempts - 1:
+                if not go_w or attempt_idx == max_attempts - 1:
                     last_elab = ElaborationOutcome(
                         ok=False,
                         code="",
@@ -2847,6 +2974,7 @@ class StrataPipeline:
                         coercions_inserted=elab.coercions_inserted,
                         imports_elaborated=elab.imports_elaborated,
                     )
+                    break
                 continue
 
             for sm in elab.suggested_morphisms:
@@ -2869,6 +2997,13 @@ class StrataPipeline:
             if sugg_block:
                 repair_feedback += f"\nValid universe alternatives:\n{sugg_block}"
             if elab.refusal_kind == "SECURITY_VIOLATION":
+                break
+            go_e, _ = j2_progress_guard.should_continue(
+                refusal_kind=elab.refusal_kind,
+                error_count=max(1, len(elab.diagnostics)),
+                diagnostics=elab.diagnostics[:6],
+            )
+            if not go_e:
                 break
 
         if (last_elab is None or not last_elab.ok) and witness_err is None and last_valid_elab is not None and last_valid_elab.ok:
@@ -2913,7 +3048,7 @@ class StrataPipeline:
 
         return PipelineRunResult(
             ok=True,
-            certificate_tier="BOUNDARY_VERIFIED",
+            certificate_tier=str(getattr(last_elab, "certificate_tier", "BOUNDARY_VERIFIED") or "BOUNDARY_VERIFIED"),
             warnings=warnings_tup,
             code=last_code,
             coercion_count=last_elab.coercions_inserted,
@@ -2921,12 +3056,49 @@ class StrataPipeline:
             layer_timings_ms={"layer5_sandbox_ms": sb_ms} if sb_ms is not None else {},
         )
 
+    def build_certificate(
+        self,
+        result: PipelineRunResult,
+        *,
+        prompt: str = "",
+        initial_env: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Build a replayable, hash-sealed `strata_certificate_v1` record for `result`."""
+        try:
+            from .certificates import build_derivation_certificate
+        except (ImportError, ValueError):
+            from certificates import build_derivation_certificate
+
+        lang_id = str(getattr(self.language_driver, "name", None) or "python").strip().lower()
+        mods = sorted(
+            {
+                str(get_attr(m, "module_name", "") or "").strip()
+                for m in self.morphisms
+                if str(get_attr(m, "module_name", "") or "").strip()
+            }
+        )
+        active_axes = (
+            self.lattice.active_axis_names()
+            if self.lattice is not None and hasattr(self.lattice, "active_axis_names")
+            else ()
+        )
+        return build_derivation_certificate(
+            result,
+            morphisms=self.morphisms,
+            language=lang_id,
+            modules=mods,
+            prompt=prompt,
+            initial_env=initial_env,
+            active_axes=active_axes,
+            assurance_vector=result.assurance_vector,
+        )
+
     def run(
         self,
         prompt: str,
         *,
         execute: bool = False,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         initial_env: Optional[Dict[str, Union[ObjectSignature, str]]] = None,
         function_name: Optional[str] = None,
         function_params: Iterable[str] = (),
@@ -2940,9 +3112,12 @@ class StrataPipeline:
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
         enable_skeleton_decomposition: bool = False,
+        allow_external_open_world: bool = False,
+        allowed_effect_rows: Optional[Iterable[str]] = None,
+        program_override: Optional[ProgramTerm] = None,
     ) -> PipelineRunResult:
         if self.language_spec is None:
-            return self._execute_run(
+            res = self._execute_run(
                 prompt,
                 execute=execute,
                 top_k=top_k,
@@ -2959,30 +3134,75 @@ class StrataPipeline:
                 candidate_verifier=candidate_verifier,
                 public_spec=public_spec,
                 enable_skeleton_decomposition=enable_skeleton_decomposition,
+                allow_external_open_world=allow_external_open_world,
+                allowed_effect_rows=allowed_effect_rows,
+                program_override=program_override,
             )
-        prev_spec = get_active_language_spec()
-        set_active_language_spec(self.language_spec)
-        try:
-            return self._execute_run(
-                prompt,
-                execute=execute,
-                top_k=top_k,
-                initial_env=initial_env,
-                function_name=function_name,
-                function_params=function_params,
-                function_defaults=function_defaults,
-                target_var=target_var,
-                return_vars=return_vars,
-                expected_return_arity=expected_return_arity,
-                expected_return_carriers=expected_return_carriers,
-                is_function_body=is_function_body,
-                synthesis_mode=synthesis_mode,
-                candidate_verifier=candidate_verifier,
-                public_spec=public_spec,
-                enable_skeleton_decomposition=enable_skeleton_decomposition,
+        else:
+            with active_language_context(self.language_spec):
+                res = self._execute_run(
+                    prompt,
+                    execute=execute,
+                    top_k=top_k,
+                    initial_env=initial_env,
+                    function_name=function_name,
+                    function_params=function_params,
+                    function_defaults=function_defaults,
+                    target_var=target_var,
+                    return_vars=return_vars,
+                    expected_return_arity=expected_return_arity,
+                    expected_return_carriers=expected_return_carriers,
+                    is_function_body=is_function_body,
+                    synthesis_mode=synthesis_mode,
+                    candidate_verifier=candidate_verifier,
+                    public_spec=public_spec,
+                    enable_skeleton_decomposition=enable_skeleton_decomposition,
+                    allow_external_open_world=allow_external_open_world,
+                    allowed_effect_rows=allowed_effect_rows,
+                    program_override=program_override,
+                )
+        if res.assurance_vector is None:
+            eff_axes = (
+                self.lattice.active_axis_names()
+                if self.lattice is not None and hasattr(self.lattice, "active_axis_names")
+                else ()
             )
-        finally:
-            set_active_language_spec(prev_spec)
+            eff_order = int(getattr(res.derivation, "max_order", 0) or 0) if res.derivation is not None else 0
+            eff_sb = bool(res.sandbox_result is not None)
+            if not res.ok or res.certificate_tier == "REFUSED":
+                av_obj = AssuranceLattice.bottom()
+            elif res.certificate_tier == "CERTIFIED_SMC":
+                av_obj = AssuranceLattice.for_smc_derivation(
+                    active_axes=eff_axes,
+                    max_order=eff_order,
+                    sandbox_executed=eff_sb,
+                )
+            elif res.certificate_tier == "COMPILER_VERIFIED":
+                av_obj = AssuranceLattice.for_compiler_verified(
+                    active_axes=eff_axes,
+                    max_order=eff_order,
+                    sandbox_executed=eff_sb,
+                )
+            elif res.certificate_tier == "BOUNDARY_VERIFIED":
+                av_obj = AssuranceLattice.for_boundary_verified(
+                    active_axes=eff_axes,
+                    max_order=eff_order,
+                    sandbox_executed=eff_sb,
+                )
+            else:
+                av_obj = AssuranceLattice.from_tier(
+                    res.certificate_tier,
+                    active_axes=eff_axes,
+                    max_order=eff_order,
+                    sandbox_executed=eff_sb,
+                )
+            res = replace(res, assurance_vector=av_obj.to_dict())
+        if res.certificate is None:
+            res = replace(
+                res,
+                certificate=self.build_certificate(res, prompt=prompt, initial_env=initial_env),
+            )
+        return res
 
     def _format_compact_catalog_signatures(self, max_ops: int) -> List[str]:
         """Return compact untruncated headers `- op(params)` when non-core universe size <= max_ops."""
@@ -3014,7 +3234,7 @@ class StrataPipeline:
         prompt: str,
         *,
         execute: bool = False,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         initial_env: Optional[Dict[str, Union[ObjectSignature, str]]] = None,
         function_name: Optional[str] = None,
         function_params: Iterable[str] = (),
@@ -3028,9 +3248,13 @@ class StrataPipeline:
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
         enable_skeleton_decomposition: bool = False,
+        allow_external_open_world: bool = False,
+        allowed_effect_rows: Optional[Iterable[str]] = None,
+        program_override: Optional[ProgramTerm] = None,
     ) -> PipelineRunResult:
         t_run_start = time.perf_counter()
         layer_ms: Dict[str, float] = {}
+        dyn_budget_holder: Dict[str, Any] = {}
         res = self._execute_run_core(
             prompt,
             execute=execute,
@@ -3048,18 +3272,23 @@ class StrataPipeline:
             candidate_verifier=candidate_verifier,
             public_spec=public_spec,
             enable_skeleton_decomposition=enable_skeleton_decomposition,
+            allow_external_open_world=allow_external_open_world,
+            allowed_effect_rows=allowed_effect_rows,
+            program_override=program_override,
             layer_ms=layer_ms,
+            dyn_budget_holder=dyn_budget_holder,
         )
         merged_timings = dict(layer_ms)
         merged_timings["total_pipeline_ms"] = round((time.perf_counter() - t_run_start) * 1000.0, 2)
-        return replace(res, layer_timings_ms=merged_timings)
+        eff_budget = res.dynamic_budget if res.dynamic_budget is not None else (dyn_budget_holder or None)
+        return replace(res, layer_timings_ms=merged_timings, dynamic_budget=eff_budget)
 
     def _execute_run_core(
         self,
         prompt: str,
         *,
         execute: bool = False,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         initial_env: Optional[Dict[str, Union[ObjectSignature, str]]] = None,
         function_name: Optional[str] = None,
         function_params: Iterable[str] = (),
@@ -3073,7 +3302,11 @@ class StrataPipeline:
         candidate_verifier: Optional[Callable[[str], bool]] = None,
         public_spec: Optional[Tuple[str, str]] = None,
         enable_skeleton_decomposition: bool = False,
+        allow_external_open_world: bool = False,
+        allowed_effect_rows: Optional[Iterable[str]] = None,
+        program_override: Optional[ProgramTerm] = None,
         layer_ms: Optional[Dict[str, float]] = None,
+        dyn_budget_holder: Optional[Dict[str, Any]] = None,
     ) -> PipelineRunResult:
         timings = layer_ms if layer_ms is not None else {}
 
@@ -3157,6 +3390,27 @@ class StrataPipeline:
         if s_mode_l not in ("auto", "closed_verified", "open_assisted"):
             s_mode_l = "auto"
 
+        if (
+            s_mode_l == "auto"
+            and not function_name
+            and not return_vars
+            and not parse_formal_term(prompt).ok
+        ):
+            det_sig = self.language_driver.detect_requested_function_signature(prompt)
+            if det_sig is not None:
+                function_name = det_sig[0]
+                if not list(function_params or ()):
+                    function_params = det_sig[1]
+                    for fp_d in function_params:
+                        fp_s = str(fp_d).strip()
+                        if fp_s and fp_s not in normalized_env:
+                            normalized_env[fp_s] = ObjectSignature(
+                                carrier="any",
+                                property_polymorphic=True,
+                                is_type_var=True,
+                            )
+                            init_ctx[fp_s] = "any"
+
         has_explicit_open_ctx = (
             not return_vars
             and (bool(normalized_env) or bool(function_name) or bool(target_var) or public_spec is not None)
@@ -3190,6 +3444,7 @@ class StrataPipeline:
                     warnings_acc=warnings_acc,
                     candidate_verifier=candidate_verifier,
                     public_spec=public_spec,
+                    allow_external_open_world=allow_external_open_world,
                 )
                 if skel_res is not None:
                     return _merge_elab_timings(skel_res, t_el0)
@@ -3210,6 +3465,7 @@ class StrataPipeline:
                 allow_program_term_passthrough=False,
                 candidate_verifier=candidate_verifier,
                 public_spec=public_spec,
+                allow_external_open_world=allow_external_open_world,
             )
             if elab_res is not None:
                 return _merge_elab_timings(elab_res, t_el0)
@@ -3234,7 +3490,47 @@ class StrataPipeline:
                 pre_sigs = active_retriever.pre_retrieve_context(prompt, top_m=top_m_pre)
             _add_ms("layer0_preretrieval_ms", t_pre0)
 
-        eff_max_repair = self.max_repair_turns if self.has_llm else 0
+        budget_mode = str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower()
+        prompt_clause_cnt = _count_structural_clauses(prompt)
+        dyn_budget = compute_dynamic_budget(
+            coercion_graph=self.coercion_graph,
+            prerequisite_graph=self.prerequisite_graph,
+            universe_size=len(self.morphisms),
+            prompt_clause_count=prompt_clause_cnt,
+            prompt_char_count=len(str(prompt or "").strip()),
+            mode=budget_mode,
+            explicit_coercion_hops=self._max_coercion_hops,
+            explicit_prerequisite_hops=self._max_prerequisite_hops,
+            base_coercion_hops=int(getattr(settings, "max_coercion_hops", 4)),
+            base_prerequisite_hops=int(getattr(settings, "max_prerequisite_hops", 3)),
+            base_repair_turns=int(self.max_repair_turns),
+            min_chars=int(getattr(settings, "hierarchical_stage1_min_chars", 420)),
+            min_clauses=int(getattr(settings, "hierarchical_stage1_min_clauses", 7)),
+            leaf_clause_budget=int(getattr(settings, "hierarchical_stage1_leaf_clauses", 4)),
+            has_verifier=(candidate_verifier is not None or public_spec is not None),
+        )
+        if not self.has_llm:
+            eff_max_repair = 0
+        elif self._explicit_max_repair_turns or budget_mode == "fixed":
+            eff_max_repair = int(self.max_repair_turns)
+        else:
+            eff_max_repair = compute_cegis_ceiling(
+                prompt_clause_cnt,
+                base_repairs=int(self.max_repair_turns),
+                hard_cap=5,
+            )
+        dyn_budget.cegis_repair_ceiling = eff_max_repair
+        j1_progress_guard = MonotoneProgressGuard(
+            max_repairs=eff_max_repair,
+            allow_non_strict_same_tier=0,
+        )
+
+        def _sync_budget() -> None:
+            if dyn_budget_holder is not None:
+                dyn_budget_holder.clear()
+                dyn_budget_holder.update(dyn_budget.to_dict())
+
+        _sync_budget()
         repair_feedback: Optional[str] = None
         under_spec_repairs = 0
 
@@ -3266,23 +3562,93 @@ class StrataPipeline:
         coercion_count = 0
         j1_failure: Optional[PipelineRunResult] = None
 
+        dyn_few_shot: Optional[List[Dict[str, str]]] = None
+        if (
+            self.has_llm
+            and bool(getattr(settings, "enable_dynamic_few_shot", True))
+            and int(getattr(settings, "dynamic_few_shot_k", 2) or 0) > 0
+            and not is_open_context_task
+        ):
+            bank = getattr(self, "_exemplar_bank", None)
+            if bank is None:
+                try:
+                    bank = UniverseExemplarBank.from_universe(
+                        self.morphisms,
+                        self.lattice,
+                        embed_fn=getattr(self.retriever, "embed_fn", None),
+                        core_modules=self.core_modules,
+                    )
+                    self._exemplar_bank = bank
+                except Exception:
+                    bank = None
+            if bank is not None:
+                try:
+                    dyn_few_shot = bank.retrieve_few_shot(
+                        prompt,
+                        k=int(getattr(settings, "dynamic_few_shot_k", 2) or 2),
+                    )
+                except Exception:
+                    dyn_few_shot = None
+
         for attempt in range(eff_max_repair + 1):
             t_dec0 = time.perf_counter()
-            fe_res = compile_prompt_to_term(
-                prompt,
-                has_llm=self.has_llm,
-                generate_fn=self.generate_fn,
-                loaded_modules=self.loaded_modules,
-                candidate_signatures=pre_sigs,
-                initial_context=init_ctx,
-                function_name=function_name,
-                function_params=function_params,
-                function_defaults=function_defaults,
-                target_var=target_var,
-                return_vars=return_vars,
-                repair_feedback=repair_feedback,
-            )
+            fe_res: Optional[Any] = None
+            if program_override is not None and attempt == 0:
+                dag_errs_ov = program_override.validate_dag()
+                if dag_errs_ov:
+                    return PipelineRunResult(
+                        ok=False,
+                        stage_failed="frontend",
+                        refusal_kind="INVALID_IR",
+                        error="; ".join(dag_errs_ov),
+                        warnings=tuple(warnings_acc),
+                        program=program_override,
+                    )
+                fe_res = SimpleNamespace(ok=True, term=program_override, warnings=(), error=None, error_code=None)
+            elif (
+                attempt == 0
+                and repair_feedback is None
+                and self.has_llm
+                and self.generate_fn is not None
+                and bool(getattr(settings, "enable_hierarchical_stage1", True))
+                and not function_name
+                and not target_var
+                and not return_vars
+            ):
+                fe_res = compile_hierarchical_program_term(
+                    prompt,
+                    self.generate_fn,
+                    loaded_modules=self.loaded_modules,
+                    candidate_signatures=pre_sigs,
+                    initial_context=init_ctx,
+                    function_name=function_name,
+                    function_params=function_params,
+                    target_var=target_var,
+                    repair_feedback=repair_feedback,
+                    dynamic_few_shot=dyn_few_shot,
+                )
+            if fe_res is None:
+                fe_res = compile_prompt_to_term(
+                    prompt,
+                    has_llm=self.has_llm,
+                    generate_fn=self.generate_fn,
+                    loaded_modules=self.loaded_modules,
+                    candidate_signatures=pre_sigs,
+                    initial_context=init_ctx,
+                    function_name=function_name,
+                    function_params=function_params,
+                    function_defaults=function_defaults,
+                    target_var=target_var,
+                    return_vars=return_vars,
+                    repair_feedback=repair_feedback,
+                    dynamic_few_shot=dyn_few_shot,
+                )
             _add_ms("layer0_decompose_ms", t_dec0)
+            if fe_res is not None:
+                fe_depth = int(getattr(fe_res, "decomposition_depth", 0) or 0)
+                if fe_depth > dyn_budget.decomposition_depth_used:
+                    dyn_budget.decomposition_depth_used = fe_depth
+                    _sync_budget()
             warnings_acc.extend(fe_res.warnings)
             warnings_tup = tuple(dict.fromkeys(warnings_acc))
             if not fe_res.ok or fe_res.term is None:
@@ -3292,12 +3658,20 @@ class StrataPipeline:
                     and attempt < eff_max_repair
                     and fe_res.error_code == "STRUCTURAL_DAG_INVALID"
                 ):
-                    repair_feedback = (
-                        f"Structural DAG validation failed: {fe_err}. "
-                        "If using kind='loop' or kind='branch', populate non-empty 'condition' and 'body' child terms; "
-                        "otherwise decompose using kind='call' steps."
+                    go_dag, stop_dag = j1_progress_guard.should_continue(
+                        refusal_kind="STRUCTURAL_DAG_INVALID",
+                        error_count=1,
+                        diagnostics=[fe_err],
                     )
-                    continue
+                    if go_dag:
+                        repair_feedback = (
+                            f"Structural DAG validation failed: {fe_err}. "
+                            "If using kind='loop' or kind='branch', populate non-empty 'condition' and 'body' child terms; "
+                            "otherwise decompose using kind='call' steps."
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_dag
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="frontend",
@@ -3346,6 +3720,36 @@ class StrataPipeline:
                     program=program,
                 )
 
+            if not _program_has_grounded_computation(program, set(normalized_env.keys())):
+                if can_retry:
+                    go_cg, stop_cg = j1_progress_guard.should_continue(
+                        refusal_kind="OUT_OF_UNIVERSE",
+                        error_count=1,
+                        diagnostics=["constant-only expression rejected"],
+                    )
+                    if go_cg:
+                        repair_feedback = (
+                            "Constant-only expression rejected under closed-world semantics: "
+                            "no loaded universe operation was invoked and no pre-bound context variable was referenced. "
+                            "Decompose the request into kind='call' step(s) for the requested operation(s) instead of "
+                            "answering directly with bare kind='expr' constants or None."
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_cg
+                    _sync_budget()
+                j1_failure = PipelineRunResult(
+                    ok=False,
+                    stage_failed="retrieval",
+                    refusal_kind="OUT_OF_UNIVERSE",
+                    error=(
+                        "Program invokes no loaded universe operation and references no pre-bound context variable "
+                        "(ungrounded constant-only expression rejected under closed-world semantics)."
+                    ),
+                    warnings=warnings_tup,
+                    program=program,
+                )
+                break
+
             ret_allowed_modules = (
                 (set(allowed_modules) | {SCHEME_MODULE_NAME})
                 if (allowed_modules is not None and schemes_active)
@@ -3365,35 +3769,40 @@ class StrataPipeline:
             if (
                 ret_allowed_modules is not None
                 and program.source_mode == "slm_compiled"
-                and (ret_res.ood_terms or ret_res.missing_terms)
             ):
-                failed_tids = set(ret_res.ood_terms.keys()) | set(ret_res.missing_terms)
-                matched_tids = {
-                    tid
-                    for tid, cs in ret_res.candidates_by_term.items()
-                    if cs and tid not in failed_tids
-                }
-                if matched_tids and failed_tids:
+                explicit_hint_terms: Dict[str, str] = {}
+                for t_obj in program.flatten_terms():
+                    if t_obj.kind != "call" or not t_obj.module_hint:
+                        continue
+                    hint_l = str(t_obj.module_hint).strip().lower()
+                    h_mod = self._alias_to_module.get(hint_l, hint_l)
+                    if h_mod and h_mod in self.loaded_modules and h_mod not in ret_allowed_modules:
+                        explicit_hint_terms[t_obj.id] = h_mod
+                if explicit_hint_terms:
+                    failed_tids = set(ret_res.ood_terms.keys()) | set(ret_res.missing_terms)
                     scoped_strict = dict(strict_modules_by_term)
                     allowed_non_core = set(ret_allowed_modules) - set(self.core_modules)
-                    for m_tid in matched_tids:
-                        if m_tid in scoped_strict:
+                    for m_tid, cs in ret_res.candidates_by_term.items():
+                        if m_tid in explicit_hint_terms or m_tid in scoped_strict or not cs or m_tid in failed_tids:
                             continue
-                        top_m = ret_res.candidates_by_term[m_tid][0]
+                        top_m = cs[0]
                         top_mod = str(get_attr(top_m, "module_name", None) or "").strip().lower()
                         if top_mod and top_mod in allowed_non_core:
                             scoped_strict[m_tid] = top_mod
+                    for h_tid, h_mod in explicit_hint_terms.items():
+                        scoped_strict[h_tid] = h_mod
+                    expanded_allowed = set(ret_allowed_modules) | set(explicit_hint_terms.values())
                     ret_res = active_retriever.retrieve_program_with_diagnostics(
                         program,
                         top_k=top_k,
-                        allowed_modules=None,
+                        allowed_modules=expanded_allowed,
                         strict_modules_by_term=scoped_strict,
                         initial_env_carriers=env_carriers_for_ret,
                         unit_prereq_carriers=unit_carriers_for_ret,
                     )
-                    ret_allowed_modules = None
+                    ret_allowed_modules = expanded_allowed
                     warnings_acc.append(
-                        "Scoped required_modules constraint per-term for mixed-domain pipeline steps."
+                        f"Scoped mixed-domain required_modules solely for explicit term module_hint(s): {', '.join(sorted(set(explicit_hint_terms.values())))}."
                     )
                     warnings_tup = tuple(dict.fromkeys(warnings_acc))
             _add_ms("layer1_retrieve_ms", t_ret0)
@@ -3405,14 +3814,22 @@ class StrataPipeline:
             if ret_res.ood_terms:
                 partial_match = any(bool(cs) for cs in ret_res.candidates_by_term.values())
                 if can_retry and partial_match:
-                    matched_hint = _format_repair_candidate_hints(ret_res.candidates_by_term, pre_sigs)
-                    repair_feedback = (
-                        "Out-of-universe filler/unmatched step(s) rejected by H_0 gate: "
-                        + ", ".join(ret_res.ood_terms.values())
-                        + "\nDrop non-operation meta/output steps or re-phrase to loaded operations:\n"
-                        + matched_hint
+                    go_ood, stop_ood = j1_progress_guard.should_continue(
+                        refusal_kind="OUT_OF_UNIVERSE",
+                        error_count=len(ret_res.ood_terms),
+                        diagnostics=list(ret_res.ood_terms.values()),
                     )
-                    continue
+                    if go_ood:
+                        matched_hint = _format_repair_candidate_hints(ret_res.candidates_by_term, pre_sigs)
+                        repair_feedback = (
+                            "Out-of-universe filler/unmatched step(s) rejected by H_0 gate: "
+                            + ", ".join(ret_res.ood_terms.values())
+                            + "\nDrop non-operation meta/output steps or re-phrase to loaded operations:\n"
+                            + matched_hint
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_ood
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="retrieval",
@@ -3424,12 +3841,20 @@ class StrataPipeline:
                 break
             if ret_res.missing_terms:
                 if can_retry:
-                    repair_feedback = (
-                        "No loaded operation matched term(s): "
-                        + ", ".join(ret_res.missing_terms)
-                        + ("\nAvailable operations:\n" + "\n".join(pre_sigs[:10]) if pre_sigs else "")
+                    go_miss, stop_miss = j1_progress_guard.should_continue(
+                        refusal_kind="NO_MATCHING_OPERATION",
+                        error_count=len(ret_res.missing_terms),
+                        diagnostics=list(ret_res.missing_terms),
                     )
-                    continue
+                    if go_miss:
+                        repair_feedback = (
+                            "No loaded operation matched term(s): "
+                            + ", ".join(ret_res.missing_terms)
+                            + ("\nAvailable operations:\n" + "\n".join(pre_sigs[:10]) if pre_sigs else "")
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_miss
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="retrieval",
@@ -3483,14 +3908,29 @@ class StrataPipeline:
 
             # Layer 2: Categorical Derivation Planning with Coherent Coercions & Control Flow
             t_plan0 = time.perf_counter()
-            deriv_max = 12 if (j1_witness_spec is not None or candidate_verifier is not None) else 8
+            has_verif = j1_witness_spec is not None or candidate_verifier is not None
+            if budget_mode == "auto":
+                deriv_max, exp_max = compute_beam_budget(
+                    cands_by_term,
+                    universe_size=len(self.morphisms),
+                    has_verifier=has_verif,
+                )
+            else:
+                deriv_max = 12 if has_verif else 8
+                exp_max = 400
+            dyn_budget.beam_width = deriv_max
+            dyn_budget.max_expansions = exp_max
+            dyn_budget.retrieval_top_k_by_term = {tid: len(cs) for tid, cs in cands_by_term.items()}
+            _sync_budget()
             deriv_res = active_planner.derive(
                 program,
                 cands_by_term,
                 max_derivations=deriv_max,
+                max_expansions=exp_max,
                 allowed_modules=ret_allowed_modules,
                 h0_thresholds=h0_thresholds_map,
                 initial_env=normalized_env or None,
+                allowed_effect_rows=allowed_effect_rows,
             )
             if not deriv_res.ok and getattr(deriv_res, "protocol_bridge_gaps", ()):
                 ppc_outcome = self._attempt_ceg_ppc(
@@ -3591,12 +4031,15 @@ class StrataPipeline:
                         )
                         prompt_rr_pre = _ent_fn_pre(prompt, ent_docs_pre)
                         if prompt_rr_pre:
-                            tau_pre_c = getattr(active_retriever, "_conformal_threshold", None)
-                            tau_pre = float(
-                                tau_pre_c
-                                if tau_pre_c is not None
-                                else getattr(active_retriever, "ood_rerank_threshold", 0.55)
-                            )
+                            if hasattr(active_retriever, "effective_rerank_threshold"):
+                                tau_pre = float(active_retriever.effective_rerank_threshold())
+                            else:
+                                tau_pre_c = getattr(active_retriever, "_conformal_threshold", None)
+                                tau_pre = float(
+                                    tau_pre_c
+                                    if tau_pre_c is not None
+                                    else getattr(active_retriever, "ood_rerank_threshold", 0.55)
+                                )
                             max_rr_pre = max(float(v) for v in prompt_rr_pre)
                             if max_rr_pre < tau_pre:
                                 rkind = "OUT_OF_UNIVERSE"
@@ -3632,17 +4075,25 @@ class StrataPipeline:
                         under_spec_repairs += 1
                         should_retry_plan = True
                 if should_retry_plan:
-                    sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
-                    extra_rule = (
-                        " If a parameter requires arithmetic from prompt numbers, compute it via kind='expr'."
-                        if rkind == "UNDER_SPECIFIED"
-                        else " Ensure term input/output types and dataflow wiring match the candidate signatures."
+                    go_pl, stop_pl = j1_progress_guard.should_continue(
+                        refusal_kind=rkind,
+                        error_count=1,
+                        diagnostics=[str(deriv_res.reason or "")],
                     )
-                    repair_feedback = (
-                        f"Static planner failed with {rkind}: {deriv_res.reason}.{extra_rule}\n"
-                        f"Candidate signatures:\n{sig_hints}"
-                    )
-                    continue
+                    if go_pl:
+                        sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                        extra_rule = (
+                            " If a parameter requires arithmetic from prompt numbers, compute it via kind='expr'."
+                            if rkind == "UNDER_SPECIFIED"
+                            else " Ensure term input/output types and dataflow wiring match the candidate signatures."
+                        )
+                        repair_feedback = (
+                            f"Static planner failed with {rkind}: {deriv_res.reason}.{extra_rule}\n"
+                            f"Candidate signatures:\n{sig_hints}"
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_pl
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="planning",
@@ -3716,12 +4167,20 @@ class StrataPipeline:
             _add_ms("layer3_lower_ms", t_low0)
             if not lower_res.ok:
                 if can_retry and lower_res.refusal_kind not in ("MISSING_EXTERNAL_ASSET", "UNDER_SPECIFIED"):
-                    sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
-                    repair_feedback = (
-                        f"Derivation lowering failed with {lower_res.refusal_kind}: {lower_res.error}\n"
-                        f"Candidate signatures:\n{sig_hints}"
+                    go_lw, stop_lw = j1_progress_guard.should_continue(
+                        refusal_kind=lower_res.refusal_kind,
+                        error_count=1,
+                        diagnostics=[str(lower_res.error or "")],
                     )
-                    continue
+                    if go_lw:
+                        sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                        repair_feedback = (
+                            f"Derivation lowering failed with {lower_res.refusal_kind}: {lower_res.error}\n"
+                            f"Candidate signatures:\n{sig_hints}"
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_lw
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="binding",
@@ -3737,12 +4196,20 @@ class StrataPipeline:
 
             if witness_fail_msg:
                 if can_retry:
-                    sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
-                    repair_feedback = (
-                        f"Public smoke witness failed on generated derivation: {witness_fail_msg}\n"
-                        f"Use pre-bound context variables directly and align operation choice with:\n{sig_hints}"
+                    go_wf, stop_wf = j1_progress_guard.should_continue(
+                        refusal_kind="WITNESS_FAILED",
+                        error_count=1,
+                        diagnostics=[witness_fail_msg],
                     )
-                    continue
+                    if go_wf:
+                        sig_hints = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                        repair_feedback = (
+                            f"Public smoke witness failed on generated derivation: {witness_fail_msg}\n"
+                            f"Use pre-bound context variables directly and align operation choice with:\n{sig_hints}"
+                        )
+                        continue
+                    dyn_budget.cegis_stop_reason = stop_wf
+                    _sync_budget()
                 j1_failure = PipelineRunResult(
                     ok=False,
                     stage_failed="witness",
@@ -3809,10 +4276,13 @@ class StrataPipeline:
                         if eligible_elaboration_fallback:
                             min_step_sc = min(min_step_sc, min(prompt_rr))
                         elif len(non_coercions) == 1:
-                            tau_ent_c = getattr(active_retriever, "_conformal_threshold", None)
-                            tau_ent = float(
-                                tau_ent_c if tau_ent_c is not None else getattr(active_retriever, "ood_rerank_threshold", 0.55)
-                            )
+                            if hasattr(active_retriever, "effective_rerank_threshold"):
+                                tau_ent = float(active_retriever.effective_rerank_threshold())
+                            else:
+                                tau_ent_c = getattr(active_retriever, "_conformal_threshold", None)
+                                tau_ent = float(
+                                    tau_ent_c if tau_ent_c is not None else getattr(active_retriever, "ood_rerank_threshold", 0.55)
+                                )
                             if max(prompt_rr) < tau_ent:
                                 _add_ms("layer3_5_entailment_ms", t_ent0)
                                 j1_failure = PipelineRunResult(
@@ -3831,8 +4301,11 @@ class StrataPipeline:
                                 )
                                 break
                     ent_term_map = {t.id: t for t in program.flatten_terms()}
-                    ent_upper = getattr(active_retriever, "_conformal_median", None)
-                    tau_ent_upper = float(ent_upper) if ent_upper is not None else 0.82
+                    if hasattr(active_retriever, "effective_entailment_upper_threshold"):
+                        tau_ent_upper = float(active_retriever.effective_entailment_upper_threshold())
+                    else:
+                        ent_upper = getattr(active_retriever, "_conformal_median", None)
+                        tau_ent_upper = float(ent_upper) if ent_upper is not None else round(0.5 * (float(getattr(active_retriever, "ood_rerank_threshold", 0.55)) + 1.0), 4)
                     if min_step_sc < tau_ent_upper:
                         ent_ok, ent_reason = self._verify_semantic_entailment(
                             prompt,
@@ -3840,6 +4313,26 @@ class StrataPipeline:
                             term_by_id=ent_term_map,
                         )
                         if not ent_ok:
+                            if can_retry:
+                                go_ent, stop_ent = j1_progress_guard.should_continue(
+                                    refusal_kind="ENTAILMENT_MISMATCH",
+                                    error_count=1,
+                                    diagnostics=[str(ent_reason)],
+                                )
+                                if go_ent:
+                                    matched_hint = _format_repair_candidate_hints(cands_by_term, pre_sigs)
+                                    repair_feedback = (
+                                        "Semantic entailment verification rejected the incomplete or mismatched pipeline: "
+                                        + str(ent_reason)
+                                        + "\nDecompose EVERY explicitly requested action clause into its own kind='call' "
+                                        "step using loaded operations (do not drop trailing/middle clauses, and do not "
+                                        "invent operations absent from the universe)."
+                                        + ("\nAvailable operations:\n" + matched_hint if matched_hint else "")
+                                    )
+                                    _add_ms("layer3_5_entailment_ms", t_ent0)
+                                    continue
+                                dyn_budget.cegis_stop_reason = stop_ent
+                                _sync_budget()
                             _add_ms("layer3_5_entailment_ms", t_ent0)
                             j1_failure = PipelineRunResult(
                                 ok=False,
@@ -3859,9 +4352,17 @@ class StrataPipeline:
 
         if j1_failure is not None:
             preservable_j1_refusals = {
-                "UNAVAILABLE_MODULE",
+                "UNAVAILABLE_DOMAIN",
                 "MISSING_EXTERNAL_ASSET",
                 "FORMAT_MISMATCH",
+                "REFINEMENT_VIOLATION",
+                "UNIT_MISMATCH",
+                "UNCLOSED_RESOURCE",
+                "UNBALANCED_LOOP_RESOURCES",
+                "UNBALANCED_BRANCH_RESOURCES",
+                "UNCLOSED_LAMBDA_RESOURCE",
+                "LINEAR_CLOSURE_CAPTURE_VIOLATION",
+                "EFFECT_ROW_VIOLATION",
             }
             if (
                 eligible_elaboration_fallback
@@ -3889,12 +4390,34 @@ class StrataPipeline:
                     allow_program_term_passthrough=True,
                     candidate_verifier=candidate_verifier,
                     public_spec=public_spec,
+                    allow_external_open_world=allow_external_open_world,
                 )
                 if elab_fb is not None:
                     return _merge_elab_timings(elab_fb, t_el0)
             return j1_failure
 
         # Layer 4/5: Declarative Runtime Setups, Explicit Input Assets & Optional Execution
+        all_deriv_steps = list(_iter_all_steps(chosen.steps))
+        has_universe_morphism = any(s.morphism is not None for s in all_deriv_steps)
+        refs_initial_env = bool(normalized_env) and any(
+            v in normalized_env
+            for s in all_deriv_steps
+            for v in (s.domain_wiring or {}).values()
+        )
+        if not has_universe_morphism and not refs_initial_env:
+            return PipelineRunResult(
+                ok=False,
+                stage_failed="planner",
+                refusal_kind="OUT_OF_UNIVERSE",
+                error=(
+                    "Derivation contains no certified universe morphism and references no pre-bound context variable "
+                    "(ungrounded constant-only plan cannot be certified as CERTIFIED_SMC)."
+                ),
+                warnings=warnings_tup,
+                program=program,
+                derivation=chosen,
+            )
+
         used_mods: List[str] = []
         used_setups: List[Dict[str, Any]] = []
         leaf_steps = list(_iter_leaf_steps(chosen.steps))

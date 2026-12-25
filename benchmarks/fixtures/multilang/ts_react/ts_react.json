@@ -1,0 +1,319 @@
+{
+  "module": "ts_react",
+  "version": "1.0.0",
+  "description": "TypeScript reactive UI fixture module with higher-order callbacks and effect rows.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "effect_row_vocabulary": [
+    "pure",
+    "dom",
+    "state",
+    "net"
+  ],
+  "language_spec": {
+    "name": "typescript",
+    "file_extension": ".ts",
+    "ast_backend": "lexical",
+    "driver": "external",
+    "runtime": "node",
+    "assignment_operator": "=",
+    "statement_terminator": ";",
+    "line_comment": "//",
+    "declaration_prefixes": [
+      "const ",
+      "let "
+    ],
+    "function_keyword": "function",
+    "attr_separator": ".",
+    "null_literal": "null",
+    "bool_literals": [
+      "true",
+      "false"
+    ],
+    "noop_statement": "",
+    "return_keyword": "return",
+    "loop_keyword": "for",
+    "loop_in_keyword": "of",
+    "block_suffix": "{",
+    "lambda_template": "({params}) => {body}",
+    "fence_aliases": [
+      "ts",
+      "tsx",
+      "typescript"
+    ],
+    "import_template": "import {dep};",
+    "forbidden_identifiers": [
+      "eval",
+      "Function"
+    ]
+  },
+  "types": {
+    "any": {
+      "parent": null,
+      "kind": "top"
+    },
+    "void": {
+      "parent": "any",
+      "kind": "void"
+    },
+    "str": {
+      "parent": "any"
+    },
+    "ClickEvent": {
+      "parent": "any"
+    },
+    "UiNode": {
+      "parent": "any"
+    }
+  },
+  "top_types": [
+    "any"
+  ],
+  "typestates": {
+    "module": "ts_react",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "TS_REACT_DISPATCH_CLICK",
+      "module_name": "ts_react",
+      "docstring": "Dispatch a UI click event to update component state.",
+      "code_template": "dispatchClick({evt});",
+      "dependencies": [],
+      "effect_rows": [
+        "state"
+      ],
+      "domain": {
+        "evt": {
+          "carrier": "ClickEvent",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Click event object dispatched to state reducer.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Unit completion result of click dispatch.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "stateful_mutation",
+      "effects": []
+    },
+    {
+      "morphism_id": "TS_REACT_ON_CLICK",
+      "module_name": "ts_react",
+      "docstring": "Render a button UI node bound to a click event callback.",
+      "code_template": "const {node} = renderButton({label}, {handler});",
+      "dependencies": [],
+      "effect_rows": [
+        "dom"
+      ],
+      "domain": {
+        "label": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Visible button label string.",
+          "slot_role": "literal_parameter"
+        },
+        "handler": {
+          "carrier": "ClickEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Event handler callback invoked on click.",
+          "slot_role": "functional_operator"
+        }
+      },
+      "codomain": {
+        "node": {
+          "carrier": "UiNode",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Rendered interactive button UI node.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "stateful_mutation",
+      "effects": []
+    },
+    {
+      "morphism_id": "TS_REACT_WRAP_HANDLER",
+      "module_name": "ts_react",
+      "docstring": "Apply a second-order handler middleware to an existing click handler.",
+      "code_template": "const {wrapped} = ({wrapper})({inner});",
+      "dependencies": [],
+      "effect_rows": [
+        "pure"
+      ],
+      "domain": {
+        "wrapper": {
+          "carrier": "(ClickEvent -> void) -> (ClickEvent -> void)",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second-order event handler middleware combinator.",
+          "slot_role": "functional_operator"
+        },
+        "inner": {
+          "carrier": "ClickEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Inner click handler to wrap.",
+          "slot_role": "functional_operator"
+        }
+      },
+      "codomain": {
+        "wrapped": {
+          "carrier": "ClickEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Wrapped click event handler callback.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "TS_REACT_AUDIT_WRAPPER",
+      "module_name": "ts_react",
+      "docstring": "Wrap a click handler with audit state recording.",
+      "code_template": "const {out} = withAudit({inner});",
+      "dependencies": [],
+      "effect_rows": [
+        "state"
+      ],
+      "domain": {
+        "inner": {
+          "carrier": "ClickEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Inner click handler callback.",
+          "slot_role": "functional_operator"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ClickEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audited click handler callback.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "stateful_mutation",
+      "effects": []
+    },
+    {
+      "morphism_id": "TS_REACT_FETCH_REMOTE",
+      "module_name": "ts_react",
+      "docstring": "Fetch a remote UI fragment over the network.",
+      "code_template": "const {node} = fetchRemoteView({endpoint});",
+      "dependencies": [],
+      "effect_rows": [
+        "net"
+      ],
+      "domain": {
+        "endpoint": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "non_empty"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Remote endpoint URI string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "node": {
+          "carrier": "UiNode",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fetched remote UI node.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "external_io",
+      "effects": []
+    }
+  ]
+}

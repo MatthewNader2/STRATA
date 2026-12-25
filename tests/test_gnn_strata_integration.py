@@ -18,8 +18,8 @@ for _p in (str(PROJECT_ROOT), str(SRC_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from src.gnn.model import BipartiteAStarGNN
-from src.gnn.strata_adapter import GNNChoiceScorer, build_gnn_pipeline
+from experiments.gnn.model import BipartiteAStarGNN
+from experiments.gnn.strata_adapter import GNNChoiceScorer, build_gnn_pipeline
 from universe_db import ensure_universe_compiled, load_compiled_universe
 
 

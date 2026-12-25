@@ -274,6 +274,7 @@
         {
           "capability": "pygame::runtime",
           "mode": "acquire",
+          "idempotent": true,
           "description": "Initializes Pygame global runtime subsystem."
         }
       ]

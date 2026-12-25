@@ -16,12 +16,14 @@ from functools import lru_cache
 import inspect
 import json
 import math
+import re
 import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
     from ..config import settings
     from ..core_calculus import validate_core_expr
+    from ..dynamic_budget import compute_decomposition_depth
     from ..intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from ..language_backend import get_active_language_backend
     from ..schema import (
@@ -36,6 +38,7 @@ try:
 except (ImportError, ValueError):
     from config import settings
     from core_calculus import validate_core_expr
+    from dynamic_budget import compute_decomposition_depth
     from intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from language_backend import get_active_language_backend
     from schema import (
@@ -71,7 +74,7 @@ _CALL_EXPR_BIND_TERM_SCHEMA: Dict[str, Any] = {
     "additionalProperties": False,
     "properties": {
         "id": {"type": "string"},
-        "kind": {"type": "string", "enum": ["call", "expr", "bind"]},
+        "kind": {"type": "string", "enum": ["call", "expr", "bind"], "default": "call"},
         "intent": {"type": "string"},
         "module_hint": {"type": ["string", "null"]},
         "inputs": {"type": "array", "maxItems": 8, "items": {"type": "string"}},
@@ -139,7 +142,7 @@ Output ONLY one valid JSON object with:
 - "required_modules": list of library/package names ONLY when the user explicitly writes "using X" or "in library X" (verbatim, even if NOT in Loaded modules); otherwise [].
 - "terms": list with ONE term per action clause in the user text in order (keep each action together with all its quoted tags and parameters in ONE term rather than splitting an action and its parameter into two terms; if candidate operations are listed above, decompose directly at their operation granularity; emit ONLY steps explicitly requested by the user — ignore unrelated operations in Loaded modules and never add extra calls for unrequested tools; if the user request asks for a single operation or calculation, output ONLY 1 term; when the user asks for the same operation across multiple items or combinations, emit one term per combination; order lifecycle steps chronologically: initialize/open before use, and release/finalize resources only at the end; when using kind="loop" or kind="branch", provide both a non-empty "condition" and a non-empty "body" list of child terms; NEVER invent extra summary/output/return/teardown steps not stated by the user, NEVER merge two separate action verbs into one term, NEVER duplicate the same operation twice, and NEVER omit any final output, export, cleanup, or teardown step stated by the user). Each term has:
   - "id": "n1", "n2", ...
-  - "kind": "call" (default for any API/library/action step); use "expr" for pure inline expressions (arithmetic, indexing, comparison, len, lambda) with "expr": "<expression>", "bind" for aliasing a pre-bound variable without emitting a runtime call, or "loop"/"branch" with nested "body"/"else_body" for explicit iteration/conditionals
+  - "kind": "call" (default for any API/library/action step); use "expr" ONLY for inline expressions (arithmetic, indexing, comparison, len, lambda) over pre-bound context variables or earlier step outputs with "expr": "<expression>" (NEVER answer a standalone request with a constant, trivia value, or None — use "kind": "call" for any requested operation), "bind" for aliasing a pre-bound variable without emitting a runtime call, or "loop"/"branch" with nested "body"/"else_body" for explicit iteration/conditionals
   - "intent": short neutral description of that single operation
   - "module_hint": matching name from Loaded modules (or explicitly requested library name if not loaded, or null if uncertain)
   - "inputs": list of ONLY earlier term "outputs" names or "assets" keys used by this step (every "assets" key MUST be referenced in "inputs")
@@ -269,6 +272,7 @@ class FrontendCompileResult:
     error: Optional[str] = None
     warnings: List[str] = field(default_factory=list)
     error_code: Optional[str] = None
+    decomposition_depth: int = 0
 
 
 @dataclass
@@ -1639,6 +1643,7 @@ def compile_neural_program_term(
     target_var: Optional[str] = None,
     return_vars: Iterable[str] = (),
     repair_feedback: Optional[str] = None,
+    dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
 ) -> FrontendCompileResult:
     """Invoke `generate_fn(prompt, schema, system_prompt)` and compile the response into ProgramTerm."""
     text = str(prompt or "").strip()
@@ -1702,7 +1707,10 @@ def compile_neural_program_term(
         call_kw["attach_schema_hint"] = False
     try:
         if accepts_few_shot:
-            active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
+            if dynamic_few_shot:
+                active_few_shot = list(dynamic_few_shot)
+            else:
+                active_few_shot = list(SLM_FEW_SHOT_MESSAGES[-2:]) if sigs else list(SLM_FEW_SHOT_MESSAGES)
             raw_resp = generate_fn(user_input, active_schema, sys_prompt, few_shot=active_few_shot, **call_kw)
         else:
             raw_resp = generate_fn(user_input, active_schema, sys_prompt, **call_kw)
@@ -1741,9 +1749,379 @@ def compile_neural_program_term(
                     "Detected synthetic few-shot exemplar leakage in Stage-1 decomposition; re-compiled zero-shot under GBNF."
                 ]
                 return FrontendCompileResult(ok=True, term=retry_res.term, warnings=merged_warn)
-        except Exception:
+        except (ValueError, TypeError, RuntimeError):
             pass
     return first_res
+
+
+SLM_MACRO_PARTITION_JSON_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["segments", "required_modules"],
+    "properties": {
+        "required_modules": {
+            "type": "array",
+            "items": {"type": "string"},
+            "maxItems": 8,
+        },
+        "segments": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["stage_id", "span", "is_loop_block"],
+                "properties": {
+                    "stage_id": {"type": "string"},
+                    "span": {"type": "string"},
+                    "is_loop_block": {"type": "boolean"},
+                },
+            },
+        },
+    },
+}
+
+
+def _count_structural_clauses(prompt: str) -> int:
+    """Count non-trivial clauses delimited by structural punctuation outside quotes/parens."""
+    text = str(prompt or "").strip()
+    if not text:
+        return 0
+    clauses: List[str] = []
+    cur: List[str] = []
+    paren_depth = 0
+    in_quote: Optional[str] = None
+    n = len(text)
+    for i, ch in enumerate(text):
+        if in_quote is not None:
+            cur.append(ch)
+            if ch == in_quote and (i == 0 or text[i - 1] != "\\"):
+                in_quote = None
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+            cur.append(ch)
+            continue
+        if ch in ("(", "[", "{"):
+            paren_depth += 1
+            cur.append(ch)
+            continue
+        if ch in (")", "]", "}"):
+            paren_depth = max(0, paren_depth - 1)
+            cur.append(ch)
+            continue
+        is_delim = False
+        if paren_depth == 0:
+            if ch in (";", "\n", ","):
+                is_delim = True
+            elif ch == "." and (i + 1 >= n or text[i + 1].isspace()):
+                is_delim = True
+        if is_delim:
+            seg = "".join(cur).strip()
+            if len(seg) >= 4:
+                clauses.append(seg)
+            cur.clear()
+        else:
+            cur.append(ch)
+    tail = "".join(cur).strip()
+    if len(tail) >= 4:
+        clauses.append(tail)
+    return len(clauses)
+
+
+def _unicode_content_tokens(text: str) -> Set[str]:
+    """Unicode-aware content token set (casefolded alphanumeric runs len >= 2) for coverage checks."""
+    import unicodedata
+
+    norm = unicodedata.normalize("NFKC", str(text or "")).casefold()
+    toks: Set[str] = set()
+    buf: List[str] = []
+    for ch in norm:
+        if ch.isalnum():
+            buf.append(ch)
+        elif buf:
+            t = "".join(buf)
+            if len(t) >= 2:
+                toks.add(t)
+            buf.clear()
+    if buf:
+        t = "".join(buf)
+        if len(t) >= 2:
+            toks.add(t)
+    return toks
+
+
+def _namespace_segment_terms(
+    terms: Sequence[IntentTerm],
+    prefix: str,
+    local_remap: Dict[str, str],
+) -> List[IntentTerm]:
+    """Recursively namespace term IDs within a macro-segment and rewrite intra-segment references."""
+    out: List[IntentTerm] = []
+    for t in terms:
+        old_id = t.id
+        new_id = f"{prefix}_{old_id}"
+        local_remap[old_id] = new_id
+        new_inputs = [local_remap.get(str(inp), str(inp)) for inp in (t.inputs or ())]
+        new_body = _namespace_segment_terms(t.body, prefix, local_remap) if t.body else []
+        new_else = _namespace_segment_terms(t.else_body, prefix, local_remap) if t.else_body else []
+        new_cond = t.condition
+        if new_cond and local_remap:
+            for old_k, new_k in sorted(local_remap.items(), key=lambda kv: -len(kv[0])):
+                new_cond = re.sub(rf"\b{re.escape(old_k)}\b", new_k, new_cond)
+        new_expr = t.expr
+        if new_expr and local_remap:
+            for old_k, new_k in sorted(local_remap.items(), key=lambda kv: -len(kv[0])):
+                new_expr = re.sub(rf"\b{re.escape(old_k)}\b", new_k, new_expr)
+        out.append(
+            t.model_copy(
+                update={
+                    "id": new_id,
+                    "inputs": new_inputs,
+                    "body": new_body,
+                    "else_body": new_else,
+                    "condition": new_cond,
+                    "expr": new_expr,
+                }
+            )
+        )
+    return out
+
+
+def compile_hierarchical_program_term(
+    prompt: str,
+    generate_fn: Callable[..., str],
+    loaded_modules: Iterable[str] = (),
+    candidate_signatures: Iterable[str] = (),
+    *,
+    initial_context: Optional[Dict[str, str]] = None,
+    function_name: Optional[str] = None,
+    function_params: Iterable[str] = (),
+    target_var: Optional[str] = None,
+    repair_feedback: Optional[str] = None,
+    dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
+    min_chars: Optional[int] = None,
+    min_clauses: Optional[int] = None,
+    leaf_clause_budget: Optional[int] = None,
+    max_depth: Optional[int] = None,
+) -> Optional[FrontendCompileResult]:
+    """
+    Recursive D*-depth hierarchical Stage-1 decomposition for long-horizon prompts:
+      1. Compute dynamic depth budget D* = ceil(log_2(clauses / leaf_clause_budget)).
+      2. Recursively partition spans verbatim into 2..4 contiguous chronological sub-stages
+         under `SLM_MACRO_PARTITION_JSON_SCHEMA`, verifying strict length shrinkage and
+         >= 75% Unicode token coverage.
+      3. Compile each leaf sequentially, threading produced variables into `running_ctx`.
+      4. Assemble and validate the unified `ProgramTerm` DAG.
+    Returns `None` on skipped triggers or top-level validation failure so the caller falls
+    back monotonically to single-pass Stage-1 decomposition.
+    """
+    text = str(prompt or "").strip()
+    if not text or repair_feedback is not None or function_name or target_var:
+        return None
+    eff_min_chars = int(
+        getattr(settings, "hierarchical_stage1_min_chars", 420) if min_chars is None else min_chars
+    )
+    eff_min_clauses = int(
+        getattr(settings, "hierarchical_stage1_min_clauses", 7) if min_clauses is None else min_clauses
+    )
+    eff_leaf = int(
+        getattr(settings, "hierarchical_stage1_leaf_clauses", 4)
+        if leaf_clause_budget is None
+        else leaf_clause_budget
+    )
+    clause_cnt = _count_structural_clauses(text)
+    if max_depth is None:
+        if str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower() == "auto":
+            depth_budget = compute_decomposition_depth(
+                clause_cnt,
+                char_count=len(text),
+                min_chars=eff_min_chars,
+                min_clauses=eff_min_clauses,
+                leaf_clause_budget=eff_leaf,
+            )
+        else:
+            depth_budget = 1 if (len(text) >= eff_min_chars or clause_cnt >= eff_min_clauses) else 0
+    else:
+        depth_budget = max(0, int(max_depth))
+    if depth_budget <= 0:
+        return None
+
+    mods = sorted({str(m).strip() for m in loaded_modules if str(m).strip()})
+    mod_str = ", ".join(mods) if mods else "(infer purely from neutral API operations)"
+    part_sys = (
+        "Partition the user request verbatim into 2 to 4 chronological, contiguous, non-overlapping "
+        "macro-stages covering EVERY clause of the request. Keep any loop body together in a single "
+        "segment with is_loop_block=true. Loaded modules: "
+        f"{mod_str}. Output ONLY valid JSON matching the schema."
+    )
+
+    running_ctx: Dict[str, str] = {
+        str(k).strip(): str(v).strip()
+        for k, v in (initial_context or {}).items()
+        if str(k).strip()
+    }
+    fn_params_list = [str(p).strip() for p in function_params if str(p).strip()]
+    leaf_counter = [0]
+    segment_count = [0]
+
+    def _compile_leaf(
+        span_txt: str,
+        *,
+        depth: int,
+        prefix: str,
+    ) -> Optional[Tuple[List[IntentTerm], Dict[str, Any], List[str], Optional[str], int]]:
+        is_first = leaf_counter[0] == 0
+        leaf_counter[0] += 1
+        segment_count[0] += 1
+        seg_res = compile_neural_program_term(
+            span_txt,
+            generate_fn,
+            loaded_modules=mods,
+            candidate_signatures=candidate_signatures,
+            initial_context=running_ctx,
+            function_params=fn_params_list if is_first else (),
+            dynamic_few_shot=dynamic_few_shot,
+        )
+        if not seg_res.ok or seg_res.term is None or not seg_res.term.terms:
+            return None
+        seg_prog = seg_res.term
+        local_remap: Dict[str, str] = {}
+        ns_terms = _namespace_segment_terms(seg_prog.terms, prefix, local_remap)
+        seg_assets = dict(seg_prog.assets or {})
+        seg_req_mods = [
+            str(rm or "").strip() for rm in (seg_prog.required_modules or ()) if str(rm or "").strip()
+        ]
+        seg_last_out: Optional[str] = None
+        for nt in ns_terms:
+            if nt.id:
+                running_ctx.setdefault(nt.id, "any")
+            for ov in (nt.outputs or ()):
+                ov_s = str(ov or "").strip()
+                if ov_s:
+                    running_ctx.setdefault(ov_s, "any")
+                    seg_last_out = ov_s
+            for sub in list(nt.body or ()) + list(nt.else_body or ()):
+                if sub.id:
+                    running_ctx.setdefault(sub.id, "any")
+                for ov in (sub.outputs or ()):
+                    ov_s = str(ov or "").strip()
+                    if ov_s:
+                        running_ctx.setdefault(ov_s, "any")
+        return ns_terms, seg_assets, seg_req_mods, seg_last_out, depth
+
+    def _decompose_recursive(
+        span_txt: str,
+        *,
+        depth: int,
+        prefix: str,
+        is_loop_block: bool,
+    ) -> Optional[Tuple[List[IntentTerm], Dict[str, Any], List[str], Optional[str], int]]:
+        is_leaf = (
+            depth >= depth_budget
+            or is_loop_block
+            or (
+                depth > 0
+                and _count_structural_clauses(span_txt) <= eff_leaf
+                and len(span_txt) < eff_min_chars
+            )
+        )
+        if is_leaf:
+            return _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+
+        try:
+            raw_part = generate_fn(span_txt, SLM_MACRO_PARTITION_JSON_SCHEMA, part_sys)
+        except Exception:
+            return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+        part_obj = extract_json_object(str(raw_part or ""))
+        if not isinstance(part_obj, dict):
+            return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+        raw_segments = part_obj.get("segments")
+        if not isinstance(raw_segments, list) or not (2 <= len(raw_segments) <= 4):
+            return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+
+        parsed_segs: List[Tuple[str, bool]] = []
+        for seg in raw_segments:
+            if not isinstance(seg, dict):
+                return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+            sp = str(seg.get("span") or "").strip()
+            if not sp or len(sp) >= len(span_txt):
+                return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+            parsed_segs.append((sp, bool(seg.get("is_loop_block", False))))
+
+        span_toks = _unicode_content_tokens(span_txt)
+        if span_toks:
+            covered_toks: Set[str] = set()
+            for sp, _ in parsed_segs:
+                covered_toks.update(_unicode_content_tokens(sp))
+            if (len(span_toks & covered_toks) / float(len(span_toks))) < 0.75:
+                return None if depth == 0 else _compile_leaf(span_txt, depth=depth, prefix=prefix or "s1")
+
+        accum_terms: List[IntentTerm] = []
+        accum_assets: Dict[str, Any] = {}
+        accum_req_mods: List[str] = []
+        for m_raw in (part_obj.get("required_modules") or ()):
+            ms = str(m_raw or "").strip()
+            if ms and ms not in accum_req_mods:
+                accum_req_mods.append(ms)
+        last_output: Optional[str] = None
+        max_reached = depth + 1
+
+        for seg_idx, (sp, seg_is_loop) in enumerate(parsed_segs):
+            child_prefix = f"s{seg_idx + 1}" if not prefix else f"{prefix}_{seg_idx + 1}"
+            child_res = _decompose_recursive(
+                sp,
+                depth=depth + 1,
+                prefix=child_prefix,
+                is_loop_block=seg_is_loop,
+            )
+            if child_res is None:
+                return None
+            c_terms, c_assets, c_req_mods, c_last_out, c_depth = child_res
+            accum_terms.extend(c_terms)
+            for ak, av in c_assets.items():
+                if ak not in accum_assets:
+                    accum_assets[ak] = av
+            for rm in c_req_mods:
+                if rm and rm not in accum_req_mods:
+                    accum_req_mods.append(rm)
+            if c_last_out is not None:
+                last_output = c_last_out
+            if c_depth > max_reached:
+                max_reached = c_depth
+
+        return accum_terms, accum_assets, accum_req_mods, last_output, max_reached
+
+    root_res = _decompose_recursive(text, depth=0, prefix="", is_loop_block=False)
+    if root_res is None:
+        return None
+    accum_terms, accum_assets, accum_req_mods, last_output, reached_depth = root_res
+    if not accum_terms:
+        return None
+    assembled = ProgramTerm(
+        raw_prompt=text,
+        terms=accum_terms,
+        assets=accum_assets,
+        required_modules=accum_req_mods,
+        initial_context={
+            str(k).strip(): str(v).strip()
+            for k, v in (initial_context or {}).items()
+            if str(k).strip()
+        },
+        deliverable=last_output,
+        source_mode="slm_compiled",
+    )
+    if assembled.validate_dag():
+        return None
+    return FrontendCompileResult(
+        ok=True,
+        term=assembled,
+        warnings=[
+            f"Hierarchical Stage-1 compiled {segment_count[0]} leaf segment(s) at depth {reached_depth} ({len(accum_terms)} top-level terms)."
+        ],
+        decomposition_depth=reached_depth,
+    )
 
 
 class IntentDecomposer:
@@ -1765,6 +2143,7 @@ class IntentDecomposer:
         target_var: Optional[str] = None,
         return_vars: Iterable[str] = (),
         repair_feedback: Optional[str] = None,
+        dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
     ) -> FrontendCompileResult:
         return compile_neural_program_term(
             prompt,
@@ -1778,6 +2157,37 @@ class IntentDecomposer:
             target_var=target_var,
             return_vars=return_vars,
             repair_feedback=repair_feedback,
+            dynamic_few_shot=dynamic_few_shot,
+        )
+
+    def compile_hierarchical(
+        self,
+        prompt: str,
+        loaded_modules: Iterable[str] = (),
+        candidate_signatures: Iterable[str] = (),
+        *,
+        initial_context: Optional[Dict[str, str]] = None,
+        function_name: Optional[str] = None,
+        function_params: Iterable[str] = (),
+        target_var: Optional[str] = None,
+        repair_feedback: Optional[str] = None,
+        dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
+        min_chars: Optional[int] = None,
+        min_clauses: Optional[int] = None,
+    ) -> Optional[FrontendCompileResult]:
+        return compile_hierarchical_program_term(
+            prompt,
+            self.generate_fn,
+            loaded_modules=loaded_modules,
+            candidate_signatures=candidate_signatures,
+            initial_context=initial_context,
+            function_name=function_name,
+            function_params=function_params,
+            target_var=target_var,
+            repair_feedback=repair_feedback,
+            dynamic_few_shot=dynamic_few_shot,
+            min_chars=min_chars,
+            min_clauses=min_clauses,
         )
 
 
@@ -2667,7 +3077,7 @@ class SchemaGroundedBinder:
                     is_single_enum = (
                         bool(enum_vals)
                         and srec["value_class"] in ("enum", "literal")
-                        and not car_l.startswith(("list", "sequence", "array"))
+                        and not eff_backend._is_sequence_carrier(car_l, lattice)
                     )
                     if is_bool:
                         qkey = f"{term.id}::{sk}"
@@ -2971,6 +3381,7 @@ class SchemaGroundedBinder:
                         continue
                     slot_unit = srec["unit"]
                     is_ident_slot = srec["value_class"] == "identifier"
+                    is_schema_closed = False
                     if evidence_span is not None:
                         span_ok = _is_span_in_prompt(evidence_span, raw_prompt)
                         if span_ok and not is_req_no_def:
@@ -2998,9 +3409,11 @@ class SchemaGroundedBinder:
                             known_identifiers=known_data_symbols,
                             _prompt_nums=prompt_nums,
                         )
+                        is_schema_closed = False
                         if not is_grounded and eff_gmode != "legacy_strict":
                             if isinstance(val, bool) and is_req_no_def:
                                 is_grounded = True
+                                is_schema_closed = True
                             elif (
                                 is_req_no_def
                                 and srec["enum_values"]
@@ -3023,6 +3436,8 @@ class SchemaGroundedBinder:
                                         )
                                     elif isinstance(val, str) and len(val.strip()) >= 2 and _numeric_scalar_value(val) is None:
                                         is_grounded = val.strip().lower() in allowed_e_l
+                                    if is_grounded:
+                                        is_schema_closed = True
                             if (
                                 not is_grounded
                                 and is_req_no_def
@@ -3150,12 +3565,17 @@ class SchemaGroundedBinder:
                             f"Rejected carrier-incompatible Stage-2 binding '{term.id}.{sk}'={val!r}."
                         )
                         continue
-                    prov_str = "prompt" if is_grounded else "estimated"
+                    if is_schema_closed:
+                        prov_str = "schema_closed"
+                    elif is_grounded:
+                        prov_str = "prompt"
+                    else:
+                        prov_str = "estimated"
                     if not is_grounded:
                         warnings.append(
                             f"Accepted model-estimated scalar '{term.id}.{sk}'={val!r} (allow_model_estimated_scalars=True)."
                         )
-                    if is_grounded and not isinstance(val, bool):
+                    if is_grounded and not is_schema_closed and not isinstance(val, bool):
                         f_bound = _numeric_scalar_value(val)
                         if f_bound is not None:
                             used_num_counts.append(f_bound)
@@ -3211,6 +3631,7 @@ def bind_program_to_schemas(
 
 __all__ = [
     "SLM_PROGRAM_JSON_SCHEMA",
+    "SLM_MACRO_PARTITION_JSON_SCHEMA",
     "SLM_SYSTEM_PROMPT_TEMPLATE",
     "SLM_FEW_SHOT_MESSAGES",
     "FrontendCompileResult",
@@ -3220,4 +3641,5 @@ __all__ = [
     "bind_program_to_schemas",
     "parse_slm_json_to_program_term",
     "compile_neural_program_term",
+    "compile_hierarchical_program_term",
 ]

@@ -483,7 +483,7 @@ def build_matrix_jobs(
     # 2. Baselines tier: pure / SKILL.md / haystack / RAG-SKILL.md / ReAct across all LLMs
     if "baselines" in tiers_active:
         baseline_arms_by_suite: Dict[str, Tuple[str, ...]] = {
-            "internal_full": ("pure_gguf", "skill_md_gguf", "skill_md_haystack_gguf", "react_skill_md_gguf"),
+            "internal_full": ("pure_gguf", "skill_md_gguf", "skill_md_haystack_gguf", "rag_skill_md_gguf", "react_skill_md_gguf"),
             "bfcl": ("skill_md_gguf", "react_skill_md_gguf"),
             "bigcodebench": ("pure_gguf", "rag_skill_md_gguf"),
             "ds1000": ("pure_gguf", "rag_skill_md_gguf"),

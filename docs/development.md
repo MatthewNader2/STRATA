@@ -28,9 +28,9 @@ STRATA v2 executes end-to-end neuro-symbolic synthesis along a clean 6-stage pip
 ├── test.py                # 178-cell theory-first matrix runner across Profiles 0, A..O
 ├── pyproject.toml         # Package metadata, optional extras & pytest/ruff config
 ├── requirements.txt       # Core + neural runtime dependencies
-├── .env.example           # NSTL_* environment variable reference matching src/config.py
+├── .env.example           # STRATA_* environment variable reference matching src/config.py
 ├── src/
-│   ├── config.py          # NSTLSettings & 7 orthogonal ProfileSpec definitions
+│   ├── config.py          # StrataSettings & 7 orthogonal ProfileSpec definitions
 │   ├── schema.py          # Canonical Pydantic v2 TreeSchema / CellSchema / PortSchema
 │   ├── type_system.py     # 4-component type lattice (carrier, layout, typestate, refinement)
 │   ├── typed_ir.py        # TypedIR intermediate representation

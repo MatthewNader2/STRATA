@@ -42,16 +42,21 @@ CLEAN_CORE_MODULES = {
     "src/morphism_retriever.py",
     "src/categorical_planner.py",
     "src/derivation_lowerer.py",
-    "src/bidirectional_elaborator.py",
+    "src/drivers/python/bidirectional_elaborator.py",
+    "src/drivers/python/security_policy.py",
     "src/profile_adapters.py",
     "src/strata_pipeline.py",
     "src/language_backend.py",
     "src/utils.py",
-    "src/security_policy.py",
     "src/core_calculus.py",
     "src/hole_synthesizer.py",
     "src/witness_synthesizer.py",
+    "src/certificates.py",
     "src/schema_provider.py",
+    "src/constrained_decoder.py",
+    "src/exemplar_bank.py",
+    "src/dynamic_budget.py",
+    "src/assurance.py",
     "src/drivers/__init__.py",
     "src/drivers/base.py",
     "src/drivers/external_driver.py",
@@ -67,7 +72,12 @@ CORE_LANGUAGE_AGNOSTIC_MODULES = {
     "src/core_calculus.py",
     "src/hole_synthesizer.py",
     "src/witness_synthesizer.py",
+    "src/certificates.py",
     "src/schema_provider.py",
+    "src/constrained_decoder.py",
+    "src/exemplar_bank.py",
+    "src/dynamic_budget.py",
+    "src/assurance.py",
     "src/drivers/base.py",
     "src/drivers/external_driver.py",
 }
@@ -101,6 +111,7 @@ TOOLING_CHECK_MODULES = {
     "scripts/lint_modules.py",
     "scripts/audit_modules.py",
     "scripts/neutralize_modules.py",
+    "scripts/contract_test_manifests.py",
     "tools/compile_universe.py",
     "tools/compile_schemes.py",
     "src/universe_db.py",
@@ -178,32 +189,33 @@ def _check_clean_module_neutrality() -> list[str]:
 
 
 def _check_sandbox_import_neutrality() -> list[str]:
-    """Verify src/gevr_sandbox.py contains no imports of non-core third-party domains."""
-    sb_path = ROOT_DIR / "src" / "gevr_sandbox.py"
+    """Verify src/drivers/python/gevr_sandbox.py contains no imports of non-core third-party domains."""
+    sb_rel = "src/drivers/python/gevr_sandbox.py"
+    sb_path = ROOT_DIR / sb_rel
     if not sb_path.is_file():
         return []
     domain_names, import_roots = _discover_non_core_domain_tokens()
     violations: list[str] = []
     try:
-        tree = ast.parse(sb_path.read_text(encoding="utf-8"), filename="src/gevr_sandbox.py")
+        tree = ast.parse(sb_path.read_text(encoding="utf-8"), filename=sb_rel)
     except SyntaxError as exc:
-        return [f"src/gevr_sandbox.py:{exc.lineno}: SyntaxError: {exc.msg}"]
+        return [f"{sb_rel}:{exc.lineno}: SyntaxError: {exc.msg}"]
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 top_mod = alias.name.split(".", 1)[0].strip().lower()
                 if top_mod in import_roots:
-                    violations.append(f"src/gevr_sandbox.py:{node.lineno}: non-core import '{alias.name}'")
+                    violations.append(f"{sb_rel}:{node.lineno}: non-core import '{alias.name}'")
         elif isinstance(node, ast.ImportFrom):
             top_mod = (node.module or "").split(".", 1)[0].strip().lower()
             if top_mod in import_roots:
-                violations.append(f"src/gevr_sandbox.py:{node.lineno}: non-core from-import '{node.module}'")
+                violations.append(f"{sb_rel}:{node.lineno}: non-core from-import '{node.module}'")
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             toks = set(re.findall(r"[A-Za-z0-9_]+", node.value.lower()))
             hits = sorted(toks & domain_names)
             if hits:
-                violations.append(f"src/gevr_sandbox.py:{node.lineno}: non-core domain reference {hits}")
+                violations.append(f"{sb_rel}:{node.lineno}: non-core domain reference {hits}")
     return violations
 
 

@@ -14,14 +14,41 @@ import inspect
 import logging
 import math
 import re
+import statistics
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+import unicodedata
+import weakref
 
 logger = logging.getLogger(__name__)
 _CONFORMAL_CALIBRATION_CACHE: Dict[Tuple[Any, ...], Dict[str, float]] = {}
 _MODEL_CONFORMAL_PROFILE_CACHE: Dict[Tuple[int, int, int, float], Dict[str, float]] = {}
+_CALLABLE_FINALIZERS: Set[int] = set()
+
+
+def _register_callable_eviction(fn: Any) -> None:
+    """Register a weakref finalizer to evict cache entries keyed by `id(fn)` on GC."""
+    if fn is None:
+        return
+    fn_id = id(fn)
+    if fn_id == 0 or fn_id in _CALLABLE_FINALIZERS:
+        return
+
+    def _evict(target_id: int = fn_id) -> None:
+        _CALLABLE_FINALIZERS.discard(target_id)
+        for k in [k for k in _CONFORMAL_CALIBRATION_CACHE if target_id in (k[2], k[3], k[4])]:
+            _CONFORMAL_CALIBRATION_CACHE.pop(k, None)
+        for k in [k for k in _MODEL_CONFORMAL_PROFILE_CACHE if target_id in (k[0], k[1], k[2])]:
+            _MODEL_CONFORMAL_PROFILE_CACHE.pop(k, None)
+
+    try:
+        weakref.finalize(fn, _evict)
+        _CALLABLE_FINALIZERS.add(fn_id)
+    except TypeError:
+        pass
 
 try:
     from .config import settings
+    from .dynamic_budget import adaptive_retrieval_top_k
     from .embedding_cache import DenseVectorIndex
     from .intent_ir import IntentTerm, ProgramTerm
     from .schema import (
@@ -35,6 +62,7 @@ try:
     from .type_system import parse_carrier
 except (ImportError, ValueError):
     from config import settings
+    from dynamic_budget import adaptive_retrieval_top_k
     from embedding_cache import DenseVectorIndex
     from intent_ir import IntentTerm, ProgramTerm
     from schema import (
@@ -135,7 +163,8 @@ def _build_coercible_carrier_edges(
                     req_data.append(sval)
             elif not has_def:
                 req_non_data_no_default += 1
-        if has_req_asset or req_non_data_no_default > 2 or len(req_data) != 1:
+        is_explicit_safe = bool(get_attr(m, "prerequisite_safe", False))
+        if has_req_asset or len(req_data) != 1:
             continue
         in_slot = req_data[0]
         src_c = str(get_attr(in_slot, "carrier", None) or "").strip()
@@ -146,16 +175,11 @@ def _build_coercible_carrier_edges(
         dst_rm = str(get_attr(out_slot, "resource_mode", "value") or "value").strip().lower()
         if src_rm not in ("value", "borrow", "acquire") or dst_rm not in ("value", "borrow", "acquire"):
             continue
-        src_ts = str(get_attr(in_slot, "typestate", "any") or "any").strip().lower()
-        dst_ts = str(get_attr(out_slot, "typestate", "any") or "any").strip().lower()
-        is_explicit_safe = bool(get_attr(m, "prerequisite_safe", False))
         is_resource_edge = (src_rm in ("acquire", "borrow")) or (dst_rm in ("acquire", "borrow"))
-        is_ts_protocol = (
-            src_ts not in TOP_STATES
-            and dst_ts not in TOP_STATES
-            and src_ts != dst_ts
-        )
-        if not (is_explicit_safe or is_resource_edge or is_ts_protocol):
+        if req_non_data_no_default > (2 if (is_explicit_safe or is_resource_edge) else 0):
+            continue
+        dst_ts = str(get_attr(out_slot, "typestate", "any") or "any").strip().lower()
+        if not (is_explicit_safe or is_resource_edge):
             continue
         if not is_explicit_safe and dst_ts in TOP_STATES:
             continue
@@ -261,13 +285,38 @@ def _split_camel_parts(chunk: str) -> List[str]:
     return parts
 
 
+def _is_cjk_char(ch: str) -> bool:
+    """Return True for CJK ideograph / Kana / Hangul characters lacking whitespace delimiters."""
+    cp = ord(ch)
+    return (
+        0x3040 <= cp <= 0x30FF  # Hiragana & Katakana
+        or 0x3400 <= cp <= 0x4DBF  # CJK Unified Ideographs Extension A
+        or 0x4E00 <= cp <= 0x9FFF  # CJK Unified Ideographs
+        or 0xAC00 <= cp <= 0xD7AF  # Hangul Syllables
+        or 0xF900 <= cp <= 0xFAFF  # CJK Compatibility Ideographs
+    )
+
+
 def _tokenize_bm25(text: str) -> List[str]:
-    """Tokenizer emitting lowercased lexical and camelCase sub-tokens for Okapi BM25."""
-    s = str(text or "")
+    """Unicode-aware tokenizer emitting casefolded lexical, camelCase, and CJK bigram tokens for Okapi BM25."""
+    s = unicodedata.normalize("NFKC", str(text or ""))
     if not s:
         return []
     tokens: List[str] = []
     cur: List[str] = []
+    cjk_cur: List[str] = []
+
+    def _flush_cjk(chars: List[str]) -> None:
+        if not chars:
+            return
+        run = "".join(chars)
+        if len(run) == 1:
+            tokens.append(run)
+            return
+        if len(run) <= 4:
+            tokens.append(run)
+        for i in range(len(run) - 1):
+            tokens.append(run[i : i + 2])
 
     def _flush_chunk(chunk: str) -> None:
         if not chunk:
@@ -278,19 +327,33 @@ def _tokenize_bm25(text: str) -> List[str]:
         if len(camel_parts) > 1:
             candidates.extend(camel_parts)
         for cand in candidates:
-            low = cand.lower()
+            low = cand.casefold()
             if (len(low) >= 2 or low.isdigit()) and low not in emitted:
                 emitted.add(low)
                 tokens.append(low)
 
     for ch in s:
-        if ch.isalnum():
+        if _is_cjk_char(ch):
+            if cur:
+                _flush_chunk("".join(cur))
+                cur.clear()
+            cjk_cur.append(ch)
+        elif ch.isalnum():
+            if cjk_cur:
+                _flush_cjk(cjk_cur)
+                cjk_cur.clear()
             cur.append(ch)
-        elif cur:
-            _flush_chunk("".join(cur))
-            cur.clear()
+        else:
+            if cur:
+                _flush_chunk("".join(cur))
+                cur.clear()
+            if cjk_cur:
+                _flush_cjk(cjk_cur)
+                cjk_cur.clear()
     if cur:
         _flush_chunk("".join(cur))
+    if cjk_cur:
+        _flush_cjk(cjk_cur)
     return tokens
 
 
@@ -327,7 +390,7 @@ class ProgramRetrievalResult:
 class _PreparedTermQuery:
     term: IntentTerm
     source_mode: str
-    top_k: int
+    top_k: Optional[int]
     hint_mod: str
     strict_l: str
     allowed_l: Optional[Set[str]]
@@ -418,6 +481,7 @@ class MorphismRetriever:
         self._conformal_dense_pool_floor: Optional[float] = None
         self._conformal_median: Optional[float] = None
         self._conformal_alpha: Optional[float] = None
+        self._h0_ood_gate_disabled: bool = False
         self._calibrated_dense_rrf_weight: Optional[float] = None
         self._calibrated_cascade_band: Optional[Tuple[float, float]] = None
         self.bm25_weight = max(
@@ -529,6 +593,7 @@ class MorphismRetriever:
         clone._conformal_dense_pool_floor = self._conformal_dense_pool_floor
         clone._conformal_median = self._conformal_median
         clone._conformal_alpha = self._conformal_alpha
+        clone._h0_ood_gate_disabled = bool(getattr(self, "_h0_ood_gate_disabled", False))
         clone._calibrated_dense_rrf_weight = self._calibrated_dense_rrf_weight
         clone._calibrated_cascade_band = self._calibrated_cascade_band
         clone.bm25_weight = self.bm25_weight
@@ -760,7 +825,7 @@ class MorphismRetriever:
         self,
         term: IntentTerm,
         source_mode: str,
-        top_k: int,
+        top_k: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         strict_module: Optional[str] = None,
@@ -772,7 +837,7 @@ class MorphismRetriever:
         context_text: str = "",
     ) -> Tuple[Optional[_PreparedTermQuery], Optional[TermRetrievalResult]]:
         """Resolve exact formal matches synchronously or prepare a neural retrieval descriptor."""
-        if not self._morphisms or top_k <= 0 or term.kind != "call":
+        if not self._morphisms or (top_k is not None and top_k <= 0) or term.kind != "call":
             return None, TermRetrievalResult(candidates=[], ood_rejected=False, h0_threshold=0.0)
 
         hint_mod = (term.module_hint or "").strip().lower()
@@ -803,7 +868,8 @@ class MorphismRetriever:
                 )
             if exact:
                 exact.sort(key=lambda m: (-m.score, m.morphism_id))
-                return None, TermRetrievalResult(candidates=exact[:top_k], ood_rejected=False, h0_threshold=0.0)
+                eff_exact = exact if top_k is None else exact[:top_k]
+                return None, TermRetrievalResult(candidates=eff_exact, ood_rejected=False, h0_threshold=0.0)
             if self.embed_fn is None:
                 return None, TermRetrievalResult(candidates=[], ood_rejected=False, h0_threshold=0.0)
 
@@ -878,6 +944,11 @@ class MorphismRetriever:
         if prep.source_mode == "formal_syntax":
             return True
         if (
+            prep.requires_asset_slot
+            and not _morphism_has_external_asset_slot(morph)
+        ):
+            return False
+        if (
             prep.use_format_filter
             and _morphism_has_external_asset_slot(morph)
             and not self._morphism_accepts_asset_paths(morph, prep.paths_clean)
@@ -907,6 +978,10 @@ class MorphismRetriever:
                     car = str(get_attr(sval, "carrier", None) or "any").strip() or "any"
                     req_data_cars.append(car)
                 if req_data_cars:
+                    if not env_cars:
+                        cs = get_attr(morph, "coercion_spec", None)
+                        if cs is not None and bool(get_attr(cs, "is_coercion", False)):
+                            return False
                     unit_heads = {c.lower() for c in prep.unit_prereq_carriers if c}
                     if not env_cars and not unit_heads:
                         return False
@@ -1079,7 +1154,11 @@ class MorphismRetriever:
 
             return passing, best_rejected, len(raw_rows)
 
-        pool_k = max(prep.top_k * 3, 24)
+        if prep.top_k is not None:
+            pool_k = max(int(prep.top_k) * 3, 24)
+        else:
+            dyn_base = max(8, int(math.ceil(2.0 * math.log2(max(4, len(self._morphisms))))))
+            pool_k = max(dyn_base * 3, 24)
         if prep.requires_asset_slot:
             asset_passing, asset_rej, asset_n = _evaluate_pool(asset_only=True)
             all_passing, all_rej, all_n = _evaluate_pool(asset_only=False)
@@ -1149,6 +1228,19 @@ class MorphismRetriever:
         self._conformal_median = sorted(vals)[len(vals) // 2]
         return tau
 
+    def effective_rerank_threshold(self) -> float:
+        """Return calibrated split-conformal reranker H_0 cutoff, or configured default."""
+        if self._conformal_threshold is not None:
+            return float(self._conformal_threshold)
+        return float(self.ood_rerank_threshold)
+
+    def effective_entailment_upper_threshold(self) -> float:
+        """Return upper entailment confidence threshold (calibrated median or midpoint above H_0)."""
+        if self._conformal_median is not None:
+            return float(self._conformal_median)
+        tau_h0 = self.effective_rerank_threshold()
+        return round(0.5 * (tau_h0 + 1.0), 4)
+
     def _effective_rrf_dense_weight(self) -> float:
         mode = str(getattr(settings, "retrieval_rrf_dense_weight_mode", "auto") or "auto").strip().lower()
         if mode == "uniform":
@@ -1190,6 +1282,8 @@ class MorphismRetriever:
         When `allow_small_universe=True` and `<5` non-core morphisms exist, transfers the
         active model profile or self-calibrates via neutral negative probes.
         """
+        if getattr(self, "_h0_ood_gate_disabled", False):
+            return {}
         eff_alpha = float(getattr(settings, "conformal_alpha", 0.05) if alpha is None else alpha)
         eff_alpha = max(0.01, min(0.49, eff_alpha))
         core_set = {str(c or "").strip().lower() for c in core_modules if str(c or "").strip()}
@@ -1212,13 +1306,18 @@ class MorphismRetriever:
 
         def _make_subgoal_query(idx: int) -> str:
             mid = self._morphism_ids[idx]
-            mod = self._morphism_modules[idx].strip().lower()
+            mod = self._morphism_modules[idx].strip().casefold()
             raw_name = mid.rsplit(".", 1)[-1]
-            toks = [t.lower() for t in re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", raw_name).split("_") if t]
+            toks: List[str] = []
+            for seg in raw_name.split("_"):
+                for part in _split_camel_parts(seg):
+                    p_cf = part.casefold()
+                    if p_cf:
+                        toks.append(p_cf)
             if mod and toks and toks[0] == mod:
                 toks = toks[1:]
             doc = str(get_attr(self._morphisms[idx], "docstring", "") or "").strip()
-            doc_words = re.findall(r"[A-Za-z0-9_]+", doc)[:5]
+            doc_words = _tokenize_bm25(doc)[:5]
             if len(toks) >= 2:
                 return " ".join(toks[:5])
             return " ".join(doc_words) if doc_words else " ".join(toks)
@@ -1247,19 +1346,27 @@ class MorphismRetriever:
                 if not sim_mat or len(sim_mat) != len(small_qs):
                     return {}
                 pos_dense = [float(row[idx]) for row, idx in zip(sim_mat, small_indices)]
-                null_probes = [
-                    " ".join(tok[::-1] for tok in q.split() if len(tok) >= 2) or (q[::-1] if len(q) >= 2 else q)
-                    for q in small_qs
-                ]
-                null_vecs = self._invoke_embed(null_probes, mode="document")
-                if not null_vecs or len(null_vecs) != len(q_vecs):
-                    return {}
                 neg_dense: List[float] = []
-                for qv, nv in zip(q_vecs, null_vecs):
-                    qn = math.sqrt(sum(float(x) * float(x) for x in qv)) or 1.0
-                    nn = math.sqrt(sum(float(x) * float(x) for x in nv)) or 1.0
-                    cos = sum((float(a) / qn) * (float(b) / nn) for a, b in zip(qv, nv))
-                    neg_dense.append(float(cos))
+                for row, p_idx in zip(sim_mat, small_indices):
+                    disjoint = [
+                        float(row[j])
+                        for j in range(len(self._docs))
+                        if j != p_idx and j < len(row) and self._docs[j].strip()
+                    ]
+                    if disjoint:
+                        neg_dense.extend(disjoint)
+                if not neg_dense:
+                    # Single-document universe: compare against an empty-set probe and isotropic null bound.
+                    null_vecs = self._invoke_embed(["\u2205"] * len(q_vecs), mode="document")
+                    if not null_vecs or len(null_vecs) != len(q_vecs):
+                        return {}
+                    z_alpha = statistics.NormalDist().inv_cdf(1.0 - eff_alpha)
+                    for qv, nv in zip(q_vecs, null_vecs):
+                        qn = math.sqrt(sum(float(x) * float(x) for x in qv)) or 1.0
+                        nn = math.sqrt(sum(float(x) * float(x) for x in nv)) or 1.0
+                        cos = sum((float(a) / qn) * (float(b) / nn) for a, b in zip(qv, nv))
+                        iso_bound = min(0.95, z_alpha / math.sqrt(float(max(1, len(qv)))))
+                        neg_dense.append(max(float(cos), iso_bound))
                 med_pos_d = sorted(pos_dense)[len(pos_dense) // 2]
                 med_neg_d = sorted(neg_dense)[len(neg_dense) // 2]
                 if med_pos_d - med_neg_d < 1e-3:
@@ -1392,8 +1499,19 @@ class MorphismRetriever:
                             self._conformal_dense_pool_floor = tau_dense_pool
                             out["tau_dense_pool"] = tau_dense_pool
 
-                            dense_r1 = dense_r1_hits / float(max(1, len(pos_indices)))
-                            rrf_w = round(1.0 + max(0.0, min(1.0, (dense_r1 - 0.65) / 0.25)), 3)
+                            bm25_r1_hits = 0
+                            for q_str, p_idx in zip(queries, pos_indices):
+                                q_toks = list(dict.fromkeys(_tokenize_bm25(q_str)))
+                                tot_idf = sum(self._idf.get(t, self._oov_idf) for t in q_toks)
+                                bm_scores = self._score_bm25_batch(q_toks, tot_idf, non_core)
+                                if bm_scores:
+                                    best_bm_idx = max(bm_scores.keys(), key=lambda j: (bm_scores[j][0], -j))
+                                    if best_bm_idx == p_idx:
+                                        bm25_r1_hits += 1
+                            n_q = len(pos_indices)
+                            p_d = (dense_r1_hits + 1.0) / float(n_q + 2)
+                            p_b = (bm25_r1_hits + 1.0) / float(n_q + 2)
+                            rrf_w = round(1.0 + max(0.0, min(1.0, (p_d - p_b) / max(1e-6, 1.0 - p_b))), 3)
                             self._calibrated_dense_rrf_weight = rrf_w
                             out["rrf_dense_weight"] = rrf_w
             except Exception as exc:
@@ -1472,6 +1590,9 @@ class MorphismRetriever:
             self._conformal_alpha = eff_alpha
             _CONFORMAL_CALIBRATION_CACHE[cache_key] = dict(out)
             _MODEL_CONFORMAL_PROFILE_CACHE[model_key] = dict(out)
+            _register_callable_eviction(self.embed_fn)
+            _register_callable_eviction(self.rerank_fn)
+            _register_callable_eviction(self.rerank_batch_fn)
         return out
 
     def _finalize_term_from_pool(
@@ -1527,8 +1648,18 @@ class MorphismRetriever:
             if prep.is_entry_term and any(pair[0] for pair in reranked_pairs):
                 reranked_pairs = [pair for pair in reranked_pairs if pair[0]]
             reranked_pairs.sort(key=lambda pair: (-int(pair[0]), -pair[1].score, pair[1].morphism_id))
+            if prep.top_k is not None:
+                eff_k = int(prep.top_k)
+            elif str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower() == "auto":
+                eff_k = adaptive_retrieval_top_k(
+                    [pair[1].score for pair in reranked_pairs],
+                    eff_rerank_floor,
+                    universe_size=len(self._morphisms),
+                )
+            else:
+                eff_k = 8
             return TermRetrievalResult(
-                candidates=[pair[1] for pair in reranked_pairs[: prep.top_k]],
+                candidates=[pair[1] for pair in reranked_pairs[:eff_k]],
                 ood_rejected=False,
                 h0_threshold=eff_rerank_floor,
             )
@@ -1552,6 +1683,16 @@ class MorphismRetriever:
         if prep.is_entry_term and any(item[0] for item in scored_rows):
             scored_rows = [item for item in scored_rows if item[0]]
         scored_rows.sort(key=lambda item: (-int(item[0]), -item[1], -item[2], item[3]["mid"]))
+        if prep.top_k is not None:
+            eff_k = int(prep.top_k)
+        elif str(getattr(settings, "dynamic_budget_mode", "auto") or "auto").strip().lower() == "auto":
+            eff_k = adaptive_retrieval_top_k(
+                [item[1] for item in scored_rows],
+                eff_dense_floor,
+                universe_size=len(self._morphisms),
+            )
+        else:
+            eff_k = 8
         hybrid_matches = [
             CandidateMatch(
                 morphism=self._morphisms[row["idx"]],
@@ -1564,7 +1705,7 @@ class MorphismRetriever:
                 lex_coverage=float(row["lex_cov"]),
                 rerank_score=None,
             )
-            for _, eff_score, _, row in scored_rows[: prep.top_k]
+            for _, eff_score, _, row in scored_rows[:eff_k]
         ]
         return TermRetrievalResult(
             candidates=hybrid_matches,
@@ -1589,7 +1730,7 @@ class MorphismRetriever:
         self,
         term: IntentTerm,
         source_mode: str,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         strict_module: Optional[str] = None,
@@ -1636,7 +1777,7 @@ class MorphismRetriever:
         self,
         term: IntentTerm,
         source_mode: str,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         strict_module: Optional[str] = None,
@@ -1656,7 +1797,7 @@ class MorphismRetriever:
     def retrieve_program_with_diagnostics(
         self,
         program: ProgramTerm,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         strict_modules_by_term: Optional[Dict[str, str]] = None,
@@ -1754,6 +1895,7 @@ class MorphismRetriever:
                             var_to_carriers.setdefault(str(k_ctx).strip(), set()).add(v_s)
 
                     rerank_tasks: List[Tuple[_PreparedTermQuery, List[Dict[str, Any]]]] = []
+                    prep_by_tid: Dict[str, _PreparedTermQuery] = {p.term.id: p for p in pending_preps}
                     for prep in pending_preps:
                         live_in: Set[str] = set()
                         for inp in prep.term.inputs:
@@ -1842,6 +1984,15 @@ class MorphismRetriever:
                             elif not t_res.candidates:
                                 missing_terms.append(f"{prep.term.id} ({prep.term.intent!r})")
 
+                    if program.source_mode != "formal_syntax" and not ood_terms and not missing_terms:
+                        cands_by_term = self._bidirectional_type_rescue(
+                            program,
+                            cands_by_term,
+                            prep_by_tid,
+                            scores_by_query,
+                            doc_index,
+                        )
+
         if program.source_mode != "formal_syntax" and not ood_terms and not missing_terms:
             cands_by_term = self._joint_dag_type_consistent_rerank(program, cands_by_term)
 
@@ -1852,20 +2003,11 @@ class MorphismRetriever:
             h0_thresholds=h0_thresholds,
         )
 
-    def _joint_dag_type_consistent_rerank(
-        self,
-        program: ProgramTerm,
-        cands_by_term: Dict[str, List[CandidateMatch]],
-    ) -> Dict[str, List[CandidateMatch]]:
-        """
-        Global Min-Sum / Viterbi message passing over candidate assignments along program DAG edges.
-        Reorders candidates by exact marginal joint negative log-likelihood subject to
-        binary categorical compatibility Hom_C(cod(m_u), dom(m_v)), without altering calibrated H_0 scores.
-        """
-        flat_terms = [t for t in program.flatten_terms() if t.kind == "call" and cands_by_term.get(t.id)]
-        if len(flat_terms) < 2:
-            return cands_by_term
-
+    @staticmethod
+    def _build_program_call_edges(
+        flat_terms: Sequence[IntentTerm],
+    ) -> Tuple[List[str], Dict[str, List[str]], Dict[str, List[str]]]:
+        """Build topological producer->consumer DAG adjacency lists over call terms."""
         var_producer: Dict[str, str] = {}
         term_ids = [t.id for t in flat_terms]
         in_edges: Dict[str, List[str]] = {tid: [] for tid in term_ids}
@@ -1882,6 +2024,319 @@ class MorphismRetriever:
                 ov_s = str(ov).strip()
                 if ov_s:
                     var_producer[ov_s] = t.id
+        return term_ids, in_edges, out_edges
+
+    @staticmethod
+    def _extract_term_required_data_carriers(
+        cands: Sequence[CandidateMatch],
+        *,
+        max_cands: int = 4,
+    ) -> Set[str]:
+        """Compute concrete required non-default data input carriers demanded by top candidates."""
+        demand: Set[str] = set()
+        for cand in cands[:max_cands]:
+            raw_dom = get_attr(cand.morphism, "domain", {}) or {}
+            if not isinstance(raw_dom, dict) or not raw_dom:
+                return set()
+            req_cars: List[str] = []
+            for sv in raw_dom.values():
+                if not bool(get_attr(sv, "required", True)):
+                    continue
+                if derive_value_class(sv) != "data":
+                    continue
+                if get_attr(sv, "default_value", None) is not None:
+                    continue
+                dc = str(get_attr(sv, "carrier", None) or "any").strip() or "any"
+                d_ct = parse_carrier(dc)
+                if d_ct.is_var or d_ct.head.lower() in TOP_CARRIERS:
+                    return set()
+                req_cars.append(dc)
+            if not req_cars:
+                return set()
+            demand.update(req_cars)
+        return demand
+
+    @staticmethod
+    def _extract_term_produced_carriers(
+        cands: Sequence[CandidateMatch],
+        *,
+        max_cands: int = 4,
+    ) -> Set[str]:
+        """Compute concrete codomain carriers produced by top candidates."""
+        produced: Set[str] = set()
+        for cand in cands[:max_cands]:
+            raw_cod = get_attr(cand.morphism, "codomain", {}) or {}
+            if not isinstance(raw_cod, dict) or not raw_cod:
+                continue
+            for cv in raw_cod.values():
+                cc = str(get_attr(cv, "carrier", None) or "any").strip() or "any"
+                c_ct = parse_carrier(cc)
+                if c_ct.is_var or c_ct.head.lower() in TOP_CARRIERS:
+                    return set()
+                produced.add(cc)
+        return produced
+
+    def _morphism_codomain_reaches(self, morph: Any, target_carriers: Set[str]) -> bool:
+        """Return True iff some codomain carrier of `morph` reaches some `tc in target_carriers`."""
+        raw_cod = get_attr(morph, "codomain", {}) or {}
+        if not isinstance(raw_cod, dict) or not raw_cod:
+            return False
+        target_heads = {parse_carrier(tc).head.lower() for tc in target_carriers if tc}
+        for cv in raw_cod.values():
+            cc = str(get_attr(cv, "carrier", None) or "any").strip() or "any"
+            c_ct = parse_carrier(cc)
+            if c_ct.is_var or c_ct.head.lower() in TOP_CARRIERS:
+                return True
+            ch = c_ct.head.lower()
+            if ch in target_heads:
+                return True
+            reach = self._coercible_carrier_edges.get(ch, ())
+            if reach and (set(reach) & target_heads):
+                return True
+            if self.lattice is not None and any(self.lattice.is_subtype(cc, tc) for tc in target_carriers):
+                return True
+        return False
+
+    def _rescue_constrained_candidates(
+        self,
+        prep: _PreparedTermQuery,
+        dense_scores: Sequence[float],
+        doc_index: Any,
+        *,
+        required_codomain_carriers: Optional[Set[str]] = None,
+        live_in_carriers: Optional[Set[str]] = None,
+        allow_unbiased_asset_query: bool = False,
+    ) -> List[CandidateMatch]:
+        """
+        Type-directed candidate rescue strictly obeying module scope, asset-path format
+        constraints, and the exact calibrated H_0 dense/reranker thresholds.
+        """
+        eff_query = prep.query
+        eff_dense_scores = dense_scores
+        eff_q_tokens = prep.unique_q_tokens
+        eff_total_idf = prep.total_q_idf
+        if allow_unbiased_asset_query and prep.use_format_filter:
+            neutral_q = prep.term.intent.strip()
+            if neutral_q and neutral_q != prep.query:
+                q_alt = self._invoke_embed([neutral_q], mode="query")
+                if q_alt and len(q_alt) == 1:
+                    alt_rows = doc_index.score_queries_batch(q_alt)
+                    if alt_rows and len(alt_rows) == 1:
+                        eff_query = neutral_q
+                        eff_dense_scores = alt_rows[0]
+                        eff_q_tokens = list(dict.fromkeys(_tokenize_bm25(neutral_q)))
+                        eff_total_idf = sum(self._idf.get(tok, self._oov_idf) for tok in eff_q_tokens)
+
+        eff_dense_floor = (
+            self._conformal_dense_threshold
+            if self._conformal_dense_threshold is not None
+            else self.ood_dense_threshold
+        )
+        w_cov = self.bm25_weight * self.ood_lex_override_coverage
+        lex_dense_floor = (
+            float(self._conformal_dense_pool_floor)
+            if self._conformal_dense_pool_floor is not None
+            else (
+                round(max(0.0, (eff_dense_floor - w_cov) / (1.0 - w_cov)), 4)
+                if w_cov < 1.0
+                else 0.0
+            )
+        )
+        fix_prompt = prep.context_text or eff_query
+        constrained_indices: List[int] = []
+        for idx, (morph, mod) in enumerate(zip(self._morphisms, self._morphism_modules)):
+            if not self._module_permitted(mod, prep.strict_l, prep.allowed_l):
+                continue
+            if not _allows_synthetic_fixture(morph, fix_prompt):
+                continue
+            if required_codomain_carriers and not self._morphism_codomain_reaches(morph, required_codomain_carriers):
+                continue
+            if not self._is_morphism_type_feasible(morph, prep, live_in_carriers=live_in_carriers):
+                continue
+            constrained_indices.append(idx)
+
+        if not constrained_indices:
+            return []
+
+        bm25_map = self._score_bm25_batch(eff_q_tokens, eff_total_idf, constrained_indices)
+        rows: List[Dict[str, Any]] = []
+        for idx in constrained_indices:
+            mod = self._morphism_modules[idx]
+            raw_dense = float(eff_dense_scores[idx])
+            bonus = (
+                self.module_hint_bonus
+                if (self.module_hint_bonus > 0.0 and prep.hint_mod and mod.lower() == prep.hint_mod)
+                else 0.0
+            )
+            bm25_sc, lex_cov, matched_cnt = bm25_map.get(idx, (0.0, 0.0, 0))
+            rows.append(
+                {
+                    "idx": idx,
+                    "mid": self._morphism_ids[idx],
+                    "mod": mod,
+                    "raw_dense": raw_dense,
+                    "rank_dense": raw_dense + bonus,
+                    "bm25": bm25_sc,
+                    "lex_cov": lex_cov,
+                    "matched_cnt": matched_cnt,
+                }
+            )
+        dense_order = sorted(rows, key=lambda r: (-r["rank_dense"], r["mid"]))
+        dense_ranks = {r["idx"]: rank for rank, r in enumerate(dense_order, start=1)}
+        bm25_pos = [r for r in rows if r["bm25"] > 0.0]
+        bm25_order = sorted(bm25_pos, key=lambda r: (-r["bm25"], -r["rank_dense"], r["mid"]))
+        bm25_ranks = {r["idx"]: rank for rank, r in enumerate(bm25_order, start=1)}
+
+        w_dense = self._effective_rrf_dense_weight()
+        n_q_toks = len(eff_q_tokens)
+        passing: List[Dict[str, Any]] = []
+        for r in rows:
+            d_sim = float(r["raw_dense"])
+            lex_cov = float(r["lex_cov"])
+            matched_cnt = int(r["matched_cnt"])
+            multi_tok_ok = matched_cnt >= 2 or (n_q_toks == 1 and lex_cov >= 0.99 and matched_cnt >= 1)
+            passes_dense = d_sim >= eff_dense_floor
+            passes_lex_override = (
+                d_sim >= lex_dense_floor
+                and lex_cov >= self.ood_lex_override_coverage
+                and multi_tok_ok
+            )
+            if passes_dense or passes_lex_override:
+                rrf = w_dense / (self.rrf_k + dense_ranks[r["idx"]])
+                if r["idx"] in bm25_ranks:
+                    rrf += 1.0 / (self.rrf_k + bm25_ranks[r["idx"]])
+                r["rrf"] = rrf
+                r["lex_override"] = passes_lex_override and not passes_dense
+                r["type_feasible"] = True
+                passing.append(r)
+
+        if not passing:
+            return []
+        passing.sort(key=lambda r: (-r["rrf"], -r["rank_dense"], r["mid"]))
+        dyn_pool = max(8, int(math.ceil(2.0 * math.log2(max(4, len(self._morphisms))))))
+        top_pool = passing[: max(int(prep.top_k), 8) if prep.top_k is not None else dyn_pool]
+
+        r_scores: Optional[List[float]] = None
+        if self.rerank_batch_fn is not None:
+            docs = [self._docs[r["idx"]] for r in top_pool]
+            res_b = list(self.rerank_batch_fn([(eff_query, docs)]))
+            if res_b and len(res_b[0]) == len(top_pool):
+                r_scores = [float(x) for x in res_b[0]]
+        elif self.rerank_fn is not None:
+            docs = [self._docs[r["idx"]] for r in top_pool]
+            res_s = list(self.rerank_fn(eff_query, docs))
+            if len(res_s) == len(top_pool):
+                r_scores = [float(x) for x in res_s]
+
+        final_res = self._finalize_term_from_pool(prep, top_pool, r_scores)
+        return [] if final_res.ood_rejected else final_res.candidates
+
+    def _bidirectional_type_rescue(
+        self,
+        program: ProgramTerm,
+        cands_by_term: Dict[str, List[CandidateMatch]],
+        prep_by_tid: Dict[str, _PreparedTermQuery],
+        scores_by_query: Dict[str, Sequence[float]],
+        doc_index: Any,
+    ) -> Dict[str, List[CandidateMatch]]:
+        """
+        Bidirectional synthesis (=>) and demand checking (<=) pass:
+          1. Reverse topological pass: rescue H_0-valid producer candidates reaching demanded consumer carriers.
+          2. Forward topological pass: rescue H_0-valid consumer candidates feasible for reranked producer outputs.
+        """
+        flat_terms = [t for t in program.flatten_terms() if t.kind == "call" and cands_by_term.get(t.id)]
+        if len(flat_terms) < 2:
+            return cands_by_term
+        term_ids, in_edges, out_edges = self._build_program_call_edges(flat_terms)
+        if not any(out_edges.values()):
+            return cands_by_term
+
+        updated = dict(cands_by_term)
+
+        # 1. Backward demand pass (reverse topological order)
+        for u_tid in reversed(term_ids):
+            consumers = out_edges.get(u_tid) or []
+            if not consumers or u_tid not in prep_by_tid:
+                continue
+            demand_cars: Set[str] = set()
+            for v_tid in consumers:
+                demand_cars.update(self._extract_term_required_data_carriers(updated.get(v_tid) or ()))
+            if not demand_cars:
+                continue
+            cur_u = updated.get(u_tid) or []
+            if any(self._morphism_codomain_reaches(c.morphism, demand_cars) for c in cur_u):
+                continue
+            prep_u = prep_by_tid[u_tid]
+            if prep_u.query not in scores_by_query:
+                continue
+            upstream_cars: Set[str] = set()
+            for p_tid in in_edges.get(u_tid) or ():
+                upstream_cars.update(self._extract_term_produced_carriers(updated.get(p_tid) or ()))
+            rescued = self._rescue_constrained_candidates(
+                prep_u,
+                scores_by_query[prep_u.query],
+                doc_index,
+                required_codomain_carriers=demand_cars,
+                live_in_carriers=upstream_cars or None,
+                allow_unbiased_asset_query=True,
+            )
+            if rescued:
+                merged: List[CandidateMatch] = list(cur_u)
+                seen_mids = {c.morphism_id for c in merged}
+                for rc in rescued:
+                    if rc.morphism_id not in seen_mids:
+                        merged.append(rc)
+                        seen_mids.add(rc.morphism_id)
+                updated[u_tid] = merged
+
+        # 2. Forward narrowing rescue (topological order)
+        for v_tid in term_ids:
+            producers = in_edges.get(v_tid) or []
+            if not producers or v_tid not in prep_by_tid:
+                continue
+            prod_cars: Set[str] = set()
+            for u_tid in producers:
+                prod_cars.update(self._extract_term_produced_carriers(updated.get(u_tid) or ()))
+            if not prod_cars:
+                continue
+            prep_v = prep_by_tid[v_tid]
+            cur_v = updated.get(v_tid) or []
+            if any(self._is_morphism_type_feasible(c.morphism, prep_v, live_in_carriers=prod_cars) for c in cur_v):
+                continue
+            if prep_v.query not in scores_by_query:
+                continue
+            rescued_v = self._rescue_constrained_candidates(
+                prep_v,
+                scores_by_query[prep_v.query],
+                doc_index,
+                live_in_carriers=prod_cars,
+            )
+            if rescued_v:
+                merged_v: List[CandidateMatch] = list(cur_v)
+                seen_mids_v = {c.morphism_id for c in merged_v}
+                for rc in rescued_v:
+                    if rc.morphism_id not in seen_mids_v:
+                        merged_v.append(rc)
+                        seen_mids_v.add(rc.morphism_id)
+                updated[v_tid] = merged_v
+
+        return updated
+
+    def _joint_dag_type_consistent_rerank(
+        self,
+        program: ProgramTerm,
+        cands_by_term: Dict[str, List[CandidateMatch]],
+    ) -> Dict[str, List[CandidateMatch]]:
+        """
+        Global Min-Sum / Viterbi message passing over candidate assignments along program DAG edges.
+        Reorders candidates by exact marginal joint negative log-likelihood subject to
+        binary categorical compatibility Hom_C(cod(m_u), dom(m_v)), without altering calibrated H_0 scores.
+        """
+        flat_terms = [t for t in program.flatten_terms() if t.kind == "call" and cands_by_term.get(t.id)]
+        if len(flat_terms) < 2:
+            return cands_by_term
+
+        term_ids, in_edges, out_edges = self._build_program_call_edges(flat_terms)
 
         if not any(out_edges.values()):
             return cands_by_term
@@ -2009,7 +2464,7 @@ class MorphismRetriever:
     def retrieve_for_program(
         self,
         program: ProgramTerm,
-        top_k: int = 8,
+        top_k: Optional[int] = None,
         *,
         allowed_modules: Optional[Set[str]] = None,
         strict_modules_by_term: Optional[Dict[str, str]] = None,
@@ -2157,8 +2612,8 @@ class MorphismRetriever:
                     else:
                         rr_pool.sort(key=lambda r: (-float(r.get("rerank", 0.0)), -r["rrf"], -r["max_dense"], r["mid"]))
                         passing = rr_pool + passing[rr_cand_count:]
-            except Exception:
-                pass
+            except (ValueError, TypeError, RuntimeError) as exc:
+                logger.debug("[RETRIEVER] Pre-retrieve reranking skipped: %s", exc)
         return passing[:top_m]
 
     def pre_retrieve_context(self, raw_prompt: str, top_m: int = 10) -> List[str]:

@@ -185,6 +185,17 @@
       "{out}",
       "{src}"
     ],
+    "type_check_cmd": [
+      "rustc",
+      "--crate-type",
+      "lib",
+      "--emit=metadata",
+      "--error-format=json",
+      "-o",
+      "{out}",
+      "{src}"
+    ],
+    "diagnostic_format": "json",
     "import_template": "use {dep};",
     "forbidden_constructs": [
       "std::ptr",

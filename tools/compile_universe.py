@@ -251,6 +251,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
     module_depends_on: Dict[str, List[str]] = {}
     module_aliases: Dict[str, List[str]] = {}
     property_schema_dump: Dict[str, Dict[str, Any]] = {}
+    axis_schema_dump: Dict[str, Dict[str, Any]] = {}
     effect_grades_dump: Dict[str, str] = {}
     pure_methods_by_module_dump: Dict[str, List[str]] = {}
     trait_instances: List[Dict[str, Any]] = []
@@ -258,13 +259,14 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
     module_runtime_setups: Dict[str, Dict[str, Any]] = {}
     language_spec_dump: Optional[Dict[str, Any]] = None
     mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
+    ax_col_expr = "axis_schema_json" if "axis_schema_json" in mm_cols else "'{}'"
     pm_col_expr = "pure_methods_json" if "pure_methods_json" in mm_cols else "'[]'"
     for (
         mod_name, is_core_val, imp_json, top_json, rs_json, ls_json,
-        aliases_json, traits_json, deps_json, ps_json, eg_json, pm_json
+        aliases_json, traits_json, deps_json, ps_json, ax_json, eg_json, pm_json
     ) in cur.execute(
         "SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, "
-        f"aliases_json, trait_instances_json, depends_on_json, property_schema_json, effect_grades_json, {pm_col_expr} "
+        f"aliases_json, trait_instances_json, depends_on_json, property_schema_json, {ax_col_expr}, effect_grades_json, {pm_col_expr} "
         "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
     ).fetchall():
         mod_l = str(mod_name or "").strip().lower()
@@ -287,6 +289,12 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
                 pk_l = str(pk or "").strip().lower()
                 if pk_l and isinstance(pobj, dict):
                     property_schema_dump[pk_l] = pobj
+        ax_d = json.loads(ax_json) if ax_json else {}
+        if isinstance(ax_d, dict):
+            for ak, aobj in ax_d.items():
+                ak_l = str(ak or "").strip().lower()
+                if ak_l and isinstance(aobj, dict):
+                    axis_schema_dump[ak_l] = aobj
         eg_d = json.loads(eg_json) if eg_json else {}
         if isinstance(eg_d, dict):
             for ek, ev in eg_d.items():
@@ -329,6 +337,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         variadic_variances=variadic_variances,
         formats=formats,
         property_schema=property_schema_dump,
+        axis_schema=axis_schema_dump,
         effect_grades=effect_grades_dump,
     )
 
@@ -465,6 +474,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         "module_depends_on": module_depends_on,
         "module_aliases": module_aliases,
         "property_schema": property_schema_dump,
+        "axis_schema": axis_schema_dump,
         "effect_grades": effect_grades_dump,
         "pure_methods_by_module": pure_methods_by_module_dump,
         "trait_instances": trait_instances,
@@ -507,7 +517,10 @@ def compile_database(
         return 0
 
     out_path = Path(output_db)
-    init_sqlite_db(out_path, clean=(module_filter is None))
+    use_atomic = module_filter is None
+    work_path = out_path.with_name(f".{out_path.name}.tmp.{os.getpid()}") if use_atomic else out_path
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    init_sqlite_db(work_path, clean=use_atomic)
 
     parsed_manifests: List[Tuple[Path, ModuleManifest]] = []
     default_lang_spec: Optional[Any] = None
@@ -566,7 +579,7 @@ def compile_database(
 
     fp_val = compute_modules_fingerprint(m_dir) if module_filter is None else None
 
-    conn = sqlite3.connect(str(out_path))
+    conn = sqlite3.connect(str(work_path))
     try:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute("PRAGMA synchronous = NORMAL;")
@@ -600,6 +613,11 @@ def compile_database(
                 for k, v in (manifest.property_schema or {}).items()
                 if str(k).strip()
             })
+            ax_json = _compact_json({
+                str(k).strip().lower(): v.model_dump(mode="json")
+                for k, v in (manifest.axis_schema or {}).items()
+                if str(k).strip()
+            })
             eg_json = _compact_json({
                 str(k).strip().lower(): str(v).strip().lower()
                 for k, v in (manifest.effect_grades or {}).items()
@@ -611,8 +629,8 @@ def compile_database(
             cur.execute(
                 "INSERT OR REPLACE INTO module_metadata "
                 "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, "
-                "language_spec_json, aliases_json, trait_instances_json, depends_on_json, property_schema_json, effect_grades_json, pure_methods_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "language_spec_json, aliases_json, trait_instances_json, depends_on_json, property_schema_json, axis_schema_json, effect_grades_json, pure_methods_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     mod,
                     manifest.version,
@@ -625,6 +643,7 @@ def compile_database(
                     _compact_json([ti.model_dump(mode="json") for ti in (manifest.trait_instances or ())]),
                     _compact_json(list(manifest.depends_on or ())),
                     ps_json,
+                    ax_json,
                     eg_json,
                     pm_json,
                 ),
@@ -735,8 +754,27 @@ def compile_database(
 
         _rebuild_derived_indices(cur, modules_fingerprint=fp_val)
         conn.commit()
-    finally:
+    except Exception:
         conn.close()
+        if use_atomic:
+            for sidecar in (work_path, Path(f"{work_path}-wal"), Path(f"{work_path}-shm")):
+                try:
+                    if sidecar.exists():
+                        sidecar.unlink()
+                except OSError:
+                    pass
+        raise
+    else:
+        conn.close()
+
+    if use_atomic:
+        os.replace(work_path, out_path)
+        for sidecar in (Path(f"{work_path}-wal"), Path(f"{work_path}-shm")):
+            try:
+                if sidecar.exists():
+                    sidecar.unlink()
+            except OSError:
+                pass
 
     print(
         f"[compile_universe] Schema v{COMPILER_SCHEMA_VERSION}: compiled {written} morphism(s), "

@@ -19477,6 +19477,178 @@
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_INSERT",
+      "module_name": "pandas",
+      "docstring": "Insert column into DataFrame at specified location in place.",
+      "code_template": "{df}.insert(loc={loc}, column={column}, value={value}, allow_duplicates={allow_duplicates})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "df": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target DataFrame object.",
+          "slot_role": "data_input"
+        },
+        "loc": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Insertion index (0 <= loc <= len(columns)).",
+          "slot_role": "literal_parameter"
+        },
+        "column": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Label of the inserted column.",
+          "slot_role": "literal_parameter"
+        },
+        "value": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar, Series, or array-like values for the inserted column.",
+          "slot_role": "data_input"
+        },
+        "allow_duplicates": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Whether duplicate column labels are allowed.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "df_out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DataFrame modified in place with the new column.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "df_out",
+      "effects": [
+        "mutates_columns"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_SER_TO_FRAME",
+      "module_name": "pandas",
+      "docstring": "Convert Series to DataFrame.",
+      "code_template": "{result} = {series}.to_frame(name={name})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "series": {
+          "carrier": "Series",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input Series object.",
+          "slot_role": "data_input"
+        },
+        "name": {
+          "carrier": "Optional[str]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional column name for the resulting DataFrame.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DataFrame representation of the Series.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "series",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     }
   ],
   "formats": {

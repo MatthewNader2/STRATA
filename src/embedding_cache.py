@@ -118,7 +118,7 @@ class PersistentEmbeddingCache:
             if self._conn is not None:
                 try:
                     self._conn.close()
-                except Exception:
+                except sqlite3.Error:
                     pass
                 self._conn = None
 

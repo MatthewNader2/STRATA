@@ -8,25 +8,28 @@ so STRATA's core planning & type engine remains target-language-agnostic.
 from __future__ import annotations
 
 import ast
+import builtins
+import importlib
+import sys
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
-    from ..bidirectional_elaborator import (
+    from .python.bidirectional_elaborator import (
         BidirectionalElaborator,
         UniverseSignatureIndex,
         extract_python_code_block,
     )
-    from ..gevr_sandbox import GEVRSandbox
+    from .python.gevr_sandbox import GEVRSandbox
     from ..schema import TOP_CARRIERS
     from ..type_system import parse_carrier
     from .base import ElaborationOutcome, LanguageDriver
 except (ImportError, ValueError):
-    from bidirectional_elaborator import (
+    from drivers.python.bidirectional_elaborator import (
         BidirectionalElaborator,
         UniverseSignatureIndex,
         extract_python_code_block,
     )
-    from gevr_sandbox import GEVRSandbox
+    from drivers.python.gevr_sandbox import GEVRSandbox
     from schema import TOP_CARRIERS
     from type_system import parse_carrier
     from drivers.base import ElaborationOutcome, LanguageDriver
@@ -129,6 +132,10 @@ class PythonLanguageDriver(LanguageDriver):
         super().__init__(spec)
         self._sandbox: Optional[GEVRSandbox] = None
         self._elaborator: Optional[BidirectionalElaborator] = None
+        self._runtime_carrier_attr_cache: Dict[
+            Tuple[str, Tuple[str, ...]], Tuple[str, Optional[Set[str]]]
+        ] = {}
+        self._runtime_mod_attr_cache: Dict[str, Optional[Set[str]]] = {}
 
     @property
     def is_python(self) -> bool:
@@ -154,6 +161,57 @@ class PythonLanguageDriver(LanguageDriver):
             return True, None
         except SyntaxError as exc:
             return False, f"Compiled code syntax error at line {exc.lineno}: {exc.msg}"
+
+    def is_intrinsic_runtime_error(self, err_msg: str) -> bool:
+        txt = str(err_msg or "")
+        return any(
+            tok in txt
+            for tok in (
+                "SyntaxError",
+                "NameError",
+                "AttributeError",
+                "TypeError",
+                "ZeroDivisionError",
+                "IndexError",
+                "KeyError",
+                "ValueError",
+                "ImportError",
+                "UnboundLocalError",
+                "RecursionError",
+            )
+        )
+
+    def detect_requested_function_signature(self, prompt: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
+        import keyword
+        import re as _re
+
+        text = str(prompt or "")
+        if not text:
+            return None
+        match = _re.search(
+            r"\b(?:def|[Ff][Uu][Nn][Cc][Tt][Ii][Oo][Nn])\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^()]*)\)",
+            text,
+        )
+        if match is None:
+            return None
+        fn_name = match.group(1).strip()
+        if not fn_name.isidentifier() or keyword.iskeyword(fn_name):
+            return None
+        raw_params = match.group(2).strip()
+        if not raw_params:
+            return (fn_name, ())
+        params: List[str] = []
+        for chunk in raw_params.split(","):
+            seg = chunk.strip()
+            if not seg:
+                return None
+            # Strip optional leading * / **, default value, and type annotation.
+            seg = seg.lstrip("*").strip()
+            seg = seg.split("=", 1)[0].split(":", 1)[0].strip()
+            if not seg or not seg.isidentifier() or keyword.iskeyword(seg):
+                return None
+            params.append(seg)
+        return (fn_name, tuple(params))
 
     def check_return_contract(
         self,
@@ -222,7 +280,7 @@ class PythonLanguageDriver(LanguageDriver):
         try:
             ast.literal_eval(s)
             return s
-        except Exception:
+        except (ValueError, SyntaxError):
             pass
         if is_enum or parse_carrier(carrier).head.lower() == "str":
             if not s:
@@ -516,6 +574,8 @@ class PythonLanguageDriver(LanguageDriver):
             imports_elaborated=list(res.imports_elaborated or ()),
             suggested_morphisms=list(res.suggested_morphisms or ()),
             stripped_fixture_vars=list(res.stripped_fixture_vars or ()),
+            certificate_tier=str(getattr(res, "certificate_tier", "BOUNDARY_VERIFIED") or "BOUNDARY_VERIFIED"),
+            used_open_world_external=bool(getattr(res, "used_open_world_external", False)),
         )
 
     def execute_confined(
@@ -702,6 +762,313 @@ class PythonLanguageDriver(LanguageDriver):
                 for v2 in primary_vars[i_idx + 1 : 4]:
                     raw_cands.append(f"({v1}, {v2})")
         return raw_cands
+
+    def _resolve_runtime_carrier_attrs(
+        self,
+        recv_carrier: str,
+        sig_index: Any,
+    ) -> Tuple[str, Optional[Set[str]]]:
+        """
+        Inspect real Python runtime types strictly within `builtins` and
+        `sig_index.allowed_import_roots` (zero hardcoded library names).
+        Returns:
+          - `("open_dynamic", None)` if the resolved class defines `__getattr__`
+            (gradual pass-through so dynamic attribute access is never masked).
+          - `("closed_runtime", public_attrs)` if a static Python `type` is found.
+          - `("manifest_only", None)` if no matching Python runtime class exists.
+        """
+        raw_head = str(recv_carrier or "").split("[", 1)[0].split("(", 1)[0].strip()
+        if not raw_head:
+            return ("manifest_only", None)
+        raw_head_l = raw_head.lower()
+        roots = tuple(sorted({
+            str(r).strip()
+            for r in (getattr(sig_index, "allowed_import_roots", ()) or ())
+            if str(r).strip()
+        }))
+        cache_key = (raw_head_l, roots)
+        cached = self._runtime_carrier_attr_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        def _lookup_type(obj: Any, name: str, name_l: str) -> Optional[type]:
+            cand = getattr(obj, name, None)
+            if isinstance(cand, type):
+                return cand
+            if name == name_l:
+                d = getattr(obj, "__dict__", None)
+                if isinstance(d, dict):
+                    for k, v in d.items():
+                        if isinstance(k, str) and k.lower() == name_l and isinstance(v, type):
+                            return v
+            return None
+
+        cls: Optional[type] = None
+        # 1. Lookup in builtins (e.g. str, list, dict, bytes, tuple, set).
+        cls = _lookup_type(builtins, raw_head, raw_head_l)
+
+        # 2. Qualified carrier lookup (e.g. `np.ndarray`, `pd.DataFrame`, `mod.Cls`).
+        if cls is None and "." in raw_head:
+            prefix, attr_name = raw_head.rsplit(".", 1)
+            alias_map = getattr(sig_index, "alias_to_module", None) or {}
+            mod_name = str(alias_map.get(prefix.lower(), prefix) or "").strip()
+            mod_root = mod_name.split(".", 1)[0]
+            if mod_root in roots and mod_name:
+                mod = sys.modules.get(mod_name)
+                if mod is None:
+                    try:
+                        mod = importlib.import_module(mod_name)
+                    except Exception:
+                        mod = None
+                if mod is not None:
+                    cls = _lookup_type(mod, attr_name, attr_name.lower())
+
+        # 3. Unqualified lookup in loaded modules & submodules matching `allowed_import_roots`.
+        if cls is None and roots:
+            short_name = raw_head.rsplit(".", 1)[-1]
+            short_l = short_name.lower()
+            # Check top-level loaded modules first for deterministic priority.
+            for root in sorted(roots):
+                mod = sys.modules.get(root)
+                if mod is None:
+                    continue
+                cls = _lookup_type(mod, short_name, short_l)
+                if cls is not None:
+                    break
+            # Check already-loaded submodules of allowed roots (no speculative imports).
+            if cls is None:
+                root_prefixes = tuple(f"{r}." for r in sorted(roots))
+                for mod_name, mod in list(sys.modules.items()):
+                    if mod is None or not mod_name.startswith(root_prefixes):
+                        continue
+                    cls = _lookup_type(mod, short_name, short_l)
+                    if cls is not None:
+                        break
+
+        if cls is None:
+            result: Tuple[str, Optional[Set[str]]] = ("manifest_only", None)
+        elif hasattr(cls, "__getattr__"):
+            result = ("open_dynamic", None)
+        else:
+            pub_attrs = {a for a in dir(cls) if not a.startswith("_")}
+            result = ("closed_runtime", pub_attrs)
+
+        self._runtime_carrier_attr_cache[cache_key] = result
+        return result
+
+    def _resolve_runtime_module_attrs(self, mod_name: str) -> Optional[Set[str]]:
+        key = str(mod_name or "").strip()
+        if not key:
+            return None
+        if key in self._runtime_mod_attr_cache:
+            return self._runtime_mod_attr_cache[key]
+        mod = sys.modules.get(key)
+        if mod is None:
+            try:
+                mod = importlib.import_module(key)
+            except Exception:
+                self._runtime_mod_attr_cache[key] = None
+                return None
+        try:
+            attrs = {a for a in dir(mod) if a.isidentifier() and not a.startswith("_")}
+        except Exception:
+            attrs = set()
+        result: Optional[Set[str]] = attrs if attrs else None
+        self._runtime_mod_attr_cache[key] = result
+        return result
+
+    def inspect_decoding_prefix(
+        self,
+        prefix_text: str,
+        initial_env: Dict[str, Any],
+        sig_index: Any,
+        lattice: Any,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, Tuple[str, ...], str]]:
+        """
+        Incremental AST/prefix oracle for Python Tier-2 elaboration:
+          1. Import clauses (`import <p>` / `from <p>`): constrains root modules strictly to
+             `sig_index.allowed_import_roots` (optionally intersected with `allowed_modules`).
+          2. Typed receiver attributes (`<var>.<partial>`): when `<var>` resolves to a concrete
+             non-top carrier from `initial_env` or preceding completed assignments, constrains
+             next identifier strictly to methods/attributes declared on matching morphisms in
+             `sig_index` + `self.backend.core_value_methods` + `_SAFE_PURE_METHODS`.
+             Returns `None` for unknown/top/`Any` receivers (gradual typing safety).
+        """
+        import re as _re
+
+        text = str(prefix_text or "")
+        # Strip optional leading markdown fence header if present.
+        if "```" in text:
+            fence_parts = text.split("```")
+            if len(fence_parts) % 2 == 0:
+                body = fence_parts[-1]
+                nl = body.find("\n")
+                if nl == -1:
+                    return None
+                text = body[nl + 1 :]
+            else:
+                return None
+
+        lines = text.splitlines(keepends=False)
+        if not lines:
+            return None
+        cur_line = text.split("\n")[-1]
+        # Skip comments or open string quotes crudely but safely.
+        stripped = cur_line.lstrip()
+        if stripped.startswith("#"):
+            return None
+        if (cur_line.count('"') % 2 == 1) or (cur_line.count("'") % 2 == 1):
+            return None
+
+        # 1. Import clause guard
+        if sig_index is not None:
+            m_imp = _re.match(r"^\s*(?:from|import)\s+([A-Za-z_][A-Za-z0-9_]*)?$", cur_line)
+            if m_imp is not None:
+                partial = m_imp.group(1) or ""
+                roots = set(getattr(sig_index, "allowed_import_roots", ()) or ())
+                if allowed_modules is not None:
+                    mod_map = getattr(sig_index, "import_root_to_modules", None) or {}
+                    roots = {
+                        r for r in roots
+                        if r in getattr(sig_index, "core_stdlib_modules", ())
+                        or bool((mod_map.get(r) or set()) & allowed_modules)
+                    }
+                if roots:
+                    return ("import", tuple(sorted(roots)), partial)
+                return None
+
+        # 2. Typed receiver attribute guard (`<receiver>.<partial>`)
+        m_attr = _re.search(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)?$", cur_line)
+        if m_attr is None or sig_index is None:
+            return None
+        recv_var = m_attr.group(1)
+        partial_attr = m_attr.group(2) or ""
+
+        # Collect known variable -> carrier bindings & imported module aliases from initial_env + prior lines.
+        var_carriers: Dict[str, str] = {}
+        for k, v in (initial_env or {}).items():
+            car = str(getattr(v, "carrier", v) or "").strip()
+            if car:
+                var_carriers[str(k)] = car
+
+        live_mod_aliases: Dict[str, str] = {}
+        prior_src = "\n".join(lines[:-1])
+        if prior_src.strip():
+            try:
+                p_tree = ast.parse(prior_src)
+                for node in ast.walk(p_tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            if alias.name:
+                                bind = alias.asname or alias.name.split(".", 1)[0]
+                                live_mod_aliases[bind] = alias.name
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        for alias in node.names:
+                            if alias.name and alias.name != "*":
+                                bind = alias.asname or alias.name
+                                live_mod_aliases[bind] = f"{node.module}.{alias.name}"
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                        try:
+                            var_carriers[node.target.id] = ast.unparse(node.annotation)
+                        except (ValueError, TypeError, AttributeError):
+                            pass
+                    elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                        inf = _infer_ast_carrier(node.value)
+                        if inf and inf not in TOP_CARRIERS:
+                            var_carriers[node.targets[0].id] = inf
+            except SyntaxError:
+                pass
+
+        # Constrain non-stdlib loaded module alias accesses (e.g. `np.<attr>`).
+        if recv_var not in var_carriers and recv_var in live_mod_aliases:
+            mod_target = live_mod_aliases[recv_var]
+            mod_root = mod_target.split(".", 1)[0].lower()
+            allowed_roots = {str(r).strip().lower() for r in (getattr(sig_index, "allowed_import_roots", ()) or ())}
+            stdlib_roots = {str(r).strip().lower() for r in (getattr(sig_index, "core_stdlib_modules", ()) or ())}
+            mod_map = getattr(sig_index, "import_root_to_modules", None) or {}
+            mapped_mods = {str(m).strip().lower() for m in (mod_map.get(mod_root) or set())}
+            in_scope = mod_root in allowed_roots and mod_root not in stdlib_roots
+            if in_scope and allowed_modules is not None:
+                allowed_l = {str(m).strip().lower() for m in allowed_modules}
+                in_scope = bool(mapped_mods & allowed_l) or (mod_root in allowed_l)
+            if in_scope:
+                mod_attrs: Set[str] = set()
+                rt_mod_attrs = self._resolve_runtime_module_attrs(mod_target)
+                if rt_mod_attrs:
+                    mod_attrs.update(rt_mod_attrs)
+                sym_to_morphs_m = getattr(sig_index, "symbol_to_morphisms", None) or {}
+                scope_mods = mapped_mods | {mod_root}
+                for sym_key, morph_list in sym_to_morphs_m.items():
+                    attr_name = str(sym_key).rsplit(".", 1)[-1].strip()
+                    if not attr_name or not attr_name.isidentifier() or attr_name.startswith("_"):
+                        continue
+                    for m in morph_list:
+                        m_mod = str(
+                            (m.get("module") or m.get("module_name") if isinstance(m, dict) else getattr(m, "module", getattr(m, "module_name", "")))
+                            or ""
+                        ).strip().lower()
+                        tmpl = str((m.get("code_template") if isinstance(m, dict) else getattr(m, "code_template", "")) or "")
+                        if (not m_mod or m_mod in scope_mods) and f".{attr_name}" in tmpl:
+                            mod_attrs.add(attr_name)
+                            break
+                if mod_attrs:
+                    return (f"mod:{mod_target}", tuple(sorted(mod_attrs)), partial_attr)
+                return None
+
+        recv_carrier = var_carriers.get(recv_var, "")
+        if not recv_carrier:
+            return None
+        recv_head = parse_carrier(recv_carrier).head.strip().lower()
+        if not recv_head or recv_head in TOP_CARRIERS:
+            return None
+
+        if recv_var.lower() in (getattr(sig_index, "alias_to_module", None) or {}):
+            return None
+
+        rt_mode, rt_attrs = self._resolve_runtime_carrier_attrs(recv_carrier, sig_index)
+        if rt_mode == "open_dynamic":
+            return None
+        if rt_mode == "closed_runtime" and rt_attrs:
+            return (f"attr:{recv_head}", tuple(sorted(rt_attrs)), partial_attr)
+
+        allowed_attrs: Set[str] = set(_SAFE_PURE_METHODS)
+        core_vm = getattr(getattr(self.backend, "spec", None), "core_value_methods", None)
+        if isinstance(core_vm, dict):
+            for ck, methods in core_vm.items():
+                ck_l = str(ck or "").strip().lower()
+                if ck_l == recv_head or (
+                    lattice is not None and hasattr(lattice, "is_subtype") and lattice.is_subtype(recv_carrier, ck_l)
+                ):
+                    allowed_attrs.update(str(x).strip() for x in (methods or ()) if str(x).strip())
+        elif isinstance(core_vm, (list, tuple, set)):
+            allowed_attrs.update(str(x).strip() for x in core_vm if str(x).strip())
+
+        sym_to_morphs = getattr(sig_index, "symbol_to_morphisms", None) or {}
+        for sym_key, morph_list in sym_to_morphs.items():
+            attr_name = str(sym_key).rsplit(".", 1)[-1].strip()
+            if not attr_name or not attr_name.isidentifier() or attr_name.startswith("_"):
+                continue
+            for m in morph_list:
+                tmpl = str((m.get("code_template") if isinstance(m, dict) else getattr(m, "code_template", "")) or "")
+                if f".{attr_name}" not in tmpl:
+                    continue
+                dom = (m.get("domain") if isinstance(m, dict) else getattr(m, "domain", None)) or {}
+                for sv in dom.values():
+                    sc = str((sv.get("carrier") if isinstance(sv, dict) else getattr(sv, "carrier", "")) or "").strip()
+                    if not sc:
+                        continue
+                    sh = parse_carrier(sc).head.strip().lower()
+                    if sh == recv_head or (
+                        lattice is not None and hasattr(lattice, "is_subtype") and lattice.is_subtype(recv_carrier, sc)
+                    ):
+                        allowed_attrs.add(attr_name)
+                        break
+
+        if not allowed_attrs:
+            return None
+        return (f"attr:{recv_head}", tuple(sorted(allowed_attrs)), partial_attr)
 
 
 __all__ = ["PythonLanguageDriver"]
