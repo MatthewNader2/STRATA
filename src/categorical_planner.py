@@ -31,6 +31,7 @@ try:
         signatures_unify,
     )
     from .config import effective_allow_estimated_scalars, settings
+    from .conformal_calibrator import analytical_conformal_band, is_posterior_information_ambiguous
     from .core_calculus import _resolve_driver, resolve_slot_core_expression, validate_core_expr
     from .dynamic_budget import compute_beam_budget
     from .hole_synthesizer import synthesize_typed_hole
@@ -81,6 +82,7 @@ except (ImportError, ValueError):
         signatures_unify,
     )
     from config import effective_allow_estimated_scalars, settings
+    from conformal_calibrator import analytical_conformal_band, is_posterior_information_ambiguous
     from core_calculus import resolve_slot_core_expression, validate_core_expr
     from dynamic_budget import compute_beam_budget
     from hole_synthesizer import synthesize_typed_hole
@@ -158,6 +160,74 @@ def _hungarian_min_assignment(cost_matrix: List[List[float]]) -> List[int]:
                     v[j] -= delta
                 else:
                     minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+    assign = [-1] * n
+    for j in range(1, m + 1):
+        if p[j] > 0:
+            assign[p[j] - 1] = j - 1
+    return assign
+
+
+def _hungarian_min_assignment_lex(cost_matrix: List[List[Tuple[int, ...]]]) -> List[int]:
+    """
+    Exact O(R * C^2) Hungarian (Kuhn-Munkres) minimum-cost injective column assignment
+    over exact integer lexicographic tuples in (Z^k, +, -, <_lex).
+    Requires R <= C and coordinate 0 to be `is_inf in {0, 1}`. Zero radix scaling or float drift.
+    """
+    n = len(cost_matrix)
+    if n == 0:
+        return []
+    m = len(cost_matrix[0])
+    if m < n:
+        return []
+    dims = len(cost_matrix[0][0])
+    zero: Tuple[int, ...] = (0,) * dims
+    inf_t: Tuple[int, ...] = (n + 2,) + (0,) * (dims - 1)
+
+    def _t_add(a: Tuple[int, ...], b: Tuple[int, ...]) -> Tuple[int, ...]:
+        return tuple(x + y for x, y in zip(a, b))
+
+    def _t_sub(a: Tuple[int, ...], b: Tuple[int, ...]) -> Tuple[int, ...]:
+        return tuple(x - y for x, y in zip(a, b))
+
+    u: List[Tuple[int, ...]] = [zero] * (n + 1)
+    v: List[Tuple[int, ...]] = [zero] * (m + 1)
+    p = [0] * (m + 1)
+    way = [0] * (m + 1)
+    for i in range(1, n + 1):
+        p[0] = i
+        j0 = 0
+        minv: List[Tuple[int, ...]] = [inf_t] * (m + 1)
+        used = [False] * (m + 1)
+        while True:
+            used[j0] = True
+            i0 = p[j0]
+            delta = inf_t
+            j1 = 0
+            row_i0 = cost_matrix[i0 - 1]
+            for j in range(1, m + 1):
+                if not used[j]:
+                    cur = _t_sub(_t_sub(row_i0[j - 1], u[i0]), v[j])
+                    if cur < minv[j]:
+                        minv[j] = cur
+                        way[j] = j0
+                    if minv[j] < delta:
+                        delta = minv[j]
+                        j1 = j
+            for j in range(m + 1):
+                if used[j]:
+                    u[p[j]] = _t_add(u[p[j]], delta)
+                    v[j] = _t_sub(v[j], delta)
+                else:
+                    minv[j] = _t_sub(minv[j], delta)
             j0 = j1
             if p[j0] == 0:
                 break
@@ -1094,6 +1164,7 @@ class CategoricalPlanner:
         ambiguity_temperature: Optional[float] = None,
         entropy_threshold: Optional[float] = None,
         margin_threshold: Optional[float] = None,
+        conformal_alpha: Optional[float] = None,
         allow_lossy_coercions: bool = True,
         *,
         mdl_coercion_weight: Optional[float] = None,
@@ -1130,7 +1201,7 @@ class CategoricalPlanner:
         )
         self.choice_scorer_weight = max(
             0.0,
-            min(1.0, float(0.5 if choice_scorer_weight is None else choice_scorer_weight)),
+            min(1.0, float(1.0 if choice_scorer_weight is None else choice_scorer_weight)),
         )
         self._choice_scorer_accepts_prev = False
         if self.choice_scorer_fn is not None:
@@ -1154,15 +1225,36 @@ class CategoricalPlanner:
             self.max_coercion_hops = max(0, int(coercion_graph.graph_diameter()))
         else:
             self.max_coercion_hops = max(0, int(settings.max_coercion_hops))
-        self.ambiguity_temperature = float(
-            settings.ambiguity_temperature if ambiguity_temperature is None else ambiguity_temperature
+        self._conformal_alpha = float(
+            getattr(settings, "conformal_alpha", 0.05) if conformal_alpha is None else conformal_alpha
         )
-        self.entropy_threshold = float(
-            settings.ambiguity_entropy_threshold if entropy_threshold is None else entropy_threshold
+        cfg_temp = getattr(settings, "ambiguity_temperature", None)
+        if ambiguity_temperature is not None:
+            self.ambiguity_temperature = float(ambiguity_temperature)
+        elif cfg_temp is not None:
+            self.ambiguity_temperature = float(cfg_temp)
+        else:
+            self.ambiguity_temperature = analytical_conformal_band(0.5, self._conformal_alpha).temperature
+        self._explicit_entropy_threshold: Optional[float] = (
+            float(entropy_threshold)
+            if entropy_threshold is not None
+            else (
+                float(settings.ambiguity_entropy_threshold)
+                if getattr(settings, "ambiguity_entropy_threshold", None) is not None
+                else None
+            )
         )
-        self.margin_threshold = float(
-            settings.ambiguity_margin_threshold if margin_threshold is None else margin_threshold
+        self._explicit_margin_threshold: Optional[float] = (
+            float(margin_threshold)
+            if margin_threshold is not None
+            else (
+                float(settings.ambiguity_margin_threshold)
+                if getattr(settings, "ambiguity_margin_threshold", None) is not None
+                else None
+            )
         )
+        self.entropy_threshold: Optional[float] = self._explicit_entropy_threshold
+        self.margin_threshold: Optional[float] = self._explicit_margin_threshold
         self.allow_lossy_coercions = bool(allow_lossy_coercions)
         self.mdl_coercion_weight = max(
             0.0, float(settings.mdl_coercion_weight if mdl_coercion_weight is None else mdl_coercion_weight)
@@ -1212,7 +1304,7 @@ class CategoricalPlanner:
             else max(0.0, float(lambda_ctx))
         )
         self.lambda_param = (
-            math.log(max(2.0, self._mean_domain_arity + 1.0))
+            math.log(float(self._universe_size) + 1.0)
             if lambda_param is None
             else max(0.0, float(lambda_param))
         )
@@ -1733,21 +1825,15 @@ class CategoricalPlanner:
             ]
         ]:
             """
-            Exact O(S^3) Hungarian minimum-cost injective bipartite assignment over required
-            data slots and candidate variables, minimizing pure type-theoretic costs
-            (coercion tier/cost, lattice subtype distance, exact symbol match, positional alignment).
+            Exact O(S^3) lexicographic tuple Hungarian minimum-cost injective bipartite assignment
+            over required data slots and candidate variables, minimizing exact tuple priorities:
+            (is_inf, t2_pen, cost_micro_nats, lat_dist, name_mismatch, pos_pen, ord_pen).
             """
             n_slots = len(req_data)
             if n_slots < 2 or len(pool_vars) < n_slots:
                 return None
 
-            lat_span = max(10, len(getattr(self.lattice, "type_parents", {}) or {}) + 2)
-            rad_ord = 1.0 / float(len(pool_vars) + 2)
-            rad_pos = 1.0
-            rad_name = 2.0
-            rad_lat = 4.0
-            rad_cost = float(lat_span * 4 + 16)
-            rad_t2 = rad_cost * 1e3
+            lat_span = len(getattr(self.lattice, "type_parents", {}) or {}) + 2
 
             def _lattice_distance(src_car: str, dst_car: str) -> int:
                 s_head = parse_carrier(src_car).head.lower()
@@ -1759,15 +1845,17 @@ class CategoricalPlanner:
                 if self.lattice is not None and hasattr(self.lattice, "type_ancestors"):
                     ancs = self.lattice.type_ancestors(s_head)
                     if d_head in ancs:
-                        return max(1, min(lat_span - 2, int(ancs[d_head])))
+                        return max(1, int(ancs[d_head]))
                     if self.lattice.is_subtype(src_car, dst_car):
-                        return max(1, lat_span // 2)
-                return lat_span - 2
+                        return lat_span - 1
+                return lat_span - 1
 
             explicit_idx = {vn: idx for idx, vn in enumerate(avail_explicit)}
             n_vars = len(pool_vars)
-            inf_sentinel = rad_t2 * float(max(2, n_slots + n_vars)) * 100.0
-            cost_matrix: List[List[float]] = [[inf_sentinel] * n_vars for _ in range(n_slots)]
+            inf_edge: Tuple[int, int, int, int, int, int, int] = (1, 0, 0, 0, 0, 0, 0)
+            cost_matrix: List[List[Tuple[int, int, int, int, int, int, int]]] = [
+                [inf_edge] * n_vars for _ in range(n_slots)
+            ]
             edge_lookup: Dict[Tuple[int, int], Tuple[Tuple[int, float, int, int, int, int], str, Any, ObjectSignature]] = {}
             edges_by_slot: List[
                 List[Tuple[Tuple[int, float, int, int, int, int], int, str, Any, ObjectSignature]]
@@ -1788,13 +1876,7 @@ class CategoricalPlanner:
                     if signatures_unify(src_sig, dst_sig, self.lattice, uenv=trial_direct):
                         lat_dist = _lattice_distance(src_sig.carrier, dst_sig.carrier)
                         score = (0, 0.0, lat_dist, name_mismatch, pos_pen, ord_pen)
-                        scalar = (
-                            lat_dist * rad_lat
-                            + name_mismatch * rad_name
-                            + pos_pen * rad_pos
-                            + ord_pen * rad_ord
-                        )
-                        cost_matrix[s_idx][v_idx] = scalar
+                        cost_matrix[s_idx][v_idx] = (0, 0, 0, lat_dist, name_mismatch, pos_pen, ord_pen)
                         edge_lookup[(s_idx, v_idx)] = (score, "direct", None, src_sig)
                         slot_edges.append((score, v_idx, "direct", None, src_sig))
                         continue
@@ -1822,15 +1904,15 @@ class CategoricalPlanner:
                         c_cost = round(float(cand_cp.total_cost), 6)
                         lat_dist = _lattice_distance(c_sig.carrier, dst_sig.carrier)
                         score = (t2_pen, c_cost, lat_dist, name_mismatch, pos_pen, ord_pen)
-                        scalar = (
-                            t2_pen * rad_t2
-                            + c_cost * rad_cost
-                            + lat_dist * rad_lat
-                            + name_mismatch * rad_name
-                            + pos_pen * rad_pos
-                            + ord_pen * rad_ord
+                        cost_matrix[s_idx][v_idx] = (
+                            0,
+                            t2_pen,
+                            int(round(c_cost * 1_000_000)),
+                            lat_dist,
+                            name_mismatch,
+                            pos_pen,
+                            ord_pen,
                         )
-                        cost_matrix[s_idx][v_idx] = scalar
                         edge_lookup[(s_idx, v_idx)] = (score, "coercion", cand_cp, c_sig)
                         slot_edges.append((score, v_idx, "coercion", cand_cp, c_sig))
                         continue
@@ -1869,14 +1951,15 @@ class CategoricalPlanner:
                             p_cost = round(float(cand_pp.total_cost) + math.log(2.0), 6)
                             lat_dist = _lattice_distance(p_sig.carrier, dst_sig.carrier)
                             score = (0, p_cost, lat_dist, name_mismatch, pos_pen, ord_pen)
-                            scalar = (
-                                p_cost * rad_cost
-                                + lat_dist * rad_lat
-                                + name_mismatch * rad_name
-                                + pos_pen * rad_pos
-                                + ord_pen * rad_ord
+                            cost_matrix[s_idx][v_idx] = (
+                                0,
+                                0,
+                                int(round(p_cost * 1_000_000)),
+                                lat_dist,
+                                name_mismatch,
+                                pos_pen,
+                                ord_pen,
                             )
-                            cost_matrix[s_idx][v_idx] = scalar
                             edge_lookup[(s_idx, v_idx)] = (score, "prereq", cand_pp, p_sig)
                             slot_edges.append((score, v_idx, "prereq", cand_pp, p_sig))
 
@@ -1885,10 +1968,10 @@ class CategoricalPlanner:
                 slot_edges.sort(key=lambda it: it[0])
                 edges_by_slot.append(slot_edges)
 
-            # Fast O(S^3) Hungarian assignment checked against transactional UnificationEnv
-            hung_cols = _hungarian_min_assignment(cost_matrix)
+            # Fast O(S^3) exact lexicographic Hungarian assignment checked against transactional UnificationEnv
+            hung_cols = _hungarian_min_assignment_lex(cost_matrix)
             if len(hung_cols) == n_slots and all(
-                0 <= hung_cols[s_idx] < n_vars and cost_matrix[s_idx][hung_cols[s_idx]] < inf_sentinel * 0.5
+                0 <= hung_cols[s_idx] < n_vars and cost_matrix[s_idx][hung_cols[s_idx]][0] == 0
                 for s_idx in range(n_slots)
             ):
                 hung_uenv = uenv.copy()
@@ -4210,7 +4293,7 @@ class CategoricalPlanner:
                                     if rel_c is not None:
                                         nxt_perm = rel_c
                                 step_prereqs += 1
-                                prereq_cost_sum += round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6)
+                                prereq_cost_sum += round(math.log(1.0 + 1.0 / max(1, len(self._linear_releasers) + 1)), 6)
                     if linear_err is None and released_in_step:
                         for rel_v in sorted(released_in_step):
                             if rel_v in nxt_perm._children:
@@ -4321,7 +4404,7 @@ class CategoricalPlanner:
                                 )
                                 nxt_ambient.add(cap)
                                 step_prereqs += 1
-                                prereq_cost_sum += round(self.mdl_coercion_weight * math.log(1.0 + 1.0 / max(1, len(self._ambient_acquirers) + 1)), 6)
+                                prereq_cost_sum += round(math.log(1.0 + 1.0 / max(1, len(self._ambient_acquirers) + 1)), 6)
                             else:
                                 amb_err = f"{term.id}:{cm.morphism_id}:ambient_not_acquired({cap})"
                                 break
@@ -4807,12 +4890,25 @@ class CategoricalPlanner:
                 margin=round(margin, 6),
             )
 
-        is_ambiguous = bool(
-            k_derivs >= 2
-            and h_norm >= self.entropy_threshold
-            and margin <= self.margin_threshold
-        )
+        info_bits: Optional[float] = None
+        if (
+            self._explicit_entropy_threshold is not None
+            and self._explicit_margin_threshold is not None
+        ):
+            is_ambiguous = bool(
+                k_derivs >= 2
+                and h_norm >= self._explicit_entropy_threshold
+                and margin <= self._explicit_margin_threshold
+            )
+        elif k_derivs >= 2:
+            amb_flag, _glob_def, info_bits = is_posterior_information_ambiguous(
+                cand_probs, alpha=self._conformal_alpha
+            )
+            is_ambiguous = bool(amb_flag)
+        else:
+            is_ambiguous = False
         if is_ambiguous:
+            info_txt = f", I_top2={info_bits:.4f} bits" if info_bits is not None else ""
             return DerivationResult(
                 ok=False,
                 chosen_derivation=None,
@@ -4820,7 +4916,7 @@ class CategoricalPlanner:
                 refusal_kind="AMBIGUITY",
                 reason=(
                     f"AMBIGUITY: indecisive posterior across {k_derivs} winning-tier derivations "
-                    f"(H_norm={h_norm:.3f}, margin={margin:.3f})"
+                    f"(H_norm={h_norm:.3f}, margin={margin:.3f}{info_txt})"
                 ),
                 normalized_entropy=round(h_norm, 6),
                 margin=round(margin, 6),

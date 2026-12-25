@@ -28,6 +28,7 @@ try:
         validate_enum_slot_value,
     )
     from .security_policy import SecurityPolicy, SecurityViolationError
+    from ...token_budget import fit_text_to_token_budget
     from ...type_system import REFINEMENT_SAT, RefinementAlgebra, format_carrier, parse_carrier
 except (ImportError, ValueError):
     from coercion_graph import ObjectSignature, join_object_signatures
@@ -42,6 +43,7 @@ except (ImportError, ValueError):
         validate_enum_slot_value,
     )
     from security_policy import SecurityPolicy, SecurityViolationError
+    from token_budget import fit_text_to_token_budget
     from type_system import REFINEMENT_SAT, RefinementAlgebra, format_carrier, parse_carrier
 
 
@@ -146,7 +148,7 @@ def _dotted_name(node: ast.AST) -> List[str]:
     return []
 
 
-def _format_morphism_brief(morph: Any) -> str:
+def _format_morphism_brief(morph: Any, *, max_doc_tokens: Optional[int] = None) -> str:
     mod = str(get_attr(morph, "module_name", None) or "").strip()
     tmpl = " ".join(str(get_attr(morph, "code_template", None) or "").split())
     if tmpl and "=" in tmpl and "\n" not in tmpl:
@@ -174,7 +176,8 @@ def _format_morphism_brief(morph: Any) -> str:
     cod_str = ", ".join(cod_bits) if cod_bits else "Unit"
     mut = str(get_attr(morph, "mutation_type", "pure") or "pure").strip().lower()
     mut_tag = f" [{mut}]" if mut != "pure" and not cod_bits else ""
-    doc = " ".join(str(get_attr(morph, "docstring", None) or "").split())[:72]
+    raw_doc = " ".join(str(get_attr(morph, "docstring", None) or "").split())
+    doc = fit_text_to_token_budget(raw_doc, max_doc_tokens) if (max_doc_tokens is not None and raw_doc) else raw_doc
     head = f"[{mod}] {call_view}" if mod else call_view
     sig = f"({', '.join(dom_bits)}) -> {cod_str}{mut_tag}"
     return f"- {head} | {sig}" + (f" :: {doc}" if doc else "")
@@ -368,7 +371,7 @@ class UniverseSignatureIndex:
             pre_transition_states=pre_ts_set,
         )
 
-    def format_api_card(self, morphisms_subset: Sequence[Any]) -> str:
+    def format_api_card(self, morphisms_subset: Sequence[Any], *, max_doc_tokens: Optional[int] = None) -> str:
         lines: List[str] = []
         seen: Set[str] = set()
         for morph in morphisms_subset:
@@ -376,7 +379,7 @@ class UniverseSignatureIndex:
             if not mid or mid in seen:
                 continue
             seen.add(mid)
-            lines.append(_format_morphism_brief(morph))
+            lines.append(_format_morphism_brief(morph, max_doc_tokens=max_doc_tokens))
         return "\n".join(lines)
 
     def suggest_for_carrier(
@@ -1459,21 +1462,7 @@ class BidirectionalElaborator:
                     and recv_sig is not None
                     and (
                         recv_sig.is_dynamic
-                        or recv_sig.carrier.lower()
-                        in (
-                            "list",
-                            "dict",
-                            "str",
-                            "set",
-                            "tuple",
-                            "int",
-                            "float",
-                            "bool",
-                            "complex",
-                            "bytes",
-                            "any",
-                            "object",
-                        )
+                        or recv_sig.carrier.lower() in self.backend.core_carrier_names
                     )
                 ):
                     return ObjectSignature(carrier="any", property_polymorphic=True, is_dynamic=True), []

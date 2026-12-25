@@ -2399,20 +2399,6 @@ class UnitAlgebra:
 class TemporalAlgebra:
     """Domain-agnostic, locale-independent calendar date normalization and grounding verifier."""
 
-    _ENGLISH_MONTHS: Dict[str, int] = {
-        "jan": 1, "january": 1,
-        "feb": 2, "february": 2,
-        "mar": 3, "march": 3,
-        "apr": 4, "april": 4,
-        "may": 5,
-        "jun": 6, "june": 6,
-        "jul": 7, "july": 7,
-        "aug": 8, "august": 8,
-        "sep": 9, "sept": 9, "september": 9,
-        "oct": 10, "october": 10,
-        "nov": 11, "november": 11,
-        "dec": 12, "december": 12,
-    }
     _CJK_DATE_RE = re.compile(r"(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?")
     _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?\b")
     _NUM_DATE_RE = re.compile(r"^(\d{1,4})([-/.])(\d{1,2})\2(\d{1,4})$")
@@ -2423,7 +2409,16 @@ class TemporalAlgebra:
     def _month_lookup(cls) -> Dict[str, int]:
         if cls._MONTH_TABLE_CACHE is not None:
             return cls._MONTH_TABLE_CACHE
-        table = dict(cls._ENGLISH_MONTHS)
+        table: Dict[str, int] = {}
+        try:
+            with calendar.different_locale("C"):
+                for idx in range(1, 13):
+                    for raw_nm in (calendar.month_name[idx], calendar.month_abbr[idx]):
+                        norm_nm = unicodedata.normalize("NFKC", str(raw_nm or "")).strip(".").casefold()
+                        if norm_nm:
+                            table[norm_nm] = idx
+        except Exception:
+            pass
         try:
             for idx in range(1, 13):
                 for raw_nm in (calendar.month_name[idx], calendar.month_abbr[idx]):

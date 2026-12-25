@@ -42,6 +42,7 @@ try:
         build_carrier_entry_prototypes,
     )
     from .config import effective_allow_estimated_scalars, settings
+    from .conformal_calibrator import analytical_conformal_band
     from .constrained_decoder import TypeConstraintOracle
     from .derivation_lowerer import LoweredStep, lower_and_emit
     from .drivers import ElaborationOutcome, LanguageDriver, get_language_driver
@@ -79,6 +80,12 @@ try:
         normalize_typestate,
     )
     from .schema_provider import probe_program_asset_schemas
+    from .token_budget import (
+        allocate_context_budget,
+        fit_items_to_token_budget,
+        fit_text_to_token_budget,
+        resolve_context_window,
+    )
     from .type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra, parse_carrier
     from .utils import extract_json_object
     from .witness_synthesizer import synthesize_type_directed_script_witness, synthesize_type_directed_witness
@@ -99,6 +106,7 @@ except (ImportError, ValueError):
         build_carrier_entry_prototypes,
     )
     from config import effective_allow_estimated_scalars, settings
+    from conformal_calibrator import analytical_conformal_band
     from constrained_decoder import TypeConstraintOracle
     from derivation_lowerer import LoweredStep, lower_and_emit
     from drivers import ElaborationOutcome, LanguageDriver, get_language_driver
@@ -136,6 +144,12 @@ except (ImportError, ValueError):
         normalize_typestate,
     )
     from schema_provider import probe_program_asset_schemas
+    from token_budget import (
+        allocate_context_budget,
+        fit_items_to_token_budget,
+        fit_text_to_token_budget,
+        resolve_context_window,
+    )
     from type_system import REFINEMENT_SAT, RefinementAlgebra, UnitAlgebra, parse_carrier
     from utils import extract_json_object
     from witness_synthesizer import synthesize_type_directed_script_witness, synthesize_type_directed_witness
@@ -222,9 +236,8 @@ def _program_has_grounded_computation(program: ProgramTerm, env_keys: Set[str]) 
                             return True
                 expr_txt = str(getattr(t, "expr", None) or "")
                 if expr_txt:
-                    for tok in re.findall(r"\w+", expr_txt):
-                        if tok.isidentifier() and tok in env_keys:
-                            return True
+                    if get_language_driver(None).extract_referenced_identifiers(expr_txt) & env_keys:
+                        return True
         return False
 
     return _walk(getattr(program, "terms", None) or ())
@@ -535,17 +548,17 @@ def _prune_unentailed_disconnected_terms(
     if raw_scores is None or len(raw_scores) != len(scored_terms):
         return program, cands_by_term, h0_thresholds, warns
 
+    eff_alpha = float(getattr(settings, "conformal_alpha", 0.05))
     if hasattr(retriever, "effective_rerank_threshold"):
         tau_h0 = float(retriever.effective_rerank_threshold())
     else:
         tau_conf = getattr(retriever, "_conformal_threshold", None)
-        tau_h0 = float(tau_conf if tau_conf is not None else getattr(retriever, "ood_rerank_threshold", 0.55))
-    tau_med = getattr(retriever, "_conformal_median", None)
-    rel_margin = (
-        max(0.0, (float(tau_med) - tau_h0) * 0.5)
-        if tau_med is not None
-        else float(getattr(settings, "conformal_alpha", 0.05))
-    )
+        tau_h0 = float(tau_conf if tau_conf is not None else getattr(retriever, "ood_rerank_threshold", 0.5))
+    if hasattr(retriever, "effective_rerank_low_threshold"):
+        tau_lo = float(retriever.effective_rerank_low_threshold())
+    else:
+        tau_lo = analytical_conformal_band(tau_h0, eff_alpha).tau_low
+    rel_margin = max(0.0, tau_h0 - tau_lo)
 
     scores = [float(s) for s in raw_scores]
     max_score = max(scores)
@@ -565,7 +578,7 @@ def _prune_unentailed_disconnected_terms(
     def _collect_referenced(t: IntentTerm) -> Set[str]:
         refs: Set[str] = {str(iv).strip() for iv in (t.inputs or ()) if str(iv).strip()}
         if t.condition:
-            refs.update(tok for tok in re.findall(r"\w+", str(t.condition)) if tok.isidentifier())
+            refs.update(get_language_driver(None).extract_referenced_identifiers(str(t.condition)))
         for sub in list(t.body or ()) + list(t.else_body or ()):
             refs.update(_collect_referenced(sub))
         return refs
@@ -652,7 +665,7 @@ def _collect_term_produced_vars(term: IntentTerm) -> Set[str]:
 def _collect_term_referenced_vars(term: IntentTerm) -> Set[str]:
     refs: Set[str] = {str(iv).strip() for iv in (term.inputs or ()) if str(iv).strip()}
     if term.condition:
-        refs.update(tok for tok in re.findall(r"\w+", str(term.condition)) if tok.isidentifier())
+        refs.update(get_language_driver(None).extract_referenced_identifiers(str(term.condition)))
     for sub in list(term.body or ()) + list(term.else_body or ()):
         refs.update(_collect_term_referenced_vars(sub))
     return refs
@@ -780,7 +793,7 @@ def _collect_step_referenced_vars(steps: Sequence[DerivationStep]) -> Set[str]:
             if s:
                 refs.add(s)
         if st.condition:
-            refs.update(tok for tok in re.findall(r"\w+", str(st.condition)) if tok.isidentifier())
+            refs.update(get_language_driver(None).extract_referenced_identifiers(str(st.condition)))
         if st.body_steps:
             refs.update(_collect_step_referenced_vars(st.body_steps))
         if st.else_steps:
@@ -1147,6 +1160,10 @@ class StrataPipeline:
         self.extra_pure_methods: Set[str] = {
             m for vs in self.pure_methods_by_module.values() for m in vs
         }
+        _init_amb_temp = None
+        if getattr(settings, "ambiguity_temperature", None) is None and hasattr(self.retriever, "effective_temperature"):
+            _use_rr_init = bool(self.retriever.rerank_fn is not None or self.retriever.rerank_batch_fn is not None)
+            _init_amb_temp = self.retriever.effective_temperature(use_rerank=_use_rr_init)
         self.planner = CategoricalPlanner(
             self.coercion_graph,
             lattice,
@@ -1154,6 +1171,7 @@ class StrataPipeline:
             choice_scorer_weight=choice_scorer_weight,
             path_completer_fn=path_completer_fn,
             max_coercion_hops=max_coercion_hops,
+            ambiguity_temperature=_init_amb_temp,
             prerequisite_graph=self.prerequisite_graph,
             enable_prerequisite_planning=enable_prerequisite_planning,
             max_prerequisite_hops=max_prerequisite_hops,
@@ -1574,6 +1592,10 @@ class StrataPipeline:
         )
         aug_retriever = self.retriever.with_extra_morphisms(proj, lattice=aug_lattice)
 
+        _aug_amb_temp = None
+        if getattr(settings, "ambiguity_temperature", None) is None and hasattr(aug_retriever, "effective_temperature"):
+            _use_rr_aug = bool(aug_retriever.rerank_fn is not None or aug_retriever.rerank_batch_fn is not None)
+            _aug_amb_temp = aug_retriever.effective_temperature(use_rerank=_use_rr_aug)
         aug_planner = CategoricalPlanner(
             aug_coercion_graph,
             aug_lattice,
@@ -1581,6 +1603,7 @@ class StrataPipeline:
             choice_scorer_weight=self._choice_scorer_weight,
             path_completer_fn=self._path_completer_fn,
             max_coercion_hops=self._max_coercion_hops,
+            ambiguity_temperature=_aug_amb_temp,
             prerequisite_graph=self.prerequisite_graph,
             enable_prerequisite_planning=self._enable_prerequisite_planning,
             max_prerequisite_hops=self._max_prerequisite_hops,
@@ -1818,7 +1841,7 @@ class StrataPipeline:
             )
             if auto_scorer is not None:
                 kwargs["choice_scorer_fn"] = auto_scorer
-                kwargs.setdefault("choice_scorer_weight", float(getattr(settings, "gnn_scorer_weight", 0.35)))
+                kwargs.setdefault("choice_scorer_weight", float(getattr(settings, "gnn_scorer_weight", 1.0)))
         if "scheme_universe" not in kwargs:
             kwargs["scheme_universe"] = cls._load_default_scheme_universe()
         if kwargs.get("scheme_universe") is not None and manifest_traits:
@@ -1879,7 +1902,7 @@ class StrataPipeline:
             )
             if auto_scorer is not None:
                 kwargs["choice_scorer_fn"] = auto_scorer
-                kwargs.setdefault("choice_scorer_weight", float(getattr(settings, "gnn_scorer_weight", 0.35)))
+                kwargs.setdefault("choice_scorer_weight", float(getattr(settings, "gnn_scorer_weight", 1.0)))
         if "scheme_universe" not in kwargs:
             kwargs["scheme_universe"] = cls._load_default_scheme_universe()
         compiled_traits = getattr(compiled, "trait_instances", None) or ()
@@ -2087,9 +2110,15 @@ class StrataPipeline:
         if self.entailment_verify_fn is None and (not self.has_llm or self.generate_fn is None):
             return True, ""
         op_lines: List[str] = []
+        _ent_budget = allocate_context_budget(
+            prompt,
+            n_ctx=resolve_context_window(self.generate_fn),
+            n_items=max(1, len(non_coercion_steps)),
+        )
         for idx, st in enumerate(non_coercion_steps, start=1):
             morph = st.morphism
-            doc = " ".join(str(get_attr(morph, "docstring", None) or "").split())[:160]
+            raw_doc = " ".join(str(get_attr(morph, "docstring", None) or "").split())
+            doc = fit_text_to_token_budget(raw_doc, _ent_budget.per_item_tokens)
             raw_dom = get_attr(morph, "domain", {}) or {}
             bound_parts: List[str] = []
             t_obj = term_by_id.get(st.intent_term_id) if (term_by_id is not None and st.intent_term_id) else None
@@ -2805,7 +2834,19 @@ class StrataPipeline:
                 if mid:
                     seen_card_mids.add(mid)
                 merged_card_morphs.append(cm)
-            api_card = sig_index.format_api_card(merged_card_morphs[:8])
+            j2_n_ctx = resolve_context_window(self.generate_fn)
+            j2_budget = allocate_context_budget(
+                prompt,
+                n_ctx=j2_n_ctx,
+                system_prompt=repair_feedback or "",
+                n_items=max(1, len(merged_card_morphs)),
+            )
+            fitted_card_morphs = fit_items_to_token_budget(
+                merged_card_morphs,
+                lambda m: sig_index.format_api_card([m]),
+                j2_budget.api_card_tokens,
+            )
+            api_card = sig_index.format_api_card(fitted_card_morphs)
             if attempt_idx == 0 and not repair_feedback and not extra_morphs and not scoped_modules:
                 # Threshold-gate Attempt 0 in open-world J2: keep only clean prompt unless
                 # strong calibrated universe hits justify injecting signatures.
@@ -2899,7 +2940,7 @@ class StrataPipeline:
                         user_msg,
                         sys_prompt,
                         disable_thinking=False,
-                        max_toks=2048,
+                        max_toks=j2_budget.completion_tokens,
                         temperature=s_temp,
                         seed=s_seed,
                     )
@@ -2908,7 +2949,7 @@ class StrataPipeline:
                             user_msg,
                             sys_prompt,
                             disable_thinking=True,
-                            max_toks=1536,
+                            max_toks=max(256, (j2_budget.completion_tokens * 3) // 4),
                             temperature=s_temp,
                             seed=s_seed,
                         )
@@ -3046,7 +3087,7 @@ class StrataPipeline:
                     is_intrinsic_crash = driver.is_intrinsic_runtime_error(str(w_err_msg or ""))
                     if using_synthetic_witness and attempt_idx == max_attempts - 1 and not is_intrinsic_crash:
                         warnings_acc.append(
-                            f"Type-directed synthetic witness skipped on final attempt: {w_err_msg[:180]}"
+                            f"Type-directed synthetic witness skipped on final attempt: {fit_text_to_token_budget(w_err_msg, j2_budget.diagnostic_tokens)}"
                         )
                         last_valid_elab = elab
                         witness_err = None
@@ -3061,18 +3102,19 @@ class StrataPipeline:
                 last_code = elab.code
                 break
             if elab.ok and witness_err is not None:
+                fitted_w_err = fit_text_to_token_budget(witness_err, j2_budget.diagnostic_tokens)
                 go_w, _ = j2_progress_guard.should_continue(
                     refusal_kind="WITNESS_FAILED",
                     error_count=1,
-                    diagnostics=[witness_err[:320]],
+                    diagnostics=[fitted_w_err],
                 )
-                repair_feedback = f"- Dependent witness runtime check failed: {witness_err[:320]}"
+                repair_feedback = f"- Dependent witness runtime check failed: {fitted_w_err}"
                 if not go_w or attempt_idx == max_attempts - 1:
                     last_elab = ElaborationOutcome(
                         ok=False,
                         code="",
                         refusal_kind="WITNESS_FAILED",
-                        diagnostics=[f"Dependent witness runtime check failed: {witness_err[:320]}"],
+                        diagnostics=[f"Dependent witness runtime check failed: {fitted_w_err}"],
                         holes_filled=elab.holes_filled,
                         coercions_inserted=elab.coercions_inserted,
                         imports_elaborated=elab.imports_elaborated,
@@ -3095,8 +3137,18 @@ class StrataPipeline:
                         extra_morphs.append(rm)
                     if rm not in ret_suggs:
                         ret_suggs.append(rm)
-            sugg_block = sig_index.format_api_card(ret_suggs[:6])
-            repair_feedback = "\n".join(f"- {d}" for d in elab.diagnostics[:6])
+            fitted_ret_suggs = fit_items_to_token_budget(
+                ret_suggs,
+                lambda m: sig_index.format_api_card([m]),
+                j2_budget.api_card_tokens,
+            )
+            fitted_diags = fit_items_to_token_budget(
+                elab.diagnostics,
+                str,
+                j2_budget.diagnostic_tokens,
+            )
+            sugg_block = sig_index.format_api_card(fitted_ret_suggs)
+            repair_feedback = "\n".join(f"- {d}" for d in fitted_diags)
             if sugg_block:
                 repair_feedback += f"\nValid universe alternatives:\n{sugg_block}"
             if elab.refusal_kind == "SECURITY_VIOLATION":
@@ -3104,7 +3156,7 @@ class StrataPipeline:
             go_e, _ = j2_progress_guard.should_continue(
                 refusal_kind=elab.refusal_kind,
                 error_count=max(1, len(elab.diagnostics)),
-                diagnostics=elab.diagnostics[:6],
+                diagnostics=fitted_diags,
             )
             if not go_e:
                 break
@@ -4179,18 +4231,19 @@ class StrataPipeline:
                         or getattr(active_retriever, "rerank_batch_fn", None) is not None
                     )
                     max_rr_pre: Optional[float] = None
-                    tau_pre = float(getattr(active_retriever, "ood_rerank_threshold", 0.55))
-                    tau_ent_upper_pre = round(0.5 * (tau_pre + 1.0), 4)
+                    _eff_alpha_pre = float(getattr(settings, "conformal_alpha", 0.05))
                     if hasattr(active_retriever, "effective_rerank_threshold"):
                         tau_pre = float(active_retriever.effective_rerank_threshold())
                     elif getattr(active_retriever, "_conformal_threshold", None) is not None:
                         tau_pre = float(getattr(active_retriever, "_conformal_threshold"))
+                    else:
+                        tau_pre = float(getattr(active_retriever, "ood_rerank_threshold", 0.5))
                     if hasattr(active_retriever, "effective_entailment_upper_threshold"):
                         tau_ent_upper_pre = float(active_retriever.effective_entailment_upper_threshold())
                     elif getattr(active_retriever, "_conformal_median", None) is not None:
                         tau_ent_upper_pre = float(getattr(active_retriever, "_conformal_median"))
                     else:
-                        tau_ent_upper_pre = round(0.5 * (tau_pre + 1.0), 4)
+                        tau_ent_upper_pre = round(analytical_conformal_band(tau_pre, _eff_alpha_pre).tau_upper, 4)
                     if top_morphs and has_rr_pre:
                         ent_docs_pre = [build_morphism_document(m) for m in top_morphs]
                         _ent_fn_pre = (
@@ -4528,11 +4581,18 @@ class StrataPipeline:
                             if raw_rr is not None and len(raw_rr) == len(ent_docs):
                                 prompt_rr = [float(v) for v in raw_rr]
                     ent_term_map = {t.id: t for t in program.flatten_terms()}
+                    _eff_alpha_ent = float(getattr(settings, "conformal_alpha", 0.05))
                     if hasattr(active_retriever, "effective_entailment_upper_threshold"):
                         tau_ent_upper = float(active_retriever.effective_entailment_upper_threshold())
                     else:
                         ent_upper = getattr(active_retriever, "_conformal_median", None)
-                        tau_ent_upper = float(ent_upper) if ent_upper is not None else round(0.5 * (float(getattr(active_retriever, "ood_rerank_threshold", 0.55)) + 1.0), 4)
+                        if ent_upper is not None:
+                            tau_ent_upper = float(ent_upper)
+                        else:
+                            _tau_base = float(
+                                getattr(active_retriever, "effective_rerank_threshold", lambda: getattr(active_retriever, "ood_rerank_threshold", 0.5))()
+                            )
+                            tau_ent_upper = round(analytical_conformal_band(_tau_base, _eff_alpha_ent).tau_upper, 4)
                     if prompt_rr is not None:
                         if eligible_elaboration_fallback:
                             min_step_sc = min(min_step_sc, min(prompt_rr))
@@ -4542,12 +4602,12 @@ class StrataPipeline:
                             else:
                                 tau_ent_c = getattr(active_retriever, "_conformal_threshold", None)
                                 tau_ent = float(
-                                    tau_ent_c if tau_ent_c is not None else getattr(active_retriever, "ood_rerank_threshold", 0.55)
+                                    tau_ent_c if tau_ent_c is not None else getattr(active_retriever, "ood_rerank_threshold", 0.5)
                                 )
                             if hasattr(active_retriever, "effective_rerank_low_threshold"):
                                 tau_low = float(active_retriever.effective_rerank_low_threshold())
                             else:
-                                tau_low = round(max(0.0, tau_ent - 0.05), 4)
+                                tau_low = round(analytical_conformal_band(tau_ent, _eff_alpha_ent).tau_low, 4)
                             max_prompt_rr = max(prompt_rr)
                             if max_prompt_rr < tau_low:
                                 _add_ms("layer3_5_entailment_ms", t_ent0)

@@ -551,6 +551,13 @@ def main() -> int:
             print(f"  {line}")
         return 1
 
+    hardcode_violations = _check_track1_zero_hardcode_regressions()
+    if hardcode_violations:
+        print("[check_static] FAIL — Track 1 zero-hardcode regression(s):\n")
+        for line in hardcode_violations:
+            print(f"  {line}")
+        return 1
+
     cmd = [sys.executable, "-m", "pyflakes"] + TARGETS
     proc = subprocess.run(cmd, cwd=str(ROOT_DIR), capture_output=True, text=True)
     output = (proc.stdout or "") + (proc.stderr or "")
@@ -577,6 +584,47 @@ def main() -> int:
         if len(other) > 10:
             print(f"  ... and {len(other) - 10} more")
     return 0
+
+
+def _check_track1_zero_hardcode_regressions() -> list[str]:
+    """AST regression checks ensuring Track 1 eliminated hardcodes never reappear."""
+    violations: list[str] = []
+
+    py_drv_path = ROOT_DIR / "src" / "drivers" / "python_driver.py"
+    if py_drv_path.is_file():
+        py_drv_txt = py_drv_path.read_text(encoding="utf-8")
+        for banned in (
+            "_SAFE_PURE_BUILTINS",
+            "_SAFE_PURE_METHODS",
+            "synthetic_type_error_markers",
+            "real_bug_type_error_markers",
+            "hard_confinement_markers",
+            "soft_confinement_markers",
+        ):
+            if banned in py_drv_txt:
+                violations.append(f"src/drivers/python_driver.py: banned hardcoded symbol '{banned}'")
+
+    pipe_path = ROOT_DIR / "src" / "strata_pipeline.py"
+    if pipe_path.is_file():
+        pipe_txt = pipe_path.read_text(encoding="utf-8")
+        if 're.findall(r"\\w+"' in pipe_txt:
+            violations.append("src/strata_pipeline.py: raw re.findall(r'\\w+') identifier scraping detected")
+
+    nf_path = ROOT_DIR / "src" / "frontends" / "neural_frontend.py"
+    if nf_path.is_file():
+        nf_tree = ast.parse(nf_path.read_text(encoding="utf-8"), filename=str(nf_path))
+        for node in ast.walk(nf_tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "_namespace_segment_terms":
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Attribute) and sub.attr == "sub":
+                        violations.append("src/frontends/neural_frontend.py: raw re.sub identifier renaming in _namespace_segment_terms")
+
+    ts_path = ROOT_DIR / "src" / "type_system.py"
+    if ts_path.is_file():
+        if "_ENGLISH_MONTHS" in ts_path.read_text(encoding="utf-8"):
+            violations.append("src/type_system.py: hardcoded _ENGLISH_MONTHS dictionary detected")
+
+    return violations
 
 
 if __name__ == "__main__":

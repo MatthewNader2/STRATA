@@ -10,7 +10,9 @@ from __future__ import annotations
 import ast
 import builtins
 import importlib
+import io
 import sys
+import tokenize
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
@@ -20,6 +22,7 @@ try:
         extract_python_code_block,
     )
     from .python.gevr_sandbox import GEVRSandbox
+    from ..language_backend import PythonASTBackend
     from ..schema import TOP_CARRIERS, VOID_CARRIERS
     from ..type_system import parse_carrier
     from .base import ElaborationOutcome, LanguageDriver
@@ -30,26 +33,12 @@ except (ImportError, ValueError):
         extract_python_code_block,
     )
     from drivers.python.gevr_sandbox import GEVRSandbox
+    from language_backend import PythonASTBackend
     from schema import TOP_CARRIERS, VOID_CARRIERS
     from type_system import parse_carrier
     from drivers.base import ElaborationOutcome, LanguageDriver
 
 
-_SAFE_PURE_BUILTINS: Set[str] = {
-    "len", "min", "max", "sum", "abs", "round", "int", "float", "str", "bool",
-    "list", "tuple", "set", "dict", "range", "enumerate", "zip", "sorted",
-    "reversed", "all", "any", "map", "filter", "isinstance", "True", "False", "None",
-}
-_SAFE_VALUE_BUILTINS: Set[str] = {"True", "False", "None"}
-_SAFE_PURE_METHODS: Set[str] = {
-    "bit_count", "bit_length", "capitalize", "casefold", "conjugate", "copy",
-    "count", "decode", "difference", "encode", "endswith", "find", "get",
-    "imag", "index", "intersection", "isalnum", "isalpha", "isascii",
-    "isdigit", "isdisjoint", "islower", "isspace", "issubset", "issuperset",
-    "isupper", "items", "join", "keys", "lower", "lstrip", "real", "replace",
-    "rfind", "rsplit", "rstrip", "split", "splitlines", "startswith", "strip",
-    "title", "union", "upper", "values",
-}
 _ALLOWED_EXPR_NODES = (
     ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store,
     ast.Tuple, ast.List, ast.Set, ast.Dict,
@@ -130,6 +119,8 @@ class PythonLanguageDriver(LanguageDriver):
 
     def __init__(self, spec: Optional[Any] = None) -> None:
         super().__init__(spec)
+        if not isinstance(self.backend, PythonASTBackend):
+            self.backend = PythonASTBackend(spec)
         self._sandbox: Optional[GEVRSandbox] = None
         self._elaborator: Optional[BidirectionalElaborator] = None
         self._runtime_carrier_attr_cache: Dict[
@@ -300,60 +291,25 @@ class PythonLanguageDriver(LanguageDriver):
         *,
         lattice: Any = None,
         depth: int = 0,
+        refinement: Any = None,
+        properties: Optional[Dict[str, Any]] = None,
+        prompt_literals: Sequence[Any] = (),
     ) -> Optional[str]:
-        c_clean = str(carrier or "").strip()
-        if not c_clean:
+        try:
+            from ..witness_synthesizer import synthesize_value_from_refinement
+        except (ImportError, ValueError):
+            from witness_synthesizer import synthesize_value_from_refinement
+        val = synthesize_value_from_refinement(
+            carrier,
+            refinement,
+            properties=properties,
+            prompt_literals=prompt_literals,
+            lattice=lattice,
+            depth=depth,
+        )
+        if val is None:
             return None
-        ct = parse_carrier(c_clean)
-        head = ct.head.lower()
-        if head in TOP_CARRIERS:
-            return "[1, 2, 3]"
-        if head == "bool":
-            return "True"
-        if head in ("int", "integer"):
-            return "5"
-        if head in ("float", "number", "numeric", "scalar"):
-            return "1.5"
-        if head in ("str", "string"):
-            return "'sample'"
-        if head == "bytes":
-            return "b'sample'"
-        if head == "slice":
-            return "slice(0, 2)"
-        if head == "dict":
-            if len(ct.args) >= 2 and depth < 2:
-                k_lit = self.sample_literal_for_carrier(ct.args[0].head, lattice=lattice, depth=depth + 1) or "'k'"
-                v_lit = self.sample_literal_for_carrier(ct.args[1].head, lattice=lattice, depth=depth + 1) or "1"
-                return f"{{{k_lit}: {v_lit}}}"
-            return "{'a': 1, 'b': 2}"
-        if head == "set":
-            if ct.args and depth < 2:
-                elem = self.sample_literal_for_carrier(ct.args[0].head, lattice=lattice, depth=depth + 1)
-                if elem:
-                    return f"{{{elem}}}"
-            return "{1, 2}"
-        if head == "tuple":
-            if ct.args and depth < 2:
-                elem = self.sample_literal_for_carrier(ct.args[0].head, lattice=lattice, depth=depth + 1)
-                if elem:
-                    return f"({elem}, {elem})" if any(a.is_ellipsis for a in ct.args) else f"({elem},)"
-            return "(1, 2)"
-        if head == "list":
-            if ct.args and depth < 2:
-                elem = self.sample_literal_for_carrier(ct.args[0].head, lattice=lattice, depth=depth + 1)
-                if elem:
-                    return f"[{elem}, {elem}, {elem}]"
-            return "[1, 2, 3]"
-        if lattice is not None:
-            if lattice.is_subtype(c_clean, "bool"):
-                return "True"
-            if lattice.is_subtype(c_clean, "int"):
-                return "5"
-            if lattice.is_subtype(c_clean, "numeric"):
-                return "1.5"
-            if lattice.is_subtype(c_clean, "str"):
-                return "'sample'"
-        return None
+        return self.format_literal(val, carrier)
 
     def classify_witness_failure(
         self,
@@ -361,77 +317,91 @@ class PythonLanguageDriver(LanguageDriver):
         *,
         is_synthetic_witness: bool = False,
     ) -> Tuple[bool, str]:
-        """Classify Python sandbox witness failures into inapplicable vs intrinsic diagnostics."""
+        """Classify Python sandbox witness failures structurally via exception_meta & MRO (zero English prose lists)."""
         err_m = (
             str(w_res.get("error") or w_res.get("stderr") or "Public witness execution failed")
             if isinstance(w_res, dict)
             else "Public witness execution returned invalid payload"
         )
-        intrinsic_markers = (
+        meta = dict(w_res.get("exception_meta") or {}) if isinstance(w_res, dict) else {}
+        error_kind = str(w_res.get("error_kind") or "").strip().lower() if isinstance(w_res, dict) else ""
+
+        mro_set: Set[str] = set()
+        raw_mro = meta.get("mro")
+        if isinstance(raw_mro, (list, tuple)) and raw_mro:
+            mro_set = {str(x).strip() for x in raw_mro if str(x).strip()}
+        if meta.get("type_name"):
+            mro_set.add(str(meta["type_name"]).strip())
+        if not mro_set and err_m:
+            head_line = err_m.splitlines()[0].strip()
+            exc_head = head_line.split(":", 1)[0].strip().split()[-1] if head_line else ""
+            if exc_head:
+                exc_cls = getattr(builtins, exc_head, None)
+                if isinstance(exc_cls, type) and issubclass(exc_cls, BaseException):
+                    mro_set = {c.__name__ for c in exc_cls.__mro__ if isinstance(c, type)}
+                else:
+                    mro_set = {exc_head}
+
+        # 1. Security / timeout / memory confinement
+        if (
+            error_kind in ("security", "timeout", "memory")
+            or bool(meta.get("is_security_policy", False))
+            or bool(mro_set & {"SecurityViolationError", "SecurityViolation"})
+        ):
+            return True, "WITNESS_INAPPLICABLE"
+
+        intrinsic_mro = {
             "SyntaxError",
             "IndentationError",
             "NameError",
             "TypeError",
             "AttributeError",
             "ValueError",
-            "KeyError",
-            "IndexError",
-            "ZeroDivisionError",
+            "LookupError",
+            "ArithmeticError",
             "AssertionError",
             "ImportError",
-            "ModuleNotFoundError",
             "UnboundLocalError",
-        )
-        hard_confinement_markers = (
-            "SecurityViolation",
-            "Sandbox read access denied",
-            "Sandbox write access denied",
-            "Network socket creation is prohibited",
-        )
-        if any(tok in err_m for tok in hard_confinement_markers):
-            return True, "WITNESS_INAPPLICABLE"
-        soft_confinement_markers = (
+        }
+        extrinsic_os_mro = {
+            "OSError",
             "FileNotFoundError",
-            "No such file or directory",
-            "URLError",
-            "ConnectionError",
+            "PermissionError",
             "TimeoutError",
-        )
+            "ConnectionError",
+            "URLError",
+        }
+
+        # 2. OS / extrinsic I/O / network failures
+        if meta.get("errno") is not None or (bool(mro_set & extrinsic_os_mro) and not bool(mro_set & intrinsic_mro)):
+            return True, "WITNESS_INAPPLICABLE"
+
         is_extrinsic = isinstance(w_res, dict) and bool(w_res.get("extrinsic", False))
-        has_intrinsic = any(tok in err_m for tok in intrinsic_markers)
-        has_soft_confinement = any(tok in err_m for tok in soft_confinement_markers)
+
+        # 3. Synthetic witness structural disambiguation
         if is_synthetic_witness:
-            schema_inapplicable = ("KeyError", "IndexError", "ValueError")
-            synthetic_type_error_markers = (
-                "resolved dtypes are not compatible",
-                "ufunc",
-                "not supported between instances of",
-                "cannot cast",
-                "unsupported operand type(s)",
-                "can only concatenate",
-                "has no len()",
-                "is not subscriptable",
-                "is not iterable",
-            )
-            real_bug_type_error_markers = (
-                "required positional argument",
-                "unexpected keyword argument",
-                "object is not callable",
-                "takes ",
-            )
-            is_synthetic_dtype_err = (
-                "TypeError" in err_m
-                and any(tok in err_m for tok in synthetic_type_error_markers)
-                and not any(tok in err_m for tok in real_bug_type_error_markers)
-            )
-            if (
-                any(tok in err_m for tok in schema_inapplicable)
-                or is_synthetic_dtype_err
-                or is_extrinsic
-                or has_soft_confinement
-            ):
+            if bool(mro_set & {"LookupError", "ValueError"}) or is_extrinsic:
                 return True, "WITNESS_INAPPLICABLE"
-        if not has_intrinsic and (is_extrinsic or has_soft_confinement):
+            if "TypeError" in mro_set:
+                if meta:
+                    origin_frame = str(meta.get("origin_frame") or "").strip()
+                    ast_kind = str(meta.get("ast_node_kind") or "").strip()
+                    if origin_frame == "external_lib" or ast_kind in ("BinOp", "UnaryOp", "Subscript", "For", "Compare"):
+                        return True, "WITNESS_INAPPLICABLE"
+                    if origin_frame == "user_code" and ast_kind == "Call":
+                        if meta.get("call_signature_valid") is True:
+                            return True, "WITNESS_INAPPLICABLE"
+                        return False, err_m[:320]
+                    if origin_frame == "harness":
+                        return True, "WITNESS_INAPPLICABLE"
+                return False, err_m[:320]
+
+        # 4. Intrinsic code errors
+        if bool(mro_set & intrinsic_mro):
+            return False, err_m[:320]
+
+        # 5. Extrinsic fallback flag
+        if is_extrinsic:
             return True, "WITNESS_INAPPLICABLE"
         return False, err_m[:320]
 
@@ -670,6 +640,9 @@ class PythonLanguageDriver(LanguageDriver):
             return False, (), "any", f"Invalid core expression syntax: {exc.msg}"
 
         used_live: Set[str] = set()
+        _pure_builtins = self.backend.pure_safe_builtins
+        _pure_values = {"True", "False", "None"}
+        _pure_methods = self.backend.pure_value_methods
 
         def _check(node: ast.AST, bound: Set[str]) -> Optional[str]:
             if not isinstance(node, _ALLOWED_EXPR_NODES):
@@ -682,7 +655,7 @@ class PythonLanguageDriver(LanguageDriver):
                     if ident in live_vars:
                         used_live.add(ident)
                         return None
-                    if ident in _SAFE_PURE_BUILTINS:
+                    if ident in _pure_builtins:
                         return None
                     return f"Unbound or disallowed symbol '{ident}' in core expression"
                 return None
@@ -732,8 +705,8 @@ class PythonLanguageDriver(LanguageDriver):
                 fn_node = node.func
                 if isinstance(fn_node, ast.Name):
                     fn_id = fn_node.id
-                    if fn_id in _SAFE_VALUE_BUILTINS or (
-                        fn_id not in _SAFE_PURE_BUILTINS and fn_id not in bound and fn_id not in live_vars
+                    if fn_id in _pure_values or (
+                        fn_id not in _pure_builtins and fn_id not in bound and fn_id not in live_vars
                     ):
                         return f"Disallowed or unbound function call '{fn_id}'"
                     if fn_id in live_vars:
@@ -741,7 +714,7 @@ class PythonLanguageDriver(LanguageDriver):
                 elif isinstance(fn_node, ast.Attribute):
                     attr_l = str(fn_node.attr or "")
                     allowed_methods = (
-                        _SAFE_PURE_METHODS if not extra_pure_methods else (_SAFE_PURE_METHODS | extra_pure_methods)
+                        _pure_methods if not extra_pure_methods else (_pure_methods | extra_pure_methods)
                     )
                     if attr_l.startswith("_") or attr_l not in allowed_methods:
                         return f"Disallowed method call '.{attr_l}'"
@@ -924,6 +897,55 @@ class PythonLanguageDriver(LanguageDriver):
         self._runtime_mod_attr_cache[key] = result
         return result
 
+    def extract_referenced_identifiers(self, expr: str) -> Set[str]:
+        """Extract loaded variable identifiers via Python AST (falling back to tokenize)."""
+        src = str(expr or "").strip()
+        if not src:
+            return set()
+        for mode in ("eval", "exec"):
+            try:
+                tree = ast.parse(src, mode=mode)
+                return {
+                    node.id
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+                }
+            except SyntaxError:
+                continue
+        out: Set[str] = set()
+        prev_op_dot = False
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+                if tok.type == tokenize.NAME and not prev_op_dot:
+                    out.add(tok.string)
+                prev_op_dot = (tok.type == tokenize.OP and tok.string == ".")
+        except (tokenize.TokenError, IndentationError):
+            pass
+        return out
+
+    def rename_identifiers(self, expr: str, mapping: Dict[str, str]) -> str:
+        """Rewrite free NAME tokens via Python tokenize, preserving strings, comments, and .attrs."""
+        src = str(expr or "")
+        if not src or not mapping:
+            return src
+        repls: List[Tuple[Tuple[int, int], Tuple[int, int], str]] = []
+        prev_op_dot = False
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+                if tok.type == tokenize.NAME and not prev_op_dot and tok.string in mapping:
+                    repls.append((tok.start, tok.end, mapping[tok.string]))
+                prev_op_dot = (tok.type == tokenize.OP and tok.string == ".")
+        except (tokenize.TokenError, IndentationError):
+            return super().rename_identifiers(src, mapping)
+        if not repls:
+            return src
+        lines = src.splitlines(keepends=True)
+        for (sl, sc), (el, ec), new_txt in reversed(repls):
+            if sl == el:
+                ln = lines[sl - 1]
+                lines[sl - 1] = ln[:sc] + new_txt + ln[ec:]
+        return "".join(lines)
+
     def inspect_decoding_prefix(
         self,
         prefix_text: str,
@@ -934,17 +956,15 @@ class PythonLanguageDriver(LanguageDriver):
         allowed_modules: Optional[Set[str]] = None,
     ) -> Optional[Tuple[str, Tuple[str, ...], str]]:
         """
-        Incremental AST/prefix oracle for Python Tier-2 elaboration:
+        Tokenize-driven incremental prefix oracle for Python Tier-2 elaboration:
           1. Import clauses (`import <p>` / `from <p>`): constrains root modules strictly to
              `sig_index.allowed_import_roots` (optionally intersected with `allowed_modules`).
           2. Typed receiver attributes (`<var>.<partial>`): when `<var>` resolves to a concrete
              non-top carrier from `initial_env` or preceding completed assignments, constrains
              next identifier strictly to methods/attributes declared on matching morphisms in
-             `sig_index` + `self.backend.core_value_methods` + `_SAFE_PURE_METHODS`.
-             Returns `None` for unknown/top/`Any` receivers (gradual typing safety).
+             `sig_index` + `self.backend.core_value_methods` + `self.backend.pure_value_methods`.
+             Returns `None` for comments, open strings, triple-quoted blocks, or unknown/top receivers.
         """
-        import re as _re
-
         text = str(prefix_text or "")
         # Strip optional leading markdown fence header if present.
         if "```" in text:
@@ -958,40 +978,95 @@ class PythonLanguageDriver(LanguageDriver):
             else:
                 return None
 
+        if not text:
+            return None
         lines = text.splitlines(keepends=False)
-        if not lines:
-            return None
         cur_line = text.split("\n")[-1]
-        # Skip comments or open string quotes crudely but safely.
-        stripped = cur_line.lstrip()
-        if stripped.startswith("#"):
-            return None
-        if (cur_line.count('"') % 2 == 1) or (cur_line.count("'") % 2 == 1):
-            return None
+        cur_line_no = text.count("\n") + 1
 
-        # 1. Import clause guard
-        if sig_index is not None:
-            m_imp = _re.match(r"^\s*(?:from|import)\s+([A-Za-z_][A-Za-z0-9_]*)?$", cur_line)
-            if m_imp is not None:
-                partial = m_imp.group(1) or ""
-                roots = set(getattr(sig_index, "allowed_import_roots", ()) or ())
-                if allowed_modules is not None:
-                    mod_map = getattr(sig_index, "import_root_to_modules", None) or {}
-                    roots = {
-                        r for r in roots
-                        if r in getattr(sig_index, "core_stdlib_modules", ())
-                        or bool((mod_map.get(r) or set()) & allowed_modules)
-                    }
-                if roots:
-                    return ("import", tuple(sorted(roots)), partial)
+        # Tokenize the prefix to handle strings, triple quotes, escaped quotes, f-strings, and comments cleanly.
+        toks: List[tokenize.TokenInfo] = []
+        tok_error_msg = ""
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                if tok.type == tokenize.ENDMARKER:
+                    break
+                toks.append(tok)
+        except (tokenize.TokenError, IndentationError) as te:
+            tok_error_msg = str(te).lower()
+            if "string" in tok_error_msg:
                 return None
 
-        # 2. Typed receiver attribute guard (`<receiver>.<partial>`)
-        m_attr = _re.search(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)?$", cur_line)
-        if m_attr is None or sig_index is None:
+        if toks and toks[-1].type == tokenize.ERRORTOKEN and toks[-1].string in ('"', "'", "`"):
             return None
-        recv_var = m_attr.group(1)
-        partial_attr = m_attr.group(2) or ""
+        if toks and toks[-1].type == tokenize.COMMENT and toks[-1].end[0] == cur_line_no:
+            return None
+
+        # Isolate tokens on the active logical line (after last real NEWLINE/NL/semicolon).
+        stmt_toks: List[tokenize.TokenInfo] = []
+        for t in toks:
+            if (t.type in (tokenize.NEWLINE, tokenize.NL) and t.string != "") or (t.type == tokenize.OP and t.string == ";"):
+                stmt_toks = []
+            elif t.type not in (tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING, tokenize.COMMENT, tokenize.NEWLINE, tokenize.NL):
+                stmt_toks.append(t)
+
+        if not stmt_toks or sig_index is None:
+            return None
+        ends_with_ws = bool(cur_line and cur_line[-1].isspace())
+
+        # 1. Import clause guard via token stream
+        if (
+            len(stmt_toks) == 1
+            and stmt_toks[0].type == tokenize.NAME
+            and stmt_toks[0].string in ("from", "import")
+            and ends_with_ws
+        ) or (
+            len(stmt_toks) == 2
+            and stmt_toks[0].type == tokenize.NAME
+            and stmt_toks[0].string in ("from", "import")
+            and stmt_toks[1].type == tokenize.NAME
+            and not ends_with_ws
+        ):
+            partial = stmt_toks[1].string if len(stmt_toks) == 2 else ""
+            roots = set(getattr(sig_index, "allowed_import_roots", ()) or ())
+            if allowed_modules is not None:
+                mod_map = getattr(sig_index, "import_root_to_modules", None) or {}
+                roots = {
+                    r for r in roots
+                    if r in getattr(sig_index, "core_stdlib_modules", ())
+                    or bool((mod_map.get(r) or set()) & allowed_modules)
+                }
+            if roots:
+                return ("import", tuple(sorted(roots)), partial)
+            return None
+
+        # 2. Typed receiver attribute guard (`<receiver>.<partial>`) via token stream
+        recv_var: Optional[str] = None
+        partial_attr = ""
+        if (
+            len(stmt_toks) >= 2
+            and stmt_toks[-1].type == tokenize.OP
+            and stmt_toks[-1].string == "."
+            and stmt_toks[-2].type == tokenize.NAME
+            and not ends_with_ws
+            and not (len(stmt_toks) >= 3 and stmt_toks[-3].type == tokenize.OP and stmt_toks[-3].string == ".")
+        ):
+            recv_var = stmt_toks[-2].string
+            partial_attr = ""
+        elif (
+            len(stmt_toks) >= 3
+            and stmt_toks[-1].type == tokenize.NAME
+            and stmt_toks[-2].type == tokenize.OP
+            and stmt_toks[-2].string == "."
+            and stmt_toks[-3].type == tokenize.NAME
+            and not ends_with_ws
+            and not (len(stmt_toks) >= 4 and stmt_toks[-4].type == tokenize.OP and stmt_toks[-4].string == ".")
+        ):
+            recv_var = stmt_toks[-3].string
+            partial_attr = stmt_toks[-1].string
+
+        if not recv_var:
+            return None
 
         # Collect known variable -> carrier bindings & imported module aliases from initial_env + prior lines.
         var_carriers: Dict[str, str] = {}
@@ -1205,7 +1280,11 @@ class PythonLanguageDriver(LanguageDriver):
         if rt_mode == "closed_runtime" and rt_attrs:
             return (f"attr:{recv_head}", tuple(sorted(rt_attrs)), partial_attr)
 
-        allowed_attrs: Set[str] = set(_SAFE_PURE_METHODS)
+        allowed_attrs: Set[str] = set(
+            getattr(self.backend, "pure_value_methods", None)
+            or getattr(self.backend, "core_value_methods", None)
+            or ()
+        )
         core_vm = getattr(getattr(self.backend, "spec", None), "core_value_methods", None)
         if isinstance(core_vm, dict):
             for ck, methods in core_vm.items():

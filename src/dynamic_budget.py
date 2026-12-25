@@ -15,7 +15,15 @@ from dataclasses import dataclass, field
 import hashlib
 import math
 import re
+import statistics
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+try:
+    from .conformal_calibrator import analytical_conformal_band, empirical_mad_scale
+    from .token_budget import allocate_context_budget
+except (ImportError, ValueError):
+    from conformal_calibrator import analytical_conformal_band, empirical_mad_scale
+    from token_budget import allocate_context_budget
 
 
 _SEVERITY_MAP: Dict[str, int] = {
@@ -57,13 +65,27 @@ _SEVERITY_MAP: Dict[str, int] = {
 }
 
 
-def _softmax_perplexity(scores: Sequence[float], temperature: float = 0.15) -> float:
-    """Compute effective branching factor exp(H(softmax(scores / T)))."""
+def _softmax_perplexity(
+    scores: Sequence[float],
+    temperature: Optional[float] = None,
+    alpha: float = 0.05,
+) -> float:
+    """Compute effective branching factor exp(H(softmax(scores / T))) with scale-invariant default T."""
     vals = [float(s) for s in scores]
     n = len(vals)
     if n <= 1:
         return float(n)
-    t = max(1e-3, float(temperature))
+    if temperature is None:
+        if all(0.0 <= v <= 1.0 for v in vals):
+            eff_temp = analytical_conformal_band(min(vals), alpha).temperature
+        else:
+            mad_s = empirical_mad_scale(vals)
+            a = max(1e-6, min(0.5 - 1e-6, float(alpha)))
+            z = statistics.NormalDist().inv_cdf(1.0 - a / 2.0)
+            eff_temp = (mad_s / (2.0 * z)) if mad_s > 0.0 else (1.0 / (2.0 * z))
+    else:
+        eff_temp = float(temperature)
+    t = max(1e-6, eff_temp)
     m = max(vals)
     exps = [math.exp(max(-60.0, min(0.0, (v - m) / t))) for v in vals]
     z = sum(exps)
@@ -82,7 +104,8 @@ def adaptive_retrieval_top_k(
     tau_h0: float,
     *,
     universe_size: int,
-    temperature: float = 0.15,
+    temperature: Optional[float] = None,
+    alpha: float = 0.05,
     min_k: int = 2,
     max_cap: Optional[int] = None,
 ) -> int:
@@ -94,7 +117,12 @@ def adaptive_retrieval_top_k(
     n_conf = len(passing)
     if n_conf <= 1:
         return n_conf
-    n_eff = _softmax_perplexity(passing, temperature=temperature)
+    eff_temp = (
+        analytical_conformal_band(tau_h0, alpha).temperature
+        if temperature is None
+        else float(temperature)
+    )
+    n_eff = _softmax_perplexity(passing, temperature=eff_temp, alpha=alpha)
     u_cap = max(4, int(math.ceil(2.0 * math.log2(max(4, int(universe_size))))))
     eff_cap = min(u_cap, int(max_cap)) if max_cap is not None else u_cap
     k_raw = int(math.ceil(n_eff))
@@ -106,11 +134,18 @@ def compute_beam_budget(
     *,
     universe_size: int,
     has_verifier: bool = False,
-    temperature: float = 0.15,
+    temperature: Optional[float] = None,
+    alpha: float = 0.05,
+    max_expansions_cap: Optional[int] = None,
 ) -> Tuple[int, int]:
     """Compute (beam_width, max_expansions) dynamically from hom-set branching entropy."""
     term_lists = [list(cs) for cs in (candidates_by_term or {}).values() if cs]
     n_terms = max(1, len(term_lists))
+    eff_temp = (
+        analytical_conformal_band(0.5, alpha).temperature
+        if temperature is None
+        else float(temperature)
+    )
     branch_entropy = 0.0
     for cs in term_lists:
         if len(cs) <= 1:
@@ -124,17 +159,15 @@ def compute_beam_budget(
                 sc_vals.append(float(raw_s) if raw_s is not None else 1.0)
             except (TypeError, ValueError):
                 sc_vals.append(1.0)
-        b_eff = _softmax_perplexity(sc_vals, temperature=temperature)
+        b_eff = _softmax_perplexity(sc_vals, temperature=eff_temp, alpha=alpha)
         branch_entropy += math.log(max(1.0, b_eff))
-    beam_cap = max(12, int(math.ceil(2.5 * math.log(max(4, int(universe_size))))))
-    beam_width = max(
-        4,
-        min(
-            beam_cap,
-            int(math.ceil(4.0 + 2.0 * branch_entropy + (4.0 if has_verifier else 0.0))),
-        ),
-    )
-    max_expansions = max(200, min(1200, beam_width * max(25, 10 * n_terms)))
+    log2_u = max(2, int(math.ceil(math.log2(max(4, int(universe_size))))))
+    beam_cap = max(12, 2 * log2_u)
+    eff_branch = int(math.ceil(2.0 * math.exp(min(branch_entropy, math.log(float(beam_cap))))))
+    beam_width = max(4, min(beam_cap, eff_branch + (4 if has_verifier else 0)))
+    max_expansions = beam_width * n_terms * (log2_u * log2_u)
+    if max_expansions_cap is not None:
+        max_expansions = min(max(1, int(max_expansions_cap)), max_expansions)
     return beam_width, max_expansions
 
 
@@ -146,9 +179,19 @@ def compute_decomposition_depth(
     min_clauses: int = 7,
     leaf_clause_budget: int = 4,
     branching_factor: int = 2,
+    n_ctx: Optional[int] = None,
+    prompt_tokens: Optional[int] = None,
 ) -> int:
     """Compute recursive hierarchical decomposition depth D* = ceil(log_b(clauses / leaf_budget))."""
-    if clause_count < min_clauses and char_count < min_chars:
+    ctx_triggers = False
+    if n_ctx is not None and prompt_tokens is not None:
+        cb = allocate_context_budget(
+            "x " * max(1, int(prompt_tokens)),
+            n_ctx=int(n_ctx),
+            clause_count=max(1, int(clause_count)),
+        )
+        ctx_triggers = cb.should_decompose_hierarchically
+    if not ctx_triggers and clause_count < min_clauses and char_count < min_chars:
         return 0
     leaf = max(2, int(leaf_clause_budget))
     b = max(2, int(branching_factor))

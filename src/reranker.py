@@ -17,10 +17,14 @@ _T = TypeVar("_T")
 
 try:
     from .config import MODELS_DIR, settings
+    from .conformal_calibrator import analytical_conformal_band
     from .log_config import get_logger
+    from .token_budget import fit_text_to_token_budget, resolve_reranker_max_length
 except (ImportError, ValueError):
     from config import MODELS_DIR, settings
+    from conformal_calibrator import analytical_conformal_band
     from log_config import get_logger
+    from token_budget import fit_text_to_token_budget, resolve_reranker_max_length
 
 torch = None
 AutoModel = None
@@ -450,7 +454,7 @@ class LocalReranker:
                     sub_d,
                     padding=True,
                     truncation=True,
-                    max_length=512,
+                    max_length=self._effective_max_length(),
                     return_tensors="pt",
                 )
                 enc = {k: v.to(active_dev) for k, v in enc.items()}
@@ -479,6 +483,9 @@ class LocalReranker:
                 s, e = span
                 out.append([(doc_i, all_logits[s + doc_i]) for doc_i in range(e - s)])
         return out
+
+    def _effective_max_length(self) -> int:
+        return resolve_reranker_max_length(self.model, getattr(self, "_tokenizer", None))
 
     @staticmethod
     def _is_overflow_err(exc: Exception) -> bool:
@@ -560,7 +567,8 @@ class LocalReranker:
             return _call(clean_doc)
         except ValueError as exc:
             if self._is_overflow_err(exc):
-                return _call(clean_doc[:512])
+                _doc_cap = max(64, self._effective_max_length() // 2)
+                return _call(fit_text_to_token_budget(clean_doc, _doc_cap))
             raise
 
     def _infer_decision_model_scores(
@@ -603,7 +611,8 @@ class LocalReranker:
             except ValueError as exc:
                 if self._is_overflow_err(exc):
                     try:
-                        return _call_shared_noul([d[:512] for d in clean_docs])
+                        _doc_cap = max(64, self._effective_max_length() // 2)
+                        return _call_shared_noul([fit_text_to_token_budget(d, _doc_cap) for d in clean_docs])
                     except ValueError as exc2:
                         if self._is_overflow_err(exc2):
                             return [self._predict_decision_noul(query, d) for d in clean_docs]
@@ -635,7 +644,8 @@ class LocalReranker:
             probs = _call_choice(clean_docs)
         except ValueError as exc:
             if self._is_overflow_err(exc):
-                probs = _call_choice([d[:512] for d in clean_docs])
+                _doc_cap = max(64, self._effective_max_length() // 2)
+                probs = _call_choice([fit_text_to_token_budget(d, _doc_cap) for d in clean_docs])
             else:
                 raise
 
@@ -725,7 +735,8 @@ class LocalReranker:
                 return _call(clean_sum)
             except ValueError as exc:
                 if self._is_overflow_err(exc):
-                    return _call(clean_sum[:512])
+                    _sum_cap = max(64, self._effective_max_length() // 2)
+                    return _call(fit_text_to_token_budget(clean_sum, _sum_cap))
                 raise
 
         with self._lock:
@@ -923,7 +934,8 @@ class CascadeReranker:
         self.secondary = secondary
         self._explicit_band = band
         self._dynamic_band: Optional[Tuple[float, float]] = None
-        self.default_band: Tuple[float, float] = (0.50, 0.75)
+        _def_band = analytical_conformal_band(0.5, float(getattr(settings, "conformal_alpha", 0.05)))
+        self.default_band: Tuple[float, float] = (round(_def_band.tau_low, 4), round(_def_band.tau_upper, 4))
         self._tau_primary: Optional[float] = None
         self._tau_secondary: Optional[float] = None
         self.total_queries: int = 0
@@ -947,7 +959,7 @@ class CascadeReranker:
         """Align secondary model scores monotonically so `tau_secondary` maps to `tau_primary`."""
         tp = float(tau_primary)
         ts = float(tau_secondary)
-        if 0.01 < tp < 0.99 and 0.01 < ts < 0.99:
+        if 0.0 < tp < 1.0 and 0.0 < ts < 1.0:
             self._tau_primary = tp
             self._tau_secondary = ts
 

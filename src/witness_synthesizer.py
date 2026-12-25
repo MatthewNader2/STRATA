@@ -7,6 +7,7 @@ Synthesizes minimal, deterministic target-language smoke-test inputs directly fr
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -19,7 +20,7 @@ try:
         get_attr,
         morphism_effect_grade,
     )
-    from .type_system import parse_carrier
+    from .type_system import RefinementAlgebra, format_carrier, parse_carrier
 except (ImportError, ValueError):
     from drivers import LanguageDriver, get_language_driver
     from schema import (
@@ -29,10 +30,175 @@ except (ImportError, ValueError):
         get_attr,
         morphism_effect_grade,
     )
-    from type_system import parse_carrier
+    from type_system import RefinementAlgebra, format_carrier, parse_carrier
 
 
 _JSON_SAFE_DEFAULT_TYPES = (int, float, bool, str, list, tuple, dict, set)
+
+
+def _adjust_int_for_refinement(val: int, ref: Optional[RefinementAlgebra], lo_i: Optional[int], hi_i: Optional[int]) -> int:
+    if ref is None:
+        return val
+    candidates = [val]
+    for step in range(1, 5):
+        candidates.append(val + step)
+        candidates.append(val - step)
+    for c in candidates:
+        if lo_i is not None and c < lo_i:
+            continue
+        if hi_i is not None and c > hi_i:
+            continue
+        if ref.effective_nonzero and c == 0:
+            continue
+        if ref.parity == "even" and (c % 2 != 0):
+            continue
+        if ref.parity == "odd" and (c % 2 == 0):
+            continue
+        if ref.ne_vals and float(c) in ref.ne_vals:
+            continue
+        return c
+    return val
+
+
+def synthesize_value_from_refinement(
+    carrier: str,
+    refinement: Optional[RefinementAlgebra] = None,
+    *,
+    properties: Optional[Dict[str, Any]] = None,
+    prompt_literals: Sequence[Any] = (),
+    lattice: Any = None,
+    depth: int = 0,
+) -> Optional[Any]:
+    """Synthesize a constraint-satisfying witness value directly from carrier, refinements, and schema properties."""
+    c_clean = str(carrier or "").strip()
+    if not c_clean:
+        return None
+    ct = parse_carrier(c_clean)
+    head = ct.head.lower()
+    ref = refinement if isinstance(refinement, RefinementAlgebra) else None
+    props = dict(properties) if isinstance(properties, dict) else {}
+
+    def _is_sub(target: str) -> bool:
+        if lattice is None:
+            return False
+        try:
+            return bool(lattice.is_subtype(c_clean, target))
+        except Exception:
+            return False
+
+    if head in TOP_CARRIERS:
+        return [1, 2]
+    if head == "bool" or (head not in ("int", "integer", "float", "number", "numeric", "scalar", "str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("bool")):
+        return True
+    if head in ("int", "integer") or (head not in ("float", "number", "numeric", "scalar", "str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("int")):
+        lo_i: Optional[int] = None
+        hi_i: Optional[int] = None
+        if ref is not None:
+            if ref.lo is not None:
+                lo_i = math.floor(ref.lo) + 1 if ref.lo_strict else math.ceil(ref.lo)
+            if ref.hi is not None:
+                hi_i = math.ceil(ref.hi) - 1 if ref.hi_strict else math.floor(ref.hi)
+        if lo_i is not None and hi_i is not None and lo_i <= hi_i:
+            return _adjust_int_for_refinement((lo_i + hi_i) // 2, ref, lo_i, hi_i)
+        if lo_i is not None:
+            return _adjust_int_for_refinement(lo_i, ref, lo_i, hi_i)
+        if hi_i is not None:
+            return _adjust_int_for_refinement(hi_i, ref, lo_i, hi_i)
+        for lit in prompt_literals:
+            if isinstance(lit, int) and not isinstance(lit, bool):
+                return _adjust_int_for_refinement(lit, ref, None, None)
+        return _adjust_int_for_refinement(1, ref, None, None)
+    if head in ("float", "number", "numeric", "scalar") or (head not in ("str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("numeric")):
+        if ref is not None:
+            if ref.lo is not None and ref.hi is not None:
+                return 0.5 * (float(ref.lo) + float(ref.hi))
+            if ref.lo is not None:
+                return float(ref.lo) + 1.0
+            if ref.hi is not None:
+                return float(ref.hi) - 1.0
+        for lit in prompt_literals:
+            if isinstance(lit, (int, float)) and not isinstance(lit, bool):
+                return float(lit)
+        return 1.0
+    if head in ("str", "string") or (head not in ("bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("str")):
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
+        max_l = int(ref.len_max) if (ref is not None and ref.len_max is not None) else None
+        req_l = max(1, min_l)
+        if max_l is not None:
+            req_l = min(req_l, max(0, max_l))
+        for lit in prompt_literals:
+            if isinstance(lit, str) and len(lit) >= min_l and (max_l is None or len(lit) <= max_l):
+                return lit
+        return "a" * req_l
+    if head == "bytes":
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
+        max_l = int(ref.len_max) if (ref is not None and ref.len_max is not None) else None
+        req_l = max(1, min_l)
+        if max_l is not None:
+            req_l = min(req_l, max(0, max_l))
+        return b"a" * req_l
+    if head == "slice":
+        return slice(0, 2)
+    if head == "dict":
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
+        schema_keys = props.get("keys") or props.get("columns")
+        val_car = format_carrier(ct.args[1]) if len(ct.args) >= 2 else "int"
+        if isinstance(schema_keys, (list, tuple)) and schema_keys and depth < 3:
+            v_item = synthesize_value_from_refinement(val_car, lattice=lattice, depth=depth + 1)
+            return {str(k): v_item for k in schema_keys}
+        if len(ct.args) >= 2 and depth < 3:
+            k_car = format_carrier(ct.args[0])
+            k0 = synthesize_value_from_refinement(k_car, lattice=lattice, depth=depth + 1)
+            v0 = synthesize_value_from_refinement(val_car, lattice=lattice, depth=depth + 1)
+            if k0 is not None:
+                out_d: Dict[Any, Any] = {}
+                target_n = max(1, min_l)
+                for idx in range(target_n):
+                    if isinstance(k0, str):
+                        kk: Any = f"{k0}{idx}" if idx > 0 else k0
+                    elif isinstance(k0, int) and not isinstance(k0, bool):
+                        kk = k0 + idx
+                    else:
+                        kk = k0
+                    out_d[kk] = v0
+                return out_d
+        target_n = max(1, min_l)
+        return {f"k{i}": i + 1 for i in range(target_n)}
+    if head == "set":
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
+        target_n = max(1, min_l)
+        if ct.args and depth < 3:
+            elem = synthesize_value_from_refinement(format_carrier(ct.args[0]), lattice=lattice, depth=depth + 1)
+            if isinstance(elem, int) and not isinstance(elem, bool):
+                return {elem + i for i in range(target_n)}
+            if isinstance(elem, str):
+                return {f"{elem}{i}" if i > 0 else elem for i in range(target_n)}
+            if elem is not None:
+                return {elem}
+        return set(range(1, target_n + 1))
+    if head == "tuple":
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else (2 if any(a.is_ellipsis for a in ct.args) else max(1, len(ct.args)))
+        if ct.args and depth < 3:
+            if any(a.is_ellipsis for a in ct.args):
+                elem = synthesize_value_from_refinement(format_carrier(ct.args[0]), lattice=lattice, depth=depth + 1)
+                if elem is not None:
+                    return tuple(elem for _ in range(max(2, min_l)))
+            else:
+                elems = [
+                    synthesize_value_from_refinement(format_carrier(a), lattice=lattice, depth=depth + 1)
+                    for a in ct.args
+                ]
+                return tuple(elems)
+        return tuple(range(1, max(2, min_l) + 1))
+    if head == "list":
+        min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 2
+        target_n = max(1, min_l)
+        if ct.args and depth < 3:
+            elem = synthesize_value_from_refinement(format_carrier(ct.args[0]), lattice=lattice, depth=depth + 1)
+            if elem is not None:
+                return [elem for _ in range(target_n)]
+        return list(range(1, target_n + 1))
+    return None
 
 
 def _carrier_satisfies(prod_carrier: str, target_carrier: str, lattice: Any = None) -> bool:
@@ -119,8 +285,25 @@ def _synthesize_producer_helper(
         cands.sort(key=lambda it: (it[0], it[1], it[2], it[3]))
         return cands
 
-    def _expr_for_carrier(carrier: str, *, depth: int, visiting: Set[str]) -> Optional[str]:
+    def _expr_for_carrier(
+        carrier: str,
+        *,
+        depth: int,
+        visiting: Set[str],
+        refinement: Optional[RefinementAlgebra] = None,
+        properties: Optional[Dict[str, Any]] = None,
+    ) -> Optional[str]:
         c_clean = str(carrier or "").strip()
+        if refinement is not None or properties:
+            ref_val = synthesize_value_from_refinement(
+                c_clean,
+                refinement,
+                properties=properties,
+                lattice=lattice,
+                depth=depth,
+            )
+            if ref_val is not None:
+                return active_driver.format_literal(ref_val, c_clean)
         core_lit = active_driver.sample_literal_for_carrier(c_clean, lattice=lattice, depth=depth)
         if core_lit is not None:
             return core_lit
@@ -153,7 +336,17 @@ def _synthesize_producer_helper(
                 if enums:
                     bindings[sk_s] = active_driver.format_literal(enums[0], s_car, is_enum=True)
                     continue
-                sub_expr = _expr_for_carrier(s_car, depth=depth + 1, visiting=next_visiting)
+                raw_invs = get_attr(sv, "invariants", ()) or ()
+                slot_ref = RefinementAlgebra.from_invariants(raw_invs) if raw_invs else None
+                raw_props = get_attr(sv, "properties", None)
+                slot_props = dict(raw_props) if isinstance(raw_props, dict) else None
+                sub_expr = _expr_for_carrier(
+                    s_car,
+                    depth=depth + 1,
+                    visiting=next_visiting,
+                    refinement=slot_ref,
+                    properties=slot_props,
+                )
                 if sub_expr is None:
                     failed_slot = True
                     break
@@ -228,7 +421,11 @@ def synthesize_type_directed_witness(
             call_args.append(active_driver.null_literal)
             continue
 
-        expr = _expr_for_carrier(p_car, depth=0, visiting=set())
+        sig_invs = getattr(sig_obj, "invariants", None) or ()
+        sig_ref = RefinementAlgebra.from_invariants(sig_invs) if sig_invs else None
+        raw_sig_props = getattr(sig_obj, "properties", None)
+        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else None
+        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props)
         if expr is None:
             if has_def:
                 call_args.append(active_driver.format_literal(def_val, p_car))
@@ -290,7 +487,11 @@ def synthesize_type_directed_script_witness(
             continue
         sig_obj = env_map[k]
         p_car = str(getattr(sig_obj, "carrier", sig_obj) or "any").strip()
-        expr = _expr_for_carrier(p_car, depth=0, visiting=set())
+        sig_invs = getattr(sig_obj, "invariants", None) or ()
+        sig_ref = RefinementAlgebra.from_invariants(sig_invs) if sig_invs else None
+        raw_sig_props = getattr(sig_obj, "properties", None)
+        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else None
+        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props)
         if expr is None:
             return None
         init_lines.append(f"{k_s} = {expr}")

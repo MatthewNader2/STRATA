@@ -20,10 +20,12 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 try:
     from ..config import settings
     from ..schema import get_attr
+    from ..token_budget import fit_text_to_token_budget
     from .base import ElaborationOutcome, LanguageDriver
 except (ImportError, ValueError):
     from config import settings
     from schema import get_attr
+    from token_budget import fit_text_to_token_budget
     from drivers.base import ElaborationOutcome, LanguageDriver
 
 
@@ -45,41 +47,14 @@ _TEXT_DIAG_PAREN_RE = re.compile(
     r"^(?P<file>[^(\n]+)\((?P<line>\d+),(?P<col>\d+)\):\s*(?P<level>error|warning)\s*(?P<code>[A-Za-z0-9_-]+)?:\s*(?P<msg>.+)$",
     re.IGNORECASE,
 )
-_SYNTAX_DIAG_TOKENS = (
-    "unexpected token",
-    "expected `;`",
-    "expected ';'",
-    "expected identifier",
-    "expected expression",
-    "expected item",
-    "expected `{`",
-    "expected `}`",
-    "expected `)`",
-    "syntax error",
-    "parse error",
-    "unclosed delimiter",
-    "unterminated",
-)
-_TYPE_DIAG_TOKENS = (
-    "mismatched types",
-    "type mismatch",
-    "incompatible",
-    "expected type",
-    "cannot convert",
-    "does not satisfy",
-    "trait bound",
-    "borrow",
-    "lifetime",
-    "cannot find",
-    "undeclared",
-    "undefined reference",
-    "unknown type",
-    "not assignable",
-    "argument",
-    "arity",
-    "no method named",
-    "has no member",
-)
+_RUST_SYNTAX_CODES: Set[str] = {"E0001", "E0583", "E0601", "E0760", "E0761", "E0762", "E0763", "E0764", "E0765", "E0766"}
+_RUST_TYPE_CODES: Set[str] = {
+    "E0271", "E0277", "E0282", "E0283", "E0284", "E0308", "E0369", "E0382",
+    "E0384", "E0412", "E0425", "E0432", "E0433", "E0495", "E0499", "E0502",
+    "E0505", "E0506", "E0507", "E0596", "E0597", "E0599", "E0600", "E0605",
+    "E0606", "E0609", "E0614", "E0615", "E0616", "E0618", "E0621", "E0631",
+}
+_STRUCTURAL_DELIM_RE = re.compile(r"expected\s+['\"`][^'\"`]{1,4}['\"`]", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -245,7 +220,7 @@ def parse_compiler_diagnostics(
         errs = [d for d in text_diags if d.level == "error"]
         return errs or text_diags
 
-    fallback = " ".join(ln.strip() for ln in raw_lines if ln.strip())[:400]
+    fallback = fit_text_to_token_budget(" ".join(ln.strip() for ln in raw_lines if ln.strip()), 128)
     if not fallback:
         return []
     return [
@@ -261,11 +236,23 @@ def parse_compiler_diagnostics(
 
 
 def classify_compiler_refusal_kind(diags: Sequence[CompilerDiagnostic]) -> str:
-    """Classify structured compiler diagnostics into canonical STRATA refusal categories."""
-    blob = " ".join(f"{d.code or ''} {d.message}" for d in diags).lower()
-    if any(tok in blob for tok in _SYNTAX_DIAG_TOKENS):
+    """Classify structured compiler diagnostics via compiler error-code taxonomy first."""
+    for d in diags:
+        code = str(d.code or "").strip().upper()
+        if not code:
+            continue
+        if code in _RUST_SYNTAX_CODES or (code.startswith("TS1") and len(code) == 6):
+            return "SYNTAX_ERROR"
+        if code in _RUST_TYPE_CODES or (code.startswith(("TS2", "TS7")) and len(code) == 6):
+            return "TYPE_MISMATCH"
+        if code.startswith("CS1") or code.startswith("PY_SYN"):
+            return "SYNTAX_ERROR"
+        if code.startswith("CS0") or code.startswith("PY_TYP"):
+            return "TYPE_MISMATCH"
+    blob = " ".join(d.message for d in diags).lower()
+    if "syntax" in blob or "parse" in blob or _STRUCTURAL_DELIM_RE.search(blob):
         return "SYNTAX_ERROR"
-    if any(tok in blob for tok in _TYPE_DIAG_TOKENS):
+    if "type" in blob:
         return "TYPE_MISMATCH"
     return "COMPILER_ERROR"
 
@@ -300,14 +287,15 @@ class GenericSignatureIndex:
             loaded_modules={str(x).strip().lower() for x in loaded_modules if str(x).strip()},
         )
 
-    def format_api_card(self, morphisms: Sequence[Any]) -> str:
+    def format_api_card(self, morphisms: Sequence[Any], *, max_doc_tokens: Optional[int] = None) -> str:
         lines: List[str] = []
         for m in morphisms:
             mid = str(get_attr(m, "morphism_id", "") or "").strip()
-            doc = str(get_attr(m, "docstring", "") or "").strip()
+            raw_doc = str(get_attr(m, "docstring", "") or "").strip()
+            doc = fit_text_to_token_budget(raw_doc, max_doc_tokens) if (max_doc_tokens is not None and raw_doc) else raw_doc
             tpl = str(get_attr(m, "code_template", "") or "").strip()
             if mid and tpl:
-                lines.append(f"- {mid}: `{tpl}` — {doc[:120]}")
+                lines.append(f"- {mid}: `{tpl}` — {doc}")
         return "\n".join(lines)
 
 

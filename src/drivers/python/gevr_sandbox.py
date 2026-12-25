@@ -13,7 +13,9 @@ import base64
 import builtins
 import contextlib
 import ctypes
+import errno as _errno
 import importlib
+import inspect as _inspect
 import io as _io
 import json
 import logging
@@ -1004,6 +1006,142 @@ def _apply_declarative_runtime_setups(
                 fn()
 
 
+_EXTRINSIC_MRO_NAMES: Set[str] = {
+    "ModuleNotFoundError",
+    "ImportError",
+    "FileNotFoundError",
+    "FileExistsError",
+    "PermissionError",
+    "TimeoutError",
+    "ConnectionError",
+    "URLError",
+}
+_EXTRINSIC_ERRNOS: Set[int] = {
+    _errno.ENOENT,
+    _errno.EACCES,
+    _errno.EEXIST,
+    _errno.ETIMEDOUT,
+}
+_AST_EXPR_KINDS = (ast.Call, ast.Subscript, ast.BinOp, ast.UnaryOp, ast.Compare, ast.Attribute)
+_AST_STMT_KINDS = (ast.For, ast.Assign, ast.AugAssign, ast.Return, ast.Assert, ast.Import, ast.ImportFrom)
+
+
+def _find_failing_ast_node(parsed_ast: Optional[ast.AST], lineno: Optional[int]) -> Optional[ast.AST]:
+    if parsed_ast is None or lineno is None:
+        return None
+    best_expr: Optional[Tuple[Tuple[int, int], ast.AST]] = None
+    best_stmt: Optional[Tuple[Tuple[int, int], ast.AST]] = None
+    for node in ast.walk(parsed_ast):
+        ln = getattr(node, "lineno", None)
+        end_ln = getattr(node, "end_lineno", ln)
+        if ln is None:
+            continue
+        if not (ln <= lineno <= (end_ln if end_ln is not None else ln)):
+            continue
+        span = int((end_ln if end_ln is not None else ln) - ln)
+        col = int(getattr(node, "col_offset", 0) or 0)
+        key = (span, -col)
+        if isinstance(node, _AST_EXPR_KINDS):
+            if best_expr is None or key < best_expr[0]:
+                best_expr = (key, node)
+        elif isinstance(node, _AST_STMT_KINDS):
+            if best_stmt is None or key < best_stmt[0]:
+                best_stmt = (key, node)
+    if best_expr is not None:
+        return best_expr[1]
+    if best_stmt is not None:
+        return best_stmt[1]
+    return None
+
+
+def _check_call_signature_valid(
+    node: Optional[ast.AST],
+    exec_globals: Optional[Dict[str, Any]],
+) -> Optional[bool]:
+    if not isinstance(node, ast.Call):
+        return None
+    if any(isinstance(a, ast.Starred) for a in node.args) or any(kw.arg is None for kw in node.keywords):
+        return None
+    callee: Any = None
+    found = False
+    if isinstance(node.func, ast.Name):
+        fn_name = node.func.id
+        if isinstance(exec_globals, dict) and fn_name in exec_globals:
+            callee = exec_globals[fn_name]
+            found = True
+        elif fn_name in builtins.__dict__:
+            callee = builtins.__dict__[fn_name]
+            found = True
+    if not found:
+        return None
+    if not callable(callee):
+        return False
+    try:
+        sig = _inspect.signature(callee)
+        sig.bind(*([None] * len(node.args)), **{kw.arg: None for kw in node.keywords if kw.arg})
+        return True
+    except TypeError:
+        return False
+    except (ValueError, Exception):
+        return None
+
+
+def _build_exception_meta(
+    exc: BaseException,
+    parsed_ast: Optional[ast.AST] = None,
+    *,
+    is_security_policy: bool = False,
+    exec_globals: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Extract structured, locale-independent exception metadata from Python exception & traceback."""
+    exc_type = type(exc)
+    mro = [c.__name__ for c in exc_type.__mro__ if isinstance(c, type)]
+    raw_errno = getattr(exc, "errno", None)
+    errno_val = int(raw_errno) if isinstance(raw_errno, int) else None
+
+    if isinstance(exc, SyntaxError):
+        return {
+            "type_name": exc_type.__name__,
+            "module": exc_type.__module__,
+            "mro": mro,
+            "origin_frame": "user_code",
+            "ast_node_kind": "Syntax",
+            "call_signature_valid": None,
+            "is_security_policy": bool(is_security_policy),
+            "errno": errno_val,
+        }
+
+    origin_frame = "harness"
+    user_lineno: Optional[int] = None
+    tb = exc.__traceback__
+    if tb is not None:
+        frames = traceback.extract_tb(tb)
+        sb_frames = [f for f in frames if f.filename == "<sandbox>"]
+        if sb_frames:
+            user_lineno = sb_frames[-1].lineno
+            if frames and frames[-1].filename == "<sandbox>":
+                origin_frame = "user_code"
+            else:
+                origin_frame = "external_lib"
+    failing_node = _find_failing_ast_node(parsed_ast, user_lineno)
+    ast_kind = type(failing_node).__name__ if failing_node is not None else None
+    call_sig_ok = (
+        _check_call_signature_valid(failing_node, exec_globals)
+        if isinstance(exc, TypeError) and isinstance(failing_node, ast.Call)
+        else None
+    )
+    return {
+        "type_name": exc_type.__name__,
+        "module": exc_type.__module__,
+        "mro": mro,
+        "origin_frame": origin_frame,
+        "ast_node_kind": ast_kind,
+        "call_signature_valid": call_sig_ok,
+        "is_security_policy": bool(is_security_policy),
+        "errno": errno_val,
+    }
+
+
 def _sandbox_worker_exec(
     code_str: str,
     context: Dict[str, Any],
@@ -1276,6 +1414,7 @@ def _sandbox_worker_exec(
                 "stderr": captured_stderr.getvalue(),
                 "error": f"SecurityViolation: {sec_err}",
                 "error_kind": "security",
+                "exception_meta": _build_exception_meta(sec_err, locals().get("parsed_ast"), is_security_policy=True),
                 "results": {},
             })
         except MemoryError as mem_err:
@@ -1286,6 +1425,7 @@ def _sandbox_worker_exec(
                 "stderr": captured_stderr.getvalue(),
                 "error": f"MemoryError: Sandbox exceeded RLIMIT_AS ({max_memory_mb} MB): {mem_err}",
                 "error_kind": "memory",
+                "exception_meta": _build_exception_meta(mem_err, locals().get("parsed_ast")),
                 "results": {},
             })
         except Exception as exc:
@@ -1296,6 +1436,7 @@ def _sandbox_worker_exec(
                 "stderr": captured_stderr.getvalue(),
                 "error": f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}",
                 "error_kind": "runtime",
+                "exception_meta": _build_exception_meta(exc, locals().get("parsed_ast"), exec_globals=locals().get("exec_globals")),
                 "results": {},
             })
         finally:
@@ -1565,6 +1706,7 @@ class GEVRSandbox:
             "stderr": "",
             "error": "",
             "error_kind": None,
+            "exception_meta": {},
             "extrinsic": False,
             "results": {},
             "egress": {},
@@ -1590,12 +1732,23 @@ class GEVRSandbox:
         envelope["stderr"] = str(payload.get("stderr", "") or "")
         envelope["error"] = str(payload.get("error", "") or "")
         envelope["error_kind"] = payload.get("error_kind") or (None if envelope["success"] else "runtime")
+        envelope["exception_meta"] = dict(payload.get("exception_meta") or {})
         envelope["results"] = dict(payload.get("results", {}) or {})
         envelope["egress_bytes"] = dict(payload.get("egress_bytes") or {})
         envelope["isolation_tier"] = str(payload.get("isolation_tier") or "rlimit_process_isolated")
         envelope["kernel_enforcements"] = list(payload.get("kernel_enforcements") or [])
 
-        if envelope["error"]:
+        exc_meta = envelope["exception_meta"]
+        if exc_meta:
+            mro_names = set(exc_meta.get("mro") or ())
+            if exc_meta.get("type_name"):
+                mro_names.add(str(exc_meta["type_name"]))
+            errno_v = exc_meta.get("errno")
+            envelope["extrinsic"] = bool(
+                (mro_names & _EXTRINSIC_MRO_NAMES)
+                or (isinstance(errno_v, int) and errno_v in _EXTRINSIC_ERRNOS)
+            )
+        elif envelope["error"]:
             envelope["extrinsic"] = any(m in envelope["error"] for m in self._EXTRINSIC_ERROR_MARKERS)
 
         payload_egress = payload.get("egress") or {}

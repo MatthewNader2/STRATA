@@ -410,19 +410,49 @@ def test_b5_witness_prefers_numeric_producer_and_classifies_synthetic_dtype_erro
 
     drv = PythonLanguageDriver()
     inapp, reason = drv.classify_witness_failure(
-        {"error": "TypeError: the resolved dtypes are not compatible with add.reduce. Resolved (dtype('<U5'), dtype('<U5'), dtype('<U10'))"},
+        {
+            "error": "TypeError: the resolved dtypes are not compatible with add.reduce. Resolved (dtype('<U5'), dtype('<U5'), dtype('<U10'))",
+            "exception_meta": {
+                "type_name": "TypeError",
+                "mro": ["TypeError", "Exception", "BaseException"],
+                "origin_frame": "external_lib",
+                "ast_node_kind": "Call",
+                "is_security_policy": False,
+                "errno": None,
+            },
+        },
         is_synthetic_witness=True,
     )
     assert inapp and reason == "WITNESS_INAPPLICABLE"
 
     real_bug, _ = drv.classify_witness_failure(
-        {"error": "TypeError: foo() got an unexpected keyword argument 'bar'"},
+        {
+            "error": "TypeError: foo() got an unexpected keyword argument 'bar'",
+            "exception_meta": {
+                "type_name": "TypeError",
+                "mro": ["TypeError", "Exception", "BaseException"],
+                "origin_frame": "user_code",
+                "ast_node_kind": "Call",
+                "is_security_policy": False,
+                "errno": None,
+            },
+        },
         is_synthetic_witness=True,
     )
     assert not real_bug
 
     name_err, _ = drv.classify_witness_failure(
-        {"error": "NameError: name 'Image' is not defined"},
+        {
+            "error": "NameError: name 'Image' is not defined",
+            "exception_meta": {
+                "type_name": "NameError",
+                "mro": ["NameError", "Exception", "BaseException"],
+                "origin_frame": "user_code",
+                "ast_node_kind": "Name",
+                "is_security_policy": False,
+                "errno": None,
+            },
+        },
         is_synthetic_witness=True,
     )
     assert not name_err

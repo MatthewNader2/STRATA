@@ -118,7 +118,7 @@ def test_d2b_script_witness_synthesizes_and_repairs_name_error_via_j2_cegis() ->
     )
     assert wspec is not None
     setup, post = wspec
-    assert "x = 5" in setup
+    assert "x = 1" in setup
     assert "_strata_target = (result)" in post
     assert "locals(" not in post and "globals(" not in post
 

@@ -299,10 +299,10 @@ class StrataSettings(BaseSettings):
         description="Automatically transfer or self-calibrate dense H_0 thresholds on small (<5 non-core) universes.",
     )
     mdl_coercion_weight: float = Field(
-        default=0.25,
+        default=1.0,
         ge=0.0,
         le=5.0,
-        description="MDL prior weight per unit lossless coercion cost.",
+        description="Unit Shannon-MDL prior weight (nats) per unit lossless coercion cost.",
     )
     enable_prerequisite_planning: bool = Field(
         default=True,
@@ -413,9 +413,23 @@ class StrataSettings(BaseSettings):
         description="GGUF quantization selection policy when multiple variants exist: 'auto' (highest precision fitting GPU-resident VRAM), 'q4', 'q6', 'q8', or 'f16'.",
     )
     max_coercion_hops: int = Field(default=4, ge=0, le=8)
-    ambiguity_temperature: float = Field(default=0.10, gt=0.0)
-    ambiguity_entropy_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
-    ambiguity_margin_threshold: float = Field(default=0.15, ge=0.0, le=1.0)
+    ambiguity_temperature: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description="Optional override for softmax posterior temperature; None auto-derives from calibrated conformal scale.",
+    )
+    ambiguity_entropy_threshold: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional override for normalized entropy ambiguity cutoff; None uses top-2 Shannon information deficit <= conformal_alpha.",
+    )
+    ambiguity_margin_threshold: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional override for probability margin ambiguity cutoff; None uses top-2 Shannon information deficit <= conformal_alpha.",
+    )
     allow_model_estimated_scalars: bool = Field(
         default=False,
         description=(
@@ -438,10 +452,10 @@ class StrataSettings(BaseSettings):
         description="Softmax temperature scaling for BipartiteAStarGNN candidate logits.",
     )
     gnn_scorer_weight: float = Field(
-        default=0.35,
+        default=1.0,
         ge=0.0,
         le=5.0,
-        description="Prior blending weight for optional GNN choice probabilities in CategoricalPlanner.",
+        description="Unit Bayes/MDL log-likelihood ratio weight (nats) for optional GNN choice probabilities in CategoricalPlanner.",
     )
     enable_witness_cegis: bool = Field(
         default=True,

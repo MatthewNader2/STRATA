@@ -72,7 +72,7 @@ def _extract_prompt_small_ints(prompt: str) -> List[int]:
                 buf.clear()
                 try:
                     v = int(tok)
-                    if -16 <= v <= 16 and v not in seen:
+                    if v not in seen:
                         seen.add(v)
                         vals.append(v)
                 except ValueError:
@@ -81,12 +81,12 @@ def _extract_prompt_small_ints(prompt: str) -> List[int]:
         tok = "".join(buf)
         try:
             v = int(tok)
-            if -16 <= v <= 16 and v not in seen:
+            if v not in seen:
                 seen.add(v)
                 vals.append(v)
         except ValueError:
             pass
-    return vals[:4]
+    return vals
 
 
 def _enumerative_hole_candidates(
@@ -112,7 +112,7 @@ def _enumerative_hole_candidates(
         )
     ]
     small_ints = _extract_prompt_small_ints(prompt)
-    scalar_terms: List[str] = list(dict.fromkeys(int_vars + [str(n) for n in small_ints] + ["0", "1", "2"]))
+    scalar_terms: List[str] = list(dict.fromkeys(int_vars + [str(n) for n in small_ints] + ["0", "1"]))
     eff_backend = backend or get_active_language_backend()
     drv = _resolve_driver(eff_backend)
     raw_cands = drv.enumerate_hole_candidates(

@@ -536,5 +536,83 @@ class LanguageDriver:
         del prompt
         return None
 
+    def extract_referenced_identifiers(self, expr: str) -> Set[str]:
+        """Extract identifier names referenced outside string literals."""
+        s = str(expr or "")
+        if not s:
+            return set()
+        out: Set[str] = set()
+        i = 0
+        n = len(s)
+        in_q: Optional[str] = None
+        esc = False
+        while i < n:
+            ch = s[i]
+            if in_q is not None:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                i += 1
+                continue
+            if ch.isalpha() or ch == "_":
+                j = i + 1
+                while j < n and (s[j].isalnum() or s[j] == "_"):
+                    j += 1
+                if i == 0 or s[i - 1] != ".":
+                    tok = s[i:j]
+                    if tok.isidentifier():
+                        out.add(tok)
+                i = j
+                continue
+            i += 1
+        return out
+
+    def rename_identifiers(self, expr: str, mapping: Dict[str, str]) -> str:
+        """Rewrite free identifier tokens outside string literals and member accesses."""
+        s = str(expr or "")
+        if not s or not mapping:
+            return s
+        out: List[str] = []
+        i = 0
+        n = len(s)
+        in_q: Optional[str] = None
+        esc = False
+        while i < n:
+            ch = s[i]
+            if in_q is not None:
+                out.append(ch)
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_q:
+                    in_q = None
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_q = ch
+                out.append(ch)
+                i += 1
+                continue
+            if ch.isalpha() or ch == "_":
+                j = i + 1
+                while j < n and (s[j].isalnum() or s[j] == "_"):
+                    j += 1
+                tok = s[i:j]
+                is_attr = i > 0 and s[i - 1] == "."
+                out.append(tok if is_attr else mapping.get(tok, tok))
+                i = j
+                continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
+
 
 __all__ = ["ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]

@@ -48,6 +48,11 @@ def _register_callable_eviction(fn: Any) -> None:
 
 try:
     from .config import settings
+    from .conformal_calibrator import (
+        ConformalBandCalibration,
+        analytical_conformal_band,
+        fit_conformal_band,
+    )
     from .dynamic_budget import adaptive_retrieval_top_k
     from .embedding_cache import DenseVectorIndex
     from .intent_ir import IntentTerm, ProgramTerm
@@ -62,6 +67,11 @@ try:
     from .type_system import parse_carrier
 except (ImportError, ValueError):
     from config import settings
+    from conformal_calibrator import (
+        ConformalBandCalibration,
+        analytical_conformal_band,
+        fit_conformal_band,
+    )
     from dynamic_budget import adaptive_retrieval_top_k
     from embedding_cache import DenseVectorIndex
     from intent_ir import IntentTerm, ProgramTerm
@@ -477,10 +487,16 @@ class MorphismRetriever:
             min(1.0, float(settings.ood_rerank_threshold if ood_rerank_threshold is None else ood_rerank_threshold)),
         )
         self._conformal_threshold: Optional[float] = None
+        self._conformal_rerank_low: Optional[float] = None
         self._conformal_dense_threshold: Optional[float] = None
+        self._conformal_dense_low: Optional[float] = None
         self._conformal_dense_pool_floor: Optional[float] = None
         self._conformal_median: Optional[float] = None
         self._conformal_alpha: Optional[float] = None
+        self._conformal_rerank_band: Optional[ConformalBandCalibration] = None
+        self._conformal_dense_band: Optional[ConformalBandCalibration] = None
+        self._calibrated_rerank_temp: Optional[float] = None
+        self._calibrated_dense_temp: Optional[float] = None
         self._h0_ood_gate_disabled: bool = False
         self._calibrated_dense_rrf_weight: Optional[float] = None
         self._calibrated_cascade_band: Optional[Tuple[float, float]] = None
@@ -524,6 +540,7 @@ class MorphismRetriever:
                 for tok, df_val in self._df.items()
             }
             self._oov_idf: float = math.log(1.0 + (n_docs + 0.5) / 0.5) if n_docs > 0 else 1.0
+            self._mean_idf: float = (sum(self._idf.values()) / len(self._idf)) if self._idf else 0.0
 
     def _init_from_precomputed_bm25(self, precomputed: Optional[Dict[str, Any]]) -> bool:
         if not isinstance(precomputed, dict):
@@ -559,6 +576,7 @@ class MorphismRetriever:
         if self._avg_dl <= 0.0:
             self._avg_dl = 1.0
         self._oov_idf = float(precomputed.get("oov_idf") or 1.0)
+        self._mean_idf = (sum(self._idf.values()) / len(self._idf)) if self._idf else 0.0
         return True
 
     def with_extra_morphisms(
@@ -589,10 +607,16 @@ class MorphismRetriever:
         clone.ood_lex_override_coverage = self.ood_lex_override_coverage
         clone.ood_rerank_threshold = self.ood_rerank_threshold
         clone._conformal_threshold = self._conformal_threshold
+        clone._conformal_rerank_low = self._conformal_rerank_low
         clone._conformal_dense_threshold = self._conformal_dense_threshold
+        clone._conformal_dense_low = self._conformal_dense_low
         clone._conformal_dense_pool_floor = self._conformal_dense_pool_floor
         clone._conformal_median = self._conformal_median
         clone._conformal_alpha = self._conformal_alpha
+        clone._conformal_rerank_band = self._conformal_rerank_band
+        clone._conformal_dense_band = self._conformal_dense_band
+        clone._calibrated_rerank_temp = self._calibrated_rerank_temp
+        clone._calibrated_dense_temp = self._calibrated_dense_temp
         clone._h0_ood_gate_disabled = bool(getattr(self, "_h0_ood_gate_disabled", False))
         clone._calibrated_dense_rrf_weight = self._calibrated_dense_rrf_weight
         clone._calibrated_cascade_band = self._calibrated_cascade_band
@@ -640,6 +664,7 @@ class MorphismRetriever:
             for tok, df_val in clone._df.items()
         }
         clone._oov_idf = math.log(1.0 + (n_docs + 0.5) / 0.5) if n_docs > 0 else 1.0
+        clone._mean_idf = (sum(clone._idf.values()) / len(clone._idf)) if clone._idf else 0.0
 
         base_idx = self._doc_index
         if base_idx is not None and self.embed_fn is not None:
@@ -675,7 +700,6 @@ class MorphismRetriever:
             return {}
         permitted_set = set(permitted_indices) if permitted_indices is not None else None
         n_docs = len(self._docs)
-        has_df = bool(self._df)
         k1 = self._bm25_k1
         b = self._bm25_b
         k1_plus_1 = k1 + 1.0
@@ -690,7 +714,7 @@ class MorphismRetriever:
             if not plist:
                 continue
             idf = self._idf.get(tok, self._oov_idf)
-            is_inf = 1 if (n_docs < 20 or (has_df and (self._df.get(tok, 0) / n_docs) <= 0.10) or (not has_df and idf >= 2.30)) else 0
+            is_inf = 1 if (n_docs <= 1 or idf >= self._mean_idf) else 0
             for d_idx, tf in plist:
                 if permitted_set is not None and d_idx not in permitted_set:
                     continue
@@ -726,7 +750,6 @@ class MorphismRetriever:
         tf_map = self._doc_tfs[doc_idx]
         dl = self._doc_lens[doc_idx]
         n_docs = len(self._docs)
-        has_df = bool(self._df)
         denom_norm = self._bm25_k1 * (1.0 - self._bm25_b + self._bm25_b * (dl / self._avg_dl))
         bm25 = 0.0
         matched_idf = 0.0
@@ -737,7 +760,7 @@ class MorphismRetriever:
                 continue
             idf = self._idf.get(tok, self._oov_idf)
             matched_idf += idf
-            if n_docs < 20 or (has_df and (self._df.get(tok, 0) / n_docs) <= 0.10) or (not has_df and idf >= 2.30):
+            if n_docs <= 1 or idf >= self._mean_idf:
                 informative_matched += 1
             bm25 += idf * (tf * (self._bm25_k1 + 1.0)) / (tf + denom_norm)
         cov = (matched_idf / total_q_idf) if total_q_idf > 1e-12 else 0.0
@@ -1131,7 +1154,7 @@ class MorphismRetriever:
                 d_sim = float(r["raw_dense"])
                 lex_cov = float(r["lex_cov"])
                 matched_cnt = int(r["matched_cnt"])
-                multi_tok_ok = matched_cnt >= 2 or (n_q_toks == 1 and lex_cov >= 0.99 and matched_cnt >= 1)
+                multi_tok_ok = matched_cnt >= 2 or (n_q_toks == 1 and matched_cnt >= 1)
                 passes_dense = d_sim >= eff_dense_floor
                 passes_lex_override = (
                     d_sim >= lex_dense_floor
@@ -1225,26 +1248,29 @@ class MorphismRetriever:
         passing_rows.sort(key=lambda r: (-int(r["type_feasible"]), -r["rrf"], -r["rank_dense"], r["mid"]))
         return passing_rows[:pool_k], None
 
+    def _effective_alpha(self) -> float:
+        return float(
+            self._conformal_alpha
+            if self._conformal_alpha is not None
+            else getattr(settings, "conformal_alpha", 0.05)
+        )
+
     def calibrate_conformal(self, in_dist_scores: Sequence[float], alpha: float = 0.05) -> float:
         """
-        Compute finite-sample split-conformal reranker cutoff from held-out in-distribution scores.
-        Nonconformity score s_i = 1 - clip(score_i, 0, 1); takes the ceil((n + 1)(1 - alpha)) / n
-        empirical quantile q_hat and sets tau_alpha = 1 - q_hat.
+        Compute finite-sample split-conformal reranker band from held-out in-distribution scores.
         """
-        vals = [max(0.0, min(1.0, float(sc))) for sc in in_dist_scores]
-        if not vals:
+        if not in_dist_scores:
             raise ValueError("in_dist_scores must be non-empty for conformal calibration.")
         if not (0.0 < float(alpha) < 1.0):
             raise ValueError(f"alpha must lie strictly in (0, 1), got {alpha!r}.")
-        n = len(vals)
-        nonconf = sorted(1.0 - v for v in vals)
-        rank_idx = min(n, math.ceil((n + 1) * (1.0 - float(alpha)))) - 1
-        q_hat = nonconf[max(0, rank_idx)]
-        tau = max(0.0, min(1.0, 1.0 - q_hat))
-        self._conformal_threshold = tau
+        band = fit_conformal_band(in_dist_scores, None, alpha=float(alpha), bounded_unit=True)
+        self._conformal_rerank_band = band
+        self._conformal_threshold = band.tau_accept
+        self._conformal_rerank_low = band.tau_low
+        self._conformal_median = band.tau_upper
+        self._calibrated_rerank_temp = band.temperature
         self._conformal_alpha = float(alpha)
-        self._conformal_median = sorted(vals)[len(vals) // 2]
-        return tau
+        return band.tau_accept
 
     def effective_rerank_threshold(self) -> float:
         """Return calibrated split-conformal reranker H_0 cutoff, or configured default."""
@@ -1253,27 +1279,53 @@ class MorphismRetriever:
         return float(self.ood_rerank_threshold)
 
     def effective_entailment_upper_threshold(self) -> float:
-        """Return upper entailment confidence threshold (calibrated median or midpoint above H_0)."""
+        """Return upper entailment confidence threshold (calibrated median or analytical conformal bound)."""
         if self._conformal_median is not None:
             return float(self._conformal_median)
-        tau_h0 = self.effective_rerank_threshold()
-        return round(0.5 * (tau_h0 + 1.0), 4)
+        return round(
+            analytical_conformal_band(self.effective_rerank_threshold(), self._effective_alpha()).tau_upper,
+            4,
+        )
 
     def effective_rerank_low_threshold(self) -> float:
         """Return lower conformal fast-reject floor below H_0 defining the [tau_low, tau_high) gray band."""
-        tau_h0 = self.effective_rerank_threshold()
-        tau_hi = self.effective_entailment_upper_threshold()
-        margin = max(0.04, min(0.10, 0.25 * max(0.0, tau_hi - tau_h0)))
-        return round(max(0.0, tau_h0 - margin), 4)
+        if self._conformal_rerank_low is not None:
+            return round(float(self._conformal_rerank_low), 4)
+        return round(
+            analytical_conformal_band(self.effective_rerank_threshold(), self._effective_alpha()).tau_low,
+            4,
+        )
 
     def effective_dense_gray_floor(self) -> float:
         """Return lower bi-encoder floor for admitting gray-band candidates to cross-encoder reranking."""
+        if self._conformal_dense_low is not None:
+            return round(float(self._conformal_dense_low), 4)
         eff_dense_floor = (
             float(self._conformal_dense_threshold)
             if self._conformal_dense_threshold is not None
             else float(self.ood_dense_threshold)
         )
-        return round(max(0.0, eff_dense_floor - 0.05), 4)
+        return round(
+            analytical_conformal_band(eff_dense_floor, self._effective_alpha()).tau_low,
+            4,
+        )
+
+    def effective_temperature(self, *, use_rerank: bool = True) -> float:
+        """Return empirically calibrated Gaussian-MAD temperature, or analytical conformal default."""
+        if use_rerank and self._calibrated_rerank_temp is not None:
+            return float(self._calibrated_rerank_temp)
+        if not use_rerank and self._calibrated_dense_temp is not None:
+            return float(self._calibrated_dense_temp)
+        anchor = (
+            self.effective_rerank_threshold()
+            if use_rerank
+            else (
+                float(self._conformal_dense_threshold)
+                if self._conformal_dense_threshold is not None
+                else float(self.ood_dense_threshold)
+            )
+        )
+        return analytical_conformal_band(anchor, self._effective_alpha()).temperature
 
     def _effective_rrf_dense_weight(self) -> float:
         mode = str(getattr(settings, "retrieval_rrf_dense_weight_mode", "auto") or "auto").strip().lower()
@@ -1289,12 +1341,20 @@ class MorphismRetriever:
         self._conformal_alpha = eff_alpha
         if "tau_dense" in cal:
             self._conformal_dense_threshold = cal["tau_dense"]
+        if "tau_dense_low" in cal:
+            self._conformal_dense_low = cal["tau_dense_low"]
         if "tau_dense_pool" in cal:
             self._conformal_dense_pool_floor = cal["tau_dense_pool"]
+        if "dense_temp" in cal:
+            self._calibrated_dense_temp = cal["dense_temp"]
         if "tau_rerank" in cal:
             self._conformal_threshold = cal["tau_rerank"]
+        if "tau_rerank_low" in cal:
+            self._conformal_rerank_low = cal["tau_rerank_low"]
         if "tau_median" in cal:
             self._conformal_median = cal["tau_median"]
+        if "rerank_temp" in cal:
+            self._calibrated_rerank_temp = cal["rerank_temp"]
         if "rrf_dense_weight" in cal:
             self._calibrated_dense_rrf_weight = cal["rrf_dense_weight"]
         if "cascade_band_low" in cal and "cascade_band_high" in cal:
@@ -1403,15 +1463,19 @@ class MorphismRetriever:
                         neg_dense.append(max(float(cos), iso_bound))
                 med_pos_d = sorted(pos_dense)[len(pos_dense) // 2]
                 med_neg_d = sorted(neg_dense)[len(neg_dense) // 2]
-                if med_pos_d - med_neg_d < 1e-3:
+                if med_pos_d <= med_neg_d or math.isclose(med_pos_d, med_neg_d, abs_tol=1e-9):
                     return {}
-                tau_dense = round(max(0.05, min(0.95, 0.5 * (min(pos_dense) + max(neg_dense)))), 4)
-                tau_dense_pool = round(max(0.05, min(tau_dense, min(pos_dense) * 0.85)), 4)
+                d_band = fit_conformal_band(pos_dense, neg_dense, alpha=eff_alpha, bounded_unit=True)
+                tau_dense = round(d_band.tau_accept, 4)
+                tau_dense_low = round(d_band.tau_low, 4)
                 small_out = {
                     "tau_dense": tau_dense,
-                    "tau_dense_pool": tau_dense_pool,
+                    "tau_dense_low": tau_dense_low,
+                    "tau_dense_pool": tau_dense_low,
+                    "dense_temp": round(d_band.temperature, 6),
                     "rrf_dense_weight": 1.0,
                 }
+                self._conformal_dense_band = d_band
                 self._apply_calibration_dict(small_out, eff_alpha)
                 return small_out
             except Exception as exc:
@@ -1466,18 +1530,6 @@ class MorphismRetriever:
         if len(queries) < 5:
             return {}
 
-        def _conformal_pos_floor(scores: Sequence[float]) -> float:
-            vals = sorted(1.0 - max(0.0, min(1.0, float(s))) for s in scores)
-            n = len(vals)
-            r_idx = min(n, math.ceil((n + 1) * (1.0 - eff_alpha))) - 1
-            return max(0.0, min(1.0, 1.0 - vals[max(0, r_idx)]))
-
-        def _conformal_neg_ceil(scores: Sequence[float]) -> float:
-            vals = sorted(max(0.0, min(1.0, float(s))) for s in scores)
-            n = len(vals)
-            r_idx = min(n, math.ceil((n + 1) * (1.0 - eff_alpha))) - 1
-            return max(0.0, min(1.0, vals[max(0, r_idx)]))
-
         out: Dict[str, float] = {}
         hneg_indices: List[int] = list(neg_indices)
         if self.embed_fn is not None:
@@ -1510,28 +1562,26 @@ class MorphismRetriever:
 
                         med_pos_d = sorted(pos_dense)[len(pos_dense) // 2]
                         med_neg_d = sorted(neg_dense)[len(neg_dense) // 2]
-                        if med_pos_d - med_neg_d >= 1e-3:
-                            d_pos_floor = _conformal_pos_floor(pos_dense)
-                            d_rneg_ceil = _conformal_neg_ceil(neg_dense)
-                            if has_rerank:
-                                tau_dense = 0.5 * (d_pos_floor + d_rneg_ceil) if d_pos_floor >= d_rneg_ceil else d_rneg_ceil
-                            else:
-                                d_hneg_med = sorted(hard_neg_dense)[len(hard_neg_dense) // 2]
-                                tau_dense = (
-                                    0.5 * (d_pos_floor + d_hneg_med)
-                                    if d_pos_floor >= d_hneg_med
-                                    else max(d_rneg_ceil, d_hneg_med)
-                                )
-                            tau_dense = round(max(0.05, min(0.95, tau_dense)), 4)
+                        if med_pos_d > med_neg_d and not math.isclose(med_pos_d, med_neg_d, abs_tol=1e-9):
+                            d_band = fit_conformal_band(
+                                pos_dense,
+                                neg_dense,
+                                alpha=eff_alpha,
+                                hard_neg_scores=None if has_rerank else hard_neg_dense,
+                                bounded_unit=True,
+                            )
+                            tau_dense = round(d_band.tau_accept, 4)
+                            tau_dense_low = round(d_band.tau_low, 4)
+                            dense_temp = round(d_band.temperature, 6)
+                            self._conformal_dense_band = d_band
                             self._conformal_dense_threshold = tau_dense
+                            self._conformal_dense_low = tau_dense_low
+                            self._conformal_dense_pool_floor = tau_dense_low
+                            self._calibrated_dense_temp = dense_temp
                             out["tau_dense"] = tau_dense
-                            pos_nonconf = sorted(1.0 - max(0.0, min(1.0, float(s))) for s in pos_dense)
-                            n_pd = len(pos_nonconf)
-                            rank_pool = min(n_pd, math.ceil((n_pd + 1) * (1.0 - (eff_alpha * 0.5)))) - 1
-                            pool_floor_raw = 1.0 - pos_nonconf[max(0, rank_pool)]
-                            tau_dense_pool = round(max(0.05, min(tau_dense, pool_floor_raw)), 4)
-                            self._conformal_dense_pool_floor = tau_dense_pool
-                            out["tau_dense_pool"] = tau_dense_pool
+                            out["tau_dense_low"] = tau_dense_low
+                            out["tau_dense_pool"] = tau_dense_low
+                            out["dense_temp"] = dense_temp
 
                             bm25_r1_hits = 0
                             for q_str, p_idx in zip(queries, pos_indices):
@@ -1571,27 +1621,33 @@ class MorphismRetriever:
                     if len(pos_rr) >= 5 and len(rneg_rr) >= 5 and len(hneg_rr) >= 5:
                         med_pos_r = sorted(pos_rr)[len(pos_rr) // 2]
                         med_rneg_r = sorted(rneg_rr)[len(rneg_rr) // 2]
-                        if med_pos_r - med_rneg_r >= 1e-3:
-                            r_pos_floor = _conformal_pos_floor(pos_rr)
-                            r_rneg_ceil = _conformal_neg_ceil(rneg_rr)
-                            tau_rr = (
-                                0.5 * (r_pos_floor + r_rneg_ceil)
-                                if r_pos_floor >= r_rneg_ceil
-                                else r_rneg_ceil
+                        if med_pos_r > med_rneg_r and not math.isclose(med_pos_r, med_rneg_r, abs_tol=1e-9):
+                            r_band = fit_conformal_band(
+                                pos_rr,
+                                rneg_rr,
+                                alpha=eff_alpha,
+                                bounded_unit=True,
                             )
-                            tau_rr = round(max(0.05, min(0.95, tau_rr)), 4)
-                            pos_sorted = sorted(max(0.0, min(1.0, float(v))) for v in pos_rr)
-                            tau_med = round(pos_sorted[len(pos_sorted) // 2], 4)
+                            tau_rr = round(r_band.tau_accept, 4)
+                            tau_rr_low = round(r_band.tau_low, 4)
+                            tau_med = round(r_band.tau_upper, 4)
+                            rerank_temp = round(r_band.temperature, 6)
+                            self._conformal_rerank_band = r_band
                             self._conformal_threshold = tau_rr
-                            self._conformal_median = max(tau_rr, tau_med)
+                            self._conformal_rerank_low = tau_rr_low
+                            self._conformal_median = tau_med
+                            self._calibrated_rerank_temp = rerank_temp
                             out["tau_rerank"] = tau_rr
-                            out["tau_median"] = self._conformal_median
+                            out["tau_rerank_low"] = tau_rr_low
+                            out["tau_median"] = tau_med
+                            out["rerank_temp"] = rerank_temp
 
-                            band_low = round(max(0.05, min(0.85, min(r_rneg_ceil, tau_rr))), 4)
-                            band_high = round(max(band_low + 0.05, min(0.95, max(r_pos_floor, med_pos_r))), 4)
-                            self._calibrated_cascade_band = (band_low, band_high)
-                            out["cascade_band_low"] = band_low
-                            out["cascade_band_high"] = band_high
+                            band_low = round(min(r_band.tau_low, r_band.tau_accept), 4)
+                            band_high = round(r_band.tau_upper, 4)
+                            if band_high > band_low:
+                                self._calibrated_cascade_band = (band_low, band_high)
+                                out["cascade_band_low"] = band_low
+                                out["cascade_band_high"] = band_high
 
                             secondary_batch_fn = getattr(self.rerank_batch_fn, "score_secondary_batch", None)
                             if callable(secondary_batch_fn):
@@ -1601,14 +1657,13 @@ class MorphismRetriever:
                                     sec_pos = [float(sc[0]) for sc in sec_scores if len(sc) >= 3]
                                     sec_rneg = [float(sc[1]) for sc in sec_scores if len(sc) >= 3]
                                     if len(sec_pos) >= 3 and len(sec_rneg) >= 3:
-                                        s_pos_f = _conformal_pos_floor(sec_pos)
-                                        s_neg_c = _conformal_neg_ceil(sec_rneg)
-                                        tau_sec = (
-                                            0.5 * (s_pos_f + s_neg_c)
-                                            if s_pos_f >= s_neg_c
-                                            else s_neg_c
+                                        s_band = fit_conformal_band(
+                                            sec_pos,
+                                            sec_rneg,
+                                            alpha=eff_alpha,
+                                            bounded_unit=True,
                                         )
-                                        tau_sec = round(max(0.05, min(0.95, tau_sec)), 4)
+                                        tau_sec = round(s_band.tau_accept, 4)
                                         out["tau_rerank_secondary"] = tau_sec
                                         for fn_align in (self.rerank_batch_fn, self.rerank_fn, self.rerank_entailment_fn):
                                             align_setter = getattr(fn_align, "set_secondary_alignment", None)
@@ -1719,6 +1774,8 @@ class MorphismRetriever:
                         [pair[1].score for pair in reranked_pairs],
                         eff_rerank_low if used_gray else eff_rerank_floor,
                         universe_size=len(self._morphisms),
+                        temperature=self.effective_temperature(use_rerank=True),
+                        alpha=self._effective_alpha(),
                     ),
                 )
             else:
@@ -1755,6 +1812,8 @@ class MorphismRetriever:
                 [item[1] for item in scored_rows],
                 eff_dense_floor,
                 universe_size=len(self._morphisms),
+                temperature=self.effective_temperature(use_rerank=False),
+                alpha=self._effective_alpha(),
             )
         else:
             eff_k = 8
@@ -2259,7 +2318,7 @@ class MorphismRetriever:
             d_sim = float(r["raw_dense"])
             lex_cov = float(r["lex_cov"])
             matched_cnt = int(r["matched_cnt"])
-            multi_tok_ok = matched_cnt >= 2 or (n_q_toks == 1 and lex_cov >= 0.99 and matched_cnt >= 1)
+            multi_tok_ok = matched_cnt >= 2 or (n_q_toks == 1 and matched_cnt >= 1)
             passes_dense = d_sim >= eff_dense_floor
             passes_lex_override = (
                 d_sim >= lex_dense_floor

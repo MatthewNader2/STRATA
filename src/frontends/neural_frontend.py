@@ -16,7 +16,6 @@ from functools import lru_cache
 import inspect
 import json
 import math
-import re
 import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -33,6 +32,7 @@ try:
         is_value_compatible_with_primitive_carrier,
         validate_enum_slot_value,
     )
+    from ..token_budget import allocate_context_budget, fit_text_to_token_budget, resolve_context_window
     from ..type_system import REFINEMENT_SAT, RefinementAlgebra, TemporalAlgebra, UnitAlgebra, format_carrier, parse_carrier
     from ..utils import extract_json_object
 except (ImportError, ValueError):
@@ -48,6 +48,7 @@ except (ImportError, ValueError):
         is_value_compatible_with_primitive_carrier,
         validate_enum_slot_value,
     )
+    from token_budget import allocate_context_budget, fit_text_to_token_budget, resolve_context_window
     from type_system import REFINEMENT_SAT, RefinementAlgebra, TemporalAlgebra, UnitAlgebra, format_carrier, parse_carrier
     from utils import extract_json_object
 
@@ -151,74 +152,79 @@ Output ONLY one valid JSON object with:
 - "deliverable": graph sink annotation naming the existing step output variable to return (or null); NEVER create an extra leaf step solely to return, print, or output an earlier step's result
 - "ambiguities": list of ambiguity reasons (or [])"""
 
-SLM_FEW_SHOT_MESSAGES: List[Dict[str, str]] = [
-    {
-        "role": "user",
-        "content": 'using acme_io, read "in.bin" with tag "A1" and dims (4, 8), scale values with factor 2.0, and save to "out.bin"',
-    },
-    {
-        "role": "assistant",
-        "content": json.dumps(
-            {
-                "assets": {"src": "in.bin", "dst": "out.bin"},
-                "required_modules": ["acme_io"],
-                "terms": [
-                    {
-                        "id": "n1",
-                        "intent": "load archive",
-                        "module_hint": "acme_io",
-                        "inputs": ["src"],
-                        "outputs": ["v1"],
-                        "params": {"tag": "A1", "dims": [4, 8]},
-                    },
-                    {
-                        "id": "n2",
-                        "intent": "scale values",
-                        "module_hint": "acme_io",
-                        "inputs": ["v1"],
-                        "outputs": ["v2"],
-                        "params": {"factor": 2.0},
-                    },
-                    {
-                        "id": "n3",
-                        "intent": "save output",
-                        "module_hint": "acme_io",
-                        "inputs": ["v2", "dst"],
-                        "outputs": ["v3"],
-                        "params": {},
-                    },
-                ],
-                "deliverable": "v3",
-                "ambiguities": [],
-            }
-        ),
-    },
-    {
-        "role": "user",
-        "content": 'invoke acme_op on item "tau" with gain 3.5',
-    },
-    {
-        "role": "assistant",
-        "content": json.dumps(
-            {
-                "assets": {},
-                "required_modules": [],
-                "terms": [
-                    {
-                        "id": "n1",
-                        "intent": "invoke acme_op",
-                        "module_hint": None,
-                        "inputs": [],
-                        "outputs": ["r1"],
-                        "params": {"item": "tau", "gain": 3.5},
-                    }
-                ],
-                "deliverable": "r1",
-                "ambiguities": [],
-            }
-        ),
-    },
-]
+def _build_minimal_schema_exemplars() -> List[Dict[str, str]]:
+    """Minimal neutral schema-format fallback exemplars when no live universe bank is supplied."""
+    return [
+        {
+            "role": "user",
+            "content": 'using acme_io, read "in.bin" with tag "A1" and dims (4, 8), scale values with factor 2.0, and save to "out.bin"',
+        },
+        {
+            "role": "assistant",
+            "content": json.dumps(
+                {
+                    "assets": {"src": "in.bin", "dst": "out.bin"},
+                    "required_modules": ["acme_io"],
+                    "terms": [
+                        {
+                            "id": "n1",
+                            "intent": "load archive",
+                            "module_hint": "acme_io",
+                            "inputs": ["src"],
+                            "outputs": ["v1"],
+                            "params": {"tag": "A1", "dims": [4, 8]},
+                        },
+                        {
+                            "id": "n2",
+                            "intent": "scale values",
+                            "module_hint": "acme_io",
+                            "inputs": ["v1"],
+                            "outputs": ["v2"],
+                            "params": {"factor": 2.0},
+                        },
+                        {
+                            "id": "n3",
+                            "intent": "save output",
+                            "module_hint": "acme_io",
+                            "inputs": ["v2", "dst"],
+                            "outputs": ["v3"],
+                            "params": {},
+                        },
+                    ],
+                    "deliverable": "v3",
+                    "ambiguities": [],
+                }
+            ),
+        },
+        {
+            "role": "user",
+            "content": 'invoke acme_op on item "tau" with gain 3.5',
+        },
+        {
+            "role": "assistant",
+            "content": json.dumps(
+                {
+                    "assets": {},
+                    "required_modules": [],
+                    "terms": [
+                        {
+                            "id": "n1",
+                            "intent": "invoke acme_op",
+                            "module_hint": None,
+                            "inputs": [],
+                            "outputs": ["r1"],
+                            "params": {"item": "tau", "gain": 3.5},
+                        }
+                    ],
+                    "deliverable": "r1",
+                    "ambiguities": [],
+                }
+            ),
+        },
+    ]
+
+
+SLM_FEW_SHOT_MESSAGES: List[Dict[str, str]] = _build_minimal_schema_exemplars()
 
 _SCHEMA_BINDER_SYSTEM_PROMPT = """\
 You extract concrete parameter values from the user request into typed operation slots.
@@ -1866,14 +1872,10 @@ def _namespace_segment_terms(
         new_inputs = [local_remap.get(str(inp), str(inp)) for inp in (t.inputs or ())]
         new_body = _namespace_segment_terms(t.body, prefix, local_remap) if t.body else []
         new_else = _namespace_segment_terms(t.else_body, prefix, local_remap) if t.else_body else []
-        new_cond = t.condition
-        if new_cond and local_remap:
-            for old_k, new_k in sorted(local_remap.items(), key=lambda kv: -len(kv[0])):
-                new_cond = re.sub(rf"\b{re.escape(old_k)}\b", new_k, new_cond)
-        new_expr = t.expr
-        if new_expr and local_remap:
-            for old_k, new_k in sorted(local_remap.items(), key=lambda kv: -len(kv[0])):
-                new_expr = re.sub(rf"\b{re.escape(old_k)}\b", new_k, new_expr)
+        from drivers import get_language_driver as _get_drv
+        _drv = _get_drv(None)
+        new_cond = _drv.rename_identifiers(t.condition, local_remap) if (t.condition and local_remap) else t.condition
+        new_expr = _drv.rename_identifiers(t.expr, local_remap) if (t.expr and local_remap) else t.expr
         out.append(
             t.model_copy(
                 update={
@@ -2667,6 +2669,12 @@ class SchemaGroundedBinder:
         eff_ua = unit_algebra if unit_algebra is not None else UnitAlgebra()
         eff_backend = get_active_language_backend()
         raw_prompt = program.raw_prompt
+        _bind_n_ctx = resolve_context_window(self.generate_fn)
+        _bind_budget = allocate_context_budget(
+            raw_prompt,
+            n_ctx=_bind_n_ctx,
+            n_items=max(1, sum(1 for t in program.flatten_terms() if t.kind == "call")),
+        )
         prompt_nums = _extract_prompt_numbers(raw_prompt)
         all_flat_terms = program.flatten_terms()
         grounded_asset_vals = {
@@ -2742,7 +2750,8 @@ class SchemaGroundedBinder:
                 mid_s = str(get_attr(morph, "morphism_id", None) or get_attr(cand, "morphism_id", None) or "").strip()
                 if mid_s and mid_s not in seen_op_ids:
                     seen_op_ids.add(mid_s)
-                    doc_s = " ".join(str(get_attr(morph, "docstring", None) or "").split())[:220]
+                    raw_doc_s = " ".join(str(get_attr(morph, "docstring", None) or "").split())
+                    doc_s = fit_text_to_token_budget(raw_doc_s, _bind_budget.per_item_tokens)
                     op_sums.append(f"{mid_s}: {doc_s}" if doc_s else mid_s)
                 raw_dom = get_attr(morph, "domain", {}) or {}
                 if not isinstance(raw_dom, dict):
@@ -3244,7 +3253,8 @@ class SchemaGroundedBinder:
                     unit_tag = f", unit={srec['unit']}" if srec["unit"] else ""
                     enum_tag = f", allowed={srec['enum_values']}" if srec["enum_values"] else ""
                     inv_tag = f", constraints={srec['invariants']}" if srec["invariants"] else ""
-                    desc_txt = " ".join(str(srec["description"] or "").split())[:240]
+                    raw_desc_txt = " ".join(str(srec["description"] or "").split())
+                    desc_txt = fit_text_to_token_budget(raw_desc_txt, _bind_budget.per_item_tokens)
                     desc_tag = f": {desc_txt}" if desc_txt else ""
                     prompt_sections.append(
                         f"  - {sk} ({srec['carrier']}, {req_tag}{unit_tag}{enum_tag}{inv_tag}){desc_tag}"
