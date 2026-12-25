@@ -924,6 +924,7 @@ class MorphismSpec(BaseModel):
     is_natural_transformation: bool = False
     prerequisite_safe: bool = False
     is_synthetic_fixture: bool = False
+    provenance: str = "compiled_manifest"
 
     @field_validator("code_template", mode="before")
     @classmethod

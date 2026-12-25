@@ -60,6 +60,9 @@ CLEAN_CORE_MODULES = {
     "src/contract_ir.py",
     "src/smt_refinement.py",
     "src/behavioral_oracle.py",
+    "src/micro_universe.py",
+    "src/effect_calculus.py",
+    "src/proof_obligations.py",
     "src/drivers/__init__.py",
     "src/drivers/base.py",
     "src/drivers/external_driver.py",
@@ -84,6 +87,9 @@ CORE_LANGUAGE_AGNOSTIC_MODULES = {
     "src/contract_ir.py",
     "src/smt_refinement.py",
     "src/behavioral_oracle.py",
+    "src/micro_universe.py",
+    "src/effect_calculus.py",
+    "src/proof_obligations.py",
     "src/drivers/base.py",
     "src/drivers/external_driver.py",
 }
@@ -629,6 +635,11 @@ def _check_track1_zero_hardcode_regressions() -> list[str]:
     if ts_path.is_file():
         if "_ENGLISH_MONTHS" in ts_path.read_text(encoding="utf-8"):
             violations.append("src/type_system.py: hardcoded _ENGLISH_MONTHS dictionary detected")
+
+    db_path = ROOT_DIR / "src" / "dynamic_budget.py"
+    if db_path.is_file():
+        if "_SEVERITY_MAP" in db_path.read_text(encoding="utf-8"):
+            violations.append("src/dynamic_budget.py: hardcoded _SEVERITY_MAP lookup table detected")
 
     return violations
 

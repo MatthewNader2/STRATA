@@ -1780,5 +1780,252 @@ class PythonLanguageDriver(LanguageDriver):
         ]
         return "\n".join(lines) + "\n"
 
+    def introspect_symbols(
+        self,
+        targets: Sequence[Any] = (),
+        *,
+        context_code: str = "",
+    ) -> List[Any]:
+        """Introspect live Python callables/modules and optional `context_code` function defs."""
+        try:
+            from ..micro_universe import IntrospectedSymbol
+            from .python.introspector import (
+                _carrier_from_annotation,
+                _extract_signature_params_fallback,
+                _first_docstring_sentence,
+            )
+        except (ImportError, ValueError):
+            from micro_universe import IntrospectedSymbol
+            from drivers.python.introspector import (
+                _carrier_from_annotation,
+                _extract_signature_params_fallback,
+                _first_docstring_sentence,
+            )
+
+        out: List[IntrospectedSymbol] = []
+        seen_qnames: Set[str] = set()
+
+        # 1. Source snippet top-level function definitions
+        src = str(context_code or "").strip()
+        if src:
+            try:
+                tree = ast.parse(src)
+            except SyntaxError:
+                tree = None
+            if tree is not None:
+                for node in tree.body:
+                    if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+                        continue
+                    fn_name = node.name
+                    if fn_name in seen_qnames:
+                        continue
+                    seen_qnames.add(fn_name)
+                    args_list = list(node.args.args)
+                    n_defs = len(node.args.defaults)
+                    def_offset = len(args_list) - n_defs
+                    params: List[Tuple[str, bool, Any, Optional[str]]] = []
+                    call_parts: List[str] = []
+                    for i, arg_n in enumerate(args_list):
+                        pname = arg_n.arg
+                        ann_hint: Optional[str] = None
+                        if arg_n.annotation is not None:
+                            try:
+                                ann_hint = _carrier_from_annotation(ast.unparse(arg_n.annotation))
+                            except Exception:
+                                ann_hint = None
+                        if i >= def_offset:
+                            def_node = node.args.defaults[i - def_offset]
+                            try:
+                                dval = ast.literal_eval(def_node)
+                            except Exception:
+                                dval = None
+                            params.append((pname, False, dval, ann_hint))
+                        else:
+                            params.append((pname, True, None, ann_hint))
+                        call_parts.append(f"{pname}={{{pname}}}")
+                    ret_hint: Optional[str] = None
+                    if node.returns is not None:
+                        try:
+                            ret_hint = _carrier_from_annotation(ast.unparse(node.returns))
+                        except Exception:
+                            ret_hint = None
+                    doc_s = ast.get_docstring(node) or f"Invoke {fn_name}."
+                    first_doc = doc_s.strip().splitlines()[0].strip() if doc_s.strip() else f"Invoke {fn_name}."
+                    tmpl = f"{{output_var}} = {fn_name}({', '.join(call_parts)})"
+                    out.append(
+                        IntrospectedSymbol(
+                            symbol_name=fn_name,
+                            module_name="__local__",
+                            qualified_name=fn_name,
+                            params=tuple(params),
+                            return_carrier_hint=ret_hint,
+                            docstring=first_doc,
+                            code_template=tmpl,
+                        )
+                    )
+
+        # 2. Live Python callables or modules
+        for tgt in targets or ():
+            if callable(tgt):
+                fn_name = str(getattr(tgt, "__name__", "") or "").strip()
+                if not fn_name or not fn_name.isidentifier() or fn_name.startswith("_"):
+                    continue
+                mod_name = str(getattr(tgt, "__module__", "") or "__local__").strip()
+                qname = fn_name if mod_name in ("__main__", "__local__", "") else f"{mod_name}.{fn_name}"
+                if qname in seen_qnames:
+                    continue
+                seen_qnames.add(qname)
+                params_raw, is_cb = _extract_signature_params_fallback(tgt)
+                if not is_cb:
+                    continue
+                doc_s = _first_docstring_sentence(tgt, f"Invoke {qname}.")
+                call_parts = [f"{pn}={{{pn}}}" for pn, _req, _dv, _ch in params_raw]
+                tmpl = f"{{output_var}} = {qname}({', '.join(call_parts)})"
+                out.append(
+                    IntrospectedSymbol(
+                        symbol_name=fn_name,
+                        module_name=mod_name if mod_name not in ("__main__", "") else "__local__",
+                        qualified_name=qname,
+                        params=tuple(params_raw),
+                        return_carrier_hint=None,
+                        docstring=doc_s,
+                        code_template=tmpl,
+                    )
+                )
+        return out
+
+    def run_contract_probe(
+        self,
+        symbol: Any,
+        proposed: Any,
+        *,
+        lattice: Any = None,
+        context_code: str = "",
+        sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+    ) -> Any:
+        """Execute a bounded confined contract probe verifying return carrier and purity."""
+        del proposed
+        try:
+            from ..micro_universe import ContractProbeResult, parse_probe_marker_text
+        except (ImportError, ValueError):
+            from micro_universe import ContractProbeResult, parse_probe_marker_text
+
+        fn_name = str(getattr(symbol, "symbol_name", "") or "").strip()
+        mod_name = str(getattr(symbol, "module_name", "") or "__local__").strip()
+        params = list(getattr(symbol, "params", None) or ())
+        if not fn_name or not fn_name.isidentifier():
+            return ContractProbeResult(verified=False, raised_error="invalid_symbol_name")
+
+        setup_parts: List[str] = []
+        call_target = fn_name
+        if context_code and str(context_code).strip():
+            setup_parts.append(str(context_code).strip())
+        elif mod_name and mod_name != "__local__":
+            setup_parts.append(f"import {mod_name}")
+            call_target = f"{mod_name}.{fn_name}"
+        else:
+            return ContractProbeResult(verified=False, raised_error="missing_context_code")
+
+        # Build two deterministic probe profiles: carrier-hinted & sequence-first
+        req_params = [(pn, ch) for pn, is_req, _dv, ch in params if is_req]
+        seq_profile: Dict[str, Any] = {}
+        scalar_profile: Dict[str, Any] = {}
+        for pn, ch in req_params:
+            ch_l = str(ch or "").strip().lower()
+            if ch_l in ("list", "sequence", "iterable", "tuple"):
+                val_a: Any = [3, 1, 2]
+                val_b: Any = [3, 1, 2]
+            elif ch_l == "dict":
+                val_a = {"a": 1}
+                val_b = {"a": 1}
+            elif ch_l == "str":
+                val_a = "a"
+                val_b = "a"
+            elif ch_l == "bool":
+                val_a = True
+                val_b = True
+            elif ch_l == "float":
+                val_a = 1.5
+                val_b = 1.5
+            elif ch_l == "int":
+                val_a = 2
+                val_b = 2
+            else:
+                val_a = [3, 1, 2]
+                val_b = 2
+            seq_profile[pn] = val_a
+            scalar_profile[pn] = val_b
+        profiles = [scalar_profile] if scalar_profile == seq_profile else [seq_profile, scalar_profile]
+
+        probe_lines = setup_parts + [
+            "import copy as _p_copy",
+            "import json as _p_json",
+            f"_p_profiles = {profiles!r}",
+            "def _p_eq(_a, _b):",
+            "    if type(_a) is not type(_b):",
+            "        return False",
+            "    if hasattr(_a, 'equals'):",
+            "        try:",
+            "            return bool(_a.equals(_b))",
+            "        except Exception:",
+            "            pass",
+            "    if hasattr(_a, 'tolist'):",
+            "        try:",
+            "            return _a.tolist() == _b.tolist()",
+            "        except Exception:",
+            "            pass",
+            "    return _a == _b",
+            "_p_ok = False",
+            "_p_ret_type = None",
+            "_p_mutated = []",
+            "_p_err = None",
+            "_p_n = 0",
+            "for _prof in _p_profiles:",
+            "    _p_n += 1",
+            "    _args = _p_copy.deepcopy(_prof)",
+            "    _snaps = _p_copy.deepcopy(_prof)",
+            "    try:",
+            f"        _ret = {call_target}(**_args)",
+            "        _p_ok = True",
+            "        _p_ret_type = type(_ret).__name__.lower()",
+            "        _p_mutated = sorted(_k for _k in _args if not _p_eq(_args[_k], _snaps[_k]))",
+            "        _p_err = None",
+            "        break",
+            "    except Exception as _exc:",
+            "        _p_err = f'{type(_exc).__name__}: {_exc}'",
+            "print('__STRATA_PROBE_JSON__:' + _p_json.dumps({",
+            "    'verified': _p_ok,",
+            "    'observed_return_carrier': _p_ret_type,",
+            "    'mutated_inputs': _p_mutated,",
+            "    'raised_error': _p_err,",
+            "    'probe_samples': _p_n,",
+            "}))",
+        ]
+        full_src = "\n".join(probe_lines) + "\n"
+        try:
+            res = self.execute_confined(
+                full_src,
+                sandbox_exec_fn=sandbox_exec_fn,
+                timeout=3.0,
+                input_assets=[],
+                egress_paths=[],
+                runtime_setups=[],
+            )
+        except Exception as exc:
+            return ContractProbeResult(verified=False, raised_error=str(exc))
+
+        if isinstance(res, dict):
+            blob = "\n".join(
+                str(res.get(k) or "") for k in ("stdout", "stderr", "error") if res.get(k)
+            )
+            parsed = parse_probe_marker_text(blob)
+            if parsed is not None:
+                return parsed
+            return ContractProbeResult(
+                verified=False,
+                raised_error=str(res.get("error") or "missing_probe_marker"),
+            )
+        return ContractProbeResult(verified=False, raised_error="invalid_probe_result")
+
 
 __all__ = ["PythonLanguageDriver"]

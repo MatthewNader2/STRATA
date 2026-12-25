@@ -5130,10 +5130,48 @@ class CategoricalPlanner:
         )
 
 
+def check_derivation_effects(
+    steps: Sequence[Any],
+    morphisms_by_id: Dict[str, Any],
+    *,
+    effect_policy: Optional[Any] = None,
+) -> Tuple[bool, Any, Tuple[str, ...]]:
+    """
+    Project every derivation step into a row-polymorphic `EffectRow` (binding domain
+    slot regions through `domain_wiring`), compose via row union, and validate against
+    `effect_policy` when supplied.
+    """
+    try:
+        from .effect_calculus import compose_effect_rows, project_morphism_effect_row
+    except (ImportError, ValueError):
+        from effect_calculus import compose_effect_rows, project_morphism_effect_row
+
+    rows: List[Any] = []
+    for st in steps or ():
+        mid = str(getattr(st, "morphism_id", "") or "")
+        morph = morphisms_by_id.get(mid)
+        if morph is not None:
+            wiring = getattr(st, "domain_wiring", None) or {}
+            rows.append(project_morphism_effect_row(morph, bound_regions=dict(wiring)))
+        for sub_attr in ("body_steps", "else_steps"):
+            sub_steps = getattr(st, sub_attr, None) or ()
+            if sub_steps:
+                _ok_sub, sub_row, _sub_r = check_derivation_effects(
+                    sub_steps, morphisms_by_id, effect_policy=None
+                )
+                rows.append(sub_row)
+    composed = compose_effect_rows(rows)
+    if effect_policy is None:
+        return True, composed, ()
+    ok, reasons = effect_policy.check(composed)
+    return bool(ok), composed, tuple(reasons)
+
+
 __all__ = [
     "DerivationStep",
     "CandidateDerivation",
     "ProtocolBridgeGap",
     "DerivationResult",
     "CategoricalPlanner",
+    "check_derivation_effects",
 ]

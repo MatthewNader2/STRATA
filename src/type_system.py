@@ -4070,6 +4070,15 @@ class AxisAlgebra:
         return tuple(sorted(names))
 
 
+def morphism_effect_row(morphism: Any, *, bound_regions: Optional[Dict[str, str]] = None) -> Any:
+    """Project a morphism specification into a canonical row-polymorphic `EffectRow`."""
+    try:
+        from .effect_calculus import project_morphism_effect_row
+    except (ImportError, ValueError):
+        from effect_calculus import project_morphism_effect_row
+    return project_morphism_effect_row(morphism, bound_regions=bound_regions)
+
+
 __all__ = [
     "REFINEMENT_SAT",
     "REFINEMENT_UNSAT",
@@ -4099,4 +4108,5 @@ __all__ = [
     "ShapeAlgebra",
     "EffectRowAlgebra",
     "AxisAlgebra",
+    "morphism_effect_row",
 ]

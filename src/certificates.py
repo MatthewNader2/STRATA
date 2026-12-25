@@ -18,6 +18,7 @@ try:
     from .assurance import AssuranceLattice, AssuranceVector
     from .coercion_graph import CoercionSubcategory
     from .drivers import get_language_driver
+    from .proof_obligations import ProofObligationGraph
     from .schema import get_attr
     from .type_system import CarrierLattice, UnitAlgebra
     from .universe_db import load_compiled_universe
@@ -25,11 +26,13 @@ except (ImportError, ValueError):
     from assurance import AssuranceLattice, AssuranceVector
     from coercion_graph import CoercionSubcategory
     from drivers import get_language_driver
+    from proof_obligations import ProofObligationGraph
     from schema import get_attr
     from type_system import CarrierLattice, UnitAlgebra
     from universe_db import load_compiled_universe
 
-CERTIFICATE_SCHEMA_VERSION = "strata_certificate_v1"
+CERTIFICATE_SCHEMA_VERSION = "strata_certificate_v2"
+SUPPORTED_CERTIFICATE_VERSIONS = ("strata_certificate_v1", "strata_certificate_v2")
 KNOWN_CERTIFICATE_TIERS = (
     "CERTIFIED_SMC",
     "COMPILER_VERIFIED",
@@ -167,8 +170,13 @@ def build_derivation_certificate(
     initial_env: Optional[Dict[str, Any]] = None,
     active_axes: Optional[Sequence[str]] = None,
     assurance_vector: Optional[Dict[str, Any]] = None,
+    proof_obligation_graph: Optional[Any] = None,
+    smt_witnesses: Optional[Sequence[Dict[str, Any]]] = None,
+    metamorphic_summary: Optional[Dict[str, Any]] = None,
+    effect_row: Optional[Any] = None,
+    session_probed_morphisms: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Build a replayable, hash-sealed `strata_certificate_v1` dictionary for a `PipelineRunResult`."""
+    """Build a replayable, hash-sealed `strata_certificate_v2` dictionary for a `PipelineRunResult`."""
     lang = str(language or "python").strip().lower()
     code = str(getattr(result, "code", "") or "")
     deriv = getattr(result, "derivation", None)
@@ -205,14 +213,39 @@ def build_derivation_certificate(
     )
     raw_av = assurance_vector if assurance_vector is not None else getattr(result, "assurance_vector", None)
     if isinstance(raw_av, dict):
-        eff_av = AssuranceVector.from_dict(raw_av).to_dict()
+        av_obj = AssuranceVector.from_dict(raw_av)
     else:
-        eff_av = AssuranceLattice.from_tier(
+        av_obj = AssuranceLattice.from_tier(
             tier,
             active_axes=eff_axes,
             max_order=max_order,
             sandbox_executed=bool(getattr(result, "sandbox_result", None)),
-        ).to_dict()
+        )
+    eff_av = av_obj.to_dict()
+
+    if isinstance(proof_obligation_graph, ProofObligationGraph):
+        pog_obj = proof_obligation_graph
+    elif isinstance(proof_obligation_graph, dict):
+        pog_obj = ProofObligationGraph.from_dict(proof_obligation_graph)
+    else:
+        pog_obj = ProofObligationGraph.from_assurance_vector(
+            av_obj,
+            refusal_kind=getattr(result, "refusal_kind", None),
+            diagnostic=str(getattr(result, "error", "") or ""),
+        )
+    pog_dict = pog_obj.to_dict()
+    pog_sha = pog_obj.digest()
+    if effect_row is not None and hasattr(effect_row, "to_dict"):
+        eff_row_dict: Optional[Dict[str, Any]] = effect_row.to_dict()
+    elif isinstance(effect_row, dict):
+        eff_row_dict = dict(effect_row)
+    else:
+        eff_row_dict = None
+    sess_probed = list(
+        session_probed_morphisms
+        if session_probed_morphisms is not None
+        else (getattr(result, "session_probed_morphisms", None) or ())
+    )
     payload: Dict[str, Any] = {
         "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "certificate_tier": tier,
@@ -229,6 +262,12 @@ def build_derivation_certificate(
         "max_order": max_order,
         "active_axes": eff_axes,
         "assurance_vector": eff_av,
+        "proof_obligation_graph": pog_dict,
+        "pog_sha256": pog_sha,
+        "smt_witnesses": list(smt_witnesses or ()),
+        "metamorphic_summary": dict(metamorphic_summary) if isinstance(metamorphic_summary, dict) else None,
+        "effect_row": eff_row_dict,
+        "session_probed_morphisms": sess_probed,
         "dynamic_budget": getattr(result, "dynamic_budget", None),
         "derivation_steps": ser_steps,
         "lowered_steps": lowered_out,
@@ -409,10 +448,11 @@ def verify_certificate(
         )
 
     tier = str(cert.get("certificate_tier") or "UNKNOWN").strip()
-    schema_ok = cert.get("schema_version") == CERTIFICATE_SCHEMA_VERSION
+    schema_ver = cert.get("schema_version")
+    schema_ok = schema_ver in SUPPORTED_CERTIFICATE_VERSIONS
     checks["schema_valid"] = schema_ok
     if not schema_ok:
-        errors.append(f"INVALID_SCHEMA_VERSION:{cert.get('schema_version')!r}")
+        errors.append(f"INVALID_SCHEMA_VERSION:{schema_ver!r}")
 
     unsigned = {k: v for k, v in cert.items() if k != "certificate_sha256"}
     expected_cert_hash = _sha256_hex(_canonical_json_bytes(unsigned))
@@ -583,6 +623,7 @@ def verify_certificate(
         errors.append(f"UNKNOWN_CERTIFICATE_TIER:{tier}")
 
     av_out: Optional[Dict[str, Any]] = None
+    av_obj: Optional[AssuranceVector] = None
     raw_cert_av = cert.get("assurance_vector")
     if isinstance(raw_cert_av, dict):
         av_obj = AssuranceVector.from_dict(raw_cert_av)
@@ -591,6 +632,30 @@ def verify_certificate(
         if not av_ok:
             errors.append("ASSURANCE_VECTOR_TIER_MISMATCH")
         av_out = av_obj.to_dict()
+
+    if schema_ver == "strata_certificate_v2":
+        raw_pog = cert.get("proof_obligation_graph")
+        if isinstance(raw_pog, dict):
+            pog_obj = ProofObligationGraph.from_dict(raw_pog)
+            acyc_ok, _ = pog_obj.validate_acyclic()
+            dig_ok = bool(cert.get("pog_sha256")) and cert.get("pog_sha256") == pog_obj.digest()
+            checks["pog_valid"] = bool(acyc_ok and dig_ok)
+            if not acyc_ok:
+                errors.append("INVALID_POG_CYCLE")
+            if not dig_ok:
+                errors.append("TAMPERED_POG_DIGEST")
+            if av_obj is not None:
+                if not av_obj.refused:
+                    cons_ok = not pog_obj.has_failures()
+                else:
+                    cons_ok = pog_obj.to_assurance_vector().canonical_tier() != "CERTIFIED_SMC"
+                checks["pog_consistent_with_assurance"] = cons_ok
+                if not cons_ok:
+                    errors.append("POG_ASSURANCE_MISMATCH")
+        else:
+            checks["pog_valid"] = False
+            errors.append("MISSING_POG")
+        checks["session_provenance_recorded"] = isinstance(cert.get("session_probed_morphisms"), list)
 
     if require_certified and not strict_certified:
         errors.append("NOT_STRICTLY_CERTIFIED")
@@ -612,6 +677,7 @@ __all__ = [
     "CERTIFICATE_SCHEMA_VERSION",
     "CertificateVerificationResult",
     "KNOWN_CERTIFICATE_TIERS",
+    "SUPPORTED_CERTIFICATE_VERSIONS",
     "build_derivation_certificate",
     "compute_universe_digest",
     "seal_certificate_hash",

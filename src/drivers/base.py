@@ -606,6 +606,33 @@ class LanguageDriver:
         except Exception:
             return None
 
+    def introspect_symbols(
+        self,
+        targets: Sequence[Any] = (),
+        *,
+        context_code: str = "",
+    ) -> List[Any]:
+        """Introspect live target-language callables or source snippets into `IntrospectedSymbol`s."""
+        del targets, context_code
+        return []
+
+    def run_contract_probe(
+        self,
+        symbol: Any,
+        proposed: Any,
+        *,
+        lattice: Any = None,
+        context_code: str = "",
+        sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+    ) -> Any:
+        """Run a bounded confined contract probe against an introspected symbol."""
+        del symbol, proposed, lattice, context_code, sandbox_exec_fn
+        try:
+            from ..micro_universe import ContractProbeResult
+        except (ImportError, ValueError):
+            from micro_universe import ContractProbeResult
+        return ContractProbeResult(verified=False, raised_error="probe_unsupported")
+
     def extract_referenced_identifiers(self, expr: str) -> Set[str]:
         """Extract identifier names referenced outside string literals."""
         s = str(expr or "")

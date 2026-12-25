@@ -122,6 +122,7 @@ _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "is_natural_transformation": False,
     "prerequisite_safe": False,
     "is_synthetic_fixture": False,
+    "provenance": "compiled_manifest",
 }
 
 

@@ -20,49 +20,12 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
     from .conformal_calibrator import analytical_conformal_band, empirical_mad_scale
+    from .proof_obligations import ProofObligationGraph
     from .token_budget import allocate_context_budget
 except (ImportError, ValueError):
     from conformal_calibrator import analytical_conformal_band, empirical_mad_scale
+    from proof_obligations import ProofObligationGraph
     from token_budget import allocate_context_budget
-
-
-_SEVERITY_MAP: Dict[str, int] = {
-    # Rank 5: syntactic / structural / security
-    "SYNTAX_ERROR": 5,
-    "STRUCTURAL_DAG_INVALID": 5,
-    "SLM_COMPILE_ERROR": 5,
-    "FORMAL_SYNTAX_ERROR": 5,
-    "INVALID_IR": 5,
-    "SECURITY_VIOLATION": 5,
-    # Rank 4: out-of-universe / missing operations or assets
-    "OUT_OF_UNIVERSE": 4,
-    "OUT_OF_UNIVERSE_SYMBOL": 4,
-    "NO_MATCHING_OPERATION": 4,
-    "UNAVAILABLE_DOMAIN": 4,
-    "MISSING_EXTERNAL_ASSET": 4,
-    # Rank 3: type / typestate / resource / refinement / effect / contract
-    "TYPE_MISMATCH": 3,
-    "TYPESTATE_MISMATCH": 3,
-    "UNCOMPOSABLE_TYPES": 3,
-    "REFINEMENT_VIOLATION": 3,
-    "UNIT_MISMATCH": 3,
-    "FORMAT_MISMATCH": 3,
-    "EFFECT_ROW_VIOLATION": 3,
-    "UNCLOSED_RESOURCE": 3,
-    "UNBALANCED_LOOP_RESOURCES": 3,
-    "UNBALANCED_BRANCH_RESOURCES": 3,
-    "UNCLOSED_LAMBDA_RESOURCE": 3,
-    "LINEAR_CLOSURE_CAPTURE_VIOLATION": 3,
-    "UNDER_SPECIFIED": 3,
-    "INPUT_VAR_CLOBBERED": 3,
-    "COMPILER_ERROR": 3,
-    # Rank 2: semantic entailment / ambiguity
-    "ENTAILMENT_MISMATCH": 2,
-    "AMBIGUOUS_DERIVATION": 2,
-    # Rank 1: behavioral / witness verification
-    "WITNESS_FAILED": 1,
-    "VERIFIER_FAILED": 1,
-}
 
 
 def _softmax_perplexity(
@@ -215,11 +178,8 @@ def compute_cegis_ceiling(
 
 
 def classify_error_severity(refusal_kind: Optional[str]) -> int:
-    """Map refusal kind to monotone severity rank (5 = syntactic/security, 1 = behavioral witness)."""
-    key = str(refusal_kind or "").strip().upper()
-    if not key:
-        return 3
-    return _SEVERITY_MAP.get(key, 3)
+    """Derive monotone priority rank from the ProofObligationGraph topological DAG height."""
+    return ProofObligationGraph.default_priority_for_refusal(refusal_kind)
 
 
 @dataclass(frozen=True)
@@ -261,11 +221,26 @@ class MonotoneProgressGuard:
         refusal_kind: Optional[str],
         error_count: int,
         diagnostics: Sequence[str] = (),
+        pog: Optional[Any] = None,
     ) -> Tuple[bool, str]:
-        fp = self.canonical_fingerprint(refusal_kind, diagnostics)
+        if pog is not None and hasattr(pog, "failed_cutset"):
+            cutset = pog.failed_cutset()
+            if cutset:
+                eff_rank = max(pog.priority_rank(ob.obligation_id) for ob in cutset)
+                eff_count = len(cutset)
+                cut_diags = [ob.diagnostic or ob.obligation_id for ob in cutset]
+                fp = self.canonical_fingerprint(refusal_kind or cutset[0].refusal_kind, cut_diags or diagnostics)
+            else:
+                eff_rank = classify_error_severity(refusal_kind)
+                eff_count = max(1, int(error_count))
+                fp = self.canonical_fingerprint(refusal_kind, diagnostics)
+        else:
+            eff_rank = classify_error_severity(refusal_kind)
+            eff_count = max(1, int(error_count))
+            fp = self.canonical_fingerprint(refusal_kind, diagnostics)
         energy = ErrorEnergy(
-            severity_rank=classify_error_severity(refusal_kind),
-            error_count=max(1, int(error_count)),
+            severity_rank=eff_rank,
+            error_count=eff_count,
             refusal_kind=str(refusal_kind or ""),
             fingerprint=fp,
         )

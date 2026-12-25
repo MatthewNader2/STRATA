@@ -191,6 +191,7 @@ class PipelineRunResult:
     certificate: Optional[Dict[str, Any]] = None
     dynamic_budget: Optional[Dict[str, Any]] = None
     assurance_vector: Optional[Dict[str, Any]] = None
+    session_probed_morphisms: Tuple[str, ...] = ()
 
 
 def _count_coercions(steps: Iterable[DerivationStep]) -> int:
@@ -1043,6 +1044,7 @@ class StrataPipeline:
         allow_model_estimated_scalars: Optional[bool] = None,
         enable_dynamic_contract_synthesis: Optional[bool] = None,
         enable_behavioral_oracle: Optional[bool] = None,
+        enable_micro_universe_injection: Optional[bool] = None,
         contract_generate_fn: Optional[Callable[..., str]] = None,
         oracle_generate_fn: Optional[Callable[..., str]] = None,
         precomputed_coercion_paths: Optional[Dict[Tuple[str, str, bool], List[Tuple[str, ...]]]] = None,
@@ -1080,6 +1082,7 @@ class StrataPipeline:
         self.allow_model_estimated_scalars = allow_model_estimated_scalars
         self._enable_dynamic_contract_synthesis = enable_dynamic_contract_synthesis
         self._enable_behavioral_oracle = enable_behavioral_oracle
+        self._enable_micro_universe_injection = enable_micro_universe_injection
         self.contract_generate_fn = contract_generate_fn
         self.oracle_generate_fn = oracle_generate_fn
         self._universe_sig_index: Optional[Any] = None
@@ -1728,6 +1731,49 @@ class StrataPipeline:
         except Exception:
             return None
         return self.language_driver.parse_metamorphic_probe_output(p_res)
+
+    def inject_micro_universe(
+        self,
+        *,
+        targets: Sequence[Any] = (),
+        context_code: str = "",
+        synthesis_mode: str = "open_assisted",
+        generate_fn: Optional[Callable[..., str]] = None,
+    ) -> Any:
+        """
+        Run Layer U live contract-probed micro-universe injection into an immutable
+        session overlay. Strict `closed_verified` mode returns an empty overlay
+        unless explicitly forced via `enable_micro_universe_injection=True`.
+        """
+        try:
+            from .micro_universe import SessionOverlayUniverse, probe_and_synthesize_micro_universe
+        except (ImportError, ValueError):
+            from micro_universe import SessionOverlayUniverse, probe_and_synthesize_micro_universe
+
+        mode_l = str(synthesis_mode or "open_assisted").strip().lower()
+        if self._enable_micro_universe_injection is False:
+            return SessionOverlayUniverse()
+        if mode_l == "closed_verified" and self._enable_micro_universe_injection is not True:
+            return SessionOverlayUniverse()
+        if self._enable_micro_universe_injection is None and not bool(
+            getattr(settings, "enable_micro_universe_injection", False)
+        ):
+            return SessionOverlayUniverse()
+
+        existing_ids = {
+            str(get_attr(m, "morphism_id", "") or "")
+            for m in self.morphisms
+            if str(get_attr(m, "morphism_id", "") or "")
+        }
+        return probe_and_synthesize_micro_universe(
+            driver=self.language_driver,
+            lattice=self.lattice,
+            targets=targets,
+            context_code=context_code,
+            generate_fn=generate_fn,
+            sandbox_exec_fn=self.sandbox_exec_fn,
+            existing_morphism_ids=existing_ids,
+        )
 
     @classmethod
     def from_modules(cls, modules: Iterable[Any], **kwargs: Any) -> "StrataPipeline":
