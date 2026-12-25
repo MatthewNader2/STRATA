@@ -26,6 +26,7 @@ try:
     from ..schema import TOP_CARRIERS, VOID_CARRIERS
     from ..type_system import parse_carrier
     from .base import ElaborationOutcome, LanguageDriver
+    from ..witness_synthesizer import synthesize_value_from_refinement
 except (ImportError, ValueError):
     from drivers.python.bidirectional_elaborator import (
         BidirectionalElaborator,
@@ -37,6 +38,34 @@ except (ImportError, ValueError):
     from schema import TOP_CARRIERS, VOID_CARRIERS
     from type_system import parse_carrier
     from drivers.base import ElaborationOutcome, LanguageDriver
+    from witness_synthesizer import synthesize_value_from_refinement
+
+
+_PYTHON_STRUCTURAL_EQ_HELPER: Tuple[str, ...] = (
+    "def _strata_eq(_a, _b, _tol=1e-5):",
+    "    if _a is _b:",
+    "        return True",
+    "    if isinstance(_a, (int, float)) and not isinstance(_a, bool) and isinstance(_b, (int, float)) and not isinstance(_b, bool):",
+    "        import math as _eq_math",
+    "        if _eq_math.isfinite(float(_a)) and _eq_math.isfinite(float(_b)):",
+    "            return _eq_math.isclose(float(_a), float(_b), rel_tol=_tol, abs_tol=_tol)",
+    "        return False",
+    "    if isinstance(_a, (list, tuple)) and isinstance(_b, (list, tuple)) and type(_a) is type(_b):",
+    "        return len(_a) == len(_b) and all(_strata_eq(_x, _y, _tol) for _x, _y in zip(_a, _b))",
+    "    if type(_a) is not type(_b):",
+    "        return False",
+    "    if hasattr(_a, 'equals'):",
+    "        try:",
+    "            return bool(_a.equals(_b))",
+    "        except Exception:",
+    "            pass",
+    "    if hasattr(_a, 'tolist'):",
+    "        try:",
+    "            return _a.tolist() == _b.tolist()",
+    "        except Exception:",
+    "            pass",
+    "    return bool(_a == _b)",
+)
 
 
 _ALLOWED_EXPR_NODES = (
@@ -1418,8 +1447,8 @@ class PythonLanguageDriver(LanguageDriver):
         if target_var and str(target_var).strip().isidentifier():
             allowed_names.add(str(target_var).strip())
 
-        safe_funcs = {"len", "sum", "min", "max", "abs", "all", "any", "sorted", "round", "isinstance"}
-        safe_types = {"int", "float", "bool", "str", "list", "tuple", "dict", "set", "bytes"}
+        safe_funcs: Set[str] = set(getattr(self.backend, "pure_safe_builtins", None) or ()) | {"isinstance"}
+        safe_types: Set[str] = set(getattr(self.backend, "core_carrier_names", None) or ())
         safe_nodes = (
             ast.Expression, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
             ast.Is, ast.IsNot, ast.In, ast.NotIn,
@@ -1443,30 +1472,13 @@ class PythonLanguageDriver(LanguageDriver):
         unmod = list(contract.unmodified_vars()) if hasattr(contract, "unmodified_vars") else []
         unmod = [v for v in unmod if v in allowed_names and v not in ("result", eff_res_var)]
         if unmod:
-            pre_lines.extend([
-                "import copy as _strata_copy",
-                "def _strata_frame_eq(_a, _b):",
-                "    if _a is _b:",
-                "        return True",
-                "    if type(_a) is not type(_b):",
-                "        return False",
-                "    if hasattr(_a, 'equals'):",
-                "        try:",
-                "            return bool(_a.equals(_b))",
-                "        except Exception:",
-                "            pass",
-                "    if hasattr(_a, 'tolist'):",
-                "        try:",
-                "            return _a.tolist() == _b.tolist()",
-                "        except Exception:",
-                "            pass",
-                "    return _a == _b",
-            ])
+            pre_lines.append("import copy as _strata_copy")
+            pre_lines.extend(_PYTHON_STRUCTURAL_EQ_HELPER)
             for vn in unmod:
                 snap = f"_strata_snap_{vn}"
                 pre_lines.append(f"{snap} = _strata_copy.deepcopy({vn})")
                 post_lines.append(
-                    f"assert _strata_frame_eq({vn}, {snap}), 'Contract frame violation: input {vn} was mutated in place'"
+                    f"assert _strata_eq({vn}, {snap}), 'Contract frame violation: input {vn} was mutated in place'"
                 )
 
         # Postcondition assertions.
@@ -1600,6 +1612,20 @@ class PythonLanguageDriver(LanguageDriver):
         rel_payload = [r.to_dict() if hasattr(r, "to_dict") else dict(r) for r in rels]
         bnd_payload = [b.to_dict() if hasattr(b, "to_dict") else dict(b) for b in bnds]
 
+        try:
+            from ..type_system import RefinementAlgebra
+        except (ImportError, ValueError):
+            from type_system import RefinementAlgebra
+        _seq_synth = synthesize_value_from_refinement(
+            "list[float]",
+            RefinementAlgebra(len_min=3),
+        )
+        if isinstance(_seq_synth, (list, tuple)) and len(_seq_synth) >= 3:
+            default_seq_seed = [float(v) + float(idx) for idx, v in enumerate(_seq_synth)]
+        else:
+            default_seq_seed = [float(idx + 1) for idx in range(3)]
+        _sc_synth = synthesize_value_from_refinement("float", RefinementAlgebra(lo=2.0))
+        default_scalar_seed = float(_sc_synth) if isinstance(_sc_synth, (int, float)) else 2.0
         lines = [
             "import copy as _m_copy",
             "import json as _m_json",
@@ -1608,18 +1634,12 @@ class PythonLanguageDriver(LanguageDriver):
             f"_m_seeds = {seeds!r}",
             f"_m_rels = {rel_payload!r}",
             f"_m_bnds = {bnd_payload!r}",
+            f"_m_seq_seed = {default_seq_seed!r}",
+            f"_m_scalar_seed = {default_scalar_seed!r}",
             "def _m_is_num(_v):",
             "    return isinstance(_v, (int, float)) and not isinstance(_v, bool) and _m_math.isfinite(float(_v))",
-            "def _m_eq(_a, _b, _tol=1e-5):",
-            "    if _m_is_num(_a) and _m_is_num(_b):",
-            "        return _m_math.isclose(float(_a), float(_b), rel_tol=_tol, abs_tol=_tol)",
-            "    if isinstance(_a, (list, tuple)) and isinstance(_b, (list, tuple)):",
-            "        return len(_a) == len(_b) and all(_m_eq(_x, _y, _tol) for _x, _y in zip(_a, _b))",
-            "    if hasattr(_a, 'tolist') and hasattr(_b, 'tolist'):",
-            "        return _m_eq(_a.tolist(), _b.tolist(), _tol)",
-            "    if type(_a) is type(_b):",
-            "        return bool(_a == _b)",
-            "    return False",
+            *_PYTHON_STRUCTURAL_EQ_HELPER,
+            "_m_eq = _strata_eq",
             "def _m_scale(_v, _k):",
             "    if _m_is_num(_v):",
             "        return float(_v) * float(_k)",
@@ -1658,9 +1678,9 @@ class PythonLanguageDriver(LanguageDriver):
             "        if _p in _m_seeds:",
             "            _base[_p] = _m_copy.deepcopy(_m_seeds[_p])",
             "        elif _rel_kind == 'permutation_invariance':",
-            "            _base[_p] = [3.0, 1.0, 2.0]",
+            "            _base[_p] = list(_m_seq_seed)",
             "        else:",
-            "            _base[_p] = 2.0",
+            "            _base[_p] = _m_scalar_seed",
             "    return _base",
             "def _m_call(_env):",
             f"    return {fn}(**{{_k: _m_copy.deepcopy(_v) for _k, _v in _env.items() if _k in _m_params}})",
@@ -1688,7 +1708,7 @@ class PythonLanguageDriver(LanguageDriver):
             "            if _x2 is None and isinstance(_x1, (int, float)):",
             "                continue",
             "            if _x2 is None:",
-            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _e1[_pname] = list(_m_seq_seed)",
             "                _x1 = _e1[_pname]",
             "                _x2 = _m_scale(_x1, _sf)",
             "            _y1 = _m_call(_e1)",
@@ -1704,7 +1724,7 @@ class PythonLanguageDriver(LanguageDriver):
             "        elif _kind == 'permutation_invariance':",
             "            _x2 = _m_perm(_x1)",
             "            if _x2 is None:",
-            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _e1[_pname] = list(_m_seq_seed)",
             "                _x1 = _e1[_pname]",
             "                _x2 = _m_perm(_x1)",
             "            _y1 = _m_call(_e1)",
@@ -1717,7 +1737,7 @@ class PythonLanguageDriver(LanguageDriver):
             "        elif _kind == 'shift_invariance':",
             "            _x2 = _m_shift(_x1, _sd)",
             "            if _x2 is None:",
-            "                _e1[_pname] = [3.0, 1.0, 2.0]",
+            "                _e1[_pname] = list(_m_seq_seed)",
             "                _x1 = _e1[_pname]",
             "                _x2 = _m_shift(_x1, _sd)",
             "            _y1 = _m_call(_e1)",
@@ -1926,55 +1946,30 @@ class PythonLanguageDriver(LanguageDriver):
         else:
             return ContractProbeResult(verified=False, raised_error="missing_context_code")
 
-        # Build two deterministic probe profiles: carrier-hinted & sequence-first
+        # Build deterministic probe profiles via single-source refinement synthesizer
         req_params = [(pn, ch) for pn, is_req, _dv, ch in params if is_req]
         seq_profile: Dict[str, Any] = {}
         scalar_profile: Dict[str, Any] = {}
         for pn, ch in req_params:
-            ch_l = str(ch or "").strip().lower()
-            if ch_l in ("list", "sequence", "iterable", "tuple"):
-                val_a: Any = [3, 1, 2]
-                val_b: Any = [3, 1, 2]
-            elif ch_l == "dict":
-                val_a = {"a": 1}
-                val_b = {"a": 1}
-            elif ch_l == "str":
-                val_a = "a"
-                val_b = "a"
-            elif ch_l == "bool":
-                val_a = True
-                val_b = True
-            elif ch_l == "float":
-                val_a = 1.5
-                val_b = 1.5
-            elif ch_l == "int":
-                val_a = 2
-                val_b = 2
+            ch_s = str(ch or "").strip()
+            ch_l = ch_s.lower()
+            if ch_l and ch_l not in TOP_CARRIERS:
+                synth_v = synthesize_value_from_refinement(ch_s, None, lattice=lattice)
+                if synth_v is None:
+                    synth_v = synthesize_value_from_refinement("int", None, lattice=lattice)
+                seq_profile[pn] = synth_v
+                scalar_profile[pn] = synth_v
             else:
-                val_a = [3, 1, 2]
-                val_b = 2
-            seq_profile[pn] = val_a
-            scalar_profile[pn] = val_b
+                seq_profile[pn] = synthesize_value_from_refinement("list", None, lattice=lattice)
+                scalar_profile[pn] = synthesize_value_from_refinement("int", None, lattice=lattice)
         profiles = [scalar_profile] if scalar_profile == seq_profile else [seq_profile, scalar_profile]
 
         probe_lines = setup_parts + [
             "import copy as _p_copy",
             "import json as _p_json",
             f"_p_profiles = {profiles!r}",
-            "def _p_eq(_a, _b):",
-            "    if type(_a) is not type(_b):",
-            "        return False",
-            "    if hasattr(_a, 'equals'):",
-            "        try:",
-            "            return bool(_a.equals(_b))",
-            "        except Exception:",
-            "            pass",
-            "    if hasattr(_a, 'tolist'):",
-            "        try:",
-            "            return _a.tolist() == _b.tolist()",
-            "        except Exception:",
-            "            pass",
-            "    return _a == _b",
+            *_PYTHON_STRUCTURAL_EQ_HELPER,
+            "_p_eq = _strata_eq",
             "_p_ok = False",
             "_p_ret_type = None",
             "_p_mutated = []",

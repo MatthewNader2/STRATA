@@ -16,10 +16,12 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 try:
     from .schema import TOP_CARRIERS, derive_value_class, get_attr
-    from .type_system import parse_carrier
+    from .type_system import RefinementAlgebra, parse_carrier
+    from .witness_synthesizer import synthesize_value_from_refinement
 except (ImportError, ValueError):
     from schema import TOP_CARRIERS, derive_value_class, get_attr
-    from type_system import parse_carrier
+    from type_system import RefinementAlgebra, parse_carrier
+    from witness_synthesizer import synthesize_value_from_refinement
 
 _WORD_RE = re.compile(r"[a-z0-9_]+")
 
@@ -45,26 +47,29 @@ def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return dot / (math.sqrt(na) * math.sqrt(nb))
 
 
-def _sample_value_for_slot(slot: Any) -> Any:
-    """Derive a neutral schematic placeholder literal purely from slot metadata."""
+def _sample_value_for_slot(slot: Any, *, lattice: Any = None) -> Any:
+    """Derive a neutral schematic placeholder literal purely from slot metadata and lattice."""
     default_v = get_attr(slot, "default_value", None)
     if default_v is not None and not isinstance(default_v, (dict, set)):
         return default_v
     invs = get_attr(slot, "invariants", None) or ()
+    ref_strs: List[str] = []
     for inv in invs:
         if isinstance(inv, dict) and inv.get("kind") == "enum" and inv.get("values"):
             return inv["values"][0]
-        if isinstance(inv, str) and inv.lower().startswith("enum:"):
-            vals = [v.strip() for v in inv.split(":", 1)[1].split(",") if v.strip()]
-            if vals:
-                return vals[0]
-    carrier_h = parse_carrier(str(get_attr(slot, "carrier", "") or "")).head.lower()
-    if carrier_h in ("bool", "boolean"):
-        return True
-    if carrier_h in ("int", "integer", "i32", "i64", "u32", "u64", "usize"):
-        return 4
-    if carrier_h in ("float", "double", "number", "f32", "f64"):
-        return 1.5
+        if isinstance(inv, str):
+            if inv.lower().startswith("enum:"):
+                vals = [v.strip() for v in inv.split(":", 1)[1].split(",") if v.strip()]
+                if vals:
+                    return vals[0]
+            else:
+                ref_strs.append(inv)
+    raw_carrier = str(get_attr(slot, "carrier", "") or "").strip()
+    if raw_carrier:
+        ref = RefinementAlgebra.from_invariants(ref_strs) if ref_strs else None
+        synth = synthesize_value_from_refinement(raw_carrier, ref, lattice=lattice)
+        if synth is not None:
+            return synth
     return "sample_val"
 
 

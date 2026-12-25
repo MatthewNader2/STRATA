@@ -1458,15 +1458,6 @@ class GEVRSandbox:
     network/filesystem confinement, timeout enforcement, and declarative runtime setups.
     """
 
-    _EXTRINSIC_ERROR_MARKERS: Tuple[str, ...] = (
-        "ModuleNotFoundError",
-        "ImportError",
-        "FileNotFoundError",
-        "FileExistsError",
-        "PermissionError",
-        "No such file or directory",
-    )
-
     def __init__(
         self,
         default_timeout: float = 30.0,
@@ -1749,7 +1740,8 @@ class GEVRSandbox:
                 or (isinstance(errno_v, int) and errno_v in _EXTRINSIC_ERRNOS)
             )
         elif envelope["error"]:
-            envelope["extrinsic"] = any(m in envelope["error"] for m in self._EXTRINSIC_ERROR_MARKERS)
+            exc_head = str(envelope["error"]).strip().splitlines()[0].split(":", 1)[0].strip()
+            envelope["extrinsic"] = exc_head in _EXTRINSIC_MRO_NAMES
 
         payload_egress = payload.get("egress") or {}
         if egress_paths:

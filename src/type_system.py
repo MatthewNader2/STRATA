@@ -2435,11 +2435,19 @@ class UnitAlgebra:
 class TemporalAlgebra:
     """Domain-agnostic, locale-independent calendar date normalization and grounding verifier."""
 
-    _CJK_DATE_RE = re.compile(r"(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?")
+    _UNICODE_SCRIPT_DATE_RE = re.compile(
+        r"(\d{4})\s*([^\d\s:/.\-,]+)\s*(\d{1,2})\s*([^\d\s:/.\-,]+)\s*(\d{1,2})(?:\s*([^\d\s:/.\-,]+))?"
+    )
     _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?\b")
     _NUM_DATE_RE = re.compile(r"^(\d{1,4})([-/.])(\d{1,2})\2(\d{1,4})$")
     _ORDINAL_SYMBOLS: Set[str] = {"º", "ª"}
     _MONTH_TABLE_CACHE: Optional[Dict[str, int]] = None
+
+    @staticmethod
+    def _is_unicode_letter_sep(sep: Optional[str]) -> bool:
+        if not sep:
+            return True
+        return all(unicodedata.category(ch).startswith("L") for ch in sep)
 
     @classmethod
     def _month_lookup(cls) -> Dict[str, int]:
@@ -2527,10 +2535,17 @@ class TemporalAlgebra:
         if not raw or len(raw) > 48:
             return None
 
-        # 1. CJK numeric calendar date (e.g. 2025年3月15日, 2025년 3월 15일)
-        m_cjk = cls._CJK_DATE_RE.fullmatch(raw)
-        if m_cjk is not None:
-            return cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
+        # 1. Script-agnostic Unicode letter-separated calendar date (e.g. YYYY<L>MM<L>DD<L>)
+        m_ud = cls._UNICODE_SCRIPT_DATE_RE.fullmatch(raw)
+        if (
+            m_ud is not None
+            and cls._is_unicode_letter_sep(m_ud.group(2))
+            and cls._is_unicode_letter_sep(m_ud.group(4))
+            and cls._is_unicode_letter_sep(m_ud.group(6))
+        ):
+            parsed_ud = cls._safe_date_tuple(int(m_ud.group(1)), int(m_ud.group(3)), int(m_ud.group(5)))
+            if parsed_ud is not None:
+                return parsed_ud
 
         # 2. ISO-8601 full date or timestamp
         iso_cand = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
@@ -2585,10 +2600,15 @@ class TemporalAlgebra:
             parsed = cls.parse_calendar_date(m_iso.group(0))
             if parsed is not None:
                 dates.add(parsed)
-        for m_cjk in cls._CJK_DATE_RE.finditer(raw):
-            parsed = cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
-            if parsed is not None:
-                dates.add(parsed)
+        for m_ud in cls._UNICODE_SCRIPT_DATE_RE.finditer(raw):
+            if (
+                cls._is_unicode_letter_sep(m_ud.group(2))
+                and cls._is_unicode_letter_sep(m_ud.group(4))
+                and cls._is_unicode_letter_sep(m_ud.group(6))
+            ):
+                parsed = cls._safe_date_tuple(int(m_ud.group(1)), int(m_ud.group(3)), int(m_ud.group(5)))
+                if parsed is not None:
+                    dates.add(parsed)
         for tok in raw.split():
             core = cls._strip_unicode_edge_punct(tok)
             parsed = cls.parse_calendar_date(core)

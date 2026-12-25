@@ -641,6 +641,34 @@ def _check_track1_zero_hardcode_regressions() -> list[str]:
         if "_SEVERITY_MAP" in db_path.read_text(encoding="utf-8"):
             violations.append("src/dynamic_budget.py: hardcoded _SEVERITY_MAP lookup table detected")
 
+    # Permanent guards for Hardcode-Zero Sweep (Categories A & B)
+    ec_path = ROOT_DIR / "src" / "effect_calculus.py"
+    if ec_path.is_file() and "_LEGACY_KIND_MAP" in ec_path.read_text(encoding="utf-8"):
+        violations.append("src/effect_calculus.py: hardcoded _LEGACY_KIND_MAP detected")
+
+    sb_path = ROOT_DIR / "src" / "drivers" / "python" / "gevr_sandbox.py"
+    if sb_path.is_file():
+        sb_txt = sb_path.read_text(encoding="utf-8")
+        if "_EXTRINSIC_ERROR_MARKERS" in sb_txt or "No such file or directory" in sb_txt:
+            violations.append("src/drivers/python/gevr_sandbox.py: hardcoded English extrinsic error phrase detected")
+
+    if ts_path.is_file() and "_CJK_DATE_RE" in ts_path.read_text(encoding="utf-8"):
+        violations.append("src/type_system.py: hardcoded _CJK_DATE_RE detected")
+
+    if nf_path.is_file() and "acme_io" in nf_path.read_text(encoding="utf-8"):
+        violations.append("src/frontends/neural_frontend.py: hardcoded acme_io exemplar string detected")
+
+    for ml_rel in ("src/reranker.py", "src/inference.py"):
+        ml_path = ROOT_DIR / ml_rel
+        if ml_path.is_file():
+            ml_low = ml_path.read_text(encoding="utf-8").lower()
+            if "out of memory" in ml_low or "exceed max_length" in ml_low:
+                violations.append(f"{ml_rel}: hardcoded English OOM/overflow phrase detected")
+
+    ext_path = ROOT_DIR / "src" / "drivers" / "external_driver.py"
+    if ext_path.is_file() and "aborting due to " in ext_path.read_text(encoding="utf-8").lower():
+        violations.append("src/drivers/external_driver.py: hardcoded 'aborting due to ' phrase detected")
+
     return violations
 
 

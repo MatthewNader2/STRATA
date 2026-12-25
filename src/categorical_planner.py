@@ -41,6 +41,7 @@ try:
     from .schema import (
         TOP_CARRIERS,
         VOID_CARRIERS,
+        EffectGrade,
         align_term_params_to_domain,
         coerce_literal_for_slot,
         derive_value_class,
@@ -48,6 +49,7 @@ try:
         is_egress_asset_slot,
         is_value_compatible_with_primitive_carrier,
         is_value_compatible_with_slot,
+        morphism_effect_grade,
         validate_enum_slot_value,
     )
     from .type_system import (
@@ -92,6 +94,7 @@ except (ImportError, ValueError):
     from schema import (
         TOP_CARRIERS,
         VOID_CARRIERS,
+        EffectGrade,
         align_term_params_to_domain,
         coerce_literal_for_slot,
         derive_value_class,
@@ -99,6 +102,7 @@ except (ImportError, ValueError):
         is_egress_asset_slot,
         is_value_compatible_with_primitive_carrier,
         is_value_compatible_with_slot,
+        morphism_effect_grade,
         validate_enum_slot_value,
     )
     from type_system import (
@@ -535,8 +539,7 @@ def _is_redundant_duplicate_step(
                 return False
     if get_attr(morphism, "ambient_effects", None):
         return False
-    mut_kind = str(get_attr(morphism, "mutation_type", None) or "pure").strip().lower()
-    if mut_kind in ("sink", "io", "in_place", "stateful", "ambient_state"):
+    if morphism_effect_grade(morphism) > EffectGrade.PURE:
         return False
 
     def _param_sig(pmap: Dict[str, Any]) -> Tuple[Tuple[str, str], ...]:
@@ -3379,7 +3382,7 @@ class CategoricalPlanner:
                         elif (
                             body_tail_sig.carrier
                             and body_tail_sig.carrier.lower() not in TOP_CARRIERS
-                            and not body_tail_sig.carrier.startswith("Optional[")
+                            and parse_carrier(body_tail_sig.carrier).head.lower() != "optional"
                         ):
                             out_sig = replace(body_tail_sig, carrier=f"Optional[{body_tail_sig.carrier}]")
                         else:
@@ -5053,10 +5056,10 @@ class CategoricalPlanner:
                     if er_raw:
                         acc.extend(EffectRowAlgebra.normalize(er_raw))
                     mut_t = str(get_attr(m_obj, "mutation_type", "pure") or "pure").strip().lower()
-                    if mut_t and mut_t not in ("pure", "immutable", "combinator"):
-                        eff_g = (getattr(self.lattice, "effect_grades", None) or {}).get(mut_t)
-                        if eff_g is not None:
-                            acc.extend(EffectRowAlgebra.from_legacy_grade(eff_g))
+                    eff_g_map = getattr(self.lattice, "effect_grades", None) or {}
+                    eff_g = eff_g_map.get(mut_t)
+                    if eff_g is not None and eff_g > EffectGrade.PURE:
+                        acc.extend(EffectRowAlgebra.from_legacy_grade(eff_g))
                 if st.body_steps:
                     acc.extend(_collect_steps_effect_rows(st.body_steps))
                 if st.else_steps:

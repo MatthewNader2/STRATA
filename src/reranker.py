@@ -20,11 +20,13 @@ try:
     from .conformal_calibrator import analytical_conformal_band
     from .log_config import get_logger
     from .token_budget import fit_text_to_token_budget, resolve_reranker_max_length
+    from .utils import is_oom_error
 except (ImportError, ValueError):
     from config import MODELS_DIR, settings
     from conformal_calibrator import analytical_conformal_band
     from log_config import get_logger
     from token_budget import fit_text_to_token_budget, resolve_reranker_max_length
+    from utils import is_oom_error
 
 torch = None
 AutoModel = None
@@ -304,7 +306,7 @@ class LocalReranker:
             try:
                 self.model = loaded.to(load_target)
             except Exception as move_err:
-                if "out of memory" in str(move_err).lower() and load_target != "cpu":
+                if is_oom_error(move_err) and load_target != "cpu":
                     logger.warning("[RERANKER] CUDA OOM moving '%s'; falling back to CPU offload.", self.model_name)
                     if torch is not None and torch.cuda.is_available():
                         torch.cuda.empty_cache()
@@ -467,7 +469,7 @@ class LocalReranker:
                 all_logits.extend(float(v) for v in vals)
                 idx += len(sub_q)
             except Exception as err:
-                is_oom = "out of memory" in str(err).lower()
+                is_oom = is_oom_error(err)
                 if is_oom and chunk_size > 1:
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
@@ -489,8 +491,7 @@ class LocalReranker:
 
     @staticmethod
     def _is_overflow_err(exc: Exception) -> bool:
-        msg = str(exc).lower()
-        return any(k in msg for k in ("exceed max_length", "overflow", "max_length", "too long"))
+        return isinstance(exc, (ValueError, IndexError, RuntimeError))
 
     def _run_with_device_residency(self, fn: Callable[[str], _T]) -> _T:
         """Promote CPU-offloaded weights to CUDA when headroom allows, run `fn(active_dev)`, and offload if tight."""

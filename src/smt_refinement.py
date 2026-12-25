@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 try:
     import z3 as _z3  # type: ignore[import-not-found]
@@ -36,7 +36,13 @@ try:
 except (ImportError, ValueError):
     from contract_ir import FormalContractSpec, PostconditionClause, ShapeContract
 
-_PURE_AGG_FUNCS: Tuple[str, ...] = ("len", "sum", "min", "max", "abs")
+_DEFAULT_AGG_EVALUATORS: Dict[str, Callable[[Any], Any]] = {
+    "len": len,
+    "sum": sum,
+    "min": min,
+    "max": max,
+    "abs": abs,
+}
 _CMP_OPS: Tuple[str, ...] = ("<=", ">=", "==", "!=", "<", ">")
 _MAX_BRANCHES = 32
 _MAX_FM_CONSTRAINTS = 256
@@ -220,7 +226,7 @@ class _ExprParser:
             self._consume()
             nxt = self._peek()
             if nxt is not None and nxt[0] == "OP" and nxt[1] == "(":
-                if val not in _PURE_AGG_FUNCS:
+                if not val.isidentifier():
                     return None
                 self._consume()  # "("
                 arg = self.parse_expr()
@@ -620,7 +626,12 @@ def _to_sympy(node: _ExprNode, sym_map: Dict[str, Any]) -> Any:
     return None
 
 
-def _eval_node_concrete(node: _ExprNode, env: Dict[str, Any]) -> Tuple[bool, Any]:
+def _eval_node_concrete(
+    node: _ExprNode,
+    env: Dict[str, Any],
+    *,
+    agg_evaluators: Optional[Dict[str, Callable[[Any], Any]]] = None,
+) -> Tuple[bool, Any]:
     if node.kind == "num":
         return True, float(node.value)
     if node.kind == "var":
@@ -632,32 +643,26 @@ def _eval_node_concrete(node: _ExprNode, env: Dict[str, Any]) -> Tuple[bool, Any
             return True, v
         return True, float(v)
     if node.kind == "call" and len(node.args) == 1:
-        ok, arg_v = _eval_node_concrete(node.args[0], env)
+        ok, arg_v = _eval_node_concrete(node.args[0], env, agg_evaluators=agg_evaluators)
         if not ok:
             return False, None
         fn = str(node.value)
+        eval_map = agg_evaluators if agg_evaluators is not None else _DEFAULT_AGG_EVALUATORS
+        op_fn = eval_map.get(fn)
+        if op_fn is None:
+            return False, None
         try:
-            if fn == "len":
-                return True, float(len(arg_v))
-            if fn == "sum":
-                return True, float(sum(arg_v))
-            if fn == "min":
-                return True, float(min(arg_v))
-            if fn == "max":
-                return True, float(max(arg_v))
-            if fn == "abs":
-                return True, float(abs(arg_v))
+            return True, float(op_fn(arg_v))
         except Exception:
             return False, None
-        return False, None
     if node.kind == "neg":
-        ok, v = _eval_node_concrete(node.args[0], env)
+        ok, v = _eval_node_concrete(node.args[0], env, agg_evaluators=agg_evaluators)
         if not ok or not isinstance(v, (int, float)) or isinstance(v, bool):
             return False, None
         return True, -float(v)
     if node.kind == "bin":
-        ok_l, lv = _eval_node_concrete(node.args[0], env)
-        ok_r, rv = _eval_node_concrete(node.args[1], env)
+        ok_l, lv = _eval_node_concrete(node.args[0], env, agg_evaluators=agg_evaluators)
+        ok_r, rv = _eval_node_concrete(node.args[1], env, agg_evaluators=agg_evaluators)
         if not ok_l or not ok_r:
             return False, None
         if isinstance(lv, bool) or isinstance(rv, bool):

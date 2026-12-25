@@ -103,8 +103,8 @@ def _carrier_from_annotation(ann: Any) -> Optional[str]:
             head = head.rsplit(".", 1)[-1].strip()
         if head in ("Optional", "Union", "Any", "object"):
             return "any"
-        if head in ("Sequence", "Iterable", "ArrayLike"):
-            return "array-like" if "Array" in head else head.lower()
+        if head in ("Sequence", "Iterable"):
+            return head.lower()
         return head
     origin = get_origin(ann)
     if origin is not None:
@@ -185,8 +185,7 @@ def _extract_signature_params_fallback(obj: Any) -> Tuple[List[Tuple[str, bool, 
                         car_hint = _carrier_from_default(param.default)
                     out.append((pname, False, jdef, car_hint))
         if var_pos_name and not any(item[1] for item in out):
-            slot_fallback = "data" if var_pos_name in ("args", "operands") else var_pos_name
-            out.insert(0, (slot_fallback, True, None, "any"))
+            out.insert(0, (var_pos_name, True, None, "any"))
         return out, True
     except (ValueError, TypeError):
         pass

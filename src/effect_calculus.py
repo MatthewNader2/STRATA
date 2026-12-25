@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 try:
-    from .schema import get_attr
+    from .schema import EffectGrade, get_attr, morphism_effect_grade, parse_effect_grade
 except (ImportError, ValueError):
-    from schema import get_attr
+    from schema import EffectGrade, get_attr, morphism_effect_grade, parse_effect_grade
 
 CANONICAL_EFFECT_KINDS: Tuple[str, ...] = (
     "Pure",
@@ -32,46 +32,18 @@ CANONICAL_EFFECT_KINDS: Tuple[str, ...] = (
     "Exn",
 )
 
-_LEGACY_KIND_MAP: Dict[str, str] = {
-    "pure": "Pure",
-    "none": "Pure",
-    "read": "Read",
+_GRADE_TO_EFFECT_KIND: Dict[EffectGrade, str] = {
+    EffectGrade.PURE: "Pure",
+    EffectGrade.ALLOC: "Alloc",
+    EffectGrade.MUTATING: "Write",
+    EffectGrade.EXTERNAL_IO: "FSWrite",
+}
+
+_RESOURCE_MODE_TO_KIND: Dict[str, str] = {
     "borrow": "Read",
-    "write": "Write",
-    "mutating": "Write",
-    "mutate": "Write",
     "borrow_mut": "Write",
-    "in_place": "Write",
-    "inplace": "Write",
-    "alloc": "Alloc",
-    "allocate": "Alloc",
     "acquire": "Alloc",
     "release": "Release",
-    "close": "Release",
-    "free": "Release",
-    "fsread": "FSRead",
-    "fs_read": "FSRead",
-    "file_read": "FSRead",
-    "fswrite": "FSWrite",
-    "fs_write": "FSWrite",
-    "file_write": "FSWrite",
-    "io": "FSWrite",
-    "external_io": "FSWrite",
-    "disk": "FSWrite",
-    "net": "Net",
-    "network": "Net",
-    "http": "Net",
-    "socket": "Net",
-    "nondet": "NonDet",
-    "random": "NonDet",
-    "rng": "NonDet",
-    "time": "NonDet",
-    "clock": "NonDet",
-    "exn": "Exn",
-    "exception": "Exn",
-    "error": "Exn",
-    "throws": "Exn",
-    "raises": "Exn",
 }
 
 _CANON_BY_LOWER: Dict[str, str] = {k.lower(): k for k in CANONICAL_EFFECT_KINDS}
@@ -86,7 +58,14 @@ class EffectAtom:
 
     def __post_init__(self) -> None:
         raw_k = str(self.kind or "Pure").strip()
-        k_norm = _CANON_BY_LOWER.get(raw_k.lower()) or _LEGACY_KIND_MAP.get(raw_k.lower()) or raw_k
+        low_k = raw_k.lower()
+        if low_k in _CANON_BY_LOWER:
+            k_norm = _CANON_BY_LOWER[low_k]
+        elif low_k in _RESOURCE_MODE_TO_KIND:
+            k_norm = _RESOURCE_MODE_TO_KIND[low_k]
+        else:
+            grade = parse_effect_grade(low_k)
+            k_norm = _GRADE_TO_EFFECT_KIND[grade] if grade is not None else raw_k
         reg = "*" if k_norm == "Pure" else (str(self.region or "*").strip() or "*")
         object.__setattr__(self, "kind", k_norm)
         object.__setattr__(self, "region", reg)
@@ -306,10 +285,10 @@ def project_morphism_effect_row(
         else:
             atoms.append(EffectAtom.parse(s))
 
-    # 2. Legacy `mutation_type`.
-    mut = str(get_attr(morphism, "mutation_type", "pure") or "pure").strip().lower()
-    if mut and mut != "pure":
-        atoms.append(EffectAtom.parse(mut))
+    # 2. Canonical `EffectGrade` via `morphism_effect_grade` (single source of truth).
+    grade = morphism_effect_grade(morphism)
+    if grade > EffectGrade.PURE:
+        atoms.append(EffectAtom(_GRADE_TO_EFFECT_KIND[grade], "*"))
 
     # 3. Domain & codomain linear resource modes.
     dom = get_attr(morphism, "domain", None) or {}
@@ -317,48 +296,37 @@ def project_morphism_effect_row(
         for sname, slot in dom.items():
             rm = str(get_attr(slot, "resource_mode", "value") or "value").strip().lower()
             region = reg_map.get(str(sname), str(sname))
-            if rm == "borrow_mut":
-                atoms.append(EffectAtom("Write", region))
-            elif rm == "borrow":
-                atoms.append(EffectAtom("Read", region))
-            elif rm == "release":
-                atoms.append(EffectAtom("Release", region))
-            elif rm == "acquire":
-                atoms.append(EffectAtom("Alloc", region))
+            if rm in _RESOURCE_MODE_TO_KIND:
+                atoms.append(EffectAtom(_RESOURCE_MODE_TO_KIND[rm], region))
 
     cod = get_attr(morphism, "codomain", None) or {}
     if isinstance(cod, dict):
         for sname, slot in cod.items():
             rm = str(get_attr(slot, "resource_mode", "value") or "value").strip().lower()
             region = reg_map.get(str(sname), str(sname))
-            if rm == "acquire":
-                atoms.append(EffectAtom("Alloc", region))
-            elif rm == "release":
-                atoms.append(EffectAtom("Release", region))
+            if rm in ("acquire", "release"):
+                atoms.append(EffectAtom(_RESOURCE_MODE_TO_KIND[rm], region))
 
-    # 4. Ambient effects declared on the morphism.
+    # 4. Structured ambient effects declared on the morphism (`capability` + `mode`).
     for amb in (get_attr(morphism, "ambient_effects", None) or ()):
         if isinstance(amb, str):
             atoms.append(EffectAtom.parse(amb))
             continue
-        akind = str(get_attr(amb, "kind", "") or get_attr(amb, "effect", "") or "").strip()
-        areg = str(get_attr(amb, "target", "") or get_attr(amb, "region", "*") or "*").strip()
-        if akind:
-            atoms.append(EffectAtom(akind, areg))
+        amode = str(get_attr(amb, "mode", "") or get_attr(amb, "kind", "") or get_attr(amb, "effect", "") or "").strip()
+        acap = str(get_attr(amb, "capability", "") or get_attr(amb, "target", "") or get_attr(amb, "region", "*") or "*").strip()
+        if amode:
+            atoms.append(EffectAtom(amode, acap))
 
-    # 5. Structured predicate strings inside `effects`.
+    # 5. Structured predicate objects inside `effects` (never scan English prose strings).
     for eff in (get_attr(morphism, "effects", None) or ()):
         if isinstance(eff, str):
-            tok = eff.strip()
-            if tok and any(tok.lower().startswith(p) for p in ("read", "write", "alloc", "release", "fs", "net", "exn", "mutat")):
-                atoms.append(EffectAtom.parse(tok))
-        else:
-            op = str(get_attr(eff, "effect", "") or get_attr(eff, "kind", "") or "").strip()
-            tgt = str(get_attr(eff, "slot", "") or get_attr(eff, "target", "*") or "*").strip()
-            if op:
-                mapped_reg = reg_map.get(tgt, tgt)
-                if op.lower() in _LEGACY_KIND_MAP or op.lower() in _CANON_BY_LOWER:
-                    atoms.append(EffectAtom(op, mapped_reg))
+            continue
+        op = str(get_attr(eff, "effect_kind", "") or get_attr(eff, "effect", "") or get_attr(eff, "kind", "") or "").strip()
+        tgt = str(get_attr(eff, "slot", "") or get_attr(eff, "target", "*") or "*").strip()
+        if op:
+            mapped_reg = reg_map.get(tgt, tgt)
+            if op.lower() in _CANON_BY_LOWER or op.lower() in _RESOURCE_MODE_TO_KIND:
+                atoms.append(EffectAtom(op, mapped_reg))
 
     return EffectRow(atoms=tuple(atoms), row_vars=tuple(row_vars))
 

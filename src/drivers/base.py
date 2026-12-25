@@ -121,16 +121,21 @@ class LanguageDriver:
         return ("true", "false")
 
     def is_lambda_expression(self, expr: str) -> bool:
-        """Return True when `expr` uses active target-language or generic closure syntax."""
+        """Return True when `expr` uses the active backend's declared `lambda_template` syntax."""
         s = str(expr or "").strip()
         if not s:
             return False
         tmpl = str(getattr(self.backend, "lambda_template", "") or "").strip()
         if "{params}" in tmpl:
-            prefix = tmpl.split("{params}", 1)[0].strip()
-            if prefix and prefix != "(" and s.startswith(prefix):
+            prefix, rest = tmpl.split("{params}", 1)
+            prefix_s = prefix.strip()
+            if prefix_s and prefix_s != "(" and s.startswith(prefix_s):
                 return True
-        return ("=>" in s) or s.startswith("|") or s.startswith("fn(")
+            if "{body}" in rest:
+                arrow = rest.split("{body}", 1)[0].strip().lstrip(")").strip()
+                if arrow and arrow in s:
+                    return True
+        return False
 
     def classify_witness_failure(
         self,

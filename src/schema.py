@@ -695,6 +695,10 @@ class LanguageSpec(BaseModel):
     builtin_return_carriers: Dict[str, str] = Field(default_factory=dict)
     schema_guard_templates: Dict[str, str] = Field(default_factory=dict)
     iterable_carriers: List[str] = Field(default_factory=list)
+    syntax_error_codes: List[str] = Field(default_factory=list)
+    type_error_codes: List[str] = Field(default_factory=list)
+    syntax_code_prefixes: List[str] = Field(default_factory=list)
+    type_code_prefixes: List[str] = Field(default_factory=list)
 
 
 class ConditionPredicate(BaseModel):

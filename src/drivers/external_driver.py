@@ -180,17 +180,17 @@ def parse_compiler_diagnostics(
             if d is not None:
                 parsed_json.append(d)
     if parsed_json:
-        errs = [
+        concrete_errs = [
             d
             for d in parsed_json
-            if d.level == "error"
-            and not d.message.lower().startswith("aborting due to ")
+            if d.level == "error" and (d.code is not None or d.line is not None)
         ]
+        if concrete_errs:
+            return concrete_errs
+        errs = [d for d in parsed_json if d.level == "error"]
         if errs:
             return errs
-        non_summary = [
-            d for d in parsed_json if not d.message.lower().startswith("aborting due to ")
-        ]
+        non_summary = [d for d in parsed_json if (d.code is not None or d.line is not None)]
         return non_summary or parsed_json
 
     text_diags: List[CompilerDiagnostic] = []
@@ -235,25 +235,38 @@ def parse_compiler_diagnostics(
     ]
 
 
-def classify_compiler_refusal_kind(diags: Sequence[CompilerDiagnostic]) -> str:
-    """Classify structured compiler diagnostics via compiler error-code taxonomy first."""
+def classify_compiler_refusal_kind(
+    diags: Sequence[CompilerDiagnostic],
+    *,
+    spec: Optional[Any] = None,
+) -> str:
+    """Classify structured compiler diagnostics via manifest-declared code taxonomy first."""
+    syn_codes = {str(c).strip().upper() for c in (getattr(spec, "syntax_error_codes", None) or ())}
+    typ_codes = {str(c).strip().upper() for c in (getattr(spec, "type_error_codes", None) or ())}
+    syn_prefs = tuple(str(p).strip().upper() for p in (getattr(spec, "syntax_code_prefixes", None) or ()) if str(p).strip())
+    typ_prefs = tuple(str(p).strip().upper() for p in (getattr(spec, "type_code_prefixes", None) or ()) if str(p).strip())
+    has_spec_codes = bool(syn_codes or typ_codes or syn_prefs or typ_prefs)
+
     for d in diags:
         code = str(d.code or "").strip().upper()
         if not code:
             continue
-        if code in _RUST_SYNTAX_CODES or (code.startswith("TS1") and len(code) == 6):
+        if code in syn_codes or (syn_prefs and code.startswith(syn_prefs)):
             return "SYNTAX_ERROR"
-        if code in _RUST_TYPE_CODES or (code.startswith(("TS2", "TS7")) and len(code) == 6):
+        if code in typ_codes or (typ_prefs and code.startswith(typ_prefs)):
             return "TYPE_MISMATCH"
-        if code.startswith("CS1") or code.startswith("PY_SYN"):
-            return "SYNTAX_ERROR"
-        if code.startswith("CS0") or code.startswith("PY_TYP"):
-            return "TYPE_MISMATCH"
+        if not has_spec_codes:
+            if code in _RUST_SYNTAX_CODES or (code.startswith("TS1") and len(code) == 6):
+                return "SYNTAX_ERROR"
+            if code in _RUST_TYPE_CODES or (code.startswith(("TS2", "TS7")) and len(code) == 6):
+                return "TYPE_MISMATCH"
+            if code.startswith("CS1") or code.startswith("PY_SYN"):
+                return "SYNTAX_ERROR"
+            if code.startswith("CS0") or code.startswith("PY_TYP"):
+                return "TYPE_MISMATCH"
     blob = " ".join(d.message for d in diags).lower()
-    if "syntax" in blob or "parse" in blob or _STRUCTURAL_DELIM_RE.search(blob):
+    if _STRUCTURAL_DELIM_RE.search(blob):
         return "SYNTAX_ERROR"
-    if "type" in blob:
-        return "TYPE_MISMATCH"
     return "COMPILER_ERROR"
 
 

@@ -157,35 +157,35 @@ def _build_minimal_schema_exemplars() -> List[Dict[str, str]]:
     return [
         {
             "role": "user",
-            "content": 'using acme_io, read "in.bin" with tag "A1" and dims (4, 8), scale values with factor 2.0, and save to "out.bin"',
+            "content": 'mod_a: op_1("asset_in", k1="A1", dims=(4, 8)) -> op_2(k2=2.0) -> op_3("asset_out")',
         },
         {
             "role": "assistant",
             "content": json.dumps(
                 {
-                    "assets": {"src": "in.bin", "dst": "out.bin"},
-                    "required_modules": ["acme_io"],
+                    "assets": {"src": "asset_in", "dst": "asset_out"},
+                    "required_modules": ["mod_a"],
                     "terms": [
                         {
                             "id": "n1",
-                            "intent": "load archive",
-                            "module_hint": "acme_io",
+                            "intent": "op_1",
+                            "module_hint": "mod_a",
                             "inputs": ["src"],
                             "outputs": ["v1"],
-                            "params": {"tag": "A1", "dims": [4, 8]},
+                            "params": {"k1": "A1", "dims": [4, 8]},
                         },
                         {
                             "id": "n2",
-                            "intent": "scale values",
-                            "module_hint": "acme_io",
+                            "intent": "op_2",
+                            "module_hint": "mod_a",
                             "inputs": ["v1"],
                             "outputs": ["v2"],
-                            "params": {"factor": 2.0},
+                            "params": {"k2": 2.0},
                         },
                         {
                             "id": "n3",
-                            "intent": "save output",
-                            "module_hint": "acme_io",
+                            "intent": "op_3",
+                            "module_hint": "mod_a",
                             "inputs": ["v2", "dst"],
                             "outputs": ["v3"],
                             "params": {},
@@ -198,7 +198,7 @@ def _build_minimal_schema_exemplars() -> List[Dict[str, str]]:
         },
         {
             "role": "user",
-            "content": 'invoke acme_op on item "tau" with gain 3.5',
+            "content": 'op_k(k1="t1", k2=3.5)',
         },
         {
             "role": "assistant",
@@ -209,11 +209,11 @@ def _build_minimal_schema_exemplars() -> List[Dict[str, str]]:
                     "terms": [
                         {
                             "id": "n1",
-                            "intent": "invoke acme_op",
+                            "intent": "op_k",
                             "module_hint": None,
                             "inputs": [],
                             "outputs": ["r1"],
-                            "params": {"item": "tau", "gain": 3.5},
+                            "params": {"k1": "t1", "k2": 3.5},
                         }
                     ],
                     "deliverable": "r1",

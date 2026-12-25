@@ -86,11 +86,12 @@ def synthesize_value_from_refinement(
         except Exception:
             return False
 
+    canon_h = lattice.canonical_head(head) if (lattice is not None and hasattr(lattice, "canonical_head")) else head
     if head in TOP_CARRIERS:
         return [1, 2]
-    if head == "bool" or (head not in ("int", "integer", "float", "number", "numeric", "scalar", "str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("bool")):
+    if canon_h == "bool" or _is_sub("bool"):
         return True
-    if head in ("int", "integer") or (head not in ("float", "number", "numeric", "scalar", "str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("int")):
+    if canon_h in ("int", "integer") or _is_sub("int"):
         lo_i: Optional[int] = None
         hi_i: Optional[int] = None
         if ref is not None:
@@ -108,7 +109,7 @@ def synthesize_value_from_refinement(
             if isinstance(lit, int) and not isinstance(lit, bool):
                 return _adjust_int_for_refinement(lit, ref, None, None)
         return _adjust_int_for_refinement(1, ref, None, None)
-    if head in ("float", "number", "numeric", "scalar") or (head not in ("str", "string", "bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("numeric")):
+    if canon_h in ("float", "number", "numeric", "scalar") or _is_sub("numeric"):
         if ref is not None:
             if ref.lo is not None and ref.hi is not None:
                 return 0.5 * (float(ref.lo) + float(ref.hi))
@@ -120,7 +121,7 @@ def synthesize_value_from_refinement(
             if isinstance(lit, (int, float)) and not isinstance(lit, bool):
                 return float(lit)
         return 1.0
-    if head in ("str", "string") or (head not in ("bytes", "list", "tuple", "dict", "set", "slice") and _is_sub("str")):
+    if canon_h in ("str", "string") or _is_sub("str"):
         min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
         max_l = int(ref.len_max) if (ref is not None and ref.len_max is not None) else None
         req_l = max(1, min_l)
@@ -130,18 +131,25 @@ def synthesize_value_from_refinement(
             if isinstance(lit, str) and len(lit) >= min_l and (max_l is None or len(lit) <= max_l):
                 return lit
         return "a" * req_l
-    if head == "bytes":
+    if canon_h == "bytes":
         min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
         max_l = int(ref.len_max) if (ref is not None and ref.len_max is not None) else None
         req_l = max(1, min_l)
         if max_l is not None:
             req_l = min(req_l, max(0, max_l))
         return b"a" * req_l
-    if head == "slice":
+    if canon_h == "slice":
         return slice(0, 2)
-    if head == "dict":
+    if canon_h == "dict":
         min_l = int(ref.len_min) if (ref is not None and ref.len_min is not None) else 1
-        schema_keys = props.get("keys") or props.get("columns")
+        schema_keys = next(
+            (
+                pv
+                for pv in props.values()
+                if isinstance(pv, (list, tuple)) and pv and all(isinstance(k, str) for k in pv)
+            ),
+            None,
+        )
         val_car = format_carrier(ct.args[1]) if len(ct.args) >= 2 else "int"
         if isinstance(schema_keys, (list, tuple)) and schema_keys and depth < 3:
             v_item = synthesize_value_from_refinement(val_car, lattice=lattice, depth=depth + 1)

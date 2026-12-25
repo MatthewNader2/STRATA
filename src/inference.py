@@ -20,12 +20,12 @@ try:
     from .config import MODELS_DIR, ProfileSpec, resolve_profile_spec, settings
     from .hardware import HardwareProfiler
     from .log_config import get_logger
-    from .utils import extract_json_object, is_split_gguf_shard
+    from .utils import extract_json_object, is_oom_error, is_split_gguf_shard
 except (ImportError, ValueError):
     from config import MODELS_DIR, ProfileSpec, resolve_profile_spec, settings
     from hardware import HardwareProfiler
     from log_config import get_logger
-    from utils import extract_json_object, is_split_gguf_shard
+    from utils import extract_json_object, is_oom_error, is_split_gguf_shard
 
 logger = get_logger("inference")
 
@@ -396,12 +396,6 @@ def _normalize_item_to_schema(elem: Any, item_sch: Dict[str, Any], idx: int, dep
             patched = dict(elem)
             if "id" in req and (not isinstance(patched.get("id"), str) or not str(patched.get("id")).strip()):
                 patched["id"] = f"n{idx + 1}"
-            if "intent" in req and (not isinstance(patched.get("intent"), str) or not str(patched.get("intent")).strip()):
-                for alt_k in ("operation", "op", "action", "name", "tool", "function", "description"):
-                    alt_v = patched.get(alt_k)
-                    if isinstance(alt_v, str) and alt_v.strip():
-                        patched["intent"] = alt_v.strip()
-                        break
             elem = patched
     return _normalize_json_to_schema(elem, eff_sch, depth + 1)
 
@@ -1353,8 +1347,7 @@ def _encode_with_modes(
             last_sig_error = arg_err
             continue
         except Exception as err:
-            is_oom = has_torch and isinstance(err, torch.cuda.OutOfMemoryError)
-            if not is_oom and "out of memory" not in str(err).lower():
+            if not is_oom_error(err):
                 raise err
             if has_torch and torch.cuda.is_available():
                 gc.collect()
@@ -1372,8 +1365,7 @@ def _encode_with_modes(
                 last_sig_error = arg_err
                 continue
             except Exception as sub_err:
-                is_sub_oom = has_torch and isinstance(sub_err, torch.cuda.OutOfMemoryError)
-                if is_sub_oom or "out of memory" in str(sub_err).lower():
+                if is_oom_error(sub_err):
                     if has_torch and torch.cuda.is_available():
                         gc.collect()
                         torch.cuda.empty_cache()

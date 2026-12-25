@@ -94,7 +94,8 @@ def setup_logging(
     root.addHandler(console)
 
     # Determine file logging target
-    file_logging_enabled = os.environ.get("STRATA_LOG_TO_FILE", "1").lower() not in ("0", "false", "no", "off")
+    raw_ft = os.environ.get("STRATA_LOG_TO_FILE", "1").strip().lower()
+    file_logging_enabled = raw_ft not in ("0", "false", "no", "off")
     resolved_log_path: Optional[str] = None
 
     if file_logging_enabled and log_file:
