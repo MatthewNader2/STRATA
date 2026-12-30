@@ -7,7 +7,7 @@ import os
 import random
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import torch
 import torch.nn.functional as F
@@ -381,8 +381,9 @@ def train_model(
     cache_db_path: Optional[str] = None,
     hash_dim: int = 256,
     dense_weight: float = 0.75,
+    held_out: Optional[Set[str]] = None,
 ) -> dict:
-    """Trains BipartiteAStarGNN (or no_gnn ablation) and saves the best validation checkpoint."""
+    """Trains BipartiteAStarGNN (or no_gnn/no_poset ablation) and saves the best validation checkpoint."""
     t_start = time.perf_counter()
     torch.manual_seed(seed)
     rng = random.Random(seed)
@@ -399,8 +400,19 @@ def train_model(
     )
     feat_dim = int(enc.dim)
 
+    if held_out is not None:
+        held_out_domains = set(held_out)
+    else:
+        meta_path = os.path.join(data_dir, "dataset_meta.json")
+        if os.path.isfile(meta_path):
+            with open(meta_path, "r", encoding="utf-8") as fp:
+                meta = json.load(fp)
+            held_out_domains = set(meta.get("held_out_domains") or HELD_OUT)
+        else:
+            held_out_domains = set(HELD_OUT)
+
     data: LatticeData = load_lattice(db_path=db_path, modules_dir=modules_dir, trees_dir=trees_dir)
-    train_domains = set(data.fn_domain.values()) - HELD_OUT
+    train_domains = set(data.fn_domain.values()) - held_out_domains
     train_bip = build_bipartite(data, domains=train_domains, feat_dim=feat_dim, encoder=enc)
     gt = build_graph_tensors(train_bip, top_k=16, device=dev)
 
@@ -432,6 +444,7 @@ def train_model(
     print(
         f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, encoder={enc.encoder_type}, "
         f"feat_dim={feat_dim}, enc={n_enc}, prop={n_prop}, use_poset={use_poset}, "
+        f"held_out={sorted(held_out_domains)}, "
         f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)}, device={dev})"
     )
 
@@ -494,7 +507,7 @@ def train_model(
                 model.eval()
                 h_fn, h_ts = model.encode_graph(gt)
                 hits = 0
-                sub = val_records[:120]
+                sub = val_records[:200]
                 for rec in sub:
                     p, _ = gnn_beam_search(
                         model, gt, train_bip, rec["start"], rec["end"],
@@ -518,6 +531,7 @@ def train_model(
                 return hits / max(len(sub), 1)
 
             best_roll = _val_rollout_exact()
+            best_dagger_acc = best_val_acc
             for d_ep in range(1, dagger_epochs + 1):
                 ep_t0 = time.perf_counter()
                 model.train()
@@ -552,8 +566,9 @@ def train_model(
                         "sec": ep_sec,
                     }
                 )
-                if val_roll >= best_roll:
+                if (val_roll, val_acc) > (best_roll, best_dagger_acc):
                     best_roll = val_roll
+                    best_dagger_acc = val_acc
                     best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
             model.load_state_dict(best_state)
 
@@ -567,6 +582,7 @@ def train_model(
         "top_k": top_k,
         "use_poset": use_poset,
         "ablation": ablation or "none",
+        "held_out_domains": sorted(held_out_domains),
     }
     cfg_meta.update(enc.metadata())
     payload = {

@@ -1,9 +1,14 @@
 """Inductive bipartite graph builder, BipartiteAStarGNN, and STRATA v2.0 Option E adapter."""
 
 from .dataset import (
+    HARD_HELD_OUT,
     HELD_OUT,
+    HELD_OUT_PRESETS,
     SplitOracle,
     generate_dataset,
+    generate_deep_bridge_split,
+    perturb_prompt_text,
+    resolve_held_out,
     write_jsonl,
 )
 from .features import (
@@ -51,7 +56,9 @@ __all__ = [
     "FeatureEncoder",
     "GNNChoiceScorer",
     "GraphTensors",
+    "HARD_HELD_OUT",
     "HELD_OUT",
+    "HELD_OUT_PRESETS",
     "HashFeatureEncoder",
     "HybridFeatureEncoder",
     "LatticeData",
@@ -64,9 +71,12 @@ __all__ = [
     "build_lattice_from_universe",
     "compute_clause_thresholds",
     "generate_dataset",
+    "generate_deep_bridge_split",
     "graph_stats",
     "hash_features",
     "load_lattice",
+    "perturb_prompt_text",
     "resolve_device",
+    "resolve_held_out",
     "write_jsonl",
 ]

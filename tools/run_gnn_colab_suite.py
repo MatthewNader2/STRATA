@@ -137,6 +137,7 @@ def _run_cmd(cmd: List[str]) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser(description="STRATA GNN Colab GPU benchmark suite.")
     parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "mps", "cpu"])
+    parser.add_argument("--data-dir", type=str, default="data/gnn")
     parser.add_argument("--encoders", nargs="+", default=["hash"], choices=["hash", "dense", "hybrid"])
     parser.add_argument("--embedder-model", type=str, default="BAAI/bge-small-en-v1.5")
     parser.add_argument("--cache-db", type=str, default=None)
@@ -186,6 +187,7 @@ def main() -> None:
         if not args.skip_train:
             common = [
                 "--device", args.device,
+                "--data-dir", args.data_dir,
                 "--encoder", enc_kind,
                 "--epochs", str(args.epochs),
                 "--seed", str(args.seed),
@@ -210,6 +212,7 @@ def main() -> None:
             eval_cmd = [
                 py, "tools/eval_gnn.py",
                 "--device", args.device,
+                "--data-dir", args.data_dir,
                 "--ckpt", ckpt_path,
                 "--no-gnn-ckpt", ablation_ckpt,
                 "--no-poset-ckpt", no_poset_ckpt,

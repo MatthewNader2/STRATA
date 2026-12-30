@@ -10,6 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.gnn.dataset import resolve_held_out
 from src.gnn.train import train_model
 
 
@@ -31,6 +32,8 @@ def main() -> None:
     parser.add_argument("--hash-dim", type=int, default=256)
     parser.add_argument("--dense-weight", type=float, default=0.75)
     parser.add_argument("--ablation", type=str, default=None, choices=[None, "no_gnn", "no_poset"])
+    parser.add_argument("--held-out-preset", type=str, default=None, choices=[None, "standard", "hard"])
+    parser.add_argument("--held-out", type=str, default=None)
     parser.add_argument("--out", type=str, default=None)
     args = parser.parse_args()
 
@@ -43,6 +46,11 @@ def main() -> None:
             if args.ablation == "no_poset"
             else "models/gnn/bipartite_astar_gnn.pt"
         )
+    )
+    held_out = (
+        resolve_held_out(args.held_out_preset, args.held_out)
+        if (args.held_out_preset is not None or args.held_out is not None)
+        else None
     )
     train_model(
         data_dir=args.data_dir,
@@ -61,6 +69,7 @@ def main() -> None:
         cache_db_path=args.cache_db,
         hash_dim=args.hash_dim,
         dense_weight=args.dense_weight,
+        held_out=held_out,
     )
 
 

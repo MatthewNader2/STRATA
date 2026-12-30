@@ -34,7 +34,7 @@ from src.gnn.model import (
     build_graph_tensors,
     compute_clause_thresholds,
 )
-from src.gnn.search import gnn_beam_search
+from src.gnn.search import cosine_beam_search, gnn_beam_search, random_beam_search
 from src.gnn.strata_adapter import GNNChoiceScorer
 from schema import ModuleManifest
 from universe_db import ensure_universe_compiled, load_compiled_universe
@@ -316,6 +316,27 @@ class TestGnnFeaturesAndAdapter(unittest.TestCase):
             h_fn_p, h_ts_p = m_poset.encode_graph(gt_with)
             self.assertFalse(torch.allclose(h_fn_p, h_fn_b, atol=1e-6))
             self.assertFalse(torch.allclose(h_ts_p, h_ts_b, atol=1e-6))
+
+    def test_random_and_cosine_beam_baselines_respect_legality(self) -> None:
+        raw = json.loads(
+            (PROJECT_ROOT / "benchmarks/fixtures/aetheris/aetheris.json").read_text(encoding="utf-8")
+        )
+        manifest = ModuleManifest.model_validate(raw)
+        lat = CarrierLattice(type_parents={}, state_parents={}, top_types=())
+        data = build_lattice_from_morphisms(manifest.morphisms, lat)
+        bip = build_bipartite(data, feat_dim=64)
+
+        start = next(u for u, nbrs in bip.fn_adj.items() if nbrs)
+        end = bip.fn_adj[start][0]
+        for prompt in ("mount bench", ""):
+            p_rand, exp_rand = random_beam_search(bip, start, end, prompt, beam_width=6, seed=0)
+            p_cos, exp_cos = cosine_beam_search(bip, start, end, prompt, beam_width=6)
+            for path, exp in ((p_rand, exp_rand), (p_cos, exp_cos)):
+                self.assertEqual(path[0], start)
+                self.assertGreaterEqual(len(path), 1)
+                self.assertGreaterEqual(exp, 0)
+                for u, v in zip(path[:-1], path[1:]):
+                    self.assertIn(v, bip.fn_adj.get(u, ()))
 
 
 if __name__ == "__main__":

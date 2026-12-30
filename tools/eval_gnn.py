@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import HELD_OUT
+from src.gnn.dataset import HELD_OUT, perturb_prompt_text, resolve_held_out
 from src.gnn.features import FeatureEncoder, build_feature_encoder
 from src.gnn.graph_builder import BipartiteGraph, load_lattice, build_bipartite
 from src.gnn.model import (
@@ -29,7 +29,12 @@ from src.gnn.model import (
     encode_prompt_clauses,
     resolve_device,
 )
-from src.gnn.search import gnn_beam_search, greedy_cosine_rollout
+from src.gnn.search import (
+    cosine_beam_search,
+    gnn_beam_search,
+    greedy_cosine_rollout,
+    random_beam_search,
+)
 from src.gnn.train import PreparedTraj, _run_trajectory_batch, load_jsonl, prepare_trajectories
 
 
@@ -130,6 +135,19 @@ def _eval_model_teacher_forced(
         model.top_k = orig_top_k
 
 
+def _eval_random_teacher_forced(records: Sequence[dict]) -> float:
+    hits = 0.0
+    total = 0
+    for rec in records:
+        for st in rec.get("steps", ()):
+            cands = st.get("candidates") or ()
+            if not cands:
+                continue
+            total += 1
+            hits += float(len(st.get("optimal_next") or ())) / float(len(cands))
+    return (hits / total) if total else 0.0
+
+
 def evaluate_split(
     split_name: str,
     records: Sequence[dict],
@@ -150,6 +168,8 @@ def evaluate_split(
 
     methods: List[Tuple[str, str, int, float, Optional[int]]] = [
         ("greedy_cosine", "cosine", 1, 0.0, -1),
+        ("random_beam (B=6)", "random_beam", 6, 0.0, -1),
+        ("cosine_beam (B=6)", "cosine_beam", 6, 0.0, -1),
         ("ablation_no_gnn (B=6)", "no_gnn", 6, 0.25, -1),
         ("ablation_no_poset (B=6)", "no_poset", 6, 0.25, -1),
         ("bipartite_gnn_greedy (B=1)", "full", 1, 0.25, -1),
@@ -169,9 +189,13 @@ def evaluate_split(
         if kind == "no_poset" and no_poset_model is None:
             continue
 
-        if kind == "cosine":
+        if kind in ("cosine", "cosine_beam"):
             tf_acc_all = _eval_cosine_teacher_forced(records, bip, encoder=encoder)
             tf_acc_br = _eval_cosine_teacher_forced(bridge_recs, bip, encoder=encoder)
+            mae_all, mae_br = None, None
+        elif kind == "random_beam":
+            tf_acc_all = _eval_random_teacher_forced(records)
+            tf_acc_br = _eval_random_teacher_forced(bridge_recs)
             mae_all, mae_br = None, None
         else:
             mdl = (
@@ -188,10 +212,29 @@ def evaluate_split(
         exp_counts: List[int] = []
         t0 = time.perf_counter()
 
-        for rec in records:
+        for rec_idx, rec in enumerate(records):
             if kind == "cosine":
                 pred_path, exp = greedy_cosine_rollout(
                     bip, rec["start"], rec["end"], rec.get("prompt_text", ""), encoder=encoder
+                )
+            elif kind == "random_beam":
+                pred_path, exp = random_beam_search(
+                    bip,
+                    rec["start"],
+                    rec["end"],
+                    rec.get("prompt_text", ""),
+                    beam_width=beam_w,
+                    seed=rec_idx,
+                    encoder=encoder,
+                )
+            elif kind == "cosine_beam":
+                pred_path, exp = cosine_beam_search(
+                    bip,
+                    rec["start"],
+                    rec["end"],
+                    rec.get("prompt_text", ""),
+                    beam_width=beam_w,
+                    encoder=encoder,
                 )
             else:
                 mdl = (
@@ -224,6 +267,7 @@ def evaluate_split(
 
         ms_per_q = 1000.0 * (time.perf_counter() - t0) / max(len(records), 1)
         br_indices = [i for i, m in enumerate(bridge_mask) if m]
+        n_br = len(br_indices)
 
         out[name] = {
             "overall": {
@@ -236,12 +280,12 @@ def evaluate_split(
                 "ms_per_query": ms_per_q,
             },
             "multi_hop_bridge": {
-                "n": len(br_indices),
-                "step_opt_acc": tf_acc_br,
-                "dist_mae": mae_br,
-                "plan_success": sum(succ_flags[i] for i in br_indices) / max(len(br_indices), 1),
-                "exact_opt": sum(exact_flags[i] for i in br_indices) / max(len(br_indices), 1),
-                "avg_expanded": sum(exp_counts[i] for i in br_indices) / max(len(br_indices), 1),
+                "n": n_br,
+                "step_opt_acc": tf_acc_br if n_br else 0.0,
+                "dist_mae": mae_br if n_br else None,
+                "plan_success": (sum(succ_flags[i] for i in br_indices) / n_br) if n_br else 0.0,
+                "exact_opt": (sum(exact_flags[i] for i in br_indices) / n_br) if n_br else 0.0,
+                "avg_expanded": (sum(exp_counts[i] for i in br_indices) / n_br) if n_br else 0.0,
                 "ms_per_query": ms_per_q,
             },
         }
@@ -278,6 +322,10 @@ def main() -> None:
     parser.add_argument("--encoder", type=str, default=None, choices=[None, "hash", "dense", "hybrid"])
     parser.add_argument("--embedder-model", type=str, default=None)
     parser.add_argument("--cache-db", type=str, default=None)
+    parser.add_argument("--held-out-preset", type=str, default=None, choices=[None, "standard", "hard"])
+    parser.add_argument("--held-out", type=str, default=None)
+    parser.add_argument("--skip-deep-bridge", action="store_true")
+    parser.add_argument("--skip-perturbed", action="store_true")
     parser.add_argument("--out", type=str, default="reports/gnn_eval.json")
     args = parser.parse_args()
 
@@ -298,9 +346,22 @@ def main() -> None:
         dense_weight=float(full_cfg.get("dense_weight", 0.75)),
     )
 
+    if args.held_out_preset is not None or args.held_out is not None:
+        held_out_domains = resolve_held_out(args.held_out_preset, args.held_out)
+    elif full_cfg.get("held_out_domains"):
+        held_out_domains = set(full_cfg["held_out_domains"])
+    else:
+        meta_path = os.path.join(args.data_dir, "dataset_meta.json")
+        if os.path.isfile(meta_path):
+            with open(meta_path, "r", encoding="utf-8") as fp:
+                held_out_domains = set(json.load(fp).get("held_out_domains") or HELD_OUT)
+        else:
+            held_out_domains = set(HELD_OUT)
+
     mod_dir = args.trees_dir if args.trees_dir is not None else args.modules_dir
     data = load_lattice(db_path=args.db, modules_dir=mod_dir)
-    train_domains = set(data.fn_domain.values()) - HELD_OUT
+    train_domains = set(data.fn_domain.values()) - held_out_domains
+    ood_label = "/".join(sorted(held_out_domains))
 
     val_bip = build_bipartite(data, domains=train_domains, feat_dim=enc.dim, encoder=enc)
     val_gt = build_graph_tensors(val_bip, top_k=16, device=dev)
@@ -317,14 +378,57 @@ def main() -> None:
         "test_heldout", test_recs, test_bip, test_gt, full_model, no_gnn_model, no_poset_model=no_poset_model, encoder=enc
     )
 
-    _print_table("VAL (In-Domain, 12 domains)", "overall", val_res)
-    _print_table("VAL (In-Domain, 12 domains)", "multi_hop_bridge", val_res)
-    _print_table("TEST_HELDOUT (Zero-Shot OOD: seaborn/cryptography/audio)", "overall", test_res)
-    _print_table("TEST_HELDOUT (Zero-Shot OOD: seaborn/cryptography/audio)", "multi_hop_bridge", test_res)
+    _print_table(f"VAL (In-Domain, {len(train_domains)} domains)", "overall", val_res)
+    _print_table(f"VAL (In-Domain, {len(train_domains)} domains)", "multi_hop_bridge", val_res)
+    _print_table(f"TEST_HELDOUT (Zero-Shot OOD: {ood_label})", "overall", test_res)
+    _print_table(f"TEST_HELDOUT (Zero-Shot OOD: {ood_label})", "multi_hop_bridge", test_res)
+
+    payload_out: Dict[str, dict] = {
+        "val": val_res,
+        "test_heldout": test_res,
+    }
+
+    deep_path = os.path.join(args.data_dir, "test_deep_bridge.jsonl")
+    if not args.skip_deep_bridge and os.path.exists(deep_path):
+        deep_recs = load_jsonl(deep_path)
+        if deep_recs:
+            deep_res = evaluate_split(
+                "test_deep_bridge",
+                deep_recs,
+                test_bip,
+                test_gt,
+                full_model,
+                no_gnn_model,
+                no_poset_model=no_poset_model,
+                encoder=enc,
+            )
+            _print_table("TEST_DEEP_BRIDGE (2-3 Silent Hops, Zero Prompt Hints)", "overall", deep_res)
+            payload_out["test_deep_bridge"] = deep_res
+
+    if not args.skip_perturbed:
+        pert_recs = [
+            {**r, "prompt_text": perturb_prompt_text(r, data, drop_rate=0.40)}
+            for r in test_recs
+            if r.get("required")
+        ]
+        if pert_recs:
+            pert_res = evaluate_split(
+                "test_heldout_perturbed",
+                pert_recs,
+                test_bip,
+                test_gt,
+                full_model,
+                no_gnn_model,
+                no_poset_model=no_poset_model,
+                encoder=enc,
+            )
+            _print_table("TEST_PERTURBED (Non-Verbatim, 40% Drop + ID Strip)", "overall", pert_res)
+            _print_table("TEST_PERTURBED (Non-Verbatim, 40% Drop + ID Strip)", "multi_hop_bridge", pert_res)
+            payload_out["test_heldout_perturbed"] = pert_res
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fp:
-        json.dump({"val": val_res, "test_heldout": test_res}, fp, indent=2)
+        json.dump(payload_out, fp, indent=2)
     print(f"\nSaved evaluation report to {args.out}")
 
 
