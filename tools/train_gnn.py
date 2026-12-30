@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--cache-db", type=str, default=None)
     parser.add_argument("--hash-dim", type=int, default=256)
     parser.add_argument("--dense-weight", type=float, default=0.75)
-    parser.add_argument("--ablation", type=str, default=None, choices=[None, "no_gnn"])
+    parser.add_argument("--ablation", type=str, default=None, choices=[None, "no_gnn", "no_poset"])
     parser.add_argument("--out", type=str, default=None)
     args = parser.parse_args()
 
@@ -38,7 +38,11 @@ def main() -> None:
     out_path = args.out or (
         "models/gnn/ablation_no_gnn.pt"
         if args.ablation == "no_gnn"
-        else "models/gnn/bipartite_astar_gnn.pt"
+        else (
+            "models/gnn/ablation_no_poset.pt"
+            if args.ablation == "no_poset"
+            else "models/gnn/bipartite_astar_gnn.pt"
+        )
     )
     train_model(
         data_dir=args.data_dir,

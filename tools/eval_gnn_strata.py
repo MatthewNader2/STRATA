@@ -59,6 +59,7 @@ def _load_ckpt(ckpt_path: str, dev: torch.device) -> Tuple[BipartiteAStarGNN, Di
         n_enc_layers=int(cfg["n_enc_layers"]),
         n_prop_hops=int(cfg["n_prop_hops"]),
         top_k=cfg.get("top_k", 16),
+        use_poset=bool(cfg.get("use_poset", True)),
     ).to(dev)
     model.load_state_dict(payload["model_state_dict"])
     model.eval()

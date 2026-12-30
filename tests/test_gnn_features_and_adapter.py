@@ -27,7 +27,13 @@ from src.gnn.features import (
     build_feature_encoder,
 )
 from src.gnn.graph_builder import build_bipartite, build_lattice_from_morphisms
-from src.gnn.model import BipartiteAStarGNN, build_graph_tensors
+from src.gnn.model import (
+    BipartiteAStarGNN,
+    GraphTensors,
+    advance_clause_idx,
+    build_graph_tensors,
+    compute_clause_thresholds,
+)
 from src.gnn.search import gnn_beam_search
 from src.gnn.strata_adapter import GNNChoiceScorer
 from schema import ModuleManifest
@@ -185,6 +191,131 @@ class TestGnnFeaturesAndAdapter(unittest.TestCase):
             probs = scorer("initialize system", cands)
             self.assertEqual(len(probs), len(cands))
             self.assertAlmostEqual(sum(probs), 1.0, places=4)
+
+    def test_anisotropic_dense_clause_thresholds_and_psi0_sharpening(self) -> None:
+        rng = np.random.default_rng(42)
+        for n_nodes, target_idx in ((30, 7), (9, 3)):
+            dim = 64
+            base = np.zeros(dim, dtype=np.float32)
+            base[0] = 1.0
+            noise = rng.standard_normal((n_nodes, dim)).astype(np.float32)
+            noise[:, 0] = 0.0
+            noise /= np.linalg.norm(noise, axis=1, keepdims=True)
+            # Strong shared component mimics anisotropic dense embeddings (pairwise cosine ~0.70-0.85)
+            fn_np = (0.85 * base[None, :] + float(np.sqrt(1.0 - 0.85**2)) * noise).astype(np.float32)
+            fn_np /= np.linalg.norm(fn_np, axis=1, keepdims=True)
+
+            # Query closely matches target_idx (~0.97 cosine) while staying ~0.72+ from distractors
+            q_noise = rng.standard_normal(dim).astype(np.float32)
+            q_noise[0] = 0.0
+            q_noise /= np.linalg.norm(q_noise)
+            clause_np = (0.97 * fn_np[target_idx] + float(np.sqrt(1.0 - 0.97**2)) * q_noise).astype(np.float32)
+            clause_np = (clause_np / np.linalg.norm(clause_np))[None, :]
+
+            sims = (clause_np @ fn_np.T)[0]
+            # Confirm setup really exhibits dense anisotropy (> 0.50 on distractors)
+            distractor_sims = np.delete(sims, target_idx)
+            self.assertGreater(float(np.min(distractor_sims)), 0.55)
+            self.assertGreater(float(sims[target_idx]), 0.94)
+
+            thresholds = compute_clause_thresholds(fn_np, clause_np)
+            self.assertEqual(len(thresholds), 1)
+            self.assertGreater(thresholds[0], float(np.max(distractor_sims)))
+            self.assertLessEqual(thresholds[0], float(sims[target_idx]))
+
+            for idx in range(n_nodes):
+                nxt = advance_clause_idx(0, fn_np[idx], clause_np, clause_thresholds=thresholds)
+                expected = 1 if idx == target_idx else 0
+                self.assertEqual(nxt, expected)
+
+            # Check contrastive psi_0 sharpening eliminates background flooding
+            fn_x = torch.from_numpy(fn_np)
+            ts_x = torch.zeros((2, dim), dtype=torch.float32)
+            deg_f = torch.zeros((n_nodes, 2), dtype=torch.float32)
+            e_empty = torch.zeros((2, 0), dtype=torch.long)
+            gt = GraphTensors(
+                fn_x=fn_x,
+                ts_x=ts_x,
+                fn_deg_feat=deg_f,
+                e_prod=e_empty,
+                e_cons=e_empty,
+                e_poset=e_empty,
+                n_fn=n_nodes,
+                n_ts=2,
+                device=torch.device("cpu"),
+            )
+            model = BipartiteAStarGNN(feat_dim=dim, d_model=32, n_enc_layers=1, n_prop_hops=1, top_k=None)
+            model.eval()
+            with torch.no_grad():
+                h_fn, h_ts = model.encode_graph(gt)
+                psi_b, _, _ = model.propagate_potentials(
+                    gt,
+                    h_fn,
+                    h_ts,
+                    torch.tensor([0], dtype=torch.long),
+                    torch.tensor([target_idx], dtype=torch.long),
+                    torch.from_numpy(clause_np),
+                    torch.tensor([1.0], dtype=torch.float32),
+                )
+            psi_0 = psi_b[0, :, 0]
+            self.assertAlmostEqual(float(psi_0[target_idx].item()), 1.0, places=4)
+            bg_mask = torch.ones(n_nodes, dtype=torch.bool)
+            bg_mask[target_idx] = False
+            self.assertLess(float((psi_0[bg_mask] > 0.0).float().mean().item()), 0.25)
+            self.assertEqual(float(psi_0[bg_mask].median().item()), 0.0)
+
+    def test_no_poset_ablation_disables_e_poset(self) -> None:
+        torch.manual_seed(0)
+        n_fn, n_ts, dim = 4, 4, 16
+        fn_x = torch.nn.functional.normalize(torch.randn(n_fn, dim), dim=-1)
+        ts_x = torch.nn.functional.normalize(torch.randn(n_ts, dim), dim=-1)
+        deg_f = torch.zeros((n_fn, 2), dtype=torch.float32)
+        e_prod = torch.tensor([[0, 1, 2], [0, 1, 2]], dtype=torch.long)
+        e_cons = torch.tensor([[0, 1, 2], [1, 2, 3]], dtype=torch.long)
+        e_poset = torch.tensor([[0, 1, 2], [1, 2, 3]], dtype=torch.long)
+        e_empty = torch.zeros((2, 0), dtype=torch.long)
+
+        gt_with = GraphTensors(
+            fn_x=fn_x, ts_x=ts_x, fn_deg_feat=deg_f,
+            e_prod=e_prod, e_cons=e_cons, e_poset=e_poset,
+            n_fn=n_fn, n_ts=n_ts, device=torch.device("cpu"),
+        )
+        gt_without = GraphTensors(
+            fn_x=fn_x, ts_x=ts_x, fn_deg_feat=deg_f,
+            e_prod=e_prod, e_cons=e_cons, e_poset=e_empty,
+            n_fn=n_fn, n_ts=n_ts, device=torch.device("cpu"),
+        )
+
+        m_noposet = BipartiteAStarGNN(
+            feat_dim=dim, d_model=32, n_enc_layers=2, n_prop_hops=2, top_k=None, use_poset=False
+        )
+        m_poset = BipartiteAStarGNN(
+            feat_dim=dim, d_model=32, n_enc_layers=2, n_prop_hops=2, top_k=None, use_poset=True
+        )
+        m_poset.load_state_dict(m_noposet.state_dict())
+        m_noposet.eval()
+        m_poset.eval()
+
+        cur_t = torch.tensor([0], dtype=torch.long)
+        end_t = torch.tensor([3], dtype=torch.long)
+        focus_t = fn_x[2:3]
+        hc_t = torch.tensor([1.0], dtype=torch.float32)
+
+        with torch.no_grad():
+            h_fn_a, h_ts_a = m_noposet.encode_graph(gt_with)
+            h_fn_b, h_ts_b = m_noposet.encode_graph(gt_without)
+            self.assertTrue(torch.allclose(h_fn_a, h_fn_b, atol=1e-6))
+            self.assertTrue(torch.allclose(h_ts_a, h_ts_b, atol=1e-6))
+
+            psi_a, phi_a, q_a = m_noposet.propagate_potentials(gt_with, h_fn_a, h_ts_a, cur_t, end_t, focus_t, hc_t)
+            psi_b, phi_b, q_b = m_noposet.propagate_potentials(gt_without, h_fn_b, h_ts_b, cur_t, end_t, focus_t, hc_t)
+            self.assertTrue(torch.allclose(psi_a, psi_b, atol=1e-6))
+            self.assertTrue(torch.allclose(phi_a, phi_b, atol=1e-6))
+            self.assertTrue(torch.allclose(q_a, q_b, atol=1e-6))
+
+            h_fn_p, h_ts_p = m_poset.encode_graph(gt_with)
+            self.assertFalse(torch.allclose(h_fn_p, h_fn_b, atol=1e-6))
+            self.assertFalse(torch.allclose(h_ts_p, h_ts_b, atol=1e-6))
 
 
 if __name__ == "__main__":

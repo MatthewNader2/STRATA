@@ -20,6 +20,7 @@ from .model import (
     GraphTensors,
     advance_clause_idx,
     build_graph_tensors,
+    compute_clause_thresholds,
     encode_prompt_clauses,
     resolve_device,
     segmented_multitarget_ce,
@@ -60,6 +61,7 @@ def prepare_trajectories(
         c_vecs = encode_prompt_clauses(
             rec.get("prompt_text", ""), feat_dim=feat_dim, device=gt.device, encoder=encoder
         )
+        clause_thresholds = compute_clause_thresholds(gt.fn_x, c_vecs)
         n_clauses = int(c_vecs.shape[0])
         end_idx = bip.fn_to_idx[rec["end"]]
         end_x = gt.fn_x[end_idx]
@@ -93,7 +95,12 @@ def prepare_trajectories(
             s_dist.append(float(st["dist"]))
 
             tgt_idx = bip.fn_to_idx[st["target"]]
-            c_idx = advance_clause_idx(c_idx, gt.fn_x[tgt_idx], c_vecs)
+            c_idx = advance_clause_idx(
+                c_idx,
+                gt.fn_x[tgt_idx],
+                c_vecs,
+                clause_thresholds=clause_thresholds,
+            )
 
         if s_cur:
             trajs.append(
@@ -403,6 +410,7 @@ def train_model(
     n_enc = 0 if ablation == "no_gnn" else 2
     n_prop = 0 if ablation == "no_gnn" else 3
     top_k = None if ablation == "no_gnn" else 16
+    use_poset = ablation != "no_poset"
 
     model = BipartiteAStarGNN(
         feat_dim=feat_dim,
@@ -410,6 +418,7 @@ def train_model(
         n_enc_layers=n_enc,
         n_prop_hops=n_prop,
         top_k=top_k,
+        use_poset=use_poset,
     ).to(dev)
 
     train_trajs = prepare_trajectories(train_records, train_bip, gt, feat_dim=feat_dim, encoder=enc)
@@ -422,7 +431,7 @@ def train_model(
 
     print(
         f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, encoder={enc.encoder_type}, "
-        f"feat_dim={feat_dim}, enc={n_enc}, prop={n_prop}, "
+        f"feat_dim={feat_dim}, enc={n_enc}, prop={n_prop}, use_poset={use_poset}, "
         f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)}, device={dev})"
     )
 
@@ -556,6 +565,7 @@ def train_model(
         "n_enc_layers": n_enc,
         "n_prop_hops": n_prop,
         "top_k": top_k,
+        "use_poset": use_poset,
         "ablation": ablation or "none",
     }
     cfg_meta.update(enc.metadata())

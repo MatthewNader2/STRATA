@@ -144,6 +144,8 @@ def main() -> None:
     parser.add_argument("--dagger-epochs", type=int, default=4)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--skip-train", action="store_true")
+    parser.add_argument("--run-no-poset", action="store_true", default=True)
+    parser.add_argument("--no-no-poset", dest="run_no_poset", action="store_false")
     parser.add_argument("--run-strata-eval", action="store_true", default=True)
     parser.add_argument("--no-strata-eval", dest="run_strata_eval", action="store_false")
     parser.add_argument("--scale-test", action="store_true")
@@ -172,6 +174,11 @@ def main() -> None:
             if enc_kind == "hash"
             else f"models/gnn/ablation_no_gnn_{enc_kind}.pt"
         )
+        no_poset_ckpt = (
+            "models/gnn/ablation_no_poset.pt"
+            if enc_kind == "hash"
+            else f"models/gnn/ablation_no_poset_{enc_kind}.pt"
+        )
         eval_out = f"reports/gnn_eval_{enc_kind}.json"
         strata_out = f"reports/gnn_strata_eval_{enc_kind}.json"
         enc_entry: Dict[str, Any] = {"ckpt": ckpt_path, "eval_path": eval_out}
@@ -194,6 +201,10 @@ def main() -> None:
             enc_entry["ablation_train_sec"] = _run_cmd(
                 [py, "tools/train_gnn.py", *common, "--ablation", "no_gnn", "--dagger-epochs", "0", "--out", ablation_ckpt]
             )
+            if args.run_no_poset:
+                enc_entry["no_poset_train_sec"] = _run_cmd(
+                    [py, "tools/train_gnn.py", *common, "--ablation", "no_poset", "--dagger-epochs", str(args.dagger_epochs), "--out", no_poset_ckpt]
+                )
 
         if os.path.exists(ckpt_path):
             eval_cmd = [
@@ -201,6 +212,7 @@ def main() -> None:
                 "--device", args.device,
                 "--ckpt", ckpt_path,
                 "--no-gnn-ckpt", ablation_ckpt,
+                "--no-poset-ckpt", no_poset_ckpt,
                 "--out", eval_out,
             ]
             if args.cache_db:

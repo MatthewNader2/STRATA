@@ -14,6 +14,7 @@ from .model import (
     BipartiteAStarGNN,
     GraphTensors,
     advance_clause_idx,
+    compute_clause_thresholds,
     encode_prompt_clauses,
 )
 
@@ -30,6 +31,7 @@ def greedy_cosine_rollout(
     clause_vecs = encode_prompt_clauses(
         prompt_text, feat_dim=bip.fn_features.shape[1], encoder=encoder
     ).numpy()
+    clause_thresholds = compute_clause_thresholds(bip.fn_features, clause_vecs)
     n_clauses = len(clause_vecs)
     end_vec = bip.fn_features[bip.fn_to_idx[end]]
 
@@ -55,7 +57,12 @@ def greedy_cosine_rollout(
         path.append(nxt)
         visited.add(nxt)
         cur = nxt
-        c_idx = advance_clause_idx(c_idx, bip.fn_features[bip.fn_to_idx[cur]], clause_vecs)
+        c_idx = advance_clause_idx(
+            c_idx,
+            bip.fn_features[bip.fn_to_idx[cur]],
+            clause_vecs,
+            clause_thresholds=clause_thresholds,
+        )
 
     return path, expanded
 
@@ -86,6 +93,7 @@ def gnn_beam_search(
     clause_vecs = encode_prompt_clauses(
         prompt_text, feat_dim=model.feat_dim, device=device, encoder=encoder
     )
+    clause_thresholds = compute_clause_thresholds(gt.fn_x, clause_vecs)
     n_clauses = int(clause_vecs.shape[0])
     end_idx = bip.fn_to_idx[end]
     start_idx = bip.fn_to_idx[start]
@@ -173,7 +181,12 @@ def gnn_beam_search(
             for lp_t, pos_t in zip(top_lps.tolist(), top_pos.tolist()):
                 u = valid_cands[pos_t]
                 u_idx = int(cand_indices[pos_t].item())
-                next_c_idx = advance_clause_idx(c_idx, gt.fn_x[u_idx], clause_vecs)
+                next_c_idx = advance_clause_idx(
+                    c_idx,
+                    gt.fn_x[u_idx],
+                    clause_vecs,
+                    clause_thresholds=clause_thresholds,
+                )
                 new_neg_lp = neg_lp - float(lp_t)
                 new_path = path_list + [u]
                 new_visited = visited | {u}

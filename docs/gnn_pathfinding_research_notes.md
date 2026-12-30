@@ -124,7 +124,7 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 ### A. Recent State-of-the-Art (2024 – 2026)
 1. **Can Graph Learning Improve Planning in LLM-based Agents?**  
    *X. Wu, Y. Shen, C. Shan, K. Song, S. Wang, B. Zhang, J. Feng, H. Cheng, W. Chen, Y. Xiong, D. Li (NeurIPS 2024)* — [`arXiv:2405.19119`](https://arxiv.org/abs/2405.19119)  
-   *Proves autoregressive attention masks hinder graph decision-making; introduces a GNN module for sub-task retrieval and tool-graph navigation.*
+   *Shows sparse attention and lack of graph-isomorphism invariance limit Transformers on sequential graph inputs (Prop. 1), and next-token auto-regressive loss introduces frequency-based spurious correlations (Thm. 2); proposes static `SGC`/`GAT`/`GraphSAGE` + BPR for greedy 1-to-1 step retrieval on flat homogeneous task graphs (§4.2–4.3, distinct from our multi-hop bipartite typed pathfinder).*
 2. **GTool: Graph Enhanced Tool Planning with Large Language Model**  
    *W. Chen, W. Li, D. Yao, X. Meng, C. Gong, J. Bi (2025)* — [`arXiv:2508.12725`](https://arxiv.org/abs/2508.12725)  
    *Constructs request-specific tool subgraphs and handles multi-step tool planning under incomplete dependencies.*

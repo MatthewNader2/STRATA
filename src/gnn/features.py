@@ -286,7 +286,10 @@ def build_feature_encoder(
         if "jina" in model_name.lower():
             st_kwargs["trust_remote_code"] = True
         st_model = SentenceTransformer(model_name, **st_kwargs)
-        dense_dim = int(st_model.get_sentence_embedding_dimension())
+        if hasattr(st_model, "get_embedding_dimension"):
+            dense_dim = int(st_model.get_embedding_dimension())
+        else:
+            dense_dim = int(st_model.get_sentence_embedding_dimension())
 
         def _st_embed(texts: List[str], *, mode: str = "document") -> List[List[float]]:
             vecs = st_model.encode(
