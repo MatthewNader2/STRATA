@@ -380,6 +380,7 @@ class DualExecutionConsensusSelector:
         *,
         prefer_identity_on_tie: bool = True,
         hard_test_count: int = 0,
+        balance_source_families: bool = True,
     ) -> ConsensusSelectionResult:
         valid = [c for c in candidates if str(c.code or "").strip()]
         if not valid:
@@ -393,6 +394,7 @@ class DualExecutionConsensusSelector:
         n_hard = max(0, min(int(hard_test_count or 0), len(tests)))
         pass_rows: List[Tuple[bool, ...]] = []
         bitmask_counts: Dict[Tuple[bool, ...], int] = {}
+        bitmask_sources: Dict[Tuple[bool, ...], set[str]] = {}
         for cand in valid:
             if not (cand.syntax_ok and cand.security_ok and cand.imports_ok and cand.has_executable_body):
                 row = tuple(False for _ in tests)
@@ -409,9 +411,14 @@ class DualExecutionConsensusSelector:
             soft_key = row[n_hard:] if n_hard > 0 else row
             if any(soft_key):
                 bitmask_counts[soft_key] = bitmask_counts.get(soft_key, 0) + 1
+                fam_id = "identity_shortcut" if cand.is_identity else (str(cand.source or "strata").strip() or "strata")
+                bitmask_sources.setdefault(soft_key, set()).add(fam_id)
 
         cluster_sizes = tuple(
             bitmask_counts.get((r[n_hard:] if n_hard > 0 else r), 0) for r in pass_rows
+        )
+        cluster_fam_counts = tuple(
+            len(bitmask_sources.get((r[n_hard:] if n_hard > 0 else r), ())) for r in pass_rows
         )
         # Preserve ResNet Dominance: hard objective tuple AND Tier-1 deterministic spec anchors
         # strictly lead Tier-2 CodeT consensus agreement.
@@ -423,13 +430,20 @@ class DualExecutionConsensusSelector:
                 ) > VerifiedResidualSelector.rank_key(valid[best_id_idx], prefer_identity_on_tie=True):
                     best_id_idx = idx
 
-        def _full_key(idx: int) -> Tuple[int, int, int, int, int, int, int, int, int, int, int, int, int, int, float, int]:
+        def _consensus_score(idx: int) -> int:
+            soft_row = pass_rows[idx][n_hard:] if n_hard > 0 else pass_rows[idx]
+            n_soft_pass = sum(1 for x in soft_row if x)
+            mult = cluster_fam_counts[idx] if balance_source_families else cluster_sizes[idx]
+            return mult * n_soft_pass
+
+        def _full_key(idx: int) -> Tuple[int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, float, int]:
             c = valid[idx]
             hard_pass = sum(1 for x in pass_rows[idx][:n_hard] if x) if n_hard > 0 else 0
             soft_row = pass_rows[idx][n_hard:] if n_hard > 0 else pass_rows[idx]
             n_soft_pass = sum(1 for x in soft_row if x)
             c_sz = cluster_sizes[idx]
-            codet = c_sz * n_soft_pass
+            raw_codet = c_sz * n_soft_pass
+            bal_codet = _consensus_score(idx)
             non_id_pref = (0 if c.is_identity else 1) if not prefer_identity_on_tie else 0
             id_tie = 1 if (prefer_identity_on_tie and c.is_identity) else 0
             return (
@@ -442,8 +456,9 @@ class DualExecutionConsensusSelector:
                 int(bool(c.witness_pass)),
                 int(bool(c.edge_witness_pass)),
                 hard_pass,
-                codet,
+                bal_codet,
                 n_soft_pass,
+                raw_codet if not balance_source_families else 0,
                 int(bool(c.static_clean)),
                 int(bool(c.is_greedy)),
                 non_id_pref,
@@ -454,13 +469,11 @@ class DualExecutionConsensusSelector:
         best_idx = max(range(len(valid)), key=_full_key)
         if prefer_identity_on_tie and best_id_idx is not None and best_idx != best_id_idx:
             # Allow consensus winner to beat passing identity ONLY if strictly better on
-            # objective checks, Tier-1 hard anchors, OR verified Tier-2 CodeT agreement.
+            # objective checks, Tier-1 hard anchors, OR source-balanced Tier-2 agreement.
             id_hard = sum(1 for x in pass_rows[best_id_idx][:n_hard] if x) if n_hard > 0 else 0
             win_hard = sum(1 for x in pass_rows[best_idx][:n_hard] if x) if n_hard > 0 else 0
-            id_npass = sum(1 for x in (pass_rows[best_id_idx][n_hard:] if n_hard > 0 else pass_rows[best_id_idx]) if x)
-            id_codet = cluster_sizes[best_id_idx] * id_npass
-            win_npass = sum(1 for x in (pass_rows[best_idx][n_hard:] if n_hard > 0 else pass_rows[best_idx]) if x)
-            win_codet = cluster_sizes[best_idx] * win_npass
+            id_codet = _consensus_score(best_id_idx)
+            win_codet = _consensus_score(best_idx)
             if (
                 valid[best_idx].objective_tuple() <= valid[best_id_idx].objective_tuple()
                 and win_hard <= id_hard
@@ -470,12 +483,13 @@ class DualExecutionConsensusSelector:
 
         win_n_pass = sum(1 for x in pass_rows[best_idx] if x)
         win_c_sz = max(1, cluster_sizes[best_idx]) if win_n_pass > 0 else 1
+        win_score = _consensus_score(best_idx)
         return ConsensusSelectionResult(
             selected=valid[best_idx],
             tests_count=len(tests),
             tests_passed=win_n_pass,
             cluster_size=win_c_sz,
-            consensus_score=win_c_sz * win_n_pass,
+            consensus_score=win_score,
             pass_matrix=tuple(pass_rows),
             cluster_sizes_by_idx=cluster_sizes,
         )

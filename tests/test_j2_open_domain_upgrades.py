@@ -255,3 +255,82 @@ def test_consensus_majority_gate_invariant():
     assert not (tests_count > 0 and (tests_passed * 2 >= tests_count))
     assert 4 > 0 and (2 * 2 >= 4)
 
+
+def test_prompts_forbid_invented_defensive_raises():
+    """Identity and open-world J2 prompts must forbid inventing unrequested exception raises."""
+    from drivers.base import LanguageDriver
+
+    drv = PythonLanguageDriver()
+    id_prompt = drv.build_identity_system_prompt()
+    elab_prompt = drv.build_elaboration_system_prompt(
+        loaded_modules_str="python_core",
+        goal_lines=[],
+        api_card="",
+        api_header="",
+        allow_external_open_world=True,
+    )
+    for txt in (id_prompt, elab_prompt):
+        assert "Raise exceptions ONLY for error conditions explicitly specified" in txt
+        assert "do not invent extra defensive raises" in txt
+
+    # Base driver contract helper carries the same neutral guarantee
+    assert "Raise exceptions ONLY for error conditions explicitly specified" in LanguageDriver.build_identity_system_prompt(drv)
+
+
+def test_consensus_source_family_balance_preserves_resnet_identity():
+    """Three correlated copies from one J2 family must not outvote a passing identity shortcut."""
+    from pipeline.behavioral_consensus import DualExecutionConsensusSelector
+    from pipeline.residual_selector import ResidualCandidate
+
+    id_cand = ResidualCandidate(
+        code="def f(x):\n    return x + 1\n",
+        source="identity_shortcut",
+        syntax_ok=True,
+        security_ok=True,
+        imports_ok=True,
+        has_executable_body=True,
+        examples_pass=True,
+        spec_anchors_pass=True,
+        witness_pass=True,
+        edge_witness_pass=True,
+        static_clean=True,
+        is_greedy=True,
+        mdl_cost=1.0,
+    )
+    correlated = [
+        ResidualCandidate(
+            code=f"def f(x):\n    # copy {i}\n    return x + 2\n",
+            source="strata_residual",
+            syntax_ok=True,
+            security_ok=True,
+            imports_ok=True,
+            has_executable_body=True,
+            examples_pass=True,
+            spec_anchors_pass=True,
+            witness_pass=True,
+            edge_witness_pass=True,
+            static_clean=True,
+            is_greedy=False,
+            mdl_cost=1.5,
+        )
+        for i in range(3)
+    ]
+    tests = [("", "t1"), ("", "t2")]
+
+    def _run(code_s: str, t_spec: tuple[str, str]):
+        # Identity passes t1 only; all 3 correlated J2 copies pass t2 only (same soft count = 1).
+        if "return x + 1" in code_s:
+            return (t_spec[1] == "t1", None)
+        return (t_spec[1] == "t2", None)
+
+    res = DualExecutionConsensusSelector.select_best(
+        [id_cand, *correlated],
+        tests,
+        _run,
+        prefer_identity_on_tie=True,
+        balance_source_families=True,
+    )
+    assert res.selected is id_cand
+    assert res.consensus_score == 1
+
+

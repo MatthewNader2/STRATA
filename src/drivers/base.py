@@ -533,6 +533,7 @@ class LanguageDriver:
             f"You are a precise {lang_title} coding assistant. Write clean, complete, directly runnable "
             f"{lang_title} code matching the exact function signature, inputs, and return contract requested. "
             f"Do not add trailing example/demo calls outside the requested function. "
+            f"Raise exceptions ONLY for error conditions explicitly specified in the prompt; do not invent extra defensive raises. "
             f"Emit ONLY one {self.primary_fence} ... ``` block."
         )
 
@@ -566,7 +567,8 @@ class LanguageDriver:
                 + "\nRules:\n"
                 + f"1. Emit ONLY one {self.primary_fence} ... ``` block containing valid, complete executable {lang_title} code.\n"
                 + "2. Do not overwrite pre-bound inputs or function parameters before reading them.\n"
-                + "3. Keep imports clean and well-scoped at top level."
+                + "3. Keep imports clean and well-scoped at top level.\n"
+                + "4. Raise exceptions ONLY for error conditions explicitly specified in the prompt; do not invent extra defensive raises."
             )
         return (
             f"Synthesize clean, verified {lang_title} code using STRATA's closed module universe.\n"
