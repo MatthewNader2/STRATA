@@ -8,6 +8,12 @@ return-carrier specs), and emits an immutable session-scoped overlay universe ta
 `provenance="session_contract_probed"` without ever mutating `universe.db`.
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from .telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.micro_universe")
 
 import inspect
 import json
@@ -22,7 +28,7 @@ except (ImportError, ValueError):
     from schema import MorphismSpec, SlotSpec, get_attr
 
 SESSION_PROVENANCE_TAG = "session_contract_probed"
-PROBE_MARKER = "__STRATA_PROBE_JSON__:"
+PROBE_MARKER = "STRATA_PROBE_JSON:"
 
 _VALID_MUTATION_TYPES: Tuple[str, ...] = ("pure", "alloc", "mutating", "external_io")
 
@@ -233,8 +239,8 @@ def _carrier_compatible(observed: str, proposed: str, lattice: Any) -> bool:
         try:
             if bool(lattice.is_subtype(obs_l, prop_l)):
                 return True
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "micro_universe:L236", _sw_exc)
     return False
 
 
@@ -251,7 +257,7 @@ def _build_morphism_id(symbol: IntrospectedSymbol, existing_ids: Set[str]) -> st
 
 
 def parse_probe_marker_text(text: str) -> Optional[ContractProbeResult]:
-    """Parse `__STRATA_PROBE_JSON__:{...}` emitted by a confined symbol contract probe."""
+    """Parse `STRATA_PROBE_JSON:{...}` emitted by a confined symbol contract probe."""
     raw = str(text or "")
     idx = raw.rfind(PROBE_MARKER)
     if idx == -1:
@@ -284,6 +290,7 @@ def probe_and_synthesize_micro_universe(
     generate_fn: Optional[Callable[..., str]] = None,
     sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
     existing_morphism_ids: Optional[Set[str]] = None,
+    morphisms: Sequence[Any] = (),
 ) -> SessionOverlayUniverse:
     """
     Introspect symbols, propose semantics, execute live confined contract probes,
@@ -307,6 +314,7 @@ def probe_and_synthesize_micro_universe(
             lattice=lattice,
             context_code=context_code,
             sandbox_exec_fn=sandbox_exec_fn,
+            morphisms=morphisms,
         )
         if not isinstance(probe, ContractProbeResult) or not probe.verified:
             err_tag = getattr(probe, "raised_error", None) or "unverified"

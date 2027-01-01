@@ -391,13 +391,44 @@ class UniverseExemplarBank:
             return []
         scored.sort(key=lambda item: (-item[0], item[1]))
 
-        # Select diverse step counts when k >= 2 so Stage 1 sees both 1-step and chained examples.
+        # Select diverse step counts when k >= 2, then maximize marginal semantic volume
+        # via greedy submodular log-det selection (1 - 1/e diversity guarantee).
         chosen: List[UniverseExemplar] = []
         if k >= 2:
             best_1 = next((item[2] for item in scored if item[2].step_count == 1), None)
             best_2 = next((item[2] for item in scored if item[2].step_count >= 2), None)
             if best_1 is not None and best_2 is not None:
                 chosen = [best_2, best_1]
+        if len(chosen) < k and len(scored) > k and k >= 2:
+            pool_items = scored[: min(len(scored), max(12, 4 * k))]
+            seen_ids = {c.morphism_ids for c in chosen}
+            rem_items = [it for it in pool_items if it[2].morphism_ids not in seen_ids]
+            need = k - len(chosen)
+            if rem_items:
+                try:
+                    try:
+                        from .optimization.submodular_opt import select_submodular_vendi_subset
+                        from .optimization.retrieval_opt import build_tfidf_projection_embeddings
+                    except (ImportError, ValueError):
+                        from optimization.submodular_opt import select_submodular_vendi_subset
+                        from optimization.retrieval_opt import build_tfidf_projection_embeddings
+                    if self._vectors is not None and all(it[1] < len(self._vectors) for it in rem_items):
+                        mat = [self._vectors[it[1]] for it in rem_items]
+                    else:
+                        mat = build_tfidf_projection_embeddings(
+                            [it[2].prompt for it in rem_items], dim=64, seed=42
+                        )
+                    sel_res = select_submodular_vendi_subset(
+                        mat,
+                        need,
+                        relevance_scores=[it[0] for it in rem_items],
+                        relevance_weight=0.5,
+                    )
+                    for local_i in sel_res.selected_indices:
+                        chosen.append(rem_items[local_i][2])
+                        seen_ids.add(rem_items[local_i][2].morphism_ids)
+                except Exception:
+                    pass
         if not chosen:
             chosen = [item[2] for item in scored[:k]]
         elif len(chosen) < k:

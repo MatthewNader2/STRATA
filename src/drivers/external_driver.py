@@ -354,25 +354,49 @@ class ExternalCommandDriver(LanguageDriver):
                 out_file = os.path.join(tmpd, "candidate.out")
                 with open(src_file, "w", encoding="utf-8") as fh:
                     fh.write(src_text + "\n")
+                for tok in cmd_tpl[1:]:
+                    tok_s = str(tok).strip()
+                    if tok_s in ("-c", "-e", "--eval", "--command", "-m"):
+                        return -1, "", "", f"Forbidden interpreter execution flag '{tok_s}' in external checker command."
                 cmd = [resolved_exe] + [
                     str(tok).replace("{src}", src_file).replace("{out}", out_file)
                     for tok in cmd_tpl[1:]
                 ]
+                def _ext_preexec() -> None:
+                    try:
+                        import resource as _res
+                        mem_b = 2048 * 1024 * 1024
+                        if hasattr(_res, "RLIMIT_AS"):
+                            _, h_as = _res.getrlimit(_res.RLIMIT_AS)
+                            _res.setrlimit(_res.RLIMIT_AS, (mem_b if h_as == _res.RLIM_INFINITY else min(mem_b, h_as),) * 2)
+                        if hasattr(_res, "RLIMIT_CPU"):
+                            cpu_s = max(2, int(timeout))
+                            _, h_cpu = _res.getrlimit(_res.RLIMIT_CPU)
+                            _res.setrlimit(_res.RLIMIT_CPU, (cpu_s if h_cpu == _res.RLIM_INFINITY else min(cpu_s, h_cpu),) * 2)
+                        if hasattr(_res, "RLIMIT_FSIZE"):
+                            fs_b = 64 * 1024 * 1024
+                            _, h_fs = _res.getrlimit(_res.RLIMIT_FSIZE)
+                            _res.setrlimit(_res.RLIMIT_FSIZE, (fs_b if h_fs == _res.RLIM_INFINITY else min(fs_b, h_fs),) * 2)
+                    except (ImportError, OSError, ValueError):
+                        pass
                 clean_env: Dict[str, str] = {
                     "PATH": os.environ.get("PATH", ""),
                     "LANG": "C.UTF-8",
+                    "TMPDIR": tmpd,
                 }
-                for env_k in ("HOME", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR"):
+                for env_k in ("RUSTUP_HOME", "CARGO_HOME"):
                     val = os.environ.get(env_k)
                     if val:
                         clean_env[env_k] = val
                 proc = subprocess.run(
                     cmd,
+                    cwd=tmpd,
                     capture_output=True,
                     text=True,
                     timeout=float(timeout),
                     check=False,
                     env=clean_env,
+                    preexec_fn=_ext_preexec if os.name == "posix" else None,
                 )
                 return proc.returncode, proc.stdout or "", proc.stderr or "", None
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
@@ -428,7 +452,9 @@ class ExternalCommandDriver(LanguageDriver):
         module_aliases: Optional[Dict[str, Sequence[str]]] = None,
         carrier_prototypes: Optional[Dict[str, Any]] = None,
         core_stdlib_modules: Optional[Sequence[str]] = None,
+        trait_instances: Optional[Sequence[Any]] = None,
     ) -> GenericSignatureIndex:
+        del trait_instances
         del module_aliases, carrier_prototypes, core_stdlib_modules
         return GenericSignatureIndex.build(morphisms, loaded_modules)
 
@@ -452,6 +478,8 @@ class ExternalCommandDriver(LanguageDriver):
         is_function_body: bool = False,
         strip_pure_fixture_clobbers: bool = False,
         allow_external_open_world: bool = False,
+        preserve_raw_if_unmodified: bool = False,
+        function_body_locals: Sequence[str] = (),
     ) -> ElaborationOutcome:
         del (
             universe_index,
@@ -470,6 +498,8 @@ class ExternalCommandDriver(LanguageDriver):
             is_function_body,
             strip_pure_fixture_clobbers,
             allow_external_open_world,
+            preserve_raw_if_unmodified,
+            function_body_locals,
         )
         code = self.extract_code_block(raw_text)
         if not code.strip():
@@ -504,7 +534,7 @@ class ExternalCommandDriver(LanguageDriver):
                 return ElaborationOutcome(
                     ok=False,
                     code="",
-                    refusal_kind=classify_compiler_refusal_kind(diags),
+                    refusal_kind=classify_compiler_refusal_kind(diags, spec=self.spec),
                     diagnostics=[d.format_short() for d in diags[:6]] or ["External compiler type-check failed."],
                 )
         ok_syn, syn_err = self.check_syntax(code)

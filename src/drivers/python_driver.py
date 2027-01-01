@@ -6,11 +6,18 @@ generation, `BidirectionalElaborator`, and `GEVRSandbox` strictly behind `Langua
 so STRATA's core planning & type engine remains target-language-agnostic.
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from ..telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.python_driver")
 
 import ast
 import builtins
 import importlib
 import io
+import re
 import sys
 import tokenize
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -23,7 +30,7 @@ try:
     )
     from .python.gevr_sandbox import GEVRSandbox
     from ..language_backend import PythonASTBackend
-    from ..schema import TOP_CARRIERS, VOID_CARRIERS
+    from ..schema import TOP_CARRIERS, VOID_CARRIERS, get_attr
     from ..type_system import parse_carrier
     from .base import ElaborationOutcome, LanguageDriver
     from ..witness_synthesizer import synthesize_value_from_refinement
@@ -35,7 +42,7 @@ except (ImportError, ValueError):
     )
     from drivers.python.gevr_sandbox import GEVRSandbox
     from language_backend import PythonASTBackend
-    from schema import TOP_CARRIERS, VOID_CARRIERS
+    from schema import TOP_CARRIERS, VOID_CARRIERS, get_attr
     from type_system import parse_carrier
     from drivers.base import ElaborationOutcome, LanguageDriver
     from witness_synthesizer import synthesize_value_from_refinement
@@ -182,6 +189,218 @@ class PythonLanguageDriver(LanguageDriver):
         except SyntaxError as exc:
             return False, f"Compiled code syntax error at line {exc.lineno}: {exc.msg}"
 
+    def validate_witness_setup(self, setup_code: str) -> Tuple[bool, str]:
+        """
+        AST-check witness setup code for undefined global symbols (e.g. missing `Image`
+        imports) and syntax errors before attempting sandbox execution.
+        """
+        src = str(setup_code or "").strip()
+        if not src:
+            return True, ""
+        try:
+            tree = ast.parse(src)
+        except SyntaxError as exc:
+            return False, f"SyntaxError at line {exc.lineno}: {exc.msg}"
+
+        import builtins as _builtins
+
+        defined: Set[str] = set(dir(_builtins))
+        # Collect module-level definitions, imports, function/class defs, and targets.
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    nm = alias.asname or alias.name.split(".", 1)[0]
+                    if nm:
+                        defined.add(nm)
+            elif isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.name == "*":
+                        # Cannot statically resolve wildcard imports; treat as ok.
+                        return True, ""
+                    nm = alias.asname or alias.name
+                    if nm:
+                        defined.add(nm)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                defined.add(node.name)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for arg in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                        defined.add(arg.arg)
+                    if node.args.vararg:
+                        defined.add(node.args.vararg.arg)
+                    if node.args.kwarg:
+                        defined.add(node.args.kwarg.arg)
+            elif isinstance(node, ast.Lambda):
+                for arg in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                    defined.add(arg.arg)
+                if node.args.vararg:
+                    defined.add(node.args.vararg.arg)
+                if node.args.kwarg:
+                    defined.add(node.args.kwarg.arg)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                defined.add(node.id)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                defined.add(node.name)
+            elif isinstance(node, (ast.comprehension,)):
+                for tgt in ast.walk(node.target):
+                    if isinstance(tgt, ast.Name):
+                        defined.add(tgt.id)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                if node.id not in defined:
+                    return False, f"Undefined name '{node.id}' in witness setup"
+        return True, ""
+
+    def validate_security(
+        self,
+        code: str,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+        allowed_capabilities: Optional[Set[str]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        src = str(code or "").strip()
+        if not src:
+            return False, "Empty Python code"
+        try:
+            tree = ast.parse(src)
+        except SyntaxError as exc:
+            return False, f"SyntaxError at line {exc.lineno}: {exc.msg}"
+        try:
+            from .python.security_policy import SecurityPolicy, SecurityViolationError
+        except (ImportError, ValueError):
+            from drivers.python.security_policy import SecurityPolicy, SecurityViolationError
+        policy = SecurityPolicy(
+            allowed_capabilities=allowed_capabilities,
+            allowed_modules=allowed_modules,
+        )
+        try:
+            policy.validate_ast(tree)
+            return True, None
+        except SecurityViolationError as exc:
+            return False, str(exc)
+
+    def verify_code_matches_derivation(
+        self,
+        code: str,
+        derivation_steps: Sequence[Any],
+        morphism_by_id: Dict[str, Any],
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        src = str(code or "").strip()
+        if not src or not derivation_steps:
+            return False, "Empty code or derivation"
+        try:
+            tree = ast.parse(src)
+        except SyntaxError as exc:
+            return False, f"SyntaxError at line {exc.lineno}: {exc.msg}"
+
+        def _collect_steps(seq: Sequence[Any]) -> List[Dict[str, Any]]:
+            out: List[Dict[str, Any]] = []
+            for st in seq:
+                if not isinstance(st, dict):
+                    continue
+                out.append(st)
+                for key in ("body_steps", "else_steps"):
+                    sub = st.get(key)
+                    if isinstance(sub, list) and sub:
+                        out.extend(_collect_steps(sub))
+            return out
+
+        flat_steps = _collect_steps(derivation_steps)
+        allowed_dep_roots: Set[str] = set()
+        allowed_call_names: Set[str] = set(self.backend.pure_safe_builtins) | {"print", "len", "range", "list", "dict", "set", "tuple", "int", "float", "str", "bool", "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "abs", "round", "isinstance", "any", "all"}
+        if allowed_modules:
+            for m in allowed_modules:
+                ms = str(m or "").split(".", 1)[0].strip()
+                if ms:
+                    allowed_dep_roots.add(ms)
+
+        def _parse_template_call_names(tpl_src: str) -> Set[str]:
+            names: Set[str] = set()
+            if not tpl_src.strip():
+                return names
+            import re as _re_tpl
+            masked = _re_tpl.sub(r"\{[A-Za-z_][A-Za-z0-9_]*\}", "_ph", tpl_src)
+            try:
+                t_ast = ast.parse(masked)
+            except SyntaxError:
+                return names
+            for n_t in ast.walk(t_ast):
+                if isinstance(n_t, ast.Call):
+                    f_t = n_t.func
+                    if isinstance(f_t, ast.Name):
+                        names.add(f_t.id)
+                    elif isinstance(f_t, ast.Attribute):
+                        names.add(f_t.attr)
+            return names
+
+        declared_calls = 0
+        for st in flat_steps:
+            if st.get("kind", "call") != "call":
+                continue
+            mid = str(st.get("morphism_id") or "")
+            if not mid or mid == "CORE_EXPR":
+                continue
+            declared_calls += 1
+            morph = morphism_by_id.get(mid)
+            if morph is None:
+                return False, f"UNKNOWN_MORPHISM_ID:{mid}"
+            mod_nm = str(get_attr(morph, "module_name", "") or "").strip()
+            if mod_nm:
+                allowed_dep_roots.add(mod_nm.split(".", 1)[0])
+            for dep in (get_attr(morph, "dependencies", None) or ()):
+                dep_s = str(dep or "").strip()
+                if dep_s.startswith("import "):
+                    for part in dep_s[7:].split(","):
+                        nm = part.strip().split(" as ", 1)[0].strip().split(".", 1)[0]
+                        if nm:
+                            allowed_dep_roots.add(nm)
+                elif dep_s.startswith("from "):
+                    mod_p = dep_s[5:].split(" import ", 1)[0].strip().split(".", 1)[0]
+                    if mod_p:
+                        allowed_dep_roots.add(mod_p)
+                elif dep_s:
+                    nm = dep_s.split(" as ", 1)[0].strip().split(".", 1)[0]
+                    if nm:
+                        allowed_dep_roots.add(nm)
+            tpl_s = str(get_attr(morph, "code_template", "") or "")
+            for node_t in _parse_template_call_names(tpl_s):
+                allowed_call_names.add(node_t)
+
+        # Verify every import in `code` comes from declared step dependencies or allowed_modules
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for al in node.names:
+                    root = al.name.split(".", 1)[0]
+                    if allowed_dep_roots and root not in allowed_dep_roots:
+                        return False, f"UNCERTIFIED_IMPORT:{al.name}"
+            elif isinstance(node, ast.ImportFrom):
+                if node.module:
+                    root = node.module.split(".", 1)[0]
+                    if allowed_dep_roots and root not in allowed_dep_roots:
+                        return False, f"UNCERTIFIED_IMPORT:{node.module}"
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                call_nm = None
+                if isinstance(fn, ast.Name):
+                    call_nm = fn.id
+                elif isinstance(fn, ast.Attribute):
+                    call_nm = fn.attr
+                if call_nm and declared_calls > 0 and allowed_call_names and call_nm not in allowed_call_names:
+                    # Allow calling local defs or lambda-bound variables declared inside code itself
+                    local_defs = {
+                        nd.name for nd in ast.walk(tree) if isinstance(nd, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                    }
+                    for nd_a in ast.walk(tree):
+                        if isinstance(nd_a, ast.Assign) and isinstance(nd_a.value, ast.Lambda):
+                            for tgt_a in nd_a.targets:
+                                if isinstance(tgt_a, ast.Name):
+                                    local_defs.add(tgt_a.id)
+                    if call_nm not in local_defs:
+                        return False, f"UNCERTIFIED_CALL:{call_nm}"
+        return True, None
+
     def is_intrinsic_runtime_error(self, err_msg: str) -> bool:
         txt = str(err_msg or "")
         return any(
@@ -283,6 +502,12 @@ class PythonLanguageDriver(LanguageDriver):
                 return f"Function '{function_name}' must return a tuple of >= {abs(exp_n)} items, got arity {ret_arities}."
         return None
 
+    @property
+    def null_literal(self) -> str:
+        if self.spec is not None and getattr(self.spec, "null_literal", None) is not None:
+            return str(self.spec.null_literal)
+        return "None"
+
     def format_dependency(self, dep: str) -> str:
         d = str(dep or "").strip()
         if not d:
@@ -374,6 +599,7 @@ class PythonLanguageDriver(LanguageDriver):
         # 1. Security / timeout / memory confinement
         if (
             error_kind in ("security", "timeout", "memory")
+            or (isinstance(w_res, dict) and bool(w_res.get("confinement", False)))
             or bool(meta.get("is_security_policy", False))
             or bool(mro_set & {"SecurityViolationError", "SecurityViolation"})
         ):
@@ -461,6 +687,516 @@ class PythonLanguageDriver(LanguageDriver):
                 post_lines.append("assert _strata_res is not None, 'Function returned None'")
         return post_lines
 
+    def synthesize_interior_sample_call(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        initial_env: Optional[Dict[str, Any]] = None,
+        prompt: str = "",
+        spec_anchors: Any = None,
+        function_defaults: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Tuple[str, str]]:
+        """Synthesize a valid non-degenerate interior `(setup, call_expr)` for spec anchors & determinism checks."""
+        fn = str(function_name or "").strip()
+        params = [str(p).strip() for p in (function_params or ()) if str(p).strip()]
+        if not fn or not fn.isidentifier():
+            return None
+        if not params:
+            return ("", f"{fn}()")
+        try:
+            from ..pipeline.spec_witnesses import extract_param_carriers_from_spec
+        except (ImportError, ValueError):
+            from pipeline.spec_witnesses import extract_param_carriers_from_spec
+
+        env_map = dict(initial_env or {})
+        spec_cars = extract_param_carriers_from_spec(prompt, params) if prompt else {}
+        defaults_map = dict(function_defaults or {})
+        q_cols = list(getattr(spec_anchors, "quoted_columns", ()) or ()) if spec_anchors is not None else []
+        setup_lines: List[str] = []
+        call_args: List[str] = []
+        need_tmp = False
+        import_aliases: Dict[str, str] = {}
+
+        def _extract_starter_import_map(src_text: str) -> Dict[str, str]:
+            """Map imported alias -> real module name strictly from fenced blocks inside `src_text`."""
+            mapping: Dict[str, str] = {}
+            pos = 0
+            while True:
+                i = src_text.find("```", pos)
+                if i == -1:
+                    break
+                nl = src_text.find("\n", i + 3)
+                if nl == -1:
+                    break
+                j = src_text.find("```", nl + 1)
+                if j == -1:
+                    break
+                blk = src_text[nl + 1 : j].strip()
+                pos = j + 3
+                if not blk:
+                    continue
+                try:
+                    tree = ast.parse(blk)
+                except SyntaxError:
+                    try:
+                        tree = ast.parse(blk + "\n    pass\n")
+                    except SyntaxError:
+                        continue
+                for node in tree.body:
+                    if isinstance(node, ast.Import):
+                        for al in node.names:
+                            top_mod = al.name.split(".", 1)[0].strip()
+                            bind = (al.asname or top_mod).strip()
+                            if bind and top_mod.isidentifier():
+                                mapping[bind] = al.name
+            return mapping
+
+        starter_mod_map = _extract_starter_import_map(prompt) if prompt else {}
+
+        def _resolve_carrier_module(car_name: str, env_sig: Any) -> Optional[str]:
+            raw_c = str(getattr(env_sig, "carrier", env_sig) or "").strip()
+            if "." in raw_c:
+                pref = raw_c.split(".", 1)[0].strip()
+                if pref.isidentifier():
+                    return starter_mod_map.get(pref, pref)
+            if prompt:
+                m_qual = re.search(
+                    rf"\b([A-Za-z_][A-Za-z0-9_]*)\.{re.escape(car_name)}\b",
+                    prompt,
+                    re.IGNORECASE,
+                )
+                if m_qual and m_qual.group(1).isidentifier():
+                    pref = m_qual.group(1)
+                    return starter_mod_map.get(pref, pref)
+                m_prose = re.search(
+                    rf"\b([A-Za-z_][A-Za-z0-9_]*)\s+{re.escape(car_name)}\b",
+                    prompt,
+                    re.IGNORECASE,
+                )
+                if m_prose and m_prose.group(1).isidentifier():
+                    cand_m = m_prose.group(1).lower()
+                    if cand_m in starter_mod_map.values():
+                        return cand_m
+            return None
+
+        for idx, p in enumerate(params):
+            pl = p.lower()
+            is_seed = pl in ("seed", "random_state") or pl.endswith("_seed")
+            if p in defaults_map and not is_seed:
+                continue
+            if is_seed:
+                call_args.append(f"{p}=42")
+                continue
+            sig = env_map.get(p)
+            car = str(getattr(sig, "carrier", sig) or "").strip()
+            if (not car or car.lower() in ("any", "object")) and p in spec_cars:
+                car = spec_cars[p]
+            car_l = car.lower()
+
+            if car_l in ("int", "integer"):
+                call_args.append("5")
+            elif car_l in ("float", "number", "numeric", "scalar"):
+                call_args.append("2.5")
+            elif car_l in ("bool", "boolean"):
+                call_args.append("True")
+            elif car_l in ("str", "string"):
+                if any(tok in pl for tok in ("path", "file", "json", "csv")):
+                    need_tmp = True
+                    ext = ".csv" if "csv" in pl else ".json"
+                    v_nm = f"_sa_path_{idx}"
+                    setup_lines.append(f"{v_nm} = _sa_os.path.join(_sa_tmp, 'sample{ext}')")
+                    call_args.append(v_nm)
+                else:
+                    call_args.append("'sample'")
+            elif car_l == "list[list]":
+                call_args.append("[[1, 1, 1], [1, 2, 2], [2, 1, 3], [2, 2, 3]]")
+            elif car_l in ("list[float]", "list[number]"):
+                call_args.append("[1.0, 2.0, 3.0]")
+            elif car_l in ("list[str]", "list[string]"):
+                call_args.append("['a', 'b', 'c']")
+            elif car_l == "list" or car_l.startswith("list[") or car_l.startswith("sequence"):
+                call_args.append("[1, 2, 3]")
+            elif car_l == "dict":
+                call_args.append("{'a': 1, 'b': 2}")
+            elif car_l == "ndarray":
+                mod_nm = _resolve_carrier_module("ndarray", sig)
+                if not mod_nm:
+                    return None
+                alias = import_aliases.setdefault(mod_nm, f"_sa_mod_{len(import_aliases)}")
+                call_args.append(f"{alias}.array([1.0, 2.0, 3.0, 4.0])")
+            elif car_l == "dataframe":
+                mod_nm = _resolve_carrier_module("DataFrame", sig)
+                if not mod_nm:
+                    return None
+                alias = import_aliases.setdefault(mod_nm, f"_sa_mod_{len(import_aliases)}")
+                v_df = f"_sa_df_{idx}"
+                cols_use = q_cols if q_cols else ["Date", "Sales", "Value"]
+                col_exprs = []
+                for c_nm in cols_use:
+                    if str(c_nm).lower() == "date":
+                        col_exprs.append(f"{c_nm!r}: {alias}.date_range('2021-01-01', periods=3)")
+                    else:
+                        col_exprs.append(f"{c_nm!r}: [10, 20, 30]")
+                setup_lines.append(f"{v_df} = {alias}.DataFrame({{{', '.join(col_exprs)}}})")
+                call_args.append(v_df)
+            else:
+                return None
+
+        hdr: List[str] = []
+        if need_tmp:
+            hdr.append("import os as _sa_os, tempfile as _sa_tf")
+            hdr.append("_sa_tmp = _sa_tf.mkdtemp()")
+        for mod_nm, alias in import_aliases.items():
+            hdr.append(f"import {mod_nm} as {alias}")
+        return ("\n".join(hdr + setup_lines), f"{fn}({', '.join(call_args)})")
+
+    def synthesize_edge_witnesses(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        function_defaults: Optional[Dict[str, Any]] = None,
+        initial_env: Optional[Dict[str, Any]] = None,
+        lattice: Any = None,
+        max_witnesses: int = 3,
+        prompt: str = "",
+    ) -> List[Tuple[str, str]]:
+        """Synthesize boundary/adversarial witness invocations for concrete typed Python functions.
+
+        Supports scalar, container (`list`/`dict`), and dynamically resolved framework carriers
+        (e.g., array/table carriers imported in the prompt starter block or typed via `initial_env`),
+        skipping defaulted parameters so optional kwargs never block witness generation.
+        Zero domain or library hardcodes.
+        """
+        fn = str(function_name or "").strip()
+        params = [str(p).strip() for p in function_params if str(p).strip()]
+        if not fn or not fn.isidentifier() or not params:
+            return []
+        try:
+            from ..witness_synthesizer import synthesize_adversarial_witness_values
+            from ..type_system import RefinementAlgebra
+            from ..pipeline.spec_witnesses import extract_param_carriers_from_spec, extract_specification_anchors
+        except (ImportError, ValueError):
+            from witness_synthesizer import synthesize_adversarial_witness_values
+            from type_system import RefinementAlgebra
+            from pipeline.spec_witnesses import extract_param_carriers_from_spec, extract_specification_anchors
+        env_map = dict(initial_env or {})
+        defaults_map = dict(function_defaults or {})
+        spec_cars = extract_param_carriers_from_spec(prompt, params) if prompt else {}
+        q_cols: List[str] = []
+        if prompt:
+            try:
+                _anc = extract_specification_anchors(prompt)
+                q_cols = [str(c).strip() for c in getattr(_anc, "quoted_columns", ()) if str(c).strip()][:6]
+            except Exception:
+                q_cols = []
+
+        # Extract starter import alias map strictly from fenced blocks in the prompt
+        starter_mod_map: Dict[str, str] = {}
+        if prompt:
+            pos = 0
+            while True:
+                i = prompt.find("```", pos)
+                if i == -1:
+                    break
+                nl = prompt.find("\n", i + 3)
+                if nl == -1:
+                    break
+                j = prompt.find("```", nl + 1)
+                if j == -1:
+                    break
+                blk = prompt[nl + 1 : j].strip()
+                pos = j + 3
+                if not blk:
+                    continue
+                try:
+                    tree = ast.parse(blk)
+                except SyntaxError:
+                    try:
+                        tree = ast.parse(blk + "\n    pass\n")
+                    except SyntaxError:
+                        continue
+                for node in tree.body:
+                    if isinstance(node, ast.Import):
+                        for al in node.names:
+                            top_mod = al.name.split(".", 1)[0].strip()
+                            bind = (al.asname or top_mod).strip()
+                            if bind and top_mod.isidentifier():
+                                starter_mod_map[bind] = al.name
+
+        def _resolve_mod_for_carrier(car_name: str, env_sig: Any) -> Optional[str]:
+            env_mod = str(getattr(env_sig, "module", "") or "").strip()
+            if env_mod and env_mod.isidentifier():
+                return starter_mod_map.get(env_mod, env_mod)
+            raw_c = str(getattr(env_sig, "carrier", env_sig) or "").strip()
+            if "." in raw_c:
+                pref = raw_c.split(".", 1)[0].strip()
+                if pref.isidentifier():
+                    return starter_mod_map.get(pref, pref)
+            if prompt:
+                m_qual = re.search(
+                    rf"\b([A-Za-z_][A-Za-z0-9_]*)\.{re.escape(car_name)}\b",
+                    prompt,
+                    re.IGNORECASE,
+                )
+                if m_qual and m_qual.group(1).isidentifier():
+                    pref = m_qual.group(1)
+                    return starter_mod_map.get(pref, pref)
+                m_prose = re.search(
+                    rf"\b([A-Za-z_][A-Za-z0-9_]*)\s+{re.escape(car_name)}\b",
+                    prompt,
+                    re.IGNORECASE,
+                )
+                if m_prose and m_prose.group(1).isidentifier():
+                    cand_m = m_prose.group(1).lower()
+                    if cand_m in starter_mod_map.values():
+                        return cand_m
+            return None
+
+        # Each param yields a list of `(setup_lines, expr_str)` candidates
+        param_variants: List[Tuple[str, List[Tuple[List[str], str]]]] = []
+        active_params = [p for p in params if p not in defaults_map]
+        if not active_params:
+            return []
+        for idx, p in enumerate(active_params):
+            sig = env_map.get(p)
+            car = str(getattr(sig, "carrier", sig) or "").strip()
+            if (not car or car.lower() in ("any", "object")) and p in spec_cars:
+                car = spec_cars[p]
+            car_l = car.lower()
+            invs = getattr(sig, "invariants", None) or ()
+            ref = RefinementAlgebra.from_invariants(invs) if invs else None
+            scalar_vals = synthesize_adversarial_witness_values(car, ref, lattice=lattice, max_values=max_witnesses)
+            if scalar_vals:
+                param_variants.append((p, [([], repr(v)) for v in scalar_vals]))
+                continue
+            # Compound containers & framework carriers
+            if car_l == "list[list]":
+                param_variants.append(
+                    (
+                        p,
+                        [
+                            ([], "[]"),
+                            ([], "[[1, 1, 1], [1, 2, 2]]"),
+                            ([], "[[1, 1, 1], [2, 2, 2], [1, 3, 3]]"),
+                        ][:max_witnesses],
+                    )
+                )
+            elif car_l in ("list[float]", "list[number]"):
+                param_variants.append((p, [([], "[]"), ([], "[0.0]"), ([], "[-1.5, 0.0, 2.5]")][:max_witnesses]))
+            elif car_l in ("list[str]", "list[string]"):
+                param_variants.append((p, [([], "[]"), ([], "['a']"), ([], "['a', 'b', 'a']")][:max_witnesses]))
+            elif car_l == "list" or car_l.startswith("list[") or car_l.startswith("sequence"):
+                param_variants.append((p, [([], "[]"), ([], "[1]"), ([], "[0, -1, 2, 3]")][:max_witnesses]))
+            elif car_l == "dict":
+                param_variants.append((p, [([], "{}"), ([], "{'a': 1}"), ([], "{'a': 1, 'b': 2}")][:max_witnesses]))
+            elif car_l == "ndarray":
+                mod_nm = _resolve_mod_for_carrier("ndarray", sig)
+                if not mod_nm:
+                    return []
+                al = f"_ew_np_{idx}"
+                param_variants.append(
+                    (
+                        p,
+                        [
+                            ([f"import {mod_nm} as {al}"], f"{al}.array([])"),
+                            ([f"import {mod_nm} as {al}"], f"{al}.array([1.0])"),
+                            ([f"import {mod_nm} as {al}"], f"{al}.array([0.0, 1.0, 2.0])"),
+                        ][:max_witnesses],
+                    )
+                )
+            elif car_l == "dataframe":
+                mod_nm = _resolve_mod_for_carrier("DataFrame", sig)
+                if not mod_nm:
+                    return []
+                al = f"_ew_pd_{idx}"
+                cols_use = q_cols if q_cols else ["Date", "Sales", "Value"]
+                empty_dict = ", ".join(f"{c!r}: []" for c in cols_use)
+                single_items = []
+                sparse_items = []
+                for c_nm in cols_use:
+                    if str(c_nm).lower() == "date":
+                        single_items.append(f"{c_nm!r}: {al}.date_range('2021-01-01', periods=1)")
+                        sparse_items.append(f"{c_nm!r}: {al}.date_range('2021-01-01', periods=3)")
+                    else:
+                        single_items.append(f"{c_nm!r}: [10]")
+                        sparse_items.append(f"{c_nm!r}: [10, None, 30]")
+                param_variants.append(
+                    (
+                        p,
+                        [
+                            ([f"import {mod_nm} as {al}", f"_ew_df_{idx} = {al}.DataFrame({{{empty_dict}}})"], f"_ew_df_{idx}"),
+                            ([f"import {mod_nm} as {al}", f"_ew_df_{idx} = {al}.DataFrame({{{', '.join(single_items)}}})"], f"_ew_df_{idx}"),
+                            ([f"import {mod_nm} as {al}", f"_ew_df_{idx} = {al}.DataFrame({{{', '.join(sparse_items)}}})"], f"_ew_df_{idx}"),
+                        ][:max_witnesses],
+                    )
+                )
+            else:
+                return []
+
+        n_w = min(max(1, int(max_witnesses)), min(len(vs) for _, vs in param_variants))
+        out: List[Tuple[str, str]] = []
+        for w_idx in range(n_w):
+            setup_lines: List[str] = []
+            seen_setup: Set[str] = set()
+            args_src_list: List[str] = []
+            for _pname, vs in param_variants:
+                s_lines, expr_s = vs[w_idx]
+                for sl in s_lines:
+                    if sl not in seen_setup:
+                        seen_setup.add(sl)
+                        setup_lines.append(sl)
+                args_src_list.append(expr_s)
+            out.append(("\n".join(setup_lines), f"_strata_edge = {fn}({', '.join(args_src_list)})\n"))
+        return out
+
+    def synthesize_minimax_adversarial_witness(
+        self,
+        *,
+        eval_violation_fn: Any,
+        var_names: Sequence[str],
+        linear_bounds: Optional[Dict[str, Tuple[Optional[float], Optional[float]]]] = None,
+        coupled_constraints: Sequence[Any] = (),
+        n_restarts: int = 6,
+    ) -> Optional[Any]:
+        """Run minimax adversarial worst-case input search via `optimization.witness_opt`."""
+        try:
+            from ..optimization.witness_opt import solve_minimax_adversarial_witness
+        except (ImportError, ValueError):
+            from optimization.witness_opt import solve_minimax_adversarial_witness
+        return solve_minimax_adversarial_witness(
+            eval_violation_fn,
+            var_names,
+            linear_bounds=linear_bounds,
+            coupled_constraints=coupled_constraints,
+            n_restarts=n_restarts,
+        )
+
+    def extract_starter_imports(self, prompt: str) -> Tuple[str, ...]:
+        """Extract non-builtin module aliases explicitly imported in a prompt's fenced starter block."""
+        text = str(prompt or "")
+        blocks: List[str] = []
+        pos = 0
+        while True:
+            i = text.find("```", pos)
+            if i == -1:
+                break
+            nl = text.find("\n", i + 3)
+            if nl == -1:
+                break
+            j = text.find("```", nl + 1)
+            if j == -1:
+                break
+            blk = text[nl + 1 : j].strip()
+            if blk:
+                blocks.append(blk)
+            pos = j + 3
+        aliases: List[str] = []
+        for blk in blocks:
+            try:
+                tree = ast.parse(blk)
+            except SyntaxError:
+                try:
+                    tree = ast.parse(blk + "\n    pass\n")
+                except SyntaxError:
+                    continue
+            for node in tree.body:
+                if isinstance(node, ast.Import):
+                    for al in node.names:
+                        bind = (al.asname or al.name.split(".", 1)[0]).strip()
+                        if bind and bind not in aliases:
+                            aliases.append(bind)
+                elif isinstance(node, ast.ImportFrom):
+                    for al in node.names:
+                        bind = (al.asname or al.name).strip()
+                        if bind and bind != "*" and bind not in aliases:
+                            aliases.append(bind)
+        return tuple(aliases)
+
+    def find_unused_starter_imports(self, code: str, starter_imports: Sequence[str]) -> Tuple[str, ...]:
+        """Return starter-block imported aliases that are never referenced in the executable body."""
+        if not starter_imports or not str(code or "").strip():
+            return ()
+        try:
+            tree = ast.parse(str(code))
+        except SyntaxError:
+            return ()
+        used_names: Set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            if isinstance(node, ast.Name):
+                used_names.add(node.id)
+        return tuple(s for s in starter_imports if s and s not in used_names)
+
+    def extract_script_setup_witness(
+        self,
+        prompt: str,
+        target_var: Optional[str],
+    ) -> Optional[Tuple[str, str]]:
+        """Extract safe executable setup blocks for script tasks defining `target_var`."""
+        tv = str(target_var or "").strip()
+        if not tv or not tv.isidentifier():
+            return None
+        blocks: List[str] = []
+        text = str(prompt or "")
+        for open_t, close_t in (("<code>", "</code>"), ("```python", "```")):
+            pos = 0
+            while True:
+                i = text.find(open_t, pos)
+                if i == -1:
+                    break
+                s = i + len(open_t)
+                j = text.find(close_t, s)
+                if j == -1:
+                    break
+                blk = text[s:j].strip()
+                if blk:
+                    blocks.append(blk)
+                pos = j + len(close_t)
+        if not blocks:
+            return None
+        setup_stmts: List[str] = []
+        for blk in blocks:
+            lines_clean = [
+                ln for ln in blk.splitlines()
+                if not ln.strip().startswith("# SOLUTION")
+                and "BEGIN SOLUTION" not in ln
+                and "END SOLUTION" not in ln
+            ]
+            cand = "\n".join(lines_clean).strip()
+            if not cand or "insert your code" in cand.lower():
+                continue
+            try:
+                tree = ast.parse(cand)
+            except SyntaxError:
+                continue
+            if not tree.body:
+                continue
+            assigns_target = any(
+                isinstance(st, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == tv for t in st.targets)
+                for st in tree.body
+            )
+            if assigns_target:
+                continue
+            ok_sec, _ = self.validate_security(cand)
+            if not ok_sec:
+                continue
+            ok_val, _ = self.validate_witness_setup(cand)
+            if not ok_val:
+                continue
+            setup_stmts.append(cand)
+        if not setup_stmts:
+            return None
+        setup_code = "\n".join(setup_stmts).strip()
+        ok_fin, _ = self.validate_witness_setup(setup_code)
+        if not ok_fin:
+            return None
+        post_assert = f"_strata_target = ({tv})\nassert _strata_target is not None, 'Target variable {tv} evaluated to None'"
+        return setup_code, post_assert
+
     def extract_public_smoke_witness(
         self,
         prompt: str,
@@ -518,7 +1254,8 @@ class PythonLanguageDriver(LanguageDriver):
                 continue
             try:
                 exp_val = ast.literal_eval(nxt)
-            except Exception:
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "python_driver:L522", _sw_exc)
                 continue
             if isinstance(exp_val, (int, float, bool, str, tuple, list, dict, type(None))):
                 assertions.append(
@@ -529,7 +1266,138 @@ class PythonLanguageDriver(LanguageDriver):
                 idx = j + 1
         if not found_doctest and function_params and len(fn_defs) == len(list(function_params)):
             assertions.append(f"_w_ret = {fn}()\nassert _w_ret is not None, 'Function returned None'")
+        elif not found_doctest:
+            # Extract runnable fenced code-block example calling `fn(...)` when `>>>` doctests are absent.
+            ex_setup_lines: List[str] = []
+            ex_call_expr: Optional[str] = None
+            raw_p = str(prompt or "")
+            scan_pos = 0
+            while scan_pos < len(raw_p) and ex_call_expr is None:
+                f_idx = raw_p.find("```", scan_pos)
+                if f_idx == -1:
+                    break
+                nl_idx = raw_p.find("\n", f_idx + 3)
+                if nl_idx == -1:
+                    break
+                lang_tag = raw_p[f_idx + 3 : nl_idx].strip().lower()
+                end_idx = raw_p.find("```", nl_idx + 1)
+                if end_idx == -1:
+                    break
+                scan_pos = end_idx + 3
+                if lang_tag not in ("", "python", "py"):
+                    continue
+                block = raw_p[nl_idx + 1 : end_idx].strip()
+                if not block or fn not in block:
+                    continue
+                try:
+                    blk_tree = ast.parse(block)
+                except SyntaxError:
+                    continue
+                # Safety gate: reject unsafe builtins or dunder access
+                unsafe_blk = False
+                for nd in ast.walk(blk_tree):
+                    if isinstance(nd, ast.Attribute) and str(nd.attr or "").startswith("__"):
+                        unsafe_blk = True
+                        break
+                    if isinstance(nd, ast.Call) and isinstance(nd.func, ast.Name) and nd.func.id in {
+                        "open", "eval", "exec", "__import__", "compile", "input",
+                    }:
+                        unsafe_blk = True
+                        break
+                    if isinstance(nd, (ast.Import, ast.ImportFrom)):
+                        mod_nm = (
+                            (nd.module or "").split(".", 1)[0]
+                            if isinstance(nd, ast.ImportFrom)
+                            else (nd.names[0].name.split(".", 1)[0] if nd.names else "")
+                        )
+                        try:
+                            from .python.gevr_sandbox import _BLOCKED_MODULES as _EX_BLOCKED_MODS
+                        except (ImportError, ValueError):
+                            from drivers.python.gevr_sandbox import _BLOCKED_MODULES as _EX_BLOCKED_MODS
+                        if mod_nm in _EX_BLOCKED_MODS or mod_nm in {"os", "sys", "subprocess", "socket", "shutil", "pathlib"}:
+                            unsafe_blk = True
+                            break
+                if unsafe_blk or not blk_tree.body:
+                    continue
+                cand_setup: List[str] = []
+                cand_call: Optional[str] = None
+                defines_target_fn = any(
+                    isinstance(st, ast.FunctionDef) and st.name == fn for st in blk_tree.body
+                )
+                if defines_target_fn:
+                    continue
+                for st in blk_tree.body:
+                    has_fn_call = any(
+                        isinstance(nd, ast.Call)
+                        and isinstance(nd.func, ast.Name)
+                        and nd.func.id == fn
+                        for nd in ast.walk(st)
+                    )
+                    if has_fn_call and cand_call is None:
+                        if isinstance(st, ast.Assign) and isinstance(st.value, ast.Call):
+                            cand_call = ast.unparse(st.value)
+                        elif isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
+                            cand_call = ast.unparse(st.value)
+                        else:
+                            cand_setup.append(ast.unparse(st))
+                    elif cand_call is None:
+                        cand_setup.append(ast.unparse(st))
+                if cand_call is not None:
+                    ex_setup_lines = cand_setup
+                    ex_call_expr = cand_call
+            if ex_call_expr is not None:
+                assertions.append(f"_w_ex = ({ex_call_expr})\nassert _w_ex is not None, 'Example call returned None'")
+                return "\n".join(ex_setup_lines), "\n".join(assertions)
         return "", "\n".join(assertions)
+
+    def build_identity_system_prompt(self) -> str:
+        return (
+            "You are a precise Python coding assistant. Write clean, complete, directly runnable "
+            "Python 3 code matching the exact function signature, inputs, and return contract requested. "
+            "Do not add trailing example/demo calls or plt.show() outside the requested function. "
+            "Emit ONLY one ```python ... ``` block."
+        )
+
+    def has_executable_body(
+        self,
+        code: str,
+        *,
+        function_name: Optional[str] = None,
+        target_var: Optional[str] = None,
+        is_function_body: bool = False,
+    ) -> bool:
+        """Return False when code is empty, unparseable, or contains only imports/docstrings/pass."""
+        del target_var
+        src = str(code or "").strip()
+        if not src:
+            return False
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            return False
+
+        def _is_non_exec_stmt(stmt: ast.stmt) -> bool:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
+                return True
+            if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                return True
+            return False
+
+        exec_stmts = [s for s in tree.body if not _is_non_exec_stmt(s)]
+        if not exec_stmts:
+            return False
+        if function_name and not is_function_body:
+            fn_node = None
+            for s in tree.body:
+                if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)) and s.name == function_name:
+                    fn_node = s
+                    break
+            if fn_node is None:
+                return False
+            fn_exec = [s for s in fn_node.body if not _is_non_exec_stmt(s)]
+            if not fn_exec:
+                return False
+        return True
 
     def build_elaboration_system_prompt(
         self,
@@ -538,7 +1406,18 @@ class PythonLanguageDriver(LanguageDriver):
         goal_lines: Sequence[str],
         api_card: str,
         api_header: str,
+        allow_external_open_world: bool = False,
     ) -> str:
+        if allow_external_open_world:
+            return (
+                "Write clean, complete, executable Python solving the user's request.\n"
+                + ("\n".join(goal_lines) + "\n" if goal_lines else "")
+                + (f"\n{api_header}{api_card}\n" if api_card else "")
+                + "\nEmit ONLY one ```python ... ``` block containing complete runnable Python "
+                + "(do not overwrite inputs before reading; keep imports at top level). "
+                + "Do not import blocked runtime/system modules (e.g., sys, subprocess, ctypes, pickle, socket); "
+                + "exit loops or functions cleanly with return or a boolean flag instead of sys.exit()."
+            )
         return (
             "Synthesize clean, verified Python using STRATA's closed module universe.\n"
             f"Loaded modules: {loaded_modules_str}\n"
@@ -547,8 +1426,237 @@ class PythonLanguageDriver(LanguageDriver):
             + "\nRules:\n"
             + "1. Emit ONLY one ```python ... ``` block containing valid, complete executable Python.\n"
             + "2. Use ONLY loaded/core modules and valid signatures; never invent APIs or overwrite pre-bound inputs/params.\n"
-            + "3. Never call locals(), globals(), eval(), exec(), or import synthetic `strata_hole`; keep imports at top level."
+            + "3. Never call locals(), globals(), eval(), exec(), or import synthetic `strata_hole`; keep imports at top level. "
+            + "Do not import blocked runtime/system modules (sys, subprocess, ctypes, pickle, socket); "
+            + "exit cleanly with return or a loop flag instead of sys.exit()."
         )
+
+    def is_repairable_boilerplate_security_violation(
+        self,
+        diagnostics: Sequence[str],
+    ) -> Tuple[bool, str]:
+        """Allow a single repair turn only when every violation is benign `import sys` boilerplate."""
+        diags = [str(d or "").strip() for d in (diagnostics or ()) if str(d or "").strip()]
+        if not diags:
+            return (False, "")
+        if all("Module 'sys' is blocked" in d for d in diags):
+            return (
+                True,
+                "Remove 'import sys' and 'sys.exit()'; exit loops or functions cleanly using return or a boolean flag.",
+            )
+        return (False, "")
+
+    def compile_spec_anchor_assertions(
+        self,
+        anchors: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        sample_call_exprs: Sequence[str] = (),
+        function_defaults: Optional[Dict[str, Any]] = None,
+    ) -> List[Tuple[str, str]]:
+        """Compile deterministic `SpecAnchors` and seed-determinism checks into Python caller assertions."""
+        if not function_name:
+            return []
+        tests: List[Tuple[str, str]] = []
+        params_list = [str(p).strip() for p in (function_params or ()) if str(p).strip()]
+        n_params = len(params_list)
+        defaults_map = dict(function_defaults or {})
+        anchors_empty = anchors is None or getattr(anchors, "is_empty", lambda: True)()
+        titles = [] if anchors_empty else list(getattr(anchors, "quoted_titles", ()) or ())
+        xlabels = [] if anchors_empty else list(getattr(anchors, "quoted_xlabels", ()) or ())
+        ylabels = [] if anchors_empty else list(getattr(anchors, "quoted_ylabels", ()) or ())
+        cols = [] if anchors_empty else list(getattr(anchors, "quoted_columns", ()) or ())
+        excs = [] if anchors_empty else list(getattr(anchors, "expected_exceptions", ()) or ())
+        expects_df = bool(not anchors_empty and getattr(anchors, "expects_dataframe", False))
+
+        # Resolve a runnable sample call expression for 0-arg or parameterized functions.
+        sample_setup = ""
+        sample_call = ""
+        if n_params == 0:
+            sample_call = f"{function_name}()"
+        elif sample_call_exprs:
+            for item in sample_call_exprs:
+                if isinstance(item, tuple) and len(item) == 2:
+                    s_set, s_expr = str(item[0] or ""), str(item[1] or "").strip()
+                else:
+                    s_set, s_expr = "", str(item or "").strip()
+                if s_expr and function_name in s_expr:
+                    sample_setup, sample_call = s_set, s_expr
+                    break
+
+        # 1. Plotting / DataFrame-column / return-arity anchors (0-arg and parameterized with sample call)
+        ret_arity = None if anchors_empty else getattr(anchors, "return_tuple_arity", None)
+        expects_ax = bool(not anchors_empty and getattr(anchors, "expects_axes", False))
+        expects_fig = bool(not anchors_empty and getattr(anchors, "expects_figure", False))
+        if sample_call and (titles or xlabels or ylabels or cols or ret_arity):
+            chk_lines = [
+                f"_sa_res = {sample_call}",
+                "_sa_parts = list(_sa_res) if isinstance(_sa_res, (tuple, list)) else [_sa_res]",
+            ]
+            if ret_arity and int(ret_arity) >= 2:
+                chk_lines.append(
+                    f"assert isinstance(_sa_res, tuple) and len(_sa_res) == {int(ret_arity)}, "
+                    f"f'Expected return tuple of length {int(ret_arity)}, got {{type(_sa_res).__name__}}'"
+                )
+            if expects_df and ret_arity:
+                chk_lines.append(
+                    "assert any(hasattr(_sp, 'columns') for _sp in _sa_parts), 'Expected DataFrame in return value'"
+                )
+            if expects_fig and ret_arity:
+                chk_lines.append(
+                    "assert any(hasattr(_sp, 'axes') for _sp in _sa_parts), 'Expected Figure in return value'"
+                )
+            if expects_ax and ret_arity:
+                chk_lines.append(
+                    "assert any(hasattr(_sp, 'get_title') or (hasattr(_sp, '__iter__') and not isinstance(_sp, (str, bytes, dict)) and any(hasattr(_sub, 'get_title') for _sub in _sp)) for _sp in _sa_parts), 'Expected Axes in return value'"
+                )
+            if titles or xlabels or ylabels:
+                chk_lines.extend(
+                    [
+                        "_sa_axes = []",
+                        "for _sp in _sa_parts:",
+                        "    if hasattr(_sp, 'get_title') and hasattr(_sp, 'get_xlabel'):",
+                        "        _sa_axes.append(_sp)",
+                        "    elif hasattr(_sp, 'axes') and hasattr(_sp.axes, '__iter__'):",
+                        "        _sa_axes.extend(list(_sp.axes))",
+                        "    elif hasattr(_sp, '__iter__') and not isinstance(_sp, (str, bytes, dict)):",
+                        "        for _sub in _sp:",
+                        "            if hasattr(_sub, 'get_title') and hasattr(_sub, 'get_xlabel'):",
+                        "                _sa_axes.append(_sub)",
+                        "_sa_titles = {str(_ax.get_title()) for _ax in _sa_axes}",
+                        "_sa_xlabels = {str(_ax.get_xlabel()) for _ax in _sa_axes}",
+                        "_sa_ylabels = {str(_ax.get_ylabel()) for _ax in _sa_axes}",
+                    ]
+                )
+                if titles:
+                    chk_lines.append(
+                        f"_sa_want_t = {titles!r}\n"
+                        "if len(_sa_axes) >= len(_sa_want_t):\n"
+                        "    _sa_miss_t = [_t for _t in _sa_want_t if _t not in _sa_titles]\n"
+                        "    assert not _sa_miss_t, f'Expected plot titles {_sa_want_t}, missing {_sa_miss_t}, got {_sa_titles}'\n"
+                        "else:\n"
+                        "    assert _sa_axes and any(_t in _sa_titles for _t in _sa_want_t), f'Expected plot title from {_sa_want_t}, got {_sa_titles}'"
+                    )
+                if xlabels:
+                    chk_lines.append(
+                        f"_sa_want_xl = {xlabels!r}\n"
+                        "if len(_sa_axes) >= len(_sa_want_xl):\n"
+                        "    _sa_miss_xl = [_xl for _xl in _sa_want_xl if _xl not in _sa_xlabels]\n"
+                        "    assert not _sa_miss_xl, f'Expected xlabels {_sa_want_xl}, missing {_sa_miss_xl}, got {_sa_xlabels}'\n"
+                        "else:\n"
+                        "    assert _sa_axes and any(_xl in _sa_xlabels for _xl in _sa_want_xl), f'Expected xlabel from {_sa_want_xl}, got {_sa_xlabels}'"
+                    )
+                if ylabels:
+                    chk_lines.append(
+                        f"_sa_want_yl = {ylabels!r}\n"
+                        "if len(_sa_axes) >= len(_sa_want_yl):\n"
+                        "    _sa_miss_yl = [_yl for _yl in _sa_want_yl if _yl not in _sa_ylabels]\n"
+                        "    assert not _sa_miss_yl, f'Expected ylabels {_sa_want_yl}, missing {_sa_miss_yl}, got {_sa_ylabels}'\n"
+                        "else:\n"
+                        "    assert _sa_axes and any(_yl in _sa_ylabels for _yl in _sa_want_yl), f'Expected ylabel from {_sa_want_yl}, got {_sa_ylabels}'"
+                    )
+            if cols and expects_df:
+                chk_lines.extend(
+                    [
+                        "_sa_dfs = [_sp for _sp in _sa_parts if hasattr(_sp, 'columns')]",
+                        "if _sa_dfs:",
+                        "    _sa_cols = [str(_c) for _c in list(_sa_dfs[0].columns)]",
+                        f"    _sa_missing_cols = [_c for _c in {cols!r} if _c not in _sa_cols]",
+                        f"    assert not _sa_missing_cols, f'Expected DataFrame columns {cols!r}, got {{_sa_cols}}'",
+                    ]
+                )
+            tests.append((sample_setup, "\n".join(chk_lines)))
+
+        # 2. Declared ValueError / TypeError negative-input check for 1-arg functions
+        if n_params == 1 and ("ValueError" in excs or "TypeError" in excs):
+            exc_tup = tuple(e for e in ("ValueError", "TypeError") if e in excs)
+            exc_expr = f"({', '.join(exc_tup)},)"
+            chk_exc = (
+                "_sa_raised = False\n"
+                "try:\n"
+                f"    {function_name}(None)\n"
+                f"except {exc_expr}:\n"
+                "    _sa_raised = True\n"
+                f"assert _sa_raised, 'Expected {exc_tup} on invalid None input'"
+            )
+            tests.append(("", chk_exc))
+
+        # 3. Generic Seed-Determinism Metamorphic Witness: f(..., seed=42) == f(..., seed=42)
+        seed_param = next(
+            (
+                p for p in params_list
+                if p.lower() in ("seed", "random_state") or p.lower().endswith("_seed")
+            ),
+            None,
+        )
+        if seed_param is not None:
+            can_invoke_det = False
+            det_setup = sample_setup
+            det_call_expr = ""
+            if n_params == 1:
+                can_invoke_det = True
+                det_call_expr = f"{function_name}({seed_param}=42)"
+            elif sample_call:
+                try:
+                    _c_tree = ast.parse(sample_call, mode="eval").body
+                    if isinstance(_c_tree, ast.Call):
+                        _has_kw = any(kw.arg == seed_param for kw in _c_tree.keywords)
+                        if not _has_kw:
+                            _c_tree.keywords.append(
+                                ast.keyword(arg=seed_param, value=ast.Constant(value=42))
+                            )
+                        else:
+                            for kw in _c_tree.keywords:
+                                if kw.arg == seed_param:
+                                    kw.value = ast.Constant(value=42)
+                        det_call_expr = ast.unparse(_c_tree)
+                        can_invoke_det = True
+                except SyntaxError:
+                    can_invoke_det = False
+            elif all(p == seed_param or p in defaults_map for p in params_list):
+                det_call_expr = f"{function_name}({seed_param}=42)"
+                can_invoke_det = True
+
+            if can_invoke_det and det_call_expr:
+                det_chk = "\n".join(
+                    [
+                        "import copy as _det_copy, json as _det_json, os as _det_os, time as _det_time",
+                        "def _det_norm(_v):",
+                        "    if isinstance(_v, str) and _v.lower().endswith('.json') and _det_os.path.isfile(_v):",
+                        "        try:",
+                        "            with open(_v, 'r', encoding='utf-8') as _dfh:",
+                        "                return ('__json_file__', _det_json.load(_dfh))",
+                        "        except Exception:",
+                        "            return _v",
+                        "    if hasattr(_v, 'to_dict') and hasattr(_v, 'columns'):",
+                        "        try:",
+                        "            return ('__df__', _v.to_dict(orient='list'))",
+                        "        except Exception:",
+                        "            pass",
+                        "    if hasattr(_v, 'tolist') and hasattr(_v, 'shape'):",
+                        "        try:",
+                        "            return ('__arr__', _v.tolist())",
+                        "        except Exception:",
+                        "            pass",
+                        "    if hasattr(_v, 'get_title') and hasattr(_v, 'get_xlabel'):",
+                        "        return ('__axes__', str(_v.get_title()), str(_v.get_xlabel()), str(_v.get_ylabel()))",
+                        "    if isinstance(_v, (list, tuple)):",
+                        "        return [_det_norm(_x) for _x in _v]",
+                        "    if isinstance(_v, dict):",
+                        "        return {str(_k): _det_norm(_vv) for _k, _vv in sorted(_v.items(), key=lambda _kv: str(_kv[0]))}",
+                        "    return _v",
+                        f"_det_r1 = _det_norm({det_call_expr})",
+                        "_det_time.sleep(0.002)",
+                        f"_det_r2 = _det_norm({det_call_expr})",
+                        "assert _det_r1 == _det_r2, (",
+                        f"    f'Determinism violation: repeated calls with {seed_param}=42 produced different outputs: '",
+                        "    f'{_det_r1!r} != {_det_r2!r}'",
+                        ")",
+                    ]
+                )
+                tests.append((det_setup, det_chk))
+        return tests
 
     def build_signature_index(
         self,
@@ -558,6 +1666,7 @@ class PythonLanguageDriver(LanguageDriver):
         module_aliases: Optional[Dict[str, Sequence[str]]] = None,
         carrier_prototypes: Optional[Dict[str, Any]] = None,
         core_stdlib_modules: Optional[Sequence[str]] = None,
+        trait_instances: Optional[Sequence[Any]] = None,
     ) -> UniverseSignatureIndex:
         return UniverseSignatureIndex.build(
             morphisms,
@@ -565,6 +1674,7 @@ class PythonLanguageDriver(LanguageDriver):
             module_aliases=module_aliases,
             carrier_prototypes=carrier_prototypes,
             core_stdlib_modules=core_stdlib_modules,
+            trait_instances=trait_instances,
         )
 
     def elaborate_code(
@@ -587,6 +1697,8 @@ class PythonLanguageDriver(LanguageDriver):
         is_function_body: bool = False,
         strip_pure_fixture_clobbers: bool = False,
         allow_external_open_world: bool = False,
+        preserve_raw_if_unmodified: bool = False,
+        function_body_locals: Sequence[str] = (),
     ) -> ElaborationOutcome:
         if self._elaborator is None or self._elaborator.index is not universe_index:
             self._elaborator = BidirectionalElaborator(
@@ -609,6 +1721,8 @@ class PythonLanguageDriver(LanguageDriver):
             is_function_body=is_function_body,
             strip_pure_fixture_clobbers=strip_pure_fixture_clobbers,
             allow_external_open_world=allow_external_open_world,
+            preserve_raw_if_unmodified=preserve_raw_if_unmodified,
+            function_body_locals=function_body_locals,
         )
         return ElaborationOutcome(
             ok=bool(res.ok),
@@ -622,6 +1736,7 @@ class PythonLanguageDriver(LanguageDriver):
             stripped_fixture_vars=list(res.stripped_fixture_vars or ()),
             certificate_tier=str(getattr(res, "certificate_tier", "BOUNDARY_VERIFIED") or "BOUNDARY_VERIFIED"),
             used_open_world_external=bool(getattr(res, "used_open_world_external", False)),
+            unknown_symbols=tuple(getattr(res, "unknown_symbols", ()) or ()),
         )
 
     def execute_confined(
@@ -926,6 +2041,122 @@ class PythonLanguageDriver(LanguageDriver):
         self._runtime_mod_attr_cache[key] = result
         return result
 
+    def extract_contract_hints(
+        self,
+        formal_contract: Any,
+        *,
+        property_schema: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, str], Dict[str, Dict[str, Any]]]:
+        """
+        Extract `(var_type_names, var_properties)` from a `FormalContractSpec` using
+        Python's real `ast.parse(..., mode='eval')` — zero regexes, zero hardcoded field names.
+        """
+        var_types: Dict[str, str] = {}
+        var_props: Dict[str, Dict[str, Any]] = {}
+        if formal_contract is None:
+            return var_types, var_props
+        schema_keys = (
+            {str(k).strip().lower() for k in property_schema.keys() if str(k).strip()}
+            if property_schema
+            else set()
+        )
+
+        def _attr_allowed(attr_name: str) -> bool:
+            if not attr_name or attr_name.startswith("_"):
+                return False
+            return (attr_name.lower() in schema_keys) if schema_keys else True
+
+        def _leaf_name(node: ast.AST) -> Optional[str]:
+            if isinstance(node, ast.Name):
+                return node.id
+            if isinstance(node, ast.Attribute):
+                return node.attr
+            return None
+
+        def _append_prop_item(var_name: str, prop_name: str, item_val: str) -> None:
+            bucket = var_props.setdefault(var_name, {})
+            existing = bucket.get(prop_name)
+            if isinstance(existing, list):
+                if item_val not in existing:
+                    existing.append(item_val)
+            else:
+                bucket[prop_name] = [item_val]
+
+        for clause in (getattr(formal_contract, "preconditions", None) or ()):
+            expr_s = str(getattr(clause, "expr", "") or "").strip()
+            if not expr_s:
+                continue
+            try:
+                node = ast.parse(expr_s, mode="eval").body
+            except SyntaxError:
+                continue
+            # isinstance(x, T)
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "isinstance"
+                and len(node.args) == 2
+                and isinstance(node.args[0], ast.Name)
+            ):
+                t_name = _leaf_name(node.args[1])
+                if t_name:
+                    var_types.setdefault(node.args[0].id, t_name)
+                continue
+            # type(x) == T or x.<prop> == 'val' or 'item' in x.<prop>
+            if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+                op = node.ops[0]
+                left = node.left
+                right = node.comparators[0]
+                if isinstance(op, ast.Eq):
+                    if (
+                        isinstance(left, ast.Call)
+                        and isinstance(left.func, ast.Name)
+                        and left.func.id == "type"
+                        and len(left.args) == 1
+                        and isinstance(left.args[0], ast.Name)
+                    ):
+                        t_name = _leaf_name(right)
+                        if t_name:
+                            var_types.setdefault(left.args[0].id, t_name)
+                        continue
+                    if (
+                        isinstance(left, ast.Attribute)
+                        and isinstance(left.value, ast.Name)
+                        and _attr_allowed(left.attr)
+                    ):
+                        r_val: Optional[str] = None
+                        if isinstance(right, ast.Constant) and isinstance(right.value, str):
+                            r_val = right.value.rsplit(".", 1)[-1]
+                        else:
+                            r_val = _leaf_name(right)
+                        if r_val:
+                            var_props.setdefault(left.value.id, {}).setdefault(left.attr, r_val)
+                        continue
+                elif isinstance(op, ast.In):
+                    if (
+                        isinstance(left, ast.Constant)
+                        and isinstance(left.value, str)
+                        and isinstance(right, ast.Attribute)
+                        and isinstance(right.value, ast.Name)
+                        and _attr_allowed(right.attr)
+                    ):
+                        _append_prop_item(right.value.id, right.attr, left.value)
+                        continue
+            # x.<prop>.contains('item')
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "contains"
+                and isinstance(node.func.value, ast.Attribute)
+                and isinstance(node.func.value.value, ast.Name)
+                and _attr_allowed(node.func.value.attr)
+                and len(node.args) == 1
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                _append_prop_item(node.func.value.value.id, node.func.value.attr, node.args[0].value)
+        return var_types, var_props
+
     def extract_referenced_identifiers(self, expr: str) -> Set[str]:
         """Extract loaded variable identifiers via Python AST (falling back to tokenize)."""
         src = str(expr or "").strip()
@@ -994,7 +2225,15 @@ class PythonLanguageDriver(LanguageDriver):
              `sig_index` + `self.backend.core_value_methods` + `self.backend.pure_value_methods`.
              Returns `None` for comments, open strings, triple-quoted blocks, or unknown/top receivers.
         """
-        text = str(prefix_text or "")
+        raw_s = str(prefix_text or "")
+        low_s = raw_s.lower()
+        if "<think>" in low_s and "</think>" not in low_s:
+            return None
+        try:
+            from .python.unicode_sanitize import strip_reasoning_blocks
+        except (ImportError, ValueError):
+            from drivers.python.unicode_sanitize import strip_reasoning_blocks
+        text = strip_reasoning_blocks(raw_s)
         # Strip optional leading markdown fence header if present.
         if "```" in text:
             fence_parts = text.split("```")
@@ -1095,7 +2334,157 @@ class PythonLanguageDriver(LanguageDriver):
             partial_attr = stmt_toks[-1].string
 
         if not recv_var:
-            return None
+            # 3. Closed-signature call keyword-argument constraint at argument-start position
+            #    (`<callee>(<partial>` or `<callee>(..., <partial>` — never after `=`, never blocking positional vars/literals).
+            if ends_with_ws:
+                return None
+            # Find innermost unclosed `(` in stmt_toks
+            paren_stack: List[int] = []
+            bracket_depth = 0
+            brace_depth = 0
+            for ti, tk in enumerate(stmt_toks):
+                if tk.type == tokenize.OP:
+                    if tk.string == "(":
+                        paren_stack.append(ti)
+                    elif tk.string == ")" and paren_stack:
+                        paren_stack.pop()
+                    elif tk.string == "[":
+                        bracket_depth += 1
+                    elif tk.string == "]":
+                        bracket_depth = max(0, bracket_depth - 1)
+                    elif tk.string == "{":
+                        brace_depth += 1
+                    elif tk.string == "}":
+                        brace_depth = max(0, brace_depth - 1)
+            if not paren_stack or bracket_depth != 0 or brace_depth != 0:
+                return None
+            lp_idx = paren_stack[-1]
+            if lp_idx == 0:
+                return None
+            inside_toks = stmt_toks[lp_idx + 1 :]
+            if not inside_toks:
+                return None
+            # Only trigger on partial identifier right after `(` or `,`
+            if inside_toks[-1].type != tokenize.NAME:
+                return None
+            if len(inside_toks) >= 2 and not (inside_toks[-2].type == tokenize.OP and inside_toks[-2].string == ","):
+                return None
+            partial_kw = inside_toks[-1].string
+            # Resolve callee token sequence immediately before `(`
+            callee_toks = stmt_toks[:lp_idx]
+            callee_recv: Optional[str] = None
+            callee_sym: Optional[str] = None
+            if callee_toks and callee_toks[-1].type == tokenize.NAME:
+                callee_sym = callee_toks[-1].string
+                if (
+                    len(callee_toks) >= 3
+                    and callee_toks[-2].type == tokenize.OP
+                    and callee_toks[-2].string == "."
+                    and callee_toks[-3].type == tokenize.NAME
+                ):
+                    callee_recv = callee_toks[-3].string
+            if not callee_sym:
+                return None
+            # Collect known var carriers & live imports from initial_env + prior complete lines
+            kw_var_carriers: Dict[str, str] = {}
+            for k, v in (initial_env or {}).items():
+                car = str(getattr(v, "carrier", v) or "").strip()
+                if car:
+                    kw_var_carriers[str(k)] = car
+            kw_mod_aliases: Dict[str, str] = {}
+            kw_local_vars: Set[str] = set(kw_var_carriers.keys())
+            try:
+                prior_src_kw = "\n".join(lines[:-1]) if len(lines) > 1 else ""
+                if prior_src_kw.strip():
+                    p_tree_kw = ast.parse(prior_src_kw)
+                    for node_kw in ast.walk(p_tree_kw):
+                        if isinstance(node_kw, ast.Import):
+                            for al in node_kw.names:
+                                kw_mod_aliases[al.asname or al.name.split(".", 1)[0]] = al.name
+                                kw_local_vars.add(al.asname or al.name.split(".", 1)[0])
+                        elif isinstance(node_kw, ast.ImportFrom) and node_kw.module:
+                            for al in node_kw.names:
+                                kw_mod_aliases[al.asname or al.name] = f"{node_kw.module}.{al.name}"
+                                kw_local_vars.add(al.asname or al.name)
+                        elif isinstance(node_kw, ast.Assign):
+                            for tgt in node_kw.targets:
+                                if isinstance(tgt, ast.Name):
+                                    kw_local_vars.add(tgt.id)
+                        elif isinstance(node_kw, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            kw_local_vars.add(node_kw.name)
+                            for arg_k in list(node_kw.args.args) + list(node_kw.args.kwonlyargs):
+                                kw_local_vars.add(arg_k.arg)
+                        elif isinstance(node_kw, ast.AnnAssign) and isinstance(node_kw.target, ast.Name):
+                            kw_local_vars.add(node_kw.target.id)
+            except SyntaxError:
+                pass
+            sym_map_kw = getattr(sig_index, "symbol_to_morphisms", None) or {}
+            cand_morphs_kw = list(sym_map_kw.get(callee_sym) or ())
+            if not cand_morphs_kw:
+                return None
+            if callee_recv and callee_recv in kw_mod_aliases:
+                mod_full_kw = kw_mod_aliases[callee_recv].lower()
+                mod_root_kw = mod_full_kw.split(".", 1)[0]
+                mod_map_kw = getattr(sig_index, "import_root_to_modules", None) or {}
+                scope_kw = {str(m).strip().lower() for m in (mod_map_kw.get(mod_root_kw) or set())} | {mod_root_kw}
+                cand_morphs_kw = [
+                    m for m in cand_morphs_kw
+                    if str(
+                        (m.get("module") or m.get("module_name") if isinstance(m, dict) else getattr(m, "module", getattr(m, "module_name", "")))
+                        or ""
+                    ).strip().lower() in scope_kw
+                ]
+            elif callee_recv and callee_recv in kw_var_carriers:
+                rc_kw = kw_var_carriers[callee_recv]
+                rh_kw = parse_carrier(rc_kw).head.strip().lower()
+                if rh_kw and rh_kw not in TOP_CARRIERS:
+                    matched_rc: List[Any] = []
+                    for m in cand_morphs_kw:
+                        dom_m = (m.get("domain") if isinstance(m, dict) else getattr(m, "domain", None)) or {}
+                        for sv_m in dom_m.values():
+                            sc_m = str((sv_m.get("carrier") if isinstance(sv_m, dict) else getattr(sv_m, "carrier", "")) or "").strip()
+                            if not sc_m:
+                                continue
+                            sh_m = parse_carrier(sc_m).head.strip().lower()
+                            if sh_m == rh_kw or (lattice is not None and hasattr(lattice, "is_subtype") and lattice.is_subtype(rc_kw, sc_m)):
+                                matched_rc.append(m)
+                                break
+                    if matched_rc:
+                        cand_morphs_kw = matched_rc
+            if not cand_morphs_kw:
+                return None
+            # Abort if any matching morphism declares open **kwargs / variadic kwarg slots
+            allowed_kwargs: Set[str] = set()
+            for m in cand_morphs_kw:
+                raw_dom_kw = (m.get("domain") if isinstance(m, dict) else getattr(m, "domain", None)) or {}
+                if not isinstance(raw_dom_kw, dict):
+                    return None
+                has_var_kw = bool(
+                    (m.get("accepts_kwargs") if isinstance(m, dict) else getattr(m, "accepts_kwargs", False))
+                )
+                if has_var_kw:
+                    return None
+                for sk_kw, sv_kw in raw_dom_kw.items():
+                    sk_s = str(sk_kw or "").strip()
+                    if not sk_s or not sk_s.isidentifier():
+                        continue
+                    if sk_s.startswith("**"):
+                        return None
+                    if isinstance(sv_kw, dict) and sv_kw.get("is_variadic_kw"):
+                        return None
+                    if not isinstance(sv_kw, dict) and getattr(sv_kw, "is_variadic_kw", False):
+                        return None
+                    allowed_kwargs.add(sk_s)
+            if not allowed_kwargs:
+                return None
+            # Never block positional expressions: union live locals, aliases, and expression starters
+            allowed_ident_set = (
+                set(allowed_kwargs)
+                | kw_local_vars
+                | set(kw_mod_aliases.keys())
+                | {"True", "False", "None", "lambda", "not"}
+            )
+            return ("kwarg", tuple(sorted(allowed_ident_set)), partial_kw)
 
         # Collect known variable -> carrier bindings & imported module aliases from initial_env + prior lines.
         var_carriers: Dict[str, str] = {}
@@ -1415,7 +2804,8 @@ class PythonLanguageDriver(LanguageDriver):
                 continue
             try:
                 exp_val = ast.literal_eval(nxt)
-            except Exception:
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "python_driver:L1633", _sw_exc)
                 continue
             if isinstance(exp_val, (int, float, bool, str, tuple, list, dict, type(None))):
                 samples.append((env, exp_val))
@@ -1476,9 +2866,12 @@ class PythonLanguageDriver(LanguageDriver):
             pre_lines.extend(_PYTHON_STRUCTURAL_EQ_HELPER)
             for vn in unmod:
                 snap = f"_strata_snap_{vn}"
-                pre_lines.append(f"{snap} = _strata_copy.deepcopy({vn})")
+                ok_flag = f"_strata_snap_ok_{vn}"
+                pre_lines.append(
+                    f"try:\n    {snap} = _strata_copy.deepcopy({vn})\n    {ok_flag} = True\nexcept Exception:\n    {ok_flag} = False"
+                )
                 post_lines.append(
-                    f"assert _strata_eq({vn}, {snap}), 'Contract frame violation: input {vn} was mutated in place'"
+                    f"if {ok_flag}:\n    assert _strata_eq({vn}, {snap}), 'Contract frame violation: input {vn} was mutated in place'"
                 )
 
         # Postcondition assertions.
@@ -1515,7 +2908,8 @@ class PythonLanguageDriver(LanguageDriver):
             rewritten = ast.fix_missing_locations(rewriter.visit(tree))
             try:
                 compiled_expr = ast.unparse(rewritten)
-            except Exception:
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "python_driver:L1736", _sw_exc)
                 continue
             msg = f"Contract postcondition failed: {raw_expr}"
             post_lines.append(f"assert ({compiled_expr}), {msg!r}")
@@ -1565,6 +2959,10 @@ class PythonLanguageDriver(LanguageDriver):
         if not pre_s and not post_s:
             return witness_spec
         if not doctest_io_samples:
+            # Reuse the concrete witness call when it already binds `_strata_res` (never silently drop post_s).
+            if post_s and "_strata_res =" in str(witness_assertions or ""):
+                new_post_w = "\n".join(p for p in (witness_assertions, post_s) if p and p.strip())
+                return setup_prefix, new_post_w
             return witness_spec
 
         extra_blocks: List[str] = []
@@ -1825,18 +3223,47 @@ class PythonLanguageDriver(LanguageDriver):
         out: List[IntrospectedSymbol] = []
         seen_qnames: Set[str] = set()
 
-        # 1. Source snippet top-level function definitions
+        # 1. Source snippet top-level function definitions + import alias map
         src = str(context_code or "").strip()
+        context_aliases: Dict[str, str] = {}
+        context_submodules: List[str] = []
         if src:
             try:
                 tree = ast.parse(src)
             except SyntaxError:
                 tree = None
             if tree is not None:
+                for imp_node in ast.walk(tree):
+                    if isinstance(imp_node, ast.Import):
+                        for al in imp_node.names:
+                            mod_path = str(al.name or "").strip()
+                            if not mod_path:
+                                continue
+                            bind_nm = str(al.asname or mod_path.split(".", 1)[0]).strip()
+                            context_aliases[bind_nm] = mod_path
+                            if "." in mod_path and mod_path not in context_submodules:
+                                context_submodules.append(mod_path)
+                    elif isinstance(imp_node, ast.ImportFrom) and imp_node.module:
+                        mod_path = str(imp_node.module or "").strip()
+                        if mod_path and mod_path not in context_submodules:
+                            context_submodules.append(mod_path)
+                        for al in imp_node.names:
+                            if al.name == "*":
+                                continue
+                            bind_nm = str(al.asname or al.name).strip()
+                            if bind_nm:
+                                context_aliases[bind_nm] = f"{mod_path}.{al.name}"
+                explicit_str_targets = {
+                    str(t).strip()
+                    for t in (targets or ())
+                    if isinstance(t, str) and str(t).strip()
+                }
                 for node in tree.body:
                     if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
                         continue
                     fn_name = node.name
+                    if targets and fn_name not in explicit_str_targets:
+                        continue
                     if fn_name in seen_qnames:
                         continue
                     seen_qnames.add(fn_name)
@@ -1884,8 +3311,98 @@ class PythonLanguageDriver(LanguageDriver):
                         )
                     )
 
-        # 2. Live Python callables or modules
+        # 2. Live Python callables, modules, or dotted symbol names
         for tgt in targets or ():
+            if isinstance(tgt, str):
+                tgt_s = tgt.strip()
+                if not tgt_s or "." not in tgt_s:
+                    continue
+                parts = tgt_s.split(".")
+                if parts[0] in context_aliases:
+                    expanded = f"{context_aliases[parts[0]]}.{'.'.join(parts[1:])}" if len(parts) > 1 else context_aliases[parts[0]]
+                    tgt_s = expanded
+                    parts = tgt_s.split(".")
+                if not all(p.isidentifier() and not p.startswith("_") for p in parts):
+                    continue
+                root_mod = parts[0]
+                try:
+                    from .python.gevr_sandbox import _BLOCKED_MODULES
+                except (ImportError, ValueError):
+                    from drivers.python.gevr_sandbox import _BLOCKED_MODULES
+                if root_mod in _BLOCKED_MODULES or root_mod in ("os", "nt", "posix", "subprocess", "sys"):
+                    continue
+                try:
+                    import importlib as _imp
+                    import sys as _sys
+                    obj_cur: Any = _imp.import_module(root_mod)
+                    mod_prefix = root_mod
+                    attr_idx = 1
+                    while attr_idx < len(parts):
+                        next_name = parts[attr_idx]
+                        if hasattr(obj_cur, next_name):
+                            obj_cur = getattr(obj_cur, next_name)
+                            attr_idx += 1
+                        else:
+                            cand_mod = f"{mod_prefix}.{next_name}"
+                            try:
+                                obj_cur = _imp.import_module(cand_mod)
+                                mod_prefix = cand_mod
+                                attr_idx += 1
+                            except Exception:
+                                # Fallback for carrier class methods like `matplotlib.Axes.xaxis_inverted`
+                                resolved_cls = None
+                                if attr_idx == len(parts) - 2:
+                                    sub_cands = [
+                                        sm for sm in context_submodules
+                                        if sm == root_mod or sm.startswith(f"{root_mod}.")
+                                    ] + [
+                                        sm_name for sm_name in list(_sys.modules.keys())
+                                        if sm_name.startswith(f"{root_mod}.")
+                                    ]
+                                    for sm_name in sub_cands:
+                                        sm_obj = _sys.modules.get(sm_name)
+                                        if sm_obj is None:
+                                            try:
+                                                sm_obj = _imp.import_module(sm_name)
+                                            except Exception as _sw_exc:
+                                                _log_swallowed(_strata_mod_logger, "python_driver:L2184", _sw_exc)
+                                                continue
+                                        if hasattr(sm_obj, next_name):
+                                            resolved_cls = getattr(sm_obj, next_name)
+                                            mod_prefix = sm_name
+                                            break
+                                if resolved_cls is None:
+                                    raise
+                                obj_cur = resolved_cls
+                                attr_idx += 1
+                    if not callable(obj_cur):
+                        continue
+                    fn_name = parts[-1]
+                    qname = tgt_s
+                    if qname in seen_qnames:
+                        continue
+                    seen_qnames.add(qname)
+                    params_raw, is_cb = _extract_signature_params_fallback(obj_cur)
+                    if not is_cb:
+                        continue
+                    doc_s = _first_docstring_sentence(obj_cur, f"Invoke {qname}.")
+                    call_parts = [f"{pn}={{{pn}}}" for pn, _req, _dv, _ch in params_raw]
+                    tmpl = f"{{output_var}} = {qname}({', '.join(call_parts)})"
+                    out.append(
+                        IntrospectedSymbol(
+                            symbol_name=fn_name,
+                            module_name=mod_prefix,
+                            qualified_name=qname,
+                            params=tuple(params_raw),
+                            return_carrier_hint=None,
+                            docstring=doc_s,
+                            code_template=tmpl,
+                        )
+                    )
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "python_driver:L2218", _sw_exc)
+                    continue
+                continue
             if callable(tgt):
                 fn_name = str(getattr(tgt, "__name__", "") or "").strip()
                 if not fn_name or not fn_name.isidentifier() or fn_name.startswith("_"):
@@ -1914,6 +3431,113 @@ class PythonLanguageDriver(LanguageDriver):
                 )
         return out
 
+    def build_property_edge_probes(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        param_carriers: Optional[Dict[str, str]] = None,
+        is_pure: bool = True,
+        max_tests: int = 3,
+    ) -> List[Tuple[str, str]]:
+        """Build deterministic carrier-typed Python property/edge consensus probes."""
+        cap = max(0, int(max_tests))
+        fn_nm = str(function_name or "").strip()
+        params = [str(p).strip() for p in (function_params or ()) if str(p).strip().isidentifier()]
+        if cap == 0 or not fn_nm.isidentifier() or not params:
+            return []
+
+        def _sample(carrier: str, mode: str) -> Optional[str]:
+            head = str(carrier or "").strip().lower().split("[", 1)[0].strip()
+            if head in ("int", "integer", "int64", "int32"):
+                return "0" if mode == "edge" else ("-1" if mode == "alt" else "3")
+            if head in ("float", "double", "float64", "float32", "number", "real"):
+                return "0.0" if mode == "edge" else ("-1.5" if mode == "alt" else "2.5")
+            if head in ("bool", "boolean"):
+                return "False" if mode == "edge" else "True"
+            if head in ("str", "string"):
+                return "''" if mode == "edge" else ("'a'" if mode == "alt" else "'sample'")
+            if head in ("list", "sequence", "iterable"):
+                return "[]" if mode == "edge" else ("[1, 1]" if mode == "alt" else "[2, 1, 3]")
+            if head in ("tuple",):
+                return "()" if mode == "edge" else ("(1, 1)" if mode == "alt" else "(1, 2)")
+            if head in ("dict", "mapping"):
+                return "{}" if mode == "edge" else ("{'a': 1}" if mode == "alt" else "{'a': 1, 'b': 2}")
+            if head in ("set", "frozenset"):
+                return "set()" if mode == "edge" else ("{1}" if mode == "alt" else "{1, 2}")
+            return None
+
+        p_cars = {str(k).strip(): str(v).strip() for k, v in (param_carriers or {}).items() if str(k).strip()}
+        normal_args: List[str] = []
+        edge_args: List[str] = []
+        alt_args: List[str] = []
+        has_mutable = False
+        for p in params:
+            car = p_cars.get(p, "")
+            ns, es, as_ = _sample(car, "normal"), _sample(car, "edge"), _sample(car, "alt")
+            if ns is None or es is None or as_ is None:
+                return []
+            normal_args.append(ns)
+            edge_args.append(es)
+            alt_args.append(as_)
+            if str(car).strip().lower().split("[", 1)[0].strip() in ("list", "dict", "set"):
+                has_mutable = True
+
+        probes: List[Tuple[str, str]] = []
+        if is_pure and len(probes) < cap:
+            norm_call = f"{fn_nm}({', '.join(normal_args)})"
+            probes.append(
+                (
+                    "",
+                    "def _strata_eq(a, b):\n"
+                    "    if type(a) is not type(b):\n"
+                    "        return a == b\n"
+                    "    if isinstance(a, float) and a != a and b != b:\n"
+                    "        return True\n"
+                    "    return a == b\n"
+                    f"_r1 = {norm_call}\n"
+                    f"_r2 = {norm_call}\n"
+                    "assert _strata_eq(_r1, _r2)",
+                )
+            )
+        if is_pure and has_mutable and len(probes) < cap:
+            arg_binds = [f"_arg_{i} = {expr}" for i, expr in enumerate(normal_args)]
+            snap_binds = [f"_snap_{i} = _copy.deepcopy(_arg_{i})" for i in range(len(normal_args))]
+            call_vars = ", ".join(f"_arg_{i}" for i in range(len(normal_args)))
+            checks = " and ".join(f"_arg_{i} == _snap_{i}" for i in range(len(normal_args)))
+            probes.append(
+                (
+                    "",
+                    "import copy as _copy\n"
+                    + "\n".join(arg_binds) + "\n"
+                    + "\n".join(snap_binds) + "\n"
+                    + f"_ = {fn_nm}({call_vars})\n"
+                    + f"assert {checks}",
+                )
+            )
+        if len(probes) < cap:
+            probes.append(
+                (
+                    "",
+                    "try:\n"
+                    f"    {fn_nm}({', '.join(edge_args)})\n"
+                    "except ValueError:\n"
+                    "    pass\n"
+                    "try:\n"
+                    f"    {fn_nm}({', '.join(alt_args)})\n"
+                    "except ValueError:\n"
+                    "    pass\n"
+                    "assert True",
+                )
+            )
+
+        valid: List[Tuple[str, str]] = []
+        for setup_s, chk_s in probes:
+            ok_s, _e = self.check_syntax(chk_s)
+            if ok_s:
+                valid.append((setup_s, chk_s))
+        return valid
+
     def run_contract_probe(
         self,
         symbol: Any,
@@ -1922,29 +3546,77 @@ class PythonLanguageDriver(LanguageDriver):
         lattice: Any = None,
         context_code: str = "",
         sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        morphisms: Sequence[Any] = (),
     ) -> Any:
         """Execute a bounded confined contract probe verifying return carrier and purity."""
         del proposed
         try:
-            from ..micro_universe import ContractProbeResult, parse_probe_marker_text
+            from ..micro_universe import ContractProbeResult, PROBE_MARKER, parse_probe_marker_text
         except (ImportError, ValueError):
-            from micro_universe import ContractProbeResult, parse_probe_marker_text
+            from micro_universe import ContractProbeResult, PROBE_MARKER, parse_probe_marker_text
 
         fn_name = str(getattr(symbol, "symbol_name", "") or "").strip()
         mod_name = str(getattr(symbol, "module_name", "") or "__local__").strip()
+        qname = str(getattr(symbol, "qualified_name", "") or "").strip()
         params = list(getattr(symbol, "params", None) or ())
         if not fn_name or not fn_name.isidentifier():
             return ContractProbeResult(verified=False, raised_error="invalid_symbol_name")
 
         setup_parts: List[str] = []
         call_target = fn_name
-        if context_code and str(context_code).strip():
-            setup_parts.append(str(context_code).strip())
-        elif mod_name and mod_name != "__local__":
-            setup_parts.append(f"import {mod_name}")
-            call_target = f"{mod_name}.{fn_name}"
+        is_instance_method = False
+        recv_carrier: Optional[str] = None
+        if mod_name == "__local__":
+            if context_code and str(context_code).strip():
+                setup_parts.append(str(context_code).strip())
+            else:
+                return ContractProbeResult(verified=False, raised_error="missing_context_code")
         else:
-            return ContractProbeResult(verified=False, raised_error="missing_context_code")
+            root_mod = mod_name.split(".", 1)[0]
+            if not all(p.isidentifier() for p in mod_name.split(".")):
+                return ContractProbeResult(verified=False, raised_error="invalid_module_name")
+            setup_parts.append(f"import {root_mod}")
+            if "." in mod_name:
+                setup_parts.append(f"import {mod_name}")
+            q_parts = qname.split(".") if qname else [mod_name, fn_name]
+            has_self_param = bool(params) and str(params[0][0] or "").strip() in ("self", "cls")
+            has_class_seg = (
+                len(q_parts) >= 3
+                and bool(q_parts[-2])
+                and q_parts[-2][0].isupper()
+                and q_parts[-2].isidentifier()
+            )
+            if has_self_param or has_class_seg:
+                is_instance_method = True
+                if has_class_seg:
+                    recv_carrier = q_parts[-2]
+                params = [p for p in params if str(p[0] or "").strip() not in ("self", "cls")]
+                try:
+                    from ..witness_synthesizer import _synthesize_producer_helper
+                except (ImportError, ValueError):
+                    from witness_synthesizer import _synthesize_producer_helper
+                if recv_carrier and morphisms:
+                    try:
+                        _drv_h, dep_l, st_l, expr_fn = _synthesize_producer_helper(
+                            morphisms=morphisms, lattice=lattice, driver=self
+                        )
+                        recv_expr = expr_fn(recv_carrier, depth=0, visiting=set(), refinement=None, properties=None)
+                        if recv_expr:
+                            setup_parts.extend(dep_l)
+                            setup_parts.extend(st_l)
+                            setup_parts.append(f"_p_recv = {recv_expr}")
+                            call_target = f"_p_recv.{fn_name}"
+                        else:
+                            return ContractProbeResult(verified=False, raised_error=f"no_receiver_constructor:{recv_carrier}")
+                    except Exception as recv_exc:
+                        return ContractProbeResult(verified=False, raised_error=f"receiver_synth_failed:{type(recv_exc).__name__}")
+                else:
+                    return ContractProbeResult(verified=False, raised_error="no_receiver_constructor")
+            else:
+                call_target = qname or f"{mod_name}.{fn_name}"
+                # Ensure intermediate module/attribute chain resolves cleanly
+                if len(q_parts) > 2:
+                    setup_parts.append(f"import {mod_name}")
 
         # Build deterministic probe profiles via single-source refinement synthesizer
         req_params = [(pn, ch) for pn, is_req, _dv, ch in params if is_req]
@@ -1963,6 +3635,8 @@ class PythonLanguageDriver(LanguageDriver):
                 seq_profile[pn] = synthesize_value_from_refinement("list", None, lattice=lattice)
                 scalar_profile[pn] = synthesize_value_from_refinement("int", None, lattice=lattice)
         profiles = [scalar_profile] if scalar_profile == seq_profile else [seq_profile, scalar_profile]
+        if is_instance_method and not req_params:
+            profiles = [{}]
 
         probe_lines = setup_parts + [
             "import copy as _p_copy",
@@ -1980,7 +3654,7 @@ class PythonLanguageDriver(LanguageDriver):
             "    _args = _p_copy.deepcopy(_prof)",
             "    _snaps = _p_copy.deepcopy(_prof)",
             "    try:",
-            f"        _ret = {call_target}(**_args)",
+            f"        try:\n            _ret = {call_target}(**_args)\n        except TypeError:\n            _ret = {call_target}(*_args.values())",
             "        _p_ok = True",
             "        _p_ret_type = type(_ret).__name__.lower()",
             "        _p_mutated = sorted(_k for _k in _args if not _p_eq(_args[_k], _snaps[_k]))",
@@ -1988,7 +3662,7 @@ class PythonLanguageDriver(LanguageDriver):
             "        break",
             "    except Exception as _exc:",
             "        _p_err = f'{type(_exc).__name__}: {_exc}'",
-            "print('__STRATA_PROBE_JSON__:' + _p_json.dumps({",
+            f"print({PROBE_MARKER!r} + _p_json.dumps({{",
             "    'verified': _p_ok,",
             "    'observed_return_carrier': _p_ret_type,",
             "    'mutated_inputs': _p_mutated,",

@@ -7,6 +7,12 @@ plus local binder variables (`bound_vars`) using:
   2. Scoped single-expression SLM query under JSON schema when enumeration is ambiguous/insufficient.
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from .telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.hole_synthesizer")
 
 import json
 import math
@@ -203,7 +209,12 @@ def synthesize_typed_hole(
         if enable_weighted_search is None
         else bool(enable_weighted_search)
     )
-    if use_weighted and choice_scorer_fn is not None and len(scored) >= 2:
+    if (
+        use_weighted
+        and choice_scorer_fn is not None
+        and not bool(getattr(choice_scorer_fn, "_is_morphism_choice_scorer", False))
+        and len(scored) >= 2
+    ):
         top_slice = scored[:16]
         cand_exprs = [cr.expr for _sc, cr in top_slice]
         hole_query = f"{str(prompt or '').strip()} | hole ({desc or 'pure expression'}) : {expected_carrier}".strip()
@@ -232,7 +243,8 @@ def synthesize_typed_hole(
             try:
                 if witness_fn(cr.expr):
                     return cr
-            except Exception:
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "hole_synthesizer:L240", _sw_exc)
                 continue
 
     # If generate_fn is unavailable and no witness is required, use top enumerative candidate

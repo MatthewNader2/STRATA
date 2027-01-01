@@ -102,16 +102,25 @@ def test_alpha_monotonicity_widens_verify_band() -> None:
         assert nxt >= prev - 1e-12
     assert ana_widths[-1] > ana_widths[0]
 
-    pos = [0.40 + 0.01 * i for i in range(60)]
-    neg = [0.05 + 0.005 * i for i in range(60)]
+    # Overlapping distributions: decreasing alpha widens the ambiguity/verify band [tau_in, tau_ood)
+    pos_ov = [0.35 + 0.01 * i for i in range(60)]
+    neg_ov = [0.15 + 0.01 * i for i in range(60)]
     fit_widths = [
-        fit_conformal_band(pos, neg, alpha=a, bounded_unit=True).tau_upper
-        - fit_conformal_band(pos, neg, alpha=a, bounded_unit=True).tau_low
+        fit_conformal_band(pos_ov, neg_ov, alpha=a, bounded_unit=True).tau_upper
+        - fit_conformal_band(pos_ov, neg_ov, alpha=a, bounded_unit=True).tau_low
         for a in alphas
     ]
     for prev, nxt in zip(fit_widths, fit_widths[1:]):
         assert nxt >= prev - 1e-12
-    assert fit_widths[-1] >= fit_widths[0]
+    assert fit_widths[-1] > fit_widths[0]
+
+    # Separable distributions: decreasing alpha monotonically raises tau_ood = tau_low
+    pos_sep = [0.40 + 0.01 * i for i in range(60)]
+    neg_sep = [0.05 + 0.005 * i for i in range(60)]
+    sep_lows = [fit_conformal_band(pos_sep, neg_sep, alpha=a, bounded_unit=True).tau_low for a in alphas]
+    for prev, nxt in zip(sep_lows, sep_lows[1:]):
+        assert nxt >= prev - 1e-12
+    pos = pos_sep
 
     # Exact p-value monotonicity check
     pv_lo = conformal_p_value(0.45, pos)

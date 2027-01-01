@@ -1,6 +1,8 @@
 # STRATA Formal Specification: Graded Substructural Type System & Symmetric Monoidal Category Semantics (`0.1.0-alpha`)
 
 > **Status:** Pre-Alpha (`0.1.0-alpha`). All mathematical constructs, judgments, and theorems below map line-for-line to the implemented synthesis kernel under [`src/`](../src/) and declarative manifests under [`modules/`](../modules/).
+>
+> **Core Paper Boundary (Option A vs. Option B):** STRATA's core paper specification covers **Option A** (J1 SMC planning, split-conformal/entailment refusal, honest J2 static boundary elaboration, replayable certificates with security + code-derivation + linear-resource checks, and hardened sandbox). Optional end-to-end software tool extensions (**Option B**: `contract_ir.py`, `smt_refinement.py`, `behavioral_oracle.py`, `micro_universe.py`, `effect_calculus.py`) are disabled by default (`enable_tool_extensions=False`, opt-in via `--tool-extensions` and `pip install ".[tool-extensions]"`) and recorded in every certificate's `tool_extensions_enabled` field (`[]` for core paper runs).
 
 ---
 

@@ -16,7 +16,13 @@ try:
     from .categorical_planner import CandidateDerivation, DerivationStep
     from .config import effective_allow_estimated_scalars
     from .core_calculus import resolve_slot_core_expression
-    from .intent_ir import IntentTerm, ProgramTerm
+    from .intent_ir import (
+        GROUNDED_OR_ESTIMATED_PROVENANCES,
+        GROUNDED_PROVENANCES,
+        PROMPT_PROVENANCES,
+        IntentTerm,
+        ProgramTerm,
+    )
     from .language_backend import LexicalLanguageBackend, get_active_language_backend
     from .schema import (
         TOP_CARRIERS,
@@ -35,7 +41,13 @@ except (ImportError, ValueError):
     from categorical_planner import CandidateDerivation, DerivationStep
     from config import effective_allow_estimated_scalars
     from core_calculus import resolve_slot_core_expression
-    from intent_ir import IntentTerm, ProgramTerm
+    from intent_ir import (
+        GROUNDED_OR_ESTIMATED_PROVENANCES,
+        GROUNDED_PROVENANCES,
+        PROMPT_PROVENANCES,
+        IntentTerm,
+        ProgramTerm,
+    )
     from language_backend import LexicalLanguageBackend, get_active_language_backend
     from schema import (
         TOP_CARRIERS,
@@ -293,8 +305,14 @@ def _strip_omitted_kwarg_placeholders(tmpl: str, omitted_phs: Set[str]) -> str:
                 if depth == 0:
                     inner = text[i + 1 : j - 1]
                     args = _split_top_args(inner)
+                    is_single_trailing_comma = (
+                        len(args) == 2 and args[0].strip() != "" and args[1].strip() == ""
+                    )
                     kept = [_transform(a).strip() for a in args if a.strip() and not _is_omitted_kw(a)]
-                    out.append("(" + ", ".join(kept) + ")")
+                    if is_single_trailing_comma and len(kept) == 1:
+                        out.append("(" + kept[0] + ",)")
+                    else:
+                        out.append("(" + ", ".join(kept) + ")")
                     i = j
                     continue
             out.append(ch)
@@ -311,11 +329,25 @@ def _format_scalar_binding(
     backend: LexicalLanguageBackend,
 ) -> str:
     role_low = str(get_attr(s_obj, "slot_role", None) or "").strip().lower()
-    if (
-        (v_class == "identifier" and role_low == "source_identifier")
-        or (v_class == "data" and role_low == "functional_operator")
-    ) and isinstance(val, str):
-        return val.strip()
+    if isinstance(val, str):
+        s_val = val.strip()
+        if v_class == "identifier" and role_low == "source_identifier":
+            parts = s_val.split(".")
+            if parts and all(p.isidentifier() for p in parts):
+                return s_val
+            return backend.format_literal(val)
+        if v_class == "data" and role_low == "functional_operator":
+            parts = s_val.split(".")
+            if parts and all(p.isidentifier() for p in parts):
+                return s_val
+            try:
+                from .core_calculus import validate_core_expr
+            except (ImportError, ValueError):
+                from core_calculus import validate_core_expr
+            chk = validate_core_expr(s_val, set(), backend=backend)
+            if chk.ok:
+                return chk.expr
+            return backend.format_literal(val)
     return backend.format_literal(val)
 
 
@@ -416,7 +448,7 @@ def _deduplicate_pure_value_steps(
     Deduplicate identical pure value calls within a block while preserving stateful/IO/control calls.
     """
     eff_backend = backend or get_active_language_backend()
-    allowed_prov = ("prompt", "schema_closed", "default", "estimated") if allow_estimated else ("prompt", "schema_closed", "default")
+    allowed_prov = GROUNDED_OR_ESTIMATED_PROVENANCES if allow_estimated else GROUNDED_PROVENANCES
     alias_map: Dict[str, str] = {}
 
     def _resolve_var(name: str) -> str:
@@ -500,6 +532,19 @@ def _deduplicate_pure_value_steps(
                     continue
                 if st.output_var:
                     seen_pure[cse_key] = st.output_var
+
+            # Mutation invalidation: drop cached pure CSE entries touching any variable
+            # mutated by an intervening non-pure step.
+            mut_kind_cse = str(get_attr(st.morphism, "mutation_type", "pure") or "pure").strip().lower() if st.morphism else "pure"
+            if mut_kind_cse not in ("pure", "immutable", "combinator", "alloc", "stateful_allocation"):
+                touched_vars = {str(v) for v in remapped_wiring.values() if v}
+                if st.output_var:
+                    touched_vars.add(str(st.output_var))
+                if touched_vars and seen_pure:
+                    for _ck in list(seen_pure.keys()):
+                        _wiring_pairs = _ck[1]
+                        if any(str(_wv) in touched_vars for _wk, _wv in _wiring_pairs):
+                            seen_pure.pop(_ck, None)
 
             st_out = replace(st, domain_wiring=remapped_wiring)
             if st.kind == "expr" and getattr(st, "core_expr", None) and alias_map:
@@ -1064,7 +1109,7 @@ def lower_and_emit(
                         matched_key = ph_name
                     direct_valid = (
                         p_entry is not None
-                        and p_entry.provenance == "prompt"
+                        and p_entry.provenance in PROMPT_PROVENANCES
                         and p_entry.value is not None
                         and (
                             p_entry.value_class == "external_asset"
@@ -1172,9 +1217,9 @@ def lower_and_emit(
                 if p_entry is None and ph_name:
                     p_entry = term_params.get(ph_name)
                 allowed_scalar_prov = (
-                    ("prompt", "schema_closed", "default", "estimated")
+                    GROUNDED_OR_ESTIMATED_PROVENANCES
                     if (eff_est and vc != "external_asset")
-                    else (("prompt", "schema_closed", "default") if vc != "external_asset" else ("prompt", "default"))
+                    else (GROUNDED_PROVENANCES if vc != "external_asset" else ("prompt", "default"))
                 )
                 if p_entry is not None and p_entry.provenance in allowed_scalar_prov and p_entry.value is not None:
                     param_val = p_entry.value
@@ -1185,7 +1230,11 @@ def lower_and_emit(
                         else (
                             "SCHEMA_CLOSED"
                             if p_entry.provenance == "schema_closed"
-                            else ("PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT")
+                            else (
+                                "PROMPT_DERIVED"
+                                if p_entry.provenance == "prompt_derived"
+                                else ("PROMPT_GROUNDED" if p_entry.provenance == "prompt" else "DECLARED_DEFAULT")
+                            )
                         )
                     )
                 elif raw_def_val is not None:

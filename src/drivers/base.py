@@ -35,6 +35,7 @@ class ElaborationOutcome:
     stripped_fixture_vars: List[str] = field(default_factory=list)
     certificate_tier: str = "BOUNDARY_VERIFIED"
     used_open_world_external: bool = False
+    unknown_symbols: Tuple[str, ...] = ()
 
 
 def strip_reasoning_spans(text: str) -> str:
@@ -99,6 +100,12 @@ class LanguageDriver:
         if self.spec is not None and getattr(self.spec, "line_comment", None):
             return str(self.spec.line_comment)
         return "#"
+
+    @property
+    def artifact_kind(self) -> str:
+        if self.spec is not None and getattr(self.spec, "artifact_kind", None):
+            return str(self.spec.artifact_kind).strip().lower()
+        return "imperative"
 
     @property
     def function_keyword(self) -> str:
@@ -354,6 +361,89 @@ class LanguageDriver:
     def check_syntax(self, code: str) -> Tuple[bool, Optional[str]]:
         return self.backend.validate_syntax(code, allow_placeholders=False)
 
+    def validate_security(
+        self,
+        code: str,
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+        allowed_capabilities: Optional[Set[str]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        """Target-language static security policy check. Default allows syntax-clean non-executable code."""
+        if not str(code or "").strip():
+            return False, "Empty code"
+        return True, None
+
+    def validate_witness_setup(self, setup_code: str) -> Tuple[bool, str]:
+        """
+        Validate that a synthesized witness setup snippet is syntactically sound and has
+        no unresolved global symbol references before sandbox execution.
+        """
+        src = str(setup_code or "").strip()
+        if not src:
+            return True, ""
+        ok, err = self.check_syntax(src)
+        return (bool(ok), str(err or ""))
+
+    def extract_script_setup_witness(
+        self,
+        prompt: str,
+        target_var: Optional[str],
+    ) -> Optional[Tuple[str, str]]:
+        """Extract safe setup-only script witness blocks when no callable signature exists."""
+        del prompt, target_var
+        return None
+
+    def synthesize_edge_witnesses(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        initial_env: Optional[Dict[str, Any]] = None,
+        lattice: Any = None,
+        max_witnesses: int = 3,
+    ) -> List[Tuple[str, str]]:
+        """Synthesize boundary/adversarial `(setup_code, post_assert)` witness pairs."""
+        del function_name, function_params, initial_env, lattice, max_witnesses
+        return []
+
+    def validate_schema_artifact(
+        self,
+        content: str,
+        schema_spec: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        """Validate a declarative or protocol artifact against an optional schema contract."""
+        del schema_spec
+        return self.check_syntax(content)
+
+    def link_artifact_bundle(
+        self,
+        bundle: Any,
+        lattice: Optional[Any] = None,
+    ) -> Tuple[bool, List[str]]:
+        """Verify syntax and cross-file export/import type compatibility across an `ArtifactBundle`."""
+        errors: List[str] = []
+        ok_if, if_errs = bundle.validate_cross_file_interfaces(lattice=lattice)
+        if not ok_if:
+            errors.extend(if_errs)
+        for path, f_obj in sorted((getattr(bundle, "files", None) or {}).items()):
+            ok_f, err_f = self.check_syntax(getattr(f_obj, "content", ""))
+            if not ok_f and err_f:
+                errors.append(f"{path}: {err_f}")
+        return (len(errors) == 0), errors
+
+    def verify_code_matches_derivation(
+        self,
+        code: str,
+        derivation_steps: Sequence[Any],
+        morphism_by_id: Dict[str, Any],
+        *,
+        allowed_modules: Optional[Set[str]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        """Verify emitted `code` contains no uncertified imports/calls outside `derivation_steps`."""
+        if not str(code or "").strip() or not derivation_steps:
+            return False, "Empty code or derivation"
+        return True, None
+
     def check_return_contract(
         self,
         code: str,
@@ -436,6 +526,28 @@ class LanguageDriver:
     ) -> Optional[Tuple[str, str]]:
         return None
 
+    def build_identity_system_prompt(self) -> str:
+        """Neutral identity-shortcut prompt preserving exact signature/contract compliance."""
+        lang_title = self.name.upper() if self.name else "Target"
+        return (
+            f"You are a precise {lang_title} coding assistant. Write clean, complete, directly runnable "
+            f"{lang_title} code matching the exact function signature, inputs, and return contract requested. "
+            f"Do not add trailing example/demo calls outside the requested function. "
+            f"Emit ONLY one {self.primary_fence} ... ``` block."
+        )
+
+    def has_executable_body(
+        self,
+        code: str,
+        *,
+        function_name: Optional[str] = None,
+        target_var: Optional[str] = None,
+        is_function_body: bool = False,
+    ) -> bool:
+        """Return False for empty or import-only/comment-only stubs."""
+        del function_name, target_var, is_function_body
+        return bool(str(code or "").strip())
+
     def build_elaboration_system_prompt(
         self,
         *,
@@ -443,8 +555,19 @@ class LanguageDriver:
         goal_lines: Sequence[str],
         api_card: str,
         api_header: str,
+        allow_external_open_world: bool = False,
     ) -> str:
         lang_title = self.name.upper() if self.name else "Target"
+        if allow_external_open_world:
+            return (
+                f"Write clean, complete, executable {lang_title} code solving the user's request.\n"
+                + ("\n".join(goal_lines) + "\n" if goal_lines else "")
+                + (f"\n{api_header}{api_card}\n" if api_card else "")
+                + "\nRules:\n"
+                + f"1. Emit ONLY one {self.primary_fence} ... ``` block containing valid, complete executable {lang_title} code.\n"
+                + "2. Do not overwrite pre-bound inputs or function parameters before reading them.\n"
+                + "3. Keep imports clean and well-scoped at top level."
+            )
         return (
             f"Synthesize clean, verified {lang_title} code using STRATA's closed module universe.\n"
             f"Loaded modules: {loaded_modules_str}\n"
@@ -456,6 +579,40 @@ class LanguageDriver:
             + "3. Keep dependencies clean and well-scoped at top level."
         )
 
+    def is_repairable_boilerplate_security_violation(
+        self,
+        diagnostics: Sequence[str],
+    ) -> Tuple[bool, str]:
+        """Return (True, repair_guidance) only for strictly benign, repairable boilerplate imports."""
+        return (False, "")
+
+    def compile_spec_anchor_assertions(
+        self,
+        anchors: Any,
+        *,
+        function_name: Optional[str] = None,
+        function_params: Sequence[str] = (),
+        sample_call_exprs: Sequence[str] = (),
+        function_defaults: Optional[Dict[str, Any]] = None,
+    ) -> List[Tuple[str, str]]:
+        """Compile language-agnostic `SpecAnchors` into deterministic caller `(setup, check)` assertions."""
+        del anchors, function_name, function_params, sample_call_exprs, function_defaults
+        return []
+
+    def synthesize_interior_sample_call(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        initial_env: Optional[Dict[str, Any]] = None,
+        prompt: str = "",
+        spec_anchors: Any = None,
+        function_defaults: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Tuple[str, str]]:
+        """Synthesize a valid non-degenerate interior `(setup, call_expr)` for spec anchors & determinism checks."""
+        del function_name, function_params, initial_env, prompt, spec_anchors, function_defaults
+        return None
+
     def build_signature_index(
         self,
         morphisms: Sequence[Any],
@@ -464,6 +621,7 @@ class LanguageDriver:
         module_aliases: Optional[Dict[str, Sequence[str]]] = None,
         carrier_prototypes: Optional[Dict[str, Any]] = None,
         core_stdlib_modules: Optional[Sequence[str]] = None,
+        trait_instances: Optional[Sequence[Any]] = None,
     ) -> Any:
         raise NotImplementedError
 
@@ -487,6 +645,8 @@ class LanguageDriver:
         is_function_body: bool = False,
         strip_pure_fixture_clobbers: bool = False,
         allow_external_open_world: bool = False,
+        preserve_raw_if_unmodified: bool = False,
+        function_body_locals: Sequence[str] = (),
     ) -> ElaborationOutcome:
         raise NotImplementedError
 
@@ -539,6 +699,19 @@ class LanguageDriver:
     def detect_requested_function_signature(self, prompt: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
         """Detect an explicit target-language function signature requested in `prompt`, if any."""
         del prompt
+        return None
+
+    def synthesize_minimax_adversarial_witness(
+        self,
+        *,
+        eval_violation_fn: Any,
+        var_names: Sequence[str],
+        linear_bounds: Optional[Dict[str, Tuple[Optional[float], Optional[float]]]] = None,
+        coupled_constraints: Sequence[Any] = (),
+        n_restarts: int = 6,
+    ) -> Optional[Any]:
+        """Optional minimax worst-case adversarial witness search over valid numeric domains."""
+        del eval_violation_fn, var_names, linear_bounds, coupled_constraints, n_restarts
         return None
 
     def extract_doctest_io_samples(
@@ -629,14 +802,25 @@ class LanguageDriver:
         lattice: Any = None,
         context_code: str = "",
         sandbox_exec_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        morphisms: Sequence[Any] = (),
     ) -> Any:
         """Run a bounded confined contract probe against an introspected symbol."""
-        del symbol, proposed, lattice, context_code, sandbox_exec_fn
+        del symbol, proposed, lattice, context_code, sandbox_exec_fn, morphisms
         try:
             from ..micro_universe import ContractProbeResult
         except (ImportError, ValueError):
             from micro_universe import ContractProbeResult
         return ContractProbeResult(verified=False, raised_error="probe_unsupported")
+
+    def extract_contract_hints(
+        self,
+        formal_contract: Any,
+        *,
+        property_schema: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, str], Dict[str, Dict[str, Any]]]:
+        """Extract `(var_type_names, var_properties)` from a FormalContractSpec using target-language AST/parser."""
+        del formal_contract, property_schema
+        return {}, {}
 
     def extract_referenced_identifiers(self, expr: str) -> Set[str]:
         """Extract identifier names referenced outside string literals."""
@@ -716,5 +900,19 @@ class LanguageDriver:
             i += 1
         return "".join(out)
 
+    def build_property_edge_probes(
+        self,
+        *,
+        function_name: str,
+        function_params: Sequence[str] = (),
+        param_carriers: Optional[Dict[str, str]] = None,
+        is_pure: bool = True,
+        max_tests: int = 3,
+    ) -> List[Tuple[str, str]]:
+        """Language-driver hook returning syntax-checked `(setup, assertion)` behavioral probes."""
+        return []
 
-__all__ = ["ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]
+
+ArtifactDriver = LanguageDriver
+
+__all__ = ["ArtifactDriver", "ElaborationOutcome", "LanguageDriver", "strip_reasoning_spans"]

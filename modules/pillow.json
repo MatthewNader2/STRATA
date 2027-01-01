@@ -47,6 +47,9 @@
     },
     "imageformat": {
       "parent": "image_format"
+    },
+    "ImageDraw": {
+      "parent": "object"
     }
   },
   "top_types": [],
@@ -4355,7 +4358,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "mutates_image_pixels"
       ],
@@ -4466,7 +4469,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "mutates_image_pixels"
       ],
@@ -4577,7 +4580,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "mutates_image_pixels"
       ],
@@ -4668,7 +4671,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "rasterizes_glyphs"
       ],
@@ -5630,11 +5633,11 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_to_filesystem"
       ],
-      "mutation_type": "pure",
+      "mutation_type": "external_io",
       "is_context_manager": false
     },
     {
@@ -5717,7 +5720,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_jpeg_file"
       ],
@@ -5801,7 +5804,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_png_file"
       ],
@@ -5868,7 +5871,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "spawns_external_viewer"
       ],
@@ -7634,7 +7637,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "renders_rounded_box"
       ],
@@ -7765,7 +7768,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "draw",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "renders_multiline_text"
       ],
@@ -7854,7 +7857,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image_dst",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "mutates_image_pixels"
       ],
@@ -8357,7 +8360,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_webp_file"
       ],
@@ -8477,7 +8480,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_animated_gif"
       ],
@@ -8532,7 +8535,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "advances_frame_pointer"
       ],
@@ -8632,7 +8635,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "deallocates_buffers",
         "closes_file_descriptor"

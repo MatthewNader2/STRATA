@@ -11,8 +11,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import generate_dataset, write_jsonl
-from src.gnn.graph_builder import load_lattice
+from experiments.gnn.dataset import generate_dataset, write_jsonl
+from experiments.gnn.graph_builder import load_lattice
 
 
 def main() -> None:

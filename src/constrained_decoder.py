@@ -20,6 +20,7 @@ from collections import OrderedDict
 import hashlib
 import json
 import math
+import os
 import threading
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -46,7 +47,7 @@ class StructuredGrammarEngine:
     """
 
     def __init__(self, backend: Optional[str] = None) -> None:
-        self.requested_backend = str(backend or getattr(settings, "grammar_backend", "auto") or "auto").strip().lower()
+        self._explicit_backend: Optional[str] = str(backend).strip().lower() if backend else None
         self._logged_xgrammar_fallback = False
         self._cache: "OrderedDict[str, Any]" = OrderedDict()
         self._lock = threading.RLock()
@@ -54,10 +55,18 @@ class StructuredGrammarEngine:
         self.misses = 0
 
     @property
+    def requested_backend(self) -> str:
+        if self._explicit_backend:
+            return self._explicit_backend
+        return str(getattr(settings, "grammar_backend", "llama_gbnf") or "llama_gbnf").strip().lower()
+
+    @property
     def active_backend(self) -> str:
         if self.requested_backend == "xgrammar" and not self._logged_xgrammar_fallback:
             self._logged_xgrammar_fallback = True
-            logger.debug("[GRAMMAR] Requested backend 'xgrammar' is not wired; using 'llama_gbnf'.")
+            logger.warning(
+                "[GRAMMAR] 'xgrammar' compilation is not yet wired for llama.cpp; using 'llama_gbnf'."
+            )
         return "llama_gbnf"
 
     @staticmethod
@@ -375,14 +384,18 @@ def _llm_vocab_cache_key(llm: Any) -> Optional[str]:
     if n_vocab <= 0:
         return None
 
-    sample_ids: List[int] = list(range(min(16, n_vocab)))
-    if n_vocab > 16:
-        remaining = n_vocab - 16
-        step_count = min(16, remaining)
-        for i in range(step_count):
-            idx = 16 + (i * (remaining - 1)) // max(1, step_count - 1) if step_count > 1 else n_vocab - 1
-            if idx not in sample_ids:
-                sample_ids.append(idx)
+    # Full-range tokenizer fingerprint: head 32 + tail 32 + up to 256 evenly spaced tokens
+    # plus file size & mtime when `model_path` is a real file on disk.
+    head_n = min(32, n_vocab)
+    sample_id_set: Set[int] = set(range(head_n))
+    for tid in range(max(0, n_vocab - 32), n_vocab):
+        sample_id_set.add(tid)
+    if n_vocab > 64:
+        stride_count = min(256, n_vocab)
+        for i in range(stride_count):
+            idx = (i * (n_vocab - 1)) // max(1, stride_count - 1)
+            sample_id_set.add(idx)
+    sample_ids: List[int] = sorted(sample_id_set)
 
     samples: List[str] = []
     for tid in sample_ids:
@@ -393,10 +406,21 @@ def _llm_vocab_cache_key(llm: Any) -> Optional[str]:
             txt = ""
         samples.append(txt)
 
+    model_path = str(getattr(llm, "model_path", "") or "")
+    file_sig = ""
+    if model_path and os.path.isfile(model_path):
+        try:
+            st = os.stat(model_path)
+            file_sig = f"{st.st_size}:{st.st_mtime_ns}"
+        except OSError:
+            file_sig = ""
+
     payload = {
         "cls": type(llm).__qualname__,
-        "model_path": str(getattr(llm, "model_path", "") or ""),
+        "model_path": model_path,
+        "file_sig": file_sig,
         "n_vocab": n_vocab,
+        "sample_ids": sample_ids,
         "samples": samples,
     }
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -485,10 +509,10 @@ def build_llama_type_constrained_processor(
         consumed = int(state["consumed"])
         if gen_len > consumed:
             try:
-                new_ids = [int(t) for t in gen_ids[consumed:]]
-                raw = llm.detokenize(new_ids)
-                chunk = raw.decode("utf-8", errors="ignore") if isinstance(raw, (bytes, bytearray)) else str(raw)
-                state["buf"] = f"{state['buf']}{chunk}"
+                all_ids = [int(t) for t in gen_ids]
+                raw = llm.detokenize(all_ids)
+                full_txt = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                state["buf"] = full_txt
                 state["consumed"] = gen_len
             except Exception:
                 return scores

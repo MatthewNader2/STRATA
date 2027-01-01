@@ -202,7 +202,7 @@ def test_conformal_calibration_no_reverse_hack_dynamic_rrf_and_gc_safe_cache() -
     )
     ret.calibrate_conformal([0.6, 0.7, 0.8, 0.9], alpha=0.10)
     assert ret.effective_rerank_threshold() == pytest.approx(ret._conformal_threshold)
-    assert ret.effective_entailment_upper_threshold() == pytest.approx(ret._conformal_median)
+    assert ret.effective_entailment_upper_threshold() == pytest.approx(ret._conformal_entailment_q20)
 
     # Small universe (>= 2 docs) calibrates using real disjoint docs without tok[::-1].
     seen_texts: List[str] = []

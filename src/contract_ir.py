@@ -297,6 +297,8 @@ def _invoke_structured_generator(
             extra["max_tokens"] = int(max_tokens)
         if "temperature" in sig.parameters or has_varkw:
             extra["temperature"] = 0.0
+        if "schema_decode_mode" in sig.parameters or has_varkw:
+            extra["schema_decode_mode"] = "gbnf_only"
         if extra:
             return generate_fn(user_msg, schema, sys_prompt, **extra)
     except (TypeError, ValueError):

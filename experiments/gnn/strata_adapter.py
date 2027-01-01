@@ -44,7 +44,7 @@ class GNNChoiceScorer:
 
     @classmethod
     def _load_model(cls, ckpt_path: str, dev: torch.device) -> BipartiteAStarGNN:
-        payload = torch.load(ckpt_path, map_location=dev, weights_only=False)
+        payload = torch.load(ckpt_path, map_location=dev, weights_only=True)
         cfg = payload["config"]
         model = BipartiteAStarGNN(
             feat_dim=int(cfg["feat_dim"]),

@@ -43,7 +43,18 @@ def estimate_tokens(
     toks = 0
     in_word = False
     for ch in s:
-        if ch.isalnum() or ch == "_":
+        cp = ord(ch)
+        is_cjk = (
+            (0x4E00 <= cp <= 0x9FFF)
+            or (0x3400 <= cp <= 0x4DBF)
+            or (0x3040 <= cp <= 0x30FF)
+            or (0xAC00 <= cp <= 0xD7AF)
+            or (0x0E00 <= cp <= 0x0E7F)
+        )
+        if is_cjk:
+            in_word = False
+            toks += 1
+        elif ch.isalnum() or ch == "_":
             if not in_word:
                 toks += 1
                 in_word = True
@@ -58,7 +69,7 @@ def estimate_tokens(
 def _extract_positive_ctx(obj: Any) -> Optional[int]:
     if obj is None:
         return None
-    for attr in ("n_ctx", "_n_ctx", "context_window", "max_context_tokens"):
+    for attr in ("_strata_n_ctx", "n_ctx", "_n_ctx", "context_window", "max_context_tokens"):
         val = getattr(obj, attr, None)
         if callable(val):
             try:
@@ -88,7 +99,7 @@ def resolve_context_window(
             return max(512, found)
     if default_n_ctx is not None and int(default_n_ctx) > 0:
         return max(512, int(default_n_ctx))
-    cfg_ctx = getattr(settings, "llm_n_ctx", None)
+    cfg_ctx = getattr(settings, "llm_context_length", None)
     if isinstance(cfg_ctx, (int, float)) and int(cfg_ctx) > 0:
         return max(512, int(cfg_ctx))
     return 8192

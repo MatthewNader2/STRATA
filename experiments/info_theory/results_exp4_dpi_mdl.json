@@ -1,0 +1,48 @@
+{
+  "dpi_ledger": {
+    "stage_names": [
+      "Universe_H(U)",
+      "L1_Dense_Raw",
+      "L1_Riemannian+Rerank",
+      "L1.5_LLM_Choice"
+    ],
+    "stage_bits": [
+      10.4522,
+      7.9699,
+      8.6984,
+      8.4134
+    ],
+    "bit_loss_by_transition": [
+      [
+        "Universe_H(U)->L1_Dense_Raw",
+        2.4823
+      ],
+      [
+        "L1_Dense_Raw->L1_Riemannian+Rerank",
+        -0.7285
+      ],
+      [
+        "L1_Riemannian+Rerank->L1.5_LLM_Choice",
+        0.285
+      ]
+    ],
+    "worst_bottleneck": "Universe_H(U)->L1_Dense_Raw",
+    "dpi_monotone": false
+  },
+  "clarification_eig": {
+    "n_modules_sampled": 16,
+    "mean_best_slot_eig_bits": 1.0
+  },
+  "mdl_compression": {
+    "current_1401_to_70_schemes": {
+      "flat_bits": 70460.9,
+      "factored_bits": 11835.1,
+      "compression_ratio": 5.95
+    },
+    "projected_30k_to_350_schemes": {
+      "flat_bits": 1706181.7,
+      "factored_bits": 271319.2,
+      "compression_ratio": 6.29
+    }
+  }
+}

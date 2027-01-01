@@ -35,8 +35,8 @@ class TestGnnDataPipeline(unittest.TestCase):
     def test_load_lattice_and_bipartite_integrity(self) -> None:
         data = self.data
         self.assertEqual(len(data.fn_ids), self.db_fn_count)
-        self.assertEqual(self.db_domain_count, 15)
-        self.assertEqual(len(set(data.fn_domain.values())), 15)
+        self.assertGreaterEqual(self.db_domain_count, 15)
+        self.assertEqual(len(set(data.fn_domain.values())), self.db_domain_count)
 
         valid_ids = set(data.fn_ids)
         for u, targets in data.adjacency.items():

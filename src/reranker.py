@@ -5,6 +5,12 @@ Ranks API documentation strings cleanly via batched FP16/BF16 inference
 with score calibration and VRAM-aware GPU residency.
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from .telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.reranker")
 
 import inspect
 import json
@@ -142,13 +148,13 @@ class LocalReranker:
                         if inst._model_device_type() != "cpu":
                             inst.model.to("cpu")
                             moved = True
-                    except Exception:
-                        pass
+                    except Exception as _sw_exc:
+                        _log_swallowed(_strata_mod_logger, "reranker:L145", _sw_exc)
             if moved and torch is not None and torch.cuda.is_available():
                 try:
                     torch.cuda.empty_cache()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "reranker:L150", _sw_exc)
 
     @classmethod
     def release_shared(cls) -> None:
@@ -160,14 +166,14 @@ class LocalReranker:
                         inst.model = None
                     if hasattr(inst, "_tokenizer"):
                         inst._tokenizer = None
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "reranker:L163", _sw_exc)
             _SHARED_RERANKERS.clear()
             if torch is not None and torch.cuda.is_available():
                 try:
                     torch.cuda.empty_cache()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "reranker:L169", _sw_exc)
 
     @staticmethod
     def _resolve_device_and_dtype(device: str) -> Tuple[str, object, bool]:
@@ -263,16 +269,19 @@ class LocalReranker:
         except ValueError:
             in_decision_dir = False
         has_decision_meta = False
+        has_auto_map = False
+        arch_list: List[str] = []
         cfg_path = os.path.join(model_path, "config.json")
         if os.path.isfile(cfg_path):
             try:
                 with open(cfg_path, encoding="utf-8") as cfg_fh:
                     cfg_data = json.load(cfg_fh)
                 if isinstance(cfg_data, dict):
-                    has_decision_meta = (
-                        any(str(k).endswith("_decision_version") for k in cfg_data)
-                        or str(cfg_data.get("dtype") or "").strip().lower() == "auto"
-                    )
+                    has_decision_meta = any(str(k).endswith("_decision_version") for k in cfg_data)
+                    has_auto_map = bool(cfg_data.get("auto_map"))
+                    raw_arch = cfg_data.get("architectures")
+                    if isinstance(raw_arch, list):
+                        arch_list = [str(a) for a in raw_arch]
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 logger.debug("[RERANKER] Could not inspect config '%s': %s", cfg_path, exc)
         if in_decision_dir or has_decision_meta:
@@ -290,19 +299,45 @@ class LocalReranker:
         except Exception:
             trust_code = False
 
+        prefer_seq_cls = (
+            not has_auto_map
+            and not in_decision_dir
+            and not has_decision_meta
+            and (
+                any("SequenceClassification" in a for a in arch_list)
+                or not arch_list
+            )
+        )
+        self._score_is_cosine: bool = False
         try:
-            try:
-                loaded = AutoModel.from_pretrained(
-                    model_path,
-                    trust_remote_code=trust_code,
-                    dtype=load_dtype,
-                )
-            except TypeError:
-                loaded = AutoModel.from_pretrained(
-                    model_path,
-                    trust_remote_code=trust_code,
-                    torch_dtype=load_dtype,
-                )
+            if prefer_seq_cls:
+                try:
+                    loaded = AutoModelForSequenceClassification.from_pretrained(
+                        model_path,
+                        trust_remote_code=trust_code,
+                        torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
+                    )
+                    self._is_cross_encoder = True
+                    self._is_decision_model = False
+                    self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=trust_code)
+                except Exception as seq_err:
+                    logger.debug("[RERANKER] SeqCls load skipped for '%s', trying AutoModel: %s", self.model_name, seq_err)
+                    prefer_seq_cls = False
+            if not prefer_seq_cls:
+                try:
+                    loaded = AutoModel.from_pretrained(
+                        model_path,
+                        trust_remote_code=trust_code,
+                        dtype=load_dtype,
+                    )
+                except TypeError:
+                    loaded = AutoModel.from_pretrained(
+                        model_path,
+                        trust_remote_code=trust_code,
+                        torch_dtype=load_dtype,
+                    )
+                self._is_cross_encoder = False
+                self._is_decision_model = False
             try:
                 self.model = loaded.to(load_target)
             except Exception as move_err:
@@ -315,9 +350,13 @@ class LocalReranker:
                 else:
                     raise
             self.model.eval()
-            if hasattr(self.model, "rerank"):
+            if self._is_cross_encoder:
+                self._supports_max_query_len = False
+                self._score_is_cosine = False
+            elif hasattr(self.model, "rerank"):
                 self._is_cross_encoder = False
                 self._is_decision_model = False
+                self._score_is_cosine = True
                 try:
                     self._supports_max_query_len = "max_query_length" in inspect.signature(self.model.rerank).parameters
                 except Exception:
@@ -326,27 +365,24 @@ class LocalReranker:
                 self._is_decision_model = True
                 self._is_cross_encoder = False
                 self._supports_max_query_len = False
-                if torch is not None:
-                    try:
-                        torch.set_float32_matmul_precision("highest")
-                        if hasattr(torch.backends, "cudnn"):
-                            torch.backends.cudnn.allow_tf32 = False
-                    except Exception:
-                        pass
+                self._score_is_cosine = False
             else:
-                self._is_decision_model = False
-                try:
-                    cls_loaded = AutoModelForSequenceClassification.from_pretrained(
-                        model_path,
-                        trust_remote_code=trust_code,
-                        torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
-                    )
-                    self.model = cls_loaded.to("cpu" if self.offload_to_cpu else load_target)
-                    self.model.eval()
-                except Exception:
-                    pass
+                # Last resort: free bare AutoModel before attempting SequenceClassification
+                del loaded
+                self.model = None
+                if torch is not None and torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                cls_loaded = AutoModelForSequenceClassification.from_pretrained(
+                    model_path,
+                    trust_remote_code=trust_code,
+                    torch_dtype=self.target_dtype if self.target_dtype != "auto" else None,
+                )
+                self.model = cls_loaded.to("cpu" if self.offload_to_cpu else load_target)
+                self.model.eval()
                 self._tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=trust_code)
                 self._is_cross_encoder = True
+                self._is_decision_model = False
+                self._score_is_cosine = False
                 self._supports_max_query_len = False
         except Exception as e:
             logger.error("[RERANKER] Failed to load reranker '%s': %s", self.model_name, e)
@@ -354,7 +390,63 @@ class LocalReranker:
             self._tokenizer = None
             self._is_cross_encoder = False
             self._is_decision_model = False
+            self._score_is_cosine = False
             self._supports_max_query_len = False
+        self._platt_calibration: Optional[Any] = None
+
+    def fit_platt_calibration(
+        self,
+        raw_scores: Sequence[float],
+        labels: Sequence[int],
+        *,
+        l2_reg: float = 1e-3,
+    ) -> Any:
+        """
+        Fit monotonic temperature / Platt probability calibration (`optimization.retrieval_opt`)
+        from held-out reranker `(score, binary_label)` pairs. Activates only when converged
+        and `calibrated_ece <= raw_ece`.
+        """
+        try:
+            from .optimization.retrieval_opt import fit_temperature_platt_calibration
+        except (ImportError, ValueError):
+            from optimization.retrieval_opt import fit_temperature_platt_calibration
+        res = fit_temperature_platt_calibration(raw_scores, labels, l2_reg=l2_reg)
+        if res.converged and res.calibrated_ece <= res.raw_ece + 1e-6:
+            self._platt_calibration = res
+        return res
+
+    def apply_calibrated_score(self, raw_sc: float) -> float:
+        """Return Platt-calibrated probability when fitted, else default monotonic mapping."""
+        cal = getattr(self, "_platt_calibration", None)
+        if cal is not None:
+            return float(cal.calibrate_scalar(raw_sc))
+        return self._calibrate_score(raw_sc, is_cosine_model=self._score_is_cosine)
+
+    def auto_calibrate_platt_from_pairs(
+        self,
+        query_doc_pairs: Sequence[Tuple[str, str]],
+        labels: Sequence[int],
+        *,
+        l2_reg: float = 1e-3,
+    ) -> Optional[Any]:
+        """
+        Score `(query, doc)` pairs with this reranker, recover logits if bounded in
+        `(0, 1)`, and fit convex Platt calibration to slash ECE while preserving AUC.
+        """
+        if not query_doc_pairs or len(query_doc_pairs) != len(labels):
+            return None
+        scores: List[float] = []
+        for q_txt, d_txt in query_doc_pairs:
+            sc_list = self.score_documents(str(q_txt), [str(d_txt)])
+            scores.append(float(sc_list[0]) if sc_list else 0.0)
+        if scores and min(scores) >= 0.0 and max(scores) <= 1.0:
+            logits = [
+                math.log(max(1e-4, min(1.0 - 1e-4, s)) / (1.0 - max(1e-4, min(1.0 - 1e-4, s))))
+                for s in scores
+            ]
+        else:
+            logits = scores
+        return self.fit_platt_calibration(logits, labels, l2_reg=l2_reg)
 
     @staticmethod
     def _calibrate_score(raw_sc: float, is_cosine_model: bool = False) -> float:
@@ -516,8 +608,8 @@ class LocalReranker:
                     self.model.to("cpu")
                     if torch is not None and torch.cuda.is_available():
                         torch.cuda.empty_cache()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "reranker:L519", _sw_exc)
 
     @property
     def is_decision_model(self) -> bool:
@@ -525,13 +617,25 @@ class LocalReranker:
 
     @staticmethod
     def _extract_decision_candidate_key(doc: str, idx: int, used: Set[str]) -> str:
-        """Extract a clean, unique candidate identifier from the first line of `doc`."""
-        first_line = (doc or "").strip().splitlines()[0].strip() if (doc or "").strip() else ""
-        head = first_line
-        for sep in (":", "(", "—", "|"):
-            if sep in head:
-                head = head.split(sep, 1)[0].strip()
-        tok = head.split()[0] if head.split() else ""
+        """Extract a clean, unique candidate identifier (preferring explicit `operation:` metadata line)."""
+        lines = [ln.strip() for ln in (doc or "").strip().splitlines() if ln.strip()]
+        raw_id = ""
+        for ln in lines:
+            low_ln = ln.lower()
+            if low_ln.startswith("operation:") or low_ln.startswith("id:") or low_ln.startswith("morphism_id:"):
+                raw_id = ln.split(":", 1)[1].strip()
+                break
+        if not raw_id and lines:
+            first_line = lines[0]
+            if ":" in first_line and first_line.split(":", 1)[0].strip().lower() in ("module", "domain", "package"):
+                raw_id = first_line.split(":", 1)[1].strip()
+            else:
+                head = first_line
+                for sep in (":", "(", "—", "|"):
+                    if sep in head:
+                        head = head.split(sep, 1)[0].strip()
+                raw_id = head
+        tok = raw_id.split()[0] if raw_id.split() else ""
         cleaned = "".join(ch for ch in tok if ch.isalnum() or ch in ("_", ".", "-")).strip("._-")
         cleaned = cleaned[:48]
         if not cleaned or cleaned == "__none__":
@@ -873,7 +977,7 @@ class LocalReranker:
                         scores[doc_idx] = max(0.0, min(1.0, float(raw_sc)))
                 calibrated_batches.append(scores)
                 continue
-            is_cosine_model = bool(parsed) and all(-1.05 <= raw_sc <= 1.05 for _, raw_sc in parsed)
+            is_cosine_model = bool(getattr(self, "_score_is_cosine", False))
             for doc_idx, raw_sc in parsed:
                 if 0 <= doc_idx < len(documents):
                     scores[doc_idx] = self._calibrate_score(raw_sc, is_cosine_model=is_cosine_model)
@@ -941,7 +1045,27 @@ class CascadeReranker:
         self._tau_secondary: Optional[float] = None
         self.total_queries: int = 0
         self.escalated_queries: int = 0
+        self._lock = threading.Lock()
         self.model_name = f"{primary.model_name}+{secondary.model_name}"
+
+    @property
+    def is_decision_model(self) -> bool:
+        return bool(getattr(self.primary, "is_decision_model", False))
+
+    def verify_entailment(self, *args: Any, **kwargs: Any) -> Any:
+        target = self.secondary if getattr(self.secondary, "is_decision_model", False) else self.primary
+        fn = getattr(target, "verify_entailment", None)
+        return fn(*args, **kwargs) if callable(fn) else None
+
+    def score_typed_choices(self, *args: Any, **kwargs: Any) -> Any:
+        target = self.secondary if getattr(self.secondary, "is_decision_model", False) else self.primary
+        fn = getattr(target, "score_typed_choices", None)
+        return fn(*args, **kwargs) if callable(fn) else None
+
+    def decide_slots_shared_state(self, *args: Any, **kwargs: Any) -> Any:
+        target = self.secondary if getattr(self.secondary, "is_decision_model", False) else self.primary
+        fn = getattr(target, "decide_slots_shared_state", None)
+        return fn(*args, **kwargs) if callable(fn) else None
 
     @property
     def model(self) -> Any:
@@ -977,10 +1101,13 @@ class CascadeReranker:
     def score_documents(self, query: str, documents: Sequence[str]) -> List[float]:
         doc_list = list(documents)
         s_p = self.primary.score_documents(query, doc_list)
-        self.total_queries += 1
         low, high = self.active_band
-        if s_p and low <= max(s_p) < high:
-            self.escalated_queries += 1
+        escalate = bool(s_p) and low <= max(s_p) < high
+        with self._lock:
+            self.total_queries += 1
+            if escalate:
+                self.escalated_queries += 1
+        if escalate:
             return [self._align_secondary_score(v) for v in self.secondary.score_documents(query, doc_list)]
         return s_p
 
@@ -1009,8 +1136,9 @@ class CascadeReranker:
             for i, scs in enumerate(prim_out)
             if scs and low <= max(scs) < high
         ]
-        self.total_queries += len(norm_items)
-        self.escalated_queries += len(esc_indices)
+        with self._lock:
+            self.total_queries += len(norm_items)
+            self.escalated_queries += len(esc_indices)
         if esc_indices:
             sec_out = self.secondary.score_batch([norm_items[i] for i in esc_indices])
             for idx, sec_scores in zip(esc_indices, sec_out):
@@ -1026,6 +1154,10 @@ class CascadeReranker:
             sec = self.secondary.score_entailment(query, [doc_list[i] for i in esc_indices])
             for idx, sc in zip(esc_indices, sec):
                 prim[idx] = self._align_secondary_score(sc)
+        with self._lock:
+            self.total_queries += 1
+            if esc_indices:
+                self.escalated_queries += 1
         return prim
 
 

@@ -14,7 +14,7 @@ TOP_CARRIERS: Tuple[str, ...] = ("", "any", "object", "*", "top", "unknown", "ge
 TOP_STATES: Tuple[str, ...] = ("", "any", "*", "default", "top", "unregistered", "unbound", "\u22a4")
 UNIVERSAL_TOP_SYMBOLS: Tuple[str, ...] = ("any", "*", "top", "unknown", "generic", "\u22a4")
 DEFAULT_STATE_SYMBOLS: Tuple[str, ...] = TOP_STATES
-UNIVERSAL_BOTTOM_SYMBOLS: Tuple[str, ...] = ("void", "unit", "never", "bottom", "\u22a5")
+UNIVERSAL_BOTTOM_SYMBOLS: Tuple[str, ...] = ("never", "bottom", "\u22a5")
 VOID_CARRIERS: Tuple[str, ...] = ("void", "unit", "none", "nonetype", "never", "bottom")
 VOID_OR_EMPTY_CARRIERS: Tuple[str, ...] = ("", "void", "unit", "none", "nonetype", "never", "bottom")
 SCALAR_CARRIER_BASES: Tuple[str, ...] = ("int", "integer", "float", "number", "scalar", "bool", "boolean", "str", "string")
@@ -327,8 +327,7 @@ def _unwrap_quoted_enum(ev: Any) -> Any:
 
 def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, Any]:
     """
-    Canonicalize a single candidate scalar against allowed `enum_vals` using exact
-    and lexical case/separator normalization (no fuzzy edit-distance or English plural heuristics):
+    Canonicalize a single candidate scalar against allowed `enum_vals` using:
     1. Exact / unwrapped-quote membership
     2. Casefolded & separator-normalized (`_`, `-`, whitespace) equality
     3. Separator-collapsed equality (`pet friendly` -> `pet_friendly`)
@@ -699,6 +698,8 @@ class LanguageSpec(BaseModel):
     type_error_codes: List[str] = Field(default_factory=list)
     syntax_code_prefixes: List[str] = Field(default_factory=list)
     type_code_prefixes: List[str] = Field(default_factory=list)
+    artifact_kind: str = "imperative"
+    core_stdlib_modules: List[str] = Field(default_factory=list)
 
 
 class ConditionPredicate(BaseModel):
@@ -788,6 +789,7 @@ class PolymorphicPropagationSchema(BaseModel):
     preserves_axes: bool = False
     preserved_axis_keys: List[str] = Field(default_factory=list)
     preserves_typestate: bool = False
+    row_delta: Optional[Dict[str, Any]] = None
     preserves_semantics: bool = False
     preserves_nominal: bool = False
     source_slot: Optional[str] = None
@@ -908,6 +910,7 @@ class MorphismSpec(BaseModel):
 
     morphism_id: str
     module_name: str = ""
+    sub_namespace: Optional[str] = None
     docstring: str = ""
     code_template: str = ""
     code_templates: Dict[str, str] = Field(default_factory=dict)
@@ -919,6 +922,7 @@ class MorphismSpec(BaseModel):
     effects: List[Union[ConditionPredicate, str, Dict[str, Any]]] = Field(default_factory=list)
     ambient_effects: List[AmbientEffectSpec] = Field(default_factory=list)
     effect_rows: List[str] = Field(default_factory=list)
+    handled_effects: List[str] = Field(default_factory=list)
     allowed_effect_rows: Optional[List[str]] = None
     mutation_type: str = "pure"
     coercion_spec: Optional[CoercionSpec] = None
@@ -927,6 +931,10 @@ class MorphismSpec(BaseModel):
     inverse_of: Optional[str] = None
     is_natural_transformation: bool = False
     prerequisite_safe: bool = False
+    requires_explicit_intent: bool = False
+    row_effect: Optional[str] = None
+    row_key_slots: List[str] = Field(default_factory=list)
+    deprecated_replacement: Optional[str] = None
     is_synthetic_fixture: bool = False
     provenance: str = "compiled_manifest"
 

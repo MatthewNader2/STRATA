@@ -855,3 +855,582 @@ def test_entry_term_feasibility_rejects_coercion_and_non_asset_for_asset_input()
     assert not ret._is_morphism_type_feasible(pure_coercion, prep_asset)
     assert not ret._is_morphism_type_feasible(non_asset_op, prep_asset)
     assert ret._is_morphism_type_feasible(asset_op, prep_asset)
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: underspecified clarify questions, pygame rect/coord lists, sys floor
+# ---------------------------------------------------------------------------
+def test_compute_underspecified_questions_from_missing_params_and_warnings():
+    from src.pipeline.spec_completion import compute_underspecified_questions
+
+    qs = compute_underspecified_questions(
+        "n3:PYGAME_SET_MODE.size:missing_required_param; n3:PYGAME_SURFACE_CREATE.size:missing_required_param",
+        warnings=[
+            "Rejected ungrounded Stage-2 binding 'n3.size'=[800, 600] absent from user prompt.",
+            "Rejected ungrounded Stage-2 binding 'n7.color'=[0, 255, 0] absent from user prompt.",
+        ],
+    )
+    assert len(qs) >= 2
+    axes = [q.slot_or_axis for q in qs]
+    assert "PYGAME_SET_MODE.size" in axes
+    assert "n7.color" in axes
+    q_size = next(q for q in qs if q.slot_or_axis == "PYGAME_SET_MODE.size")
+    assert q_size.options == ("[800, 600]",)
+    assert q_size.info_gain_bits == 1.0
+
+
+def test_pygame_rect_and_blit_accept_sequence_carriers_in_j2():
+    from src.config import resolve_profile_spec
+    from src.profile_adapters import build_strata_pipeline_for_profile
+    from src.universe_db import load_compiled_universe
+
+    compiled = load_compiled_universe(ROOT_DIR / "modules" / "universe.db")
+    pipe = build_strata_pipeline_for_profile(compiled, resolve_profile_spec("0"))
+    u_idx = pipe._ensure_signature_index()
+    code = (
+        "import pygame\n"
+        "pygame.init()\n"
+        "dis = pygame.display.set_mode((800, 600))\n"
+        "surf = pygame.Surface((20, 20))\n"
+        "pygame.draw.rect(dis, (0, 255, 0), [10, 20, 10, 10])\n"
+        "dis.blit(surf, [10, 20])\n"
+        "pygame.quit()\n"
+    )
+    res = pipe.language_driver.elaborate_code(
+        code,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=False,
+    )
+    assert res.ok, f"Expected pygame list rect/coord to pass J2, got: {res.refusal_kind} {res.diagnostics}"
+
+
+def test_security_policy_still_blocks_sys_and_driver_marks_repairable():
+    from src.drivers.python.security_policy import SecurityPolicy
+
+    policy = SecurityPolicy()
+    allowed, reason = policy.is_module_allowed("sys")
+    assert not allowed
+    assert "sys" in reason
+
+    drv = PythonLanguageDriver()
+    ok_rep, msg = drv.is_repairable_boilerplate_security_violation(
+        ["Line 2: Module 'sys' is blocked by the non-overridable engine security floor."]
+    )
+    assert ok_rep and "sys" in msg
+    ok_sub, _ = drv.is_repairable_boilerplate_security_violation(
+        ["Line 2: Module 'subprocess' is blocked by the non-overridable engine security floor."]
+    )
+    assert not ok_sub
+    ok_mix, _ = drv.is_repairable_boilerplate_security_violation(
+        [
+            "Line 2: Module 'sys' is blocked by the non-overridable engine security floor.",
+            "Line 3: Module 'subprocess' is blocked by the non-overridable engine security floor.",
+        ]
+    )
+    assert not ok_mix
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: case-insensitive open-world class resolution,
+# deterministic llama.cpp reset, and cold-branch static defect audit
+# ---------------------------------------------------------------------------
+def test_open_world_resolves_pygame_rect_clamp_ip_and_catches_cold_branch_random():
+    from src.config import resolve_profile_spec
+    from src.profile_adapters import build_strata_pipeline_for_profile
+    from src.universe_db import load_compiled_universe
+    from benchmarks.process_telemetry import audit_cold_branch_static_defects
+
+    compiled = load_compiled_universe(ROOT_DIR / "modules" / "universe.db")
+    pipe = build_strata_pipeline_for_profile(compiled, resolve_profile_spec("0"))
+    u_idx = pipe._ensure_signature_index()
+
+    # 1. Valid pygame.Rect.clamp_ip + case-insensitive runtime resolution in open-world J2
+    ok_code = (
+        "import pygame\n"
+        "pygame.init()\n"
+        "r = pygame.Rect(400, 300, 20, 20)\n"
+        "b = pygame.Rect(0, 0, 800, 600)\n"
+        "r.clamp_ip(b)\n"
+        "pygame.quit()\n"
+    )
+    res_ok = pipe.language_driver.elaborate_code(
+        ok_code,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=True,
+    )
+    assert res_ok.ok, f"Expected Rect.clamp_ip to pass J2, got {res_ok.refusal_kind}: {res_ok.diagnostics}"
+
+    # 2. Cold-branch missing import `random` inside unexecuted collision branch MUST still be caught
+    buggy_code = (
+        "import pygame\n"
+        "r = pygame.Rect(400, 300, 20, 20)\n"
+        "f = pygame.Rect(200, 200, 20, 20)\n"
+        "b = pygame.Rect(0, 0, 800, 600)\n"
+        "r.clamp_ip(b)\n"
+        "if r.colliderect(f):\n"
+        "    f.x = random.randint(0, 780)\n"
+    )
+    audit = audit_cold_branch_static_defects(
+        buggy_code,
+        pipe.language_driver,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=True,
+    )
+    assert not audit["static_clean"]
+    assert audit["has_undefined_name"]
+    assert any("random" in d for d in audit["diagnostics"])
+
+
+def test_open_world_runtime_class_resolution_case_insensitive_and_closed_strict():
+    from src.config import resolve_profile_spec
+    from src.profile_adapters import build_strata_pipeline_for_profile
+    from src.universe_db import load_compiled_universe
+
+    compiled = load_compiled_universe(ROOT_DIR / "modules" / "universe.db")
+    pipe = build_strata_pipeline_for_profile(compiled, resolve_profile_spec("0"))
+    u_idx = pipe._ensure_signature_index()
+    elab = pipe.language_driver.build_elaborator if hasattr(pipe.language_driver, "build_elaborator") else None
+    del elab
+
+    from src.drivers.python.bidirectional_elaborator import BidirectionalElaborator
+
+    be = BidirectionalElaborator(u_idx, pipe.coercion_graph, pipe.lattice, unit_algebra=pipe.unit_algebra)
+    resolved = be._resolve_runtime_class("pygame", "rect")
+    assert isinstance(resolved, type) and resolved.__name__ == "Rect"
+
+    # Closed-universe still rejects an undeclared method on Rect
+    bad_closed = (
+        "import pygame\n"
+        "r = pygame.Rect(0, 0, 10, 10)\n"
+        "r.nonexistent_strata_method()\n"
+    )
+    res_closed = pipe.language_driver.elaborate_code(
+        bad_closed,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=False,
+    )
+    assert not res_closed.ok
+    assert res_closed.refusal_kind == "OUT_OF_UNIVERSE_SYMBOL"
+
+
+
+
+def test_call_llama_resets_state_when_seed_provided():
+    import threading
+    from src.inference import _call_llama_chat_no_think
+
+    class _DummyLLM:
+        def __init__(self) -> None:
+            self.reset_calls = 0
+
+        def reset(self) -> None:
+            self.reset_calls += 1
+
+        def create_chat_completion(self, **kwargs):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    dummy = _DummyLLM()
+    _call_llama_chat_no_think(
+        dummy,
+        threading.Lock(),
+        {"messages": [{"role": "user", "content": "hi"}], "seed": 42},
+        disable_thinking_override=False,
+    )
+    assert dummy.reset_calls == 1
+
+    _call_llama_chat_no_think(
+        dummy,
+        threading.Lock(),
+        {"messages": [{"role": "user", "content": "hi"}]},
+        disable_thinking_override=False,
+    )
+    assert dummy.reset_calls == 1
+
+
+def test_open_world_module_submodule_callable_fallback_and_closed_strict():
+    from src.config import resolve_profile_spec
+    from src.profile_adapters import build_strata_pipeline_for_profile
+    from src.universe_db import load_compiled_universe
+    from benchmarks.process_telemetry import audit_cold_branch_static_defects
+
+    compiled = load_compiled_universe(ROOT_DIR / "modules" / "universe.db")
+    pipe = build_strata_pipeline_for_profile(compiled, resolve_profile_spec("0"))
+    u_idx = pipe._ensure_signature_index()
+
+    valid_code = (
+        "import pygame\n"
+        "pygame.init()\n"
+        "if not pygame.font.get_init():\n"
+        "    pygame.font.init()\n"
+        "f = pygame.font.Font(None, 24)\n"
+        "pygame.quit()\n"
+    )
+    # 1. Passes open-world J2 and cold-branch static audit
+    res_open = pipe.language_driver.elaborate_code(
+        valid_code,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=True,
+    )
+    assert res_open.ok, f"Expected pygame.font.Font/get_init to pass open-world J2, got {res_open.refusal_kind}: {res_open.diagnostics}"
+    audit = audit_cold_branch_static_defects(
+        valid_code,
+        pipe.language_driver,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=True,
+    )
+    assert audit["static_clean"], f"Expected clean cold-branch audit, got {audit['diagnostics']}"
+
+    # 2. Hallucinated submodule function still rejected even in open-world mode
+    bad_open = (
+        "import pygame\n"
+        "pygame.font.nonexistent_strata_fn()\n"
+    )
+    res_bad_open = pipe.language_driver.elaborate_code(
+        bad_open,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=True,
+    )
+    assert not res_bad_open.ok
+    assert res_bad_open.refusal_kind == "OUT_OF_UNIVERSE_SYMBOL"
+
+    # 3. Closed-universe still strictly rejects undeclared pygame.font.get_init
+    res_closed = pipe.language_driver.elaborate_code(
+        valid_code,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        allow_external_open_world=False,
+    )
+    assert not res_closed.ok
+    assert res_closed.refusal_kind == "OUT_OF_UNIVERSE_SYMBOL"
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: P0-1, P0-2, P1-1, P1-2, P1-3 root-cause fixes
+# ---------------------------------------------------------------------------
+def test_residual_selector_demotes_import_only_stub():
+    from src.pipeline.residual_selector import ResidualCandidate, VerifiedResidualSelector
+
+    drv = PythonLanguageDriver()
+    stub_code = "import numpy as np\nimport pandas as pd\n"
+    real_code = "import numpy as np\nresult = np.arange(5)\n"
+    assert not drv.has_executable_body(stub_code)
+    assert drv.has_executable_body(real_code)
+    assert not drv.has_executable_body("def task_func(x):\n    '''doc'''\n    pass\n", function_name="task_func")
+    assert drv.has_executable_body("def task_func(x):\n    return x + 1\n", function_name="task_func")
+
+    c_stub = ResidualCandidate(
+        code=stub_code,
+        source="strata_residual",
+        syntax_ok=True,
+        security_ok=True,
+        imports_ok=True,
+        has_executable_body=drv.has_executable_body(stub_code),
+        examples_pass=True,
+        witness_pass=True,
+        static_clean=True,
+        mdl_cost=len(stub_code) * 1e-4,
+    )
+    c_real = ResidualCandidate(
+        code=real_code,
+        source="strata_residual",
+        syntax_ok=True,
+        security_ok=True,
+        imports_ok=True,
+        has_executable_body=drv.has_executable_body(real_code),
+        examples_pass=True,
+        witness_pass=True,
+        static_clean=True,
+        mdl_cost=len(real_code) * 1e-4,
+    )
+    picked = VerifiedResidualSelector.select_best([c_stub, c_real])
+    assert picked is not None and picked.code == real_code
+
+
+def test_optional_none_tuple_return_accepted_in_j2_and_bcb_extractor():
+    from benchmarks.external_bigcodebench import _normalize_bcb_return_carrier, extract_bcb_return_spec
+    from src.config import resolve_profile_spec
+    from src.profile_adapters import build_strata_pipeline_for_profile
+    from src.universe_db import load_compiled_universe
+
+    assert _normalize_bcb_return_carrier("Optional[plt.Axes]") == "Union[Axes, None]"
+    arity, cars = extract_bcb_return_spec(
+        "def task_func(x):\n"
+        "    '''\n"
+        "    Returns:\n"
+        "        tuple: (pd.DataFrame, Optional[plt.Axes])\n"
+        "    '''\n",
+    )
+    assert arity == 2
+    assert "None" in cars[1]
+    arity_p, cars_p = extract_bcb_return_spec(
+        "def task_func(x):\n"
+        "    '''\n"
+        "    Returns:\n"
+        "        DataFrame: result table.\n"
+        "        Axes: plot axes or None if empty.\n"
+        "    '''\n",
+    )
+    assert arity_p == 2
+    assert "None" in cars_p[1]
+
+    compiled = load_compiled_universe(ROOT_DIR / "modules" / "universe.db")
+    pipe = build_strata_pipeline_for_profile(compiled, resolve_profile_spec("0"))
+    u_idx = pipe._ensure_signature_index()
+    code = (
+        "import pandas as pd\n"
+        "import matplotlib.pyplot as plt\n"
+        "def task_func(flag):\n"
+        "    df = pd.DataFrame({'a': [1, 2]})\n"
+        "    if not flag:\n"
+        "        return df, None\n"
+        "    fig, ax = plt.subplots()\n"
+        "    return df, ax\n"
+    )
+    res = pipe.language_driver.elaborate_code(
+        code,
+        universe_index=u_idx,
+        coercion_graph=pipe.coercion_graph,
+        lattice=pipe.lattice,
+        unit_algebra=pipe.unit_algebra,
+        function_name="task_func",
+        function_params=["flag"],
+        expected_return_arity=2,
+        expected_return_carriers=["DataFrame", "Axes"],
+        allow_external_open_world=True,
+    )
+    assert res.ok, f"Expected multi-return None tuple to pass J2, got {res.refusal_kind}: {res.diagnostics}"
+
+
+def test_retriever_rejects_object_slot_on_empty_env_entry():
+    from src.morphism_retriever import MorphismRetriever, _PreparedTermQuery
+    from src.intent_ir import IntentTerm
+    from src.schema import MorphismSpec, SlotSpec
+
+    getattr_op = MorphismSpec(
+        morphism_id="PYTHON_GETATTR",
+        module_name="python_core",
+        docstring="Read a named attribute field from an object.",
+        code_template="{out} = getattr({obj}, {attr})",
+        dependencies=[],
+        domain={
+            "obj": SlotSpec(carrier="object", value_class="data", resource_mode="value", required=True),
+            "attr": SlotSpec(carrier="str", value_class="literal", resource_mode="value", required=True),
+        },
+        codomain={"out": SlotSpec(carrier="any", value_class="data", resource_mode="value", required=True)},
+    )
+    ret = MorphismRetriever([getattr_op], lattice=CarrierLattice())
+    prep = _PreparedTermQuery(
+        term=IntentTerm(id="n1", kind="call", intent="read file", outputs=["v1"]),
+        source_mode="slm_compiled",
+        top_k=5,
+        hint_mod="",
+        strict_l="",
+        allowed_l=None,
+        requires_asset_slot=False,
+        paths_clean=[],
+        use_format_filter=False,
+        query="read file",
+        unique_q_tokens=["read", "file"],
+        total_q_idf=2.0,
+        is_entry_term=True,
+        initial_env_carriers=(),
+        unit_prereq_carriers=("bytes",),
+    )
+    assert not ret._is_morphism_type_feasible(getattr_op, prep)
+
+
+def test_coalesce_pure_calls_merges_list_slot_and_subsumption():
+    from src.categorical_planner import CandidateDerivation, DerivationStep
+    from src.intent_ir import IntentTerm, ProgramTerm, TermArg
+    from src.schema import MorphismSpec, SlotSpec
+    from src.strata_pipeline import _coalesce_redundant_pure_calls
+
+    m_fetch = MorphismSpec(
+        morphism_id="EMP_FETCH",
+        module_name="hr",
+        docstring="Fetch employee fields.",
+        code_template="{out} = emp.fetch(id={eid}, fields={fields})",
+        dependencies=[],
+        mutation_type="pure",
+        effects=[],
+        domain={
+            "eid": SlotSpec(carrier="int", value_class="literal", resource_mode="value", required=True),
+            "fields": SlotSpec(carrier="list[str]", value_class="literal", resource_mode="value", required=True),
+        },
+        codomain={"out": SlotSpec(carrier="dict", value_class="data", resource_mode="value", required=True)},
+    )
+    prog_list = ProgramTerm(
+        raw_prompt="fetch personal info and job history",
+        source_mode="slm_compiled",
+        terms=[
+            IntentTerm(
+                id="n1", kind="call", intent="fetch personal info", outputs=["r1"],
+                params={"eid": TermArg(value=345, provenance="prompt"), "fields": TermArg(value=["Personal Info"], provenance="prompt")},
+            ),
+            IntentTerm(
+                id="n2", kind="call", intent="fetch job history", outputs=["r2"],
+                params={"eid": TermArg(value=345, provenance="prompt"), "fields": TermArg(value=["Job History"], provenance="prompt")},
+            ),
+        ],
+    )
+    deriv_list = CandidateDerivation(
+        total_cost=0.2,
+        steps=(
+            DerivationStep(intent_term_id="n1", kind="call", morphism_id="EMP_FETCH", morphism=m_fetch, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r1", domain_wiring={}),
+            DerivationStep(intent_term_id="n2", kind="call", morphism_id="EMP_FETCH", morphism=m_fetch, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r2", domain_wiring={}),
+        )
+    )
+    d_out, p_out, _ = _coalesce_redundant_pure_calls(deriv_list, prog_list, CarrierLattice())
+    assert len(d_out.steps) == 1
+    assert p_out.terms[0].params["fields"].value == ["Personal Info", "Job History"]
+
+    m_era = MorphismSpec(
+        morphism_id="GEO_ERA",
+        module_name="geo",
+        docstring="Get era.",
+        code_template="{out} = geo.get_era(era_name={era_name}, calculate_years_ago={calc})",
+        dependencies=[],
+        mutation_type="pure",
+        effects=[],
+        domain={
+            "era_name": SlotSpec(carrier="str", value_class="literal", resource_mode="value", required=True),
+            "calc": SlotSpec(carrier="bool", value_class="literal", resource_mode="value", required=False),
+        },
+        codomain={"out": SlotSpec(carrier="dict", value_class="data", resource_mode="value", required=True)},
+    )
+    prog_sub = ProgramTerm(
+        raw_prompt="get ice age era years ago",
+        source_mode="slm_compiled",
+        terms=[
+            IntentTerm(
+                id="n1", kind="call", intent="get era", outputs=["r1"],
+                params={"era_name": TermArg(value="Ice age", provenance="prompt")},
+            ),
+            IntentTerm(
+                id="n2", kind="call", intent="get era years ago", outputs=["r2"],
+                params={"era_name": TermArg(value="Ice age", provenance="prompt"), "calc": TermArg(value=True, provenance="prompt")},
+            ),
+        ],
+    )
+    deriv_sub = CandidateDerivation(
+        total_cost=0.2,
+        steps=(
+            DerivationStep(intent_term_id="n1", kind="call", morphism_id="GEO_ERA", morphism=m_era, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r1", domain_wiring={}),
+            DerivationStep(intent_term_id="n2", kind="call", morphism_id="GEO_ERA", morphism=m_era, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r2", domain_wiring={}),
+        )
+    )
+    d_sub, p_sub, _ = _coalesce_redundant_pure_calls(deriv_sub, prog_sub, CarrierLattice())
+    assert len(d_sub.steps) == 1
+    assert p_sub.terms[0].params["calc"].value is True
+
+    # BFCL simple_90 pattern: schema_closed enum list slot coalescing
+    prog_bfcl = ProgramTerm(
+        raw_prompt="fetch personal info and job history for employee 345",
+        source_mode="slm_compiled",
+        terms=[
+            IntentTerm(
+                id="n1", kind="call", intent="fetch personal info", outputs=["r1"],
+                params={"eid": TermArg(value=345, provenance="prompt"), "fields": TermArg(value=["Personal Info"], provenance="schema_closed")},
+            ),
+            IntentTerm(
+                id="n2", kind="call", intent="fetch job history", outputs=["r2"],
+                params={"eid": TermArg(value=345, provenance="prompt"), "fields": TermArg(value=["Job History"], provenance="schema_closed")},
+            ),
+        ],
+    )
+    deriv_bfcl = CandidateDerivation(
+        total_cost=0.2,
+        steps=(
+            DerivationStep(intent_term_id="n1", kind="call", morphism_id="EMP_FETCH", morphism=m_fetch, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r1", domain_wiring={}),
+            DerivationStep(intent_term_id="n2", kind="call", morphism_id="EMP_FETCH", morphism=m_fetch, is_coercion=False, codomain_sig=ObjectSignature(carrier="dict"), step_cost=0.1, output_var="r2", domain_wiring={}),
+        )
+    )
+    d_bfcl, p_bfcl, _ = _coalesce_redundant_pure_calls(deriv_bfcl, prog_bfcl, CarrierLattice())
+    assert len(d_bfcl.steps) == 1
+    assert p_bfcl.terms[0].params["fields"].value == ["Personal Info", "Job History"]
+
+
+def test_empty_env_entry_hard_filters_infeasible_getattr():
+    from src.intent_ir import IntentTerm
+    from src.morphism_retriever import MorphismRetriever, _PreparedTermQuery
+    from src.schema import MorphismSpec, SlotSpec
+
+    getattr_op = MorphismSpec(
+        morphism_id="PYTHON_GETATTR",
+        module_name="python_core",
+        docstring="Read a named attribute field from an object.",
+        code_template="{out} = getattr({obj}, {attr})",
+        dependencies=[],
+        domain={
+            "obj": SlotSpec(carrier="object", value_class="data", resource_mode="value", required=True),
+            "attr": SlotSpec(carrier="str", value_class="literal", resource_mode="value", required=True),
+        },
+        codomain={"out": SlotSpec(carrier="any", value_class="data", resource_mode="value", required=True)},
+    )
+    read_bytes_op = MorphismSpec(
+        morphism_id="PATH_READ_BYTES",
+        module_name="pathlib",
+        docstring="Read raw bytes from a file path.",
+        code_template="{out} = open({fp}, 'rb').read()",
+        dependencies=[],
+        domain={
+            "fp": SlotSpec(carrier="FilePath", value_class="external_asset", resource_mode="value", required=True),
+        },
+        codomain={"out": SlotSpec(carrier="bytes", value_class="data", resource_mode="value", required=True)},
+    )
+    ret = MorphismRetriever([getattr_op, read_bytes_op], lattice=CarrierLattice())
+    prep = _PreparedTermQuery(
+        term=IntentTerm(id="n1", kind="call", intent="read input.csv bytes", outputs=["v1"]),
+        source_mode="slm_compiled",
+        top_k=5,
+        hint_mod="",
+        strict_l="",
+        allowed_l=None,
+        requires_asset_slot=True,
+        paths_clean=["input.csv"],
+        use_format_filter=False,
+        query="read input.csv bytes",
+        unique_q_tokens=["read", "input", "bytes"],
+        total_q_idf=3.0,
+        is_entry_term=True,
+        initial_env_carriers=(),
+        unit_prereq_carriers=("bytes",),
+    )
+    assert not ret._is_morphism_type_feasible(getattr_op, prep)
+    assert ret._is_morphism_type_feasible(read_bytes_op, prep)
+    rows, err = ret._build_pool_from_dense_scores(prep, [0.9, 0.85])
+    assert err is None and rows is not None
+    mids = [r["mid"] for r in rows]
+    assert "PATH_READ_BYTES" in mids
+    assert "PYTHON_GETATTR" not in mids
+
+
+def test_identity_shortcut_disables_logits_processor_and_has_contract_prompt():
+    drv = PythonLanguageDriver()
+    id_prompt = drv.build_identity_system_prompt()
+    assert "exact function signature" in id_prompt.lower()
+    src = (ROOT_DIR / "src" / "strata_pipeline.py").read_text(encoding="utf-8")
+    assert "use_logits_processor=False" in src

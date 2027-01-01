@@ -54,6 +54,11 @@
         "Indexable",
         "HasShape"
       ]
+    },
+    "SetLike": {
+      "name": "SetLike",
+      "description": "Unordered finite collections of unique elements supporting algebraic set operations.",
+      "super_traits": []
     }
   },
   "trait_instances": [],
@@ -184,7 +189,7 @@
           "description": "Indexable container."
         },
         "key": {
-          "carrier": "Union[int, str, slice, list, ndarray]",
+          "carrier": "Union[int, str, slice, list, array_like]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {},
@@ -1000,6 +1005,117 @@
           "required_modules": [],
           "priority": 5
         }
+      ]
+    },
+    {
+      "scheme_id": "ALG_SEQ_FOLD",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Left fold / reduction of a finite sequence using a binary accumulator function and initial value.",
+      "type_params": ["T", "U"],
+      "trait_constraints": {"T": "SequenceLike"},
+      "domain": {
+        "seq": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "fn": {"carrier": "Callable[[U, any], U]", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "init": {"carrier": "U", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "U", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "SequenceLike", "language": "python", "code_template": "from functools import reduce\n{out} = reduce({fn}, {seq}, {init})", "dependencies": ["functools"], "required_modules": [], "priority": 10},
+        {"target_trait": "SequenceLike", "language": "rust", "code_template": "let {out} = {seq}.iter().fold({init}, {fn});", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "SequenceLike", "language": "cpp", "code_template": "auto {out} = std::accumulate({seq}.begin(), {seq}.end(), {init}, {fn});", "dependencies": ["numeric"], "required_modules": [], "priority": 10}
+      ]
+    },
+    {
+      "scheme_id": "ALG_SEQ_ZIP",
+      "algebra_family": "ccc_combinator",
+      "docstring": "Pair corresponding elements of two finite ordered sequences into a sequence of pairs.",
+      "type_params": ["T", "U"],
+      "trait_constraints": {"T": "SequenceLike", "U": "SequenceLike"},
+      "domain": {
+        "first": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "second": {"carrier": "U", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "list", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "SequenceLike", "language": "python", "code_template": "{out} = list(zip({first}, {second}))", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "SequenceLike", "language": "rust", "code_template": "let {out}: Vec<_> = {first}.iter().zip({second}.iter()).collect();", "dependencies": [], "required_modules": [], "priority": 10}
+      ]
+    },
+    {
+      "scheme_id": "ALG_SET_UNION",
+      "algebra_family": "relational_algebra",
+      "docstring": "Algebraic union of two finite sets containing all distinct elements from either operand.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "SetLike"},
+      "domain": {
+        "left": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "right": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "SetLike", "language": "python", "code_template": "{out} = {left} | {right}", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "SetLike", "language": "rust", "code_template": "let {out} = {left}.union(&{right}).cloned().collect();", "dependencies": [], "required_modules": [], "priority": 10}
+      ]
+    },
+    {
+      "scheme_id": "ALG_SET_INTERSECT",
+      "algebra_family": "relational_algebra",
+      "docstring": "Algebraic intersection of two finite sets containing elements common to both operands.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "SetLike"},
+      "domain": {
+        "left": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "right": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "SetLike", "language": "python", "code_template": "{out} = {left} & {right}", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "SetLike", "language": "rust", "code_template": "let {out} = {left}.intersection(&{right}).cloned().collect();", "dependencies": [], "required_modules": [], "priority": 10}
+      ]
+    },
+    {
+      "scheme_id": "ALG_MAP_GET_OR_DEFAULT",
+      "algebra_family": "index_algebra",
+      "docstring": "Safe keyed lookup returning the associated value if present, or a fallback default.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "MappingLike"},
+      "domain": {
+        "mapping": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "key": {"carrier": "any", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "literal", "resource_mode": "value", "required": true},
+        "default": {"carrier": "any", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "literal", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "any", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "MappingLike", "language": "python", "code_template": "{out} = {mapping}.get({key}, {default})", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "MappingLike", "language": "rust", "code_template": "let {out} = {mapping}.get(&{key}).cloned().unwrap_or({default});", "dependencies": [], "required_modules": [], "priority": 10}
+      ]
+    },
+    {
+      "scheme_id": "ALG_MAP_MERGE",
+      "algebra_family": "index_algebra",
+      "docstring": "Non-destructive merge of two key-value mappings with right-operand precedence.",
+      "type_params": ["T"],
+      "trait_constraints": {"T": "MappingLike"},
+      "domain": {
+        "left": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true},
+        "right": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "codomain": {
+        "out": {"carrier": "T", "typestate": "any", "accepted_states": [], "properties": {}, "property_polymorphic": true, "invariants": [], "value_class": "data", "resource_mode": "value", "required": true}
+      },
+      "realizations": [
+        {"target_trait": "MappingLike", "language": "python", "code_template": "{out} = {{**{left}, **{right}}}", "dependencies": [], "required_modules": [], "priority": 10},
+        {"target_trait": "MappingLike", "language": "rust", "code_template": "let mut {out} = {left}.clone(); {out}.extend({right}.clone());", "dependencies": [], "required_modules": [], "priority": 10}
       ]
     }
   ]

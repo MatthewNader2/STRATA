@@ -1,0 +1,184 @@
+{
+  "module": "flutter_ui",
+  "version": "1.0.0",
+  "description": "Reactive UI widget-tree fixture module modeled with CCC callback closures.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "language_spec": {
+    "name": "dart_flutter",
+    "file_extension": ".dart",
+    "ast_backend": "lexical",
+    "driver": "external",
+    "artifact_kind": "reactive_ui",
+    "assignment_operator": "=",
+    "statement_terminator": ";",
+    "line_comment": "//",
+    "null_literal": "null",
+    "bool_literals": ["true", "false"],
+    "fence_aliases": ["dart", "flutter"]
+  },
+  "types": {
+    "any": { "parent": null, "kind": "top" },
+    "void": { "parent": "any", "kind": "void" },
+    "str": { "parent": "any" },
+    "TapEvent": { "parent": "any" },
+    "Widget": { "parent": "any" }
+  },
+  "top_types": ["any"],
+  "typestates": {
+    "module": "flutter_ui",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "FLUTTER_DEFAULT_TAP",
+      "module_name": "flutter_ui",
+      "docstring": "Handle a widget tap event without producing output state.",
+      "code_template": "void {out}(TapEvent {evt}) {{ handleTap({evt}); }}",
+      "dependencies": [],
+      "domain": {
+        "evt": {
+          "carrier": "TapEvent",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tap event delivered to the widget callback.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Unit callback completion.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "evt",
+      "primary_codomain_slot": "out",
+      "mutation_type": "stateful_mutation",
+      "effects": []
+    },
+    {
+      "morphism_id": "FLUTTER_ELEVATED_BUTTON",
+      "module_name": "flutter_ui",
+      "docstring": "Build a button widget binding a label and a tap callback closure.",
+      "code_template": "final {widget} = ElevatedButton(label: {label}, onPressed: {on_tap});",
+      "dependencies": [],
+      "domain": {
+        "label": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Button text label.",
+          "slot_role": "literal_parameter"
+        },
+        "on_tap": {
+          "carrier": "TapEvent -> void",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Callback closure invoked on tap.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "widget": {
+          "carrier": "Widget",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed button widget node.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "on_tap",
+      "primary_codomain_slot": "widget",
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "FLUTTER_SCAFFOLD",
+      "module_name": "flutter_ui",
+      "docstring": "Wrap a body widget inside a titled scaffold layout.",
+      "code_template": "final {page} = Scaffold(title: {title}, body: {body});",
+      "dependencies": [],
+      "domain": {
+        "title": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scaffold header title string.",
+          "slot_role": "literal_parameter"
+        },
+        "body": {
+          "carrier": "Widget",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Root child widget displayed inside the scaffold.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "page": {
+          "carrier": "Widget",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scaffold layout widget node.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "body",
+      "primary_codomain_slot": "page",
+      "mutation_type": "pure",
+      "effects": []
+    }
+  ]
+}

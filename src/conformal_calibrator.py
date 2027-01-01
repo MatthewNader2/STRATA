@@ -102,14 +102,15 @@ def empirical_mad_scale(scores: Sequence[float]) -> float:
 
 def analytical_conformal_band(tau_0: float, alpha: float = 0.05) -> ConformalBandCalibration:
     """
-    Construct an uncalibrated analytical three-way band around a nominal probability floor `tau_0`
-    using the Bernoulli variance half-width and Gaussian two-sided critical value for `alpha`.
+    Construct an explicit UNCALIBRATED fallback band (`calibrated=False`) around nominal
+    threshold `tau_0` when no empirical split-conformal calibration set is available.
+    This fallback does NOT carry finite-sample split-conformal coverage guarantees.
     """
     a = _clamp_alpha(alpha)
     t0 = max(0.0, min(1.0, float(tau_0)))
-    delta = t0 * (1.0 - t0) * (0.5 - a)
-    tau_low = max(0.0, t0 - delta)
-    tau_upper = 0.5 * (t0 + 1.0)
+    half = min(t0, 1.0 - t0) * (0.5 - a)
+    tau_low = max(0.0, t0 - half)
+    tau_upper = min(1.0, max(t0, 0.5 * (t0 + 1.0)))
     z = statistics.NormalDist().inv_cdf(1.0 - a / 2.0)
     span = max(0.0, tau_upper - tau_low)
     temperature = max(1e-6, (span / (2.0 * z)) if span > 0.0 else (1.0 / (2.0 * z)))
@@ -134,8 +135,14 @@ def fit_conformal_band(
     bounded_unit: bool = True,
 ) -> ConformalBandCalibration:
     """
-    Fit a finite-sample split-conformal three-way decision band and scale-invariant temperature
-    from empirical in-distribution scores (`pos_scores`) and optional OOD scores (`neg_scores`).
+    Fit a textbook finite-sample split-conformal three-way decision band:
+      - `tau_in = Q_alpha^{lower}(D_cal^+)` guarantees P(S >= tau_in | H_1) >= 1 - alpha
+        under exchangeability whenever `len(pos_scores) >= ceil(1 / alpha) - 1`.
+      - `tau_ood = Q_{1-alpha}^{upper}(D_cal^-)` guarantees P(S <= tau_ood | H_0) >= 1 - alpha
+        under exchangeability when `neg_scores` is provided.
+      - Three-way region: reject below `min(tau_in, tau_ood)`, verify in `[tau_low, tau_upper)`,
+        accept at or above `max(tau_in, tau_ood)`.
+    Reports `calibrated=False` when sample size is below the exact finite-sample threshold.
     """
     if not pos_scores:
         raise ValueError("pos_scores must be non-empty for conformal calibration.")
@@ -150,27 +157,35 @@ def fit_conformal_band(
     neg_vals = _prep(neg_scores) if neg_scores else []
     hneg_vals = _prep(hard_neg_scores) if hard_neg_scores else []
 
-    pos_floor = conformal_lower_quantile(pos_vals, a)
-    pos_low = conformal_lower_quantile(pos_vals, a * a)
-    pos_med = sorted(pos_vals)[len(pos_vals) // 2]
+    tau_in = conformal_lower_quantile(pos_vals, a)
+    pos_med = statistics.median(pos_vals)
 
     if neg_vals:
-        neg_ceil = conformal_upper_quantile(neg_vals, a)
-        if hneg_vals:
-            hneg_med = sorted(hneg_vals)[len(hneg_vals) // 2]
-            tau_accept = 0.5 * (pos_floor + hneg_med) if pos_floor >= hneg_med else max(neg_ceil, hneg_med)
+        ood_pool = neg_vals + hneg_vals if hneg_vals else neg_vals
+        tau_ood = conformal_upper_quantile(ood_pool, a)
+        if tau_in >= tau_ood:
+            # Separable case: both finite-sample conformal guarantees hold throughout [tau_ood, tau_in].
+            # Max-margin decision point is the midpoint; verify/gray band spans [tau_ood, tau_in).
+            tau_low = tau_ood
+            tau_accept = 0.5 * (tau_in + tau_ood)
+            tau_upper = max(tau_in, pos_med)
         else:
-            tau_accept = 0.5 * (pos_floor + neg_ceil) if pos_floor >= neg_ceil else neg_ceil
+            # Overlapping case: route [tau_in, tau_ood) to verification and control H_0 false-accepts at alpha.
+            tau_low = tau_in
+            tau_accept = tau_ood
+            tau_upper = max(tau_ood, pos_med)
     else:
-        tau_accept = pos_floor
-
-    tau_low = min(tau_accept, pos_low)
-    tau_upper = max(tau_accept, pos_med)
+        tau_accept = tau_in
+        tau_low = tau_in
+        tau_upper = max(tau_in, pos_med)
 
     if bounded_unit:
         tau_accept = max(0.0, min(1.0, tau_accept))
         tau_low = max(0.0, min(1.0, tau_low))
         tau_upper = max(0.0, min(1.0, tau_upper))
+
+    min_cal_n = max(1, math.ceil(1.0 / a) - 1)
+    is_finite_sample_valid = len(pos_vals) >= min_cal_n and (not neg_vals or len(neg_vals) >= min_cal_n)
 
     z = statistics.NormalDist().inv_cdf(1.0 - a / 2.0)
     span_s = max(0.0, tau_upper - tau_low)
@@ -188,7 +203,7 @@ def fit_conformal_band(
         temperature=max(1e-9, float(temperature)),
         n_pos=len(pos_vals),
         n_neg=len(neg_vals),
-        calibrated=True,
+        calibrated=bool(is_finite_sample_valid),
     )
 
 

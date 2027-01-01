@@ -566,11 +566,9 @@ class StrataShell(cmd.Cmd):
         t0 = time.perf_counter()
         ensure_universe_compiled(modules_dir=self.modules_dir, db_path=db_path)
         self.compiled_universe: CompiledUniverse = load_compiled_universe(db_path)
-        fixtures_dir = Path(__file__).resolve().parent.parent / "benchmarks" / "fixtures" / "media"
-        asset_dirs = [fixtures_dir] if fixtures_dir.is_dir() else []
         self.sandbox = GEVRSandbox(
             allowed_capabilities=self.allowed_capabilities,
-            asset_dirs=asset_dirs,
+            asset_dirs=[],
         )
         load_ms = (time.perf_counter() - t0) * 1000.0
         if self.interactive:

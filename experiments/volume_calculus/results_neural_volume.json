@@ -1,0 +1,230 @@
+{
+  "embedder": "embeddinggemma-2",
+  "universe_size": 1401,
+  "neural_V_sem": 11.383,
+  "neural_crowding_rho": 123.0765,
+  "n_hard_queries": 300,
+  "n_in_bench": 30,
+  "n_ood_bench": 9,
+  "elapsed_s": 17.13,
+  "optima_by_alpha": {
+    "0.02": {
+      "V_star": 3.543,
+      "A_star": 0.7518,
+      "dA_dV_at_V_star": 5e-05,
+      "is_interior_peak": true
+    },
+    "0.04": {
+      "V_star": 1.818,
+      "A_star": 0.7171,
+      "dA_dV_at_V_star": -0.000844,
+      "is_interior_peak": true
+    },
+    "0.08": {
+      "V_star": 1.818,
+      "A_star": 0.6956,
+      "dA_dV_at_V_star": -0.004563,
+      "is_interior_peak": true
+    }
+  },
+  "beta_ref": 234.3109,
+  "veff_separation": {
+    "hard_paraphrase_mean": 1.797,
+    "internal_bench_mean": 2.433,
+    "ood_boundary_mean": 3.264,
+    "ood_over_in_ratio": 1.341
+  },
+  "fusion_ablation": {
+    "dense_only_top1": 0.5867,
+    "dense_only_top5": 0.8733,
+    "dense_only_mrr": 0.7039,
+    "rrf_top1": 0.7533,
+    "rrf_top5": 0.9467,
+    "rrf_mrr": 0.843,
+    "pointwise_weights": [
+      0.0177,
+      0.6197
+    ],
+    "pointwise_top1": 0.84,
+    "pointwise_top5": 0.9733,
+    "pointwise_mrr": 0.905,
+    "pairwise_weights": [
+      0.0518,
+      0.333,
+      0.0287,
+      0.8998
+    ],
+    "pairwise_converged": true,
+    "pairwise_top1": 0.8533,
+    "pairwise_top5": 0.9733,
+    "pairwise_mrr": 0.9098
+  },
+  "curve_sample": [
+    {
+      "beta": 843.75,
+      "V_eff": 1.1291,
+      "P_cov": 0.69,
+      "mean_true_prob": 0.5509,
+      "A_alpha_0.02": 0.6882,
+      "A_alpha_0.04": 0.6865,
+      "A_alpha_0.08": 0.6829,
+      "dA_dV_alpha_0.04": 0.129636,
+      "elasticity_alpha_0.04": 0.2132
+    },
+    {
+      "beta": 505.4117,
+      "V_eff": 1.254,
+      "P_cov": 0.7,
+      "mean_true_prob": 0.5476,
+      "A_alpha_0.02": 0.6965,
+      "A_alpha_0.04": 0.693,
+      "A_alpha_0.08": 0.6861,
+      "dA_dV_alpha_0.04": 0.024669,
+      "elasticity_alpha_0.04": 0.0446
+    },
+    {
+      "beta": 302.7448,
+      "V_eff": 1.5192,
+      "P_cov": 0.71,
+      "mean_true_prob": 0.5414,
+      "A_alpha_0.02": 0.7027,
+      "A_alpha_0.04": 0.6956,
+      "A_alpha_0.08": 0.6817,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    },
+    {
+      "beta": 181.3461,
+      "V_eff": 2.3353,
+      "P_cov": 0.7533,
+      "mean_true_prob": 0.5263,
+      "A_alpha_0.02": 0.7337,
+      "A_alpha_0.04": 0.7151,
+      "A_alpha_0.08": 0.6806,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    },
+    {
+      "beta": 108.6275,
+      "V_eff": 6.8417,
+      "P_cov": 0.8333,
+      "mean_true_prob": 0.4796,
+      "A_alpha_0.02": 0.7462,
+      "A_alpha_0.04": 0.6755,
+      "A_alpha_0.08": 0.5679,
+      "dA_dV_alpha_0.04": -0.012858,
+      "elasticity_alpha_0.04": -0.1302
+    },
+    {
+      "beta": 65.0685,
+      "V_eff": 48.3795,
+      "P_cov": 0.9533,
+      "mean_true_prob": 0.358,
+      "A_alpha_0.02": 0.4895,
+      "A_alpha_0.04": 0.3293,
+      "A_alpha_0.08": 0.199,
+      "dA_dV_alpha_0.04": -0.003452,
+      "elasticity_alpha_0.04": -0.5072
+    },
+    {
+      "beta": 38.9765,
+      "V_eff": 299.9274,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.1498,
+      "A_alpha_0.02": 0.1433,
+      "A_alpha_0.04": 0.0772,
+      "A_alpha_0.08": 0.0401,
+      "dA_dV_alpha_0.04": -0.000215,
+      "elasticity_alpha_0.04": -0.8365
+    },
+    {
+      "beta": 23.3472,
+      "V_eff": 856.6144,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0296,
+      "A_alpha_0.02": 0.0552,
+      "A_alpha_0.04": 0.0284,
+      "A_alpha_0.08": 0.0144,
+      "dA_dV_alpha_0.04": -3.3e-05,
+      "elasticity_alpha_0.04": -1.0024
+    },
+    {
+      "beta": 13.9851,
+      "V_eff": 1213.1906,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0067,
+      "A_alpha_0.02": 0.0396,
+      "A_alpha_0.04": 0.0202,
+      "A_alpha_0.08": 0.0102,
+      "dA_dV_alpha_0.04": -1.6e-05,
+      "elasticity_alpha_0.04": -0.9844
+    },
+    {
+      "beta": 8.3772,
+      "V_eff": 1338.1865,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0027,
+      "A_alpha_0.02": 0.036,
+      "A_alpha_0.04": 0.0184,
+      "A_alpha_0.08": 0.0093,
+      "dA_dV_alpha_0.04": -1.4e-05,
+      "elasticity_alpha_0.04": -1.0356
+    },
+    {
+      "beta": 5.018,
+      "V_eff": 1379.5412,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0016,
+      "A_alpha_0.02": 0.035,
+      "A_alpha_0.04": 0.0178,
+      "A_alpha_0.08": 0.009,
+      "dA_dV_alpha_0.04": -1.2e-05,
+      "elasticity_alpha_0.04": -0.9385
+    },
+    {
+      "beta": 3.0058,
+      "V_eff": 1393.5371,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0011,
+      "A_alpha_0.02": 0.0347,
+      "A_alpha_0.04": 0.0176,
+      "A_alpha_0.08": 0.0089,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    },
+    {
+      "beta": 1.8005,
+      "V_eff": 1398.3733,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0009,
+      "A_alpha_0.02": 0.0345,
+      "A_alpha_0.04": 0.0176,
+      "A_alpha_0.08": 0.0089,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    },
+    {
+      "beta": 1.0785,
+      "V_eff": 1400.0685,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0008,
+      "A_alpha_0.02": 0.0345,
+      "A_alpha_0.04": 0.0176,
+      "A_alpha_0.08": 0.0089,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    },
+    {
+      "beta": 0.646,
+      "V_eff": 1400.6681,
+      "P_cov": 1.0,
+      "mean_true_prob": 0.0008,
+      "A_alpha_0.02": 0.0345,
+      "A_alpha_0.04": 0.0175,
+      "A_alpha_0.08": 0.0089,
+      "dA_dV_alpha_0.04": 0.0,
+      "elasticity_alpha_0.04": 0.0
+    }
+  ],
+  "plot_path": "/media/matthew/New Volume/grad_test/nstl_prototype/experiments/volume_calculus/plots/neural_accuracy_vs_volume_and_dAdV.png"
+}

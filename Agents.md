@@ -4,6 +4,8 @@
 
 This document explains STRATA from first principles — its mission, mathematical theory, non-negotiable engineering rules (and **why English heuristics, hardcodes, and shortcuts must never be used**), end-to-end execution pipeline, domain universes, and contributor/agent verification workflows.
 
+> **Core Paper (Option A) vs. Software Tool Extensions (Option B):** The core paper engine (`enable_tool_extensions=False`, default) comprises J1 SMC planning, split-conformal/entailment refusal, J2 static boundary elaboration, replayable certificates, and the hardened sandbox. Optional software tool extensions (`contract_ir.py`, `smt_refinement.py`, `behavioral_oracle.py`, `micro_universe.py`, `effect_calculus.py`) are opt-in via `--tool-extensions` and recorded in `certificate["tool_extensions_enabled"]`.
+
 ---
 
 ## 1. Goals & Aims

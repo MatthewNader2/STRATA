@@ -1,0 +1,273 @@
+{
+  "elapsed_s": 3.91,
+  "vector_calculus": {
+    "n_queries": 300,
+    "flip_rate": 0.0867,
+    "mean_margin": 0.1319,
+    "mean_grad_norm": 1.0825,
+    "cliff_flip_auroc": 0.957,
+    "margin_only_flip_auroc": 0.9844,
+    "decomposition_sink_rate": 1.0,
+    "mean_radial_delta_rad": -0.5424,
+    "clean_detour_ratio_mean": 3.013,
+    "bloated_detour_ratio_mean": 4.213,
+    "path_detour_auroc": 0.9949,
+    "path_turning_angle_auroc": 0.4767
+  },
+  "complete_universe_scaling": {
+    "scales": [
+      {
+        "N": 1401,
+        "V_sem_flat": 105.51,
+        "crowding_rho_flat": 13.28,
+        "flat_top1": 0.485,
+        "flat_top5": 0.725,
+        "module_routed_top1": 0.66,
+        "subns_tree_top1": 0.9,
+        "full_5pillar_top1": 0.95,
+        "full_5pillar_top5": 1.0,
+        "dA_dlogN_flat": 0.0,
+        "dA_dlogN_5pillar": 0.0
+      },
+      {
+        "N": 5000,
+        "V_sem_flat": 116.38,
+        "crowding_rho_flat": 42.96,
+        "flat_top1": 0.335,
+        "flat_top5": 0.565,
+        "module_routed_top1": 0.575,
+        "subns_tree_top1": 0.845,
+        "full_5pillar_top1": 0.95,
+        "full_5pillar_top5": 1.0,
+        "dA_dlogN_flat": -0.1179,
+        "dA_dlogN_5pillar": 0.0
+      },
+      {
+        "N": 15000,
+        "V_sem_flat": 118.14,
+        "crowding_rho_flat": 126.97,
+        "flat_top1": 0.225,
+        "flat_top5": 0.43,
+        "module_routed_top1": 0.45,
+        "subns_tree_top1": 0.75,
+        "full_5pillar_top1": 0.95,
+        "full_5pillar_top5": 1.0,
+        "dA_dlogN_flat": -0.1001,
+        "dA_dlogN_5pillar": 0.0
+      },
+      {
+        "N": 30000,
+        "V_sem_flat": 118.69,
+        "crowding_rho_flat": 252.75,
+        "flat_top1": 0.175,
+        "flat_top5": 0.34,
+        "module_routed_top1": 0.345,
+        "subns_tree_top1": 0.655,
+        "full_5pillar_top1": 0.95,
+        "full_5pillar_top5": 1.0,
+        "dA_dlogN_flat": -0.0721,
+        "dA_dlogN_5pillar": 0.0
+      }
+    ],
+    "real_neural_riemannian_ablation": {
+      "cache_file": "embeddinggemma-2_morphs_document_45946473871331e6.npy",
+      "dim_in": 768,
+      "rank": 64,
+      "raw_V_sem": 11.383,
+      "warped_V_sem": 63.529,
+      "v_sem_gain_x": 5.58,
+      "raw_crowding_rho": 123.08,
+      "warped_crowding_rho": 22.05,
+      "raw_margin": 0.008,
+      "warped_margin": 0.0289,
+      "converged": true
+    }
+  },
+  "optimal_transport": {
+    "n_programs": 120,
+    "greedy_exact_match_rate": 0.3,
+    "ot_exact_match_rate": 1.0,
+    "greedy_duplicate_collisions": 132,
+    "ot_duplicate_collisions": 0,
+    "greedy_ood_f1": 1.0,
+    "ot_ood_f1": 1.0,
+    "ot_mean_solve_ms": 1.233
+  },
+  "submodular_pareto": {
+    "submodular_compression": [
+      {
+        "budget_B": 4,
+        "submodular_V_sem": 4.0,
+        "random_V_sem": 3.94,
+        "top_rel_V_sem": 3.56,
+        "submodular_mod_coverage": 0.188,
+        "random_mod_coverage": 0.212,
+        "top_rel_mod_coverage": 0.062
+      },
+      {
+        "budget_B": 8,
+        "submodular_V_sem": 7.95,
+        "random_V_sem": 7.71,
+        "top_rel_V_sem": 6.5,
+        "submodular_mod_coverage": 0.312,
+        "random_mod_coverage": 0.388,
+        "top_rel_mod_coverage": 0.062
+      },
+      {
+        "budget_B": 16,
+        "submodular_V_sem": 15.68,
+        "random_V_sem": 14.7,
+        "top_rel_V_sem": 11.87,
+        "submodular_mod_coverage": 0.625,
+        "random_mod_coverage": 0.537,
+        "top_rel_mod_coverage": 0.062
+      },
+      {
+        "budget_B": 32,
+        "submodular_V_sem": 29.92,
+        "random_V_sem": 27.26,
+        "top_rel_V_sem": 20.94,
+        "submodular_mod_coverage": 0.812,
+        "random_mod_coverage": 0.713,
+        "top_rel_mod_coverage": 0.062
+      },
+      {
+        "budget_B": 64,
+        "submodular_V_sem": 52.8,
+        "random_V_sem": 47.13,
+        "top_rel_V_sem": 38.24,
+        "submodular_mod_coverage": 0.938,
+        "random_mod_coverage": 0.9,
+        "top_rel_mod_coverage": 0.375
+      },
+      {
+        "budget_B": 128,
+        "submodular_V_sem": 78.39,
+        "random_V_sem": 70.99,
+        "top_rel_V_sem": 64.03,
+        "submodular_mod_coverage": 1.0,
+        "random_mod_coverage": 0.988,
+        "top_rel_mod_coverage": 0.688
+      }
+    ],
+    "pareto": {
+      "n_configs": 64,
+      "n_pareto_points": 28,
+      "paper_strict_safety_point": {
+        "V_eff": 3.0,
+        "K": 4,
+        "cegis": 3,
+        "accuracy": 0.967,
+        "latency_s": 5.77,
+        "false_accept_risk": 0.008
+      },
+      "software_balanced_point": {
+        "V_eff": 3.0,
+        "K": 4,
+        "cegis": 3,
+        "accuracy": 0.967,
+        "latency_s": 5.77,
+        "false_accept_risk": 0.008
+      },
+      "pareto_sample": [
+        {
+          "V_eff": 1.8,
+          "K": 1,
+          "cegis": 0,
+          "accuracy": 0.4445,
+          "latency_s": 1.7,
+          "false_accept_risk": 0.22
+        },
+        {
+          "V_eff": 3.0,
+          "K": 1,
+          "cegis": 0,
+          "accuracy": 0.4885,
+          "latency_s": 1.87,
+          "false_accept_risk": 0.22
+        },
+        {
+          "V_eff": 1.8,
+          "K": 1,
+          "cegis": 1,
+          "accuracy": 0.5128,
+          "latency_s": 2.15,
+          "false_accept_risk": 0.0697
+        },
+        {
+          "V_eff": 3.0,
+          "K": 1,
+          "cegis": 1,
+          "accuracy": 0.567,
+          "latency_s": 2.32,
+          "false_accept_risk": 0.0697
+        },
+        {
+          "V_eff": 1.8,
+          "K": 2,
+          "cegis": 0,
+          "accuracy": 0.598,
+          "latency_s": 2.55,
+          "false_accept_risk": 0.231
+        },
+        {
+          "V_eff": 1.8,
+          "K": 1,
+          "cegis": 2,
+          "accuracy": 0.581,
+          "latency_s": 2.6,
+          "false_accept_risk": 0.0221
+        },
+        {
+          "V_eff": 3.0,
+          "K": 2,
+          "cegis": 0,
+          "accuracy": 0.6463,
+          "latency_s": 2.72,
+          "false_accept_risk": 0.231
+        },
+        {
+          "V_eff": 3.0,
+          "K": 1,
+          "cegis": 2,
+          "accuracy": 0.6456,
+          "latency_s": 2.77,
+          "false_accept_risk": 0.0221
+        },
+        {
+          "V_eff": 1.8,
+          "K": 2,
+          "cegis": 1,
+          "accuracy": 0.6719,
+          "latency_s": 3.0,
+          "false_accept_risk": 0.0731
+        },
+        {
+          "V_eff": 1.8,
+          "K": 1,
+          "cegis": 3,
+          "accuracy": 0.6493,
+          "latency_s": 3.05,
+          "false_accept_risk": 0.007
+        },
+        {
+          "V_eff": 3.0,
+          "K": 2,
+          "cegis": 1,
+          "accuracy": 0.7268,
+          "latency_s": 3.17,
+          "false_accept_risk": 0.0731
+        },
+        {
+          "V_eff": 3.0,
+          "K": 1,
+          "cegis": 3,
+          "accuracy": 0.7241,
+          "latency_s": 3.22,
+          "false_accept_risk": 0.007
+        }
+      ]
+    }
+  },
+  "plot_path": "/media/matthew/New Volume/grad_test/nstl_prototype/experiments/math_foundations/plots/math_foundations_summary.png"
+}

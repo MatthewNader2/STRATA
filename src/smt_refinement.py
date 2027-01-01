@@ -9,6 +9,12 @@ Provides:
   - Unsound-Spec Guard (`filter_sound_contract`) rejecting UNSAT or witness-falsified clauses
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from .telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.smt_refinement")
 
 import math
 from dataclasses import dataclass, replace
@@ -768,6 +774,90 @@ def _parse_dim_sympy(dim_token: str, sym_map: Dict[str, Any]) -> Any:
     return _conv(nd)
 
 
+def validate_executable_clause_syntax(expr_str: str) -> Optional[str]:
+    """
+    Target-language-agnostic lexical/structural validator for contract & oracle expressions.
+    Rejects empty strings, unbalanced quotes/brackets, bare multi-word prose clauses,
+    and type-unsound `.shape == [...]` list comparisons without importing Python `ast`.
+    """
+    ex = str(expr_str or "").strip()
+    if not ex:
+        return "empty_expression"
+    # Scan tokens outside string literals, checking balanced delimiters & bare word runs.
+    in_q: Optional[str] = None
+    esc = False
+    stack: List[str] = []
+    match_open = {")": "(", "]": "[", "}": "{"}
+    prev_tok_kind = ""
+    prev_word = ""
+    ops_kw = {"and", "or", "not", "in", "is", "if", "else"}
+    i = 0
+    n = len(ex)
+    while i < n:
+        ch = ex[i]
+        if in_q is not None:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == in_q:
+                in_q = None
+                prev_tok_kind = "lit"
+                prev_word = ""
+            i += 1
+            continue
+        if ch.isspace():
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            in_q = ch
+            i += 1
+            continue
+        if ch in ("(", "[", "{"):
+            stack.append(ch)
+            prev_tok_kind = "open"
+            prev_word = ""
+            i += 1
+            continue
+        if ch in (")", "]", "}"):
+            if not stack or stack[-1] != match_open[ch]:
+                return "unbalanced_delimiters"
+            stack.pop()
+            prev_tok_kind = "close"
+            prev_word = ""
+            i += 1
+            continue
+        if ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (ex[j].isalnum() or ex[j] == "_"):
+                j += 1
+            word = ex[i:j]
+            if prev_tok_kind == "word" and prev_word not in ops_kw and word not in ops_kw:
+                return "non_executable_prose"
+            prev_tok_kind = "word"
+            prev_word = word
+            i = j
+            continue
+        if ch.isdigit():
+            j = i + 1
+            while j < n and (ex[j].isalnum() or ex[j] == "."):
+                j += 1
+            prev_tok_kind = "lit"
+            prev_word = ""
+            i = j
+            continue
+        prev_tok_kind = "op"
+        prev_word = ""
+        i += 1
+    if in_q is not None or stack:
+        return "unbalanced_delimiters"
+    # Reject `.shape == [...]` or `.shape != [...]` (tuple vs list comparison)
+    ex_compact = "".join(ex.split())
+    if ".shape==[" in ex_compact or ".shape!=[" in ex_compact or "]==[" in ex_compact:
+        return "type_unsound_shape_list_cmp"
+    return None
+
+
 class SMTRefinementEngine:
     """
     Multi-variable relational refinement & symbolic shape solver.
@@ -883,6 +973,18 @@ class SMTRefinementEngine:
             elif atom.op == "!=":
                 diseqs.append((dc, db))
 
+        # Inject sound non-negativity axioms for uninterpreted `len(...)` and `abs(...)` symbols.
+        all_lin_syms: Set[str] = set()
+        for c_map, _ in eqs:
+            all_lin_syms.update(c_map.keys())
+        for c_map, _, _ in ineqs:
+            all_lin_syms.update(c_map.keys())
+        for c_map, _ in diseqs:
+            all_lin_syms.update(c_map.keys())
+        for _sym in sorted(all_lin_syms):
+            if _sym.startswith("len__") or _sym.startswith("abs__"):
+                ineqs.append(({_sym: Fraction(-1)}, Fraction(0), False))  # -sym <= 0 <=> sym >= 0
+
         # Handle nonlinear atoms via SymPy when all atoms are univariate or simple equalities.
         if nonlinear:
             return self._solve_nonlinear_sympy(atoms)
@@ -951,8 +1053,8 @@ class SMTRefinementEngine:
                     return SolverVerdict(status="UNSAT", reason="sympy_unsat", backend=self.backend_name)
                 if sol == _sp.true or sol is True:
                     return SolverVerdict(status="SAT", model={str(sym): 0.0}, backend=self.backend_name)
-            except Exception:
-                pass
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "smt_refinement:L955", _sw_exc)
         if eq_exprs:
             try:
                 sols = _sp.solve(eq_exprs, list(sym_map.values()), dict=True)
@@ -967,13 +1069,13 @@ class SMTRefinementEngine:
                         for k, v in sol.items():
                             try:
                                 mdl[str(k)] = float(v.evalf())
-                            except Exception:
-                                pass
+                            except Exception as _sw_exc:
+                                _log_swallowed(_strata_mod_logger, "smt_refinement:L971", _sw_exc)
                         return SolverVerdict(status="SAT", model=mdl, backend=self.backend_name)
                 if rel_exprs:
                     return SolverVerdict(status="UNSAT", reason="sympy_rel_unsat", backend=self.backend_name)
-            except Exception:
-                pass
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "smt_refinement:L976", _sw_exc)
         return SolverVerdict(status="UNKNOWN", reason="nonlinear_undecided", backend=self.backend_name)
 
     def _collect_atoms(
@@ -1073,6 +1175,25 @@ class SMTRefinementEngine:
     ) -> SolverVerdict:
         """Symbolically validate reshape, N-D batched matmul, and N-D broadcast shape contracts."""
         if not _HAS_SYMPY:
+            # Pure-Python concrete integer shape check when SymPy is unavailable.
+            op_fb = str(op_kind or "reshape").strip().lower()
+            if op_fb == "reshape" and in_shapes and out_shape:
+                try:
+                    in_prod = 1
+                    for d_s in in_shapes[0]:
+                        in_prod *= int(str(d_s).strip())
+                    out_prod = 1
+                    for d_s in out_shape:
+                        out_prod *= int(str(d_s).strip())
+                    if in_prod == out_prod:
+                        return SolverVerdict(status="SAT", reason="reshape_element_count_preserved", backend=self.backend_name)
+                    return SolverVerdict(
+                        status="UNSAT",
+                        reason=f"reshape_mismatch: {in_prod} != {out_prod}",
+                        backend=self.backend_name,
+                    )
+                except (ValueError, TypeError):
+                    pass
             return SolverVerdict(status="UNKNOWN", reason="sympy_unavailable", backend=self.backend_name)
         if not in_shapes or not out_shape:
             return SolverVerdict(status="UNKNOWN", reason="missing_shape", backend=self.backend_name)
@@ -1176,37 +1297,47 @@ class SMTRefinementEngine:
         *,
         witness_io_samples: Sequence[Tuple[Dict[str, Any], Any]] = (),
         result_var: str = "result",
+        fail_closed_on_unknown: bool = False,
     ) -> FormalContractSpec:
         """
         Unsound-Spec Guard: discard any UNSAT, mutually contradictory, or
         explicit-witness-falsified clause before compiling Hoare assertions.
+        When `fail_closed_on_unknown=True`, also reject `UNKNOWN` verdicts.
         """
         if contract is None or contract.is_empty():
             return FormalContractSpec()
 
         rejected: List[Tuple[str, str]] = list(contract.rejected_clauses)
 
-        # 1. Preconditions: keep incrementally satisfiable clauses.
+        # 1. Preconditions: keep incrementally satisfiable executable clauses.
         accepted_pre: List[PostconditionClause] = []
         accepted_pre_exprs: List[str] = []
         for pre in contract.preconditions:
+            ex_err = validate_executable_clause_syntax(pre.expr)
+            if ex_err is not None:
+                rejected.append((pre.expr, ex_err))
+                continue
             cand = accepted_pre_exprs + [pre.expr]
             v = self.check_satisfiable(cand)
-            if v.status == "UNSAT":
-                rejected.append((pre.expr, "unsat_precondition"))
+            if v.status == "UNSAT" or (fail_closed_on_unknown and v.status == "UNKNOWN"):
+                rejected.append((pre.expr, "unsat_precondition" if v.status == "UNSAT" else "unknown_precondition"))
                 continue
             accepted_pre.append(pre)
             accepted_pre_exprs.append(pre.expr)
 
-        # 2. Postconditions: check satisfiability w.r.t. preconditions + accepted posts,
+        # 2. Postconditions: check executability, satisfiability w.r.t. preconditions + accepted posts,
         #    and reject any clause falsified by an explicit prompt doctest witness.
         accepted_post: List[PostconditionClause] = []
         accepted_post_exprs: List[str] = []
         for post in contract.postconditions:
+            ex_err_p = validate_executable_clause_syntax(post.expr)
+            if ex_err_p is not None:
+                rejected.append((post.expr, ex_err_p))
+                continue
             # First check standalone satisfiability against preconditions.
             v_single = self.check_satisfiable(accepted_pre_exprs + [post.expr])
-            if v_single.status == "UNSAT":
-                rejected.append((post.expr, "unsat_postcondition"))
+            if v_single.status == "UNSAT" or (fail_closed_on_unknown and v_single.status == "UNKNOWN"):
+                rejected.append((post.expr, "unsat_postcondition" if v_single.status == "UNSAT" else "unknown_postcondition"))
                 continue
             # Check consistency against explicit concrete witness samples.
             falsified = False
@@ -1222,8 +1353,8 @@ class SMTRefinementEngine:
                 continue
             # Check mutual consistency with already-accepted postconditions.
             v_mut = self.check_satisfiable(accepted_pre_exprs + accepted_post_exprs + [post.expr])
-            if v_mut.status == "UNSAT":
-                rejected.append((post.expr, "contradicts_prior_postcondition"))
+            if v_mut.status == "UNSAT" or (fail_closed_on_unknown and v_mut.status == "UNKNOWN"):
+                rejected.append((post.expr, "contradicts_prior_postcondition" if v_mut.status == "UNSAT" else "unknown_mutual_postcondition"))
                 continue
             accepted_post.append(post)
             accepted_post_exprs.append(post.expr)
@@ -1233,7 +1364,7 @@ class SMTRefinementEngine:
         for sc in contract.shape_contracts:
             in_list = [dims for _, dims in sc.input_shapes]
             sv = self.check_shape_compatibility(in_list, sc.output_shape, op_kind=sc.op_kind)
-            if sv.status == "UNSAT":
+            if sv.status == "UNSAT" or (fail_closed_on_unknown and sv.status == "UNKNOWN"):
                 rejected.append((str(sc.to_dict()), f"unsat_shape:{sv.reason}"))
                 continue
             accepted_shapes.append(sc)

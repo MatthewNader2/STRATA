@@ -23,7 +23,7 @@ try:
     from ..config import settings
     from ..core_calculus import validate_core_expr
     from ..dynamic_budget import compute_decomposition_depth
-    from ..intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
+    from ..intent_ir import PROMPT_PROVENANCES, IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from ..language_backend import get_active_language_backend
     from ..schema import (
         coerce_literal_for_slot,
@@ -39,7 +39,7 @@ except (ImportError, ValueError):
     from config import settings
     from core_calculus import validate_core_expr
     from dynamic_budget import compute_decomposition_depth
-    from intent_ir import IntentTerm, ProgramTerm, TermArg, infer_loop_var
+    from intent_ir import PROMPT_PROVENANCES, IntentTerm, ProgramTerm, TermArg, infer_loop_var
     from language_backend import get_active_language_backend
     from schema import (
         coerce_literal_for_slot,
@@ -257,7 +257,9 @@ Rules:
 5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
 6. Only bind a parameter to Step nK if the user explicitly specified that value for Step nK itself; NEVER copy parameters from another step or onto teardown steps (output null).
 7. For identifier slots, ONLY bind names explicitly named as identifiers or quoted in the user request (otherwise output null).
-8. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request."""
+8. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request.
+9. Directly derived values implied by explicit wording in the user request (e.g. worded numbers like "two" -> 2, relative counts/dates like "next month" -> 1, or canonicalized forms of a stated phrase per Rule 8) are grounded prompt-derived values — return {"value": <typed_value>, "span": "<exact verbatim substring from prompt>"} (or put the exact verbatim substring in optional "_evidence") rather than outputting null.
+10. Whenever a numeric slot value must be computed by arithmetic strictly from numbers explicitly stated in the prompt (e.g. area = width * height - exclusion), put the computed number in the slot AND record the pure arithmetic expression using ONLY numbers from the prompt in optional "_derivation": {"<slot>": "<expr>"}."""
 
 _SCHEMA_BINDER_SCHEMA_AWARE_ESTIMATE_SYSTEM_PROMPT = """\
 You extract concrete parameter values from the user request into typed operation slots.
@@ -268,7 +270,10 @@ Rules:
 4. For optional slots with defaults, output null unless explicitly stated in the user request.
 5. For fixed-arity N-tuple slots marked isotropic when a single scalar value v is stated, broadcast it as [v, ..., v] of length N.
 6. Only bind a parameter to Step nK if relevant to Step nK itself; NEVER copy unrelated parameters onto teardown steps.
-7. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request."""
+7. When a slot description specifies canonical option labels, codes, or formatting examples (e.g. short option names, ISO codes, or clean entity names without leading prepositions), normalize the user's stated value to that canonical form while remaining faithful to the user request.
+8. Bind optional boolean slots to true or false whenever the prompt contains explicit affirmative or negative wording for that option, rather than leaving them null or inverting polarity.
+9. Directly derived values implied by explicit wording in the user request (e.g. worded numbers like "two" -> 2, relative counts/dates like "next month" -> 1, or canonicalized forms of a stated phrase per Rule 7) are grounded prompt-derived values — return {"value": <typed_value>, "span": "<exact verbatim substring from prompt>"} (or put the exact verbatim substring in optional "_evidence") rather than estimating from scratch.
+10. Whenever a numeric slot value must be computed by arithmetic strictly from numbers explicitly stated in the prompt (e.g. area = width * height - exclusion), put the computed number in the slot AND record the pure arithmetic expression using ONLY numbers from the prompt in optional "_derivation": {"<slot>": "<expr>"}."""
 
 
 @dataclass
@@ -466,11 +471,34 @@ def _enum_variants_for_grounding(v_str: str, enum_values: Iterable[Any]) -> Set[
 
 
 def _slot_bool_grounded_in_prompt(value: bool, slot_name: str, prompt_low: str) -> bool:
-    """Symmetrically check whether a boolean slot is grounded by 'true'/'false' or exact slot name segments."""
+    """Symmetrically check whether a boolean slot is grounded by 'true'/'false', slot name, or shared root prefix."""
     if _contains_bounded_token(prompt_low, "true" if value else "false"):
         return True
     if slot_name:
-        return _slot_name_in_prompt(slot_name, prompt_low)
+        if _slot_name_in_prompt(slot_name, prompt_low):
+            return True
+        slot_segs = [s for s in _identifier_segments(slot_name, min_len=5) if s.isalpha()]
+        if slot_segs:
+            prompt_words: List[str] = []
+            cur_w: List[str] = []
+            for ch in prompt_low:
+                if ch.isalpha():
+                    cur_w.append(ch)
+                elif cur_w:
+                    if len(cur_w) >= 5:
+                        prompt_words.append("".join(cur_w))
+                    cur_w.clear()
+            if len(cur_w) >= 5:
+                prompt_words.append("".join(cur_w))
+            for seg in slot_segs:
+                for pw in prompt_words:
+                    min_len = min(len(seg), len(pw))
+                    need = max(5, int(0.75 * min_len))
+                    lcp = 0
+                    while lcp < min_len and seg[lcp] == pw[lcp]:
+                        lcp += 1
+                    if lcp >= need:
+                        return True
     return False
 
 
@@ -574,41 +602,6 @@ def _is_grounded_in_prompt(
         if len(v_low) <= 4 and v_low.isalnum() and v_low.isascii():
             if _contains_bounded_token(prompt_low, v_low):
                 return True
-            if allow_normalized_span and v_low.isalpha():
-                p_alpha: List[str] = []
-                cur_a: List[str] = []
-                for ch in prompt_low:
-                    if "a" <= ch <= "z":
-                        cur_a.append(ch)
-                    elif cur_a:
-                        p_alpha.append("".join(cur_a))
-                        cur_a = []
-                if cur_a:
-                    p_alpha.append("".join(cur_a))
-                if len(v_low) == 3 and any(len(pt) >= 4 and pt.startswith(v_low) for pt in p_alpha):
-                    return True
-                if v_str.isupper() and 2 <= len(v_low) <= 4:
-                    k_len = len(v_low)
-                    for i_tok in range(len(p_alpha) - k_len + 1):
-                        if "".join(p_alpha[i_tok + j][0] for j in range(k_len)) == v_low:
-                            return True
-                    if k_len == 3:
-                        for i_tok in range(len(p_alpha) - 1):
-                            if p_alpha[i_tok].startswith(v_low[:2]) and p_alpha[i_tok + 1].startswith(v_low[2]):
-                                return True
-                    cur_w: List[str] = []
-                    for ch in raw_prompt:
-                        if ch.isalpha():
-                            cur_w.append(ch)
-                        elif cur_w:
-                            if len(cur_w) >= 2 and any(c.islower() for c in cur_w):
-                                caps = "".join(c for c in cur_w if c.isupper())
-                                if caps == v_str:
-                                    return True
-                            cur_w = []
-                    if cur_w and len(cur_w) >= 2 and any(c.islower() for c in cur_w):
-                        if "".join(c for c in cur_w if c.isupper()) == v_str:
-                            return True
         elif v_low in prompt_low:
             return True
         if TemporalAlgebra.is_date_grounded_in_prompt(v_str, raw_prompt):
@@ -952,7 +945,7 @@ def _normalize_param(
 ) -> TermArg:
     """Normalize raw JSON param/asset while strictly checking prompt grounding (without stripping unit suffixes)."""
     valid_classes = ("literal", "external_asset", "identifier", "enum", "expr")
-    valid_provs = ("prompt", "estimated", "default", "missing")
+    valid_provs = ("prompt", "prompt_derived", "schema_closed", "estimated", "default", "missing")
 
     if isinstance(raw_val, dict) and any(k in raw_val for k in ("value", "provenance", "value_class")):
         raw_cls = str(raw_val.get("value_class") or force_class or "literal").strip().lower()
@@ -1127,7 +1120,7 @@ def _build_intent_term(
             params[pk_str] = p_norm
             if p_norm.value_class == "external_asset":
                 asset_key = f"{term_id}.{pk_str}"
-                if p_norm.provenance == "prompt" and p_norm.value is not None:
+                if p_norm.provenance in PROMPT_PROVENANCES and p_norm.value is not None:
                     v_clean = str(p_norm.value).strip()
                     if v_clean not in val_to_key and asset_key not in assets_out:
                         assets_out[asset_key] = p_norm
@@ -1267,7 +1260,7 @@ def _normalize_open_context_scaffolding(
             if (
                 pv is None
                 or pv.value is None
-                or str(pv.provenance or "").strip().lower() != "prompt"
+                or str(pv.provenance or "").strip().lower() not in PROMPT_PROVENANCES
                 or str(pv.value_class or "").strip().lower() == "external_asset"
             ):
                 continue
@@ -1471,7 +1464,7 @@ def parse_slm_json_to_program_term(
         deliverable = output_remap.get(deliverable, deliverable)
 
     init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
-    fn_params = [str(p).strip() for p in function_params if str(p).strip()]
+    fn_params = [str(p).strip() for p in (function_params or ()) if str(p).strip()]
     fn_defs = dict(function_defaults or {})
     tgt_var = str(target_var).strip() if isinstance(target_var, str) and target_var.strip() else None
     caller_ret_vars = [str(r).strip() for r in (return_vars or ()) if str(r).strip()]
@@ -1667,7 +1660,7 @@ def compile_neural_program_term(
     else:
         avail_block = ""
     init_ctx = {str(k).strip(): str(v).strip() for k, v in (initial_context or {}).items() if str(k).strip()}
-    fn_params = [str(p).strip() for p in function_params if str(p).strip()]
+    fn_params = [str(p).strip() for p in (function_params or ()) if str(p).strip()]
     ctx_items = [f"{k}: {v}" for k, v in sorted(init_ctx.items())]
     for fp in fn_params:
         if fp not in init_ctx:
@@ -1872,7 +1865,10 @@ def _namespace_segment_terms(
         new_inputs = [local_remap.get(str(inp), str(inp)) for inp in (t.inputs or ())]
         new_body = _namespace_segment_terms(t.body, prefix, local_remap) if t.body else []
         new_else = _namespace_segment_terms(t.else_body, prefix, local_remap) if t.else_body else []
-        from drivers import get_language_driver as _get_drv
+        try:
+            from ..drivers import get_language_driver as _get_drv
+        except (ImportError, ValueError):
+            from drivers import get_language_driver as _get_drv
         _drv = _get_drv(None)
         new_cond = _drv.rename_identifiers(t.condition, local_remap) if (t.condition and local_remap) else t.condition
         new_expr = _drv.rename_identifiers(t.expr, local_remap) if (t.expr and local_remap) else t.expr
@@ -2111,17 +2107,74 @@ def compile_hierarchical_program_term(
             for k, v in (initial_context or {}).items()
             if str(k).strip()
         },
+        function_params=list(function_params or ()),
         deliverable=last_output,
         source_mode="slm_compiled",
     )
     if assembled.validate_dag():
         return None
+    # Cross-phase prompt-literal conservation check: ensure quoted string literals & numeric
+    # tokens from the macro prompt were not silently dropped across sequential leaf splits.
+    dropped_lits: List[str] = []
+    hier_vals_blob = " ".join(
+        [
+            str(av.value)
+            for av in accum_assets.values()
+            if getattr(av, "value", None) is not None
+        ]
+        + [
+            str(pv.value)
+            for t in assembled.flatten_terms()
+            for pv in (t.params or {}).values()
+            if getattr(pv, "value", None) is not None
+        ]
+        + [str(t.expr or "") for t in assembled.flatten_terms()]
+        + [str(t.condition or "") for t in assembled.flatten_terms()]
+        + [str(t.intent or "") for t in assembled.flatten_terms()]
+    ).lower()
+    def _scan_quoted_literals(src: str) -> List[str]:
+        found: List[str] = []
+        n = len(src)
+        idx = 0
+        while idx < n:
+            ch = src[idx]
+            if ch in ('"', "'"):
+                # Ignore intra-word apostrophes (e.g., don't, user's)
+                if ch == "'" and idx > 0 and idx + 1 < n and src[idx - 1].isalnum() and src[idx + 1].isalnum():
+                    idx += 1
+                    continue
+                end = idx + 1
+                while end < n:
+                    if src[end] == ch:
+                        if ch == "'" and end + 1 < n and src[end - 1].isalnum() and src[end + 1].isalnum():
+                            end += 1
+                            continue
+                        break
+                    end += 1
+                if end < n:
+                    seg = src[idx + 1 : end]
+                    if 2 <= len(seg) <= 64:
+                        found.append(seg)
+                    idx = end + 1
+                    continue
+            idx += 1
+        return found
+
+    for q_raw in _scan_quoted_literals(text):
+        q_lit = q_raw.strip()
+        if q_lit and q_lit.lower() not in hier_vals_blob and q_lit not in dropped_lits:
+            dropped_lits.append(q_lit)
+    if dropped_lits:
+        # Active cross-phase literal conservation: fall back cleanly to single-pass Stage-1
+        # when leaf partitioning drops any explicitly quoted prompt literal.
+        return None
+    hier_warnings = [
+        f"Hierarchical Stage-1 compiled {segment_count[0]} leaf segment(s) at depth {reached_depth} ({len(accum_terms)} top-level terms)."
+    ]
     return FrontendCompileResult(
         ok=True,
         term=assembled,
-        warnings=[
-            f"Hierarchical Stage-1 compiled {segment_count[0]} leaf segment(s) at depth {reached_depth} ({len(accum_terms)} top-level terms)."
-        ],
+        warnings=hier_warnings,
         decomposition_depth=reached_depth,
     )
 
@@ -2352,96 +2405,18 @@ def _slot_to_nullable_json_schema(
     return {"type": ["string", "number", "integer", "boolean", "null"]}
 
 
-def _merge_nullable_schemas(s1: Dict[str, Any], s2: Dict[str, Any]) -> Dict[str, Any]:
-    if s1 == s2:
-        return s1
-    if "enum" in s1 and "enum" in s2:
-        merged_enum = list(s1["enum"])
-        for x in s2["enum"]:
-            if x not in merged_enum:
-                merged_enum.append(x)
-        return {"enum": merged_enum}
-    if "items" in s1 and "items" in s2 and isinstance(s1["items"], dict) and isinstance(s2["items"], dict):
-        if "enum" in s1["items"] and "enum" in s2["items"]:
-            merged_items_enum = list(s1["items"]["enum"])
-            for x in s2["items"]["enum"]:
-                if x not in merged_items_enum:
-                    merged_items_enum.append(x)
-            merged_arr: Dict[str, Any] = {"type": ["array", "null"], "maxItems": 8, "items": {"enum": merged_items_enum}}
-        else:
-            it1 = s1["items"].get("type")
-            it2 = s2["items"].get("type")
-            if it1 and it2:
-                ts1 = [it1] if isinstance(it1, str) else list(it1)
-                ts2 = [it2] if isinstance(it2, str) else list(it2)
-                u_it = list(dict.fromkeys(ts1 + ts2))
-                merged_items: Dict[str, Any] = {"type": u_it[0] if len(u_it) == 1 else u_it}
-            else:
-                merged_items = {"type": ["string", "number", "integer", "boolean"]}
-            merged_arr = {"type": ["array", "null"], "maxItems": 8, "items": merged_items}
-        if s1.get("minItems") is not None and s2.get("minItems") is not None:
-            merged_arr["minItems"] = min(int(s1["minItems"]), int(s2["minItems"]))
-        if s1.get("maxItems") is not None or s2.get("maxItems") is not None:
-            merged_arr["maxItems"] = max(int(s1.get("maxItems", 8)), int(s2.get("maxItems", 8)))
-        return merged_arr
-    t1 = s1.get("type")
-    t2 = s2.get("type")
-    if t1 and t2 and "items" not in s1 and "items" not in s2:
-        types1 = [t1] if isinstance(t1, str) else list(t1)
-        types2 = [t2] if isinstance(t2, str) else list(t2)
-        union_t = [t for t in dict.fromkeys(types1 + types2) if t != "null"]
-        union_t.append("null")
-        return {"type": union_t}
-    return s1
-
-
-def _strip_null_from_schema(sch: Dict[str, Any]) -> Dict[str, Any]:
-    """Return a non-nullable copy of a slot JSON Schema for evidence-span wrapping."""
-    if not isinstance(sch, dict):
-        return {"type": "string"}
-    if "enum" in sch:
-        opts = [x for x in (sch.get("enum") or ()) if x is not None]
-        return {"enum": opts} if opts else {"type": "string"}
-    any_of = sch.get("anyOf")
-    if isinstance(any_of, list):
-        non_null = [b for b in any_of if isinstance(b, dict) and b.get("type") != "null"]
-        if len(non_null) == 1:
-            return dict(non_null[0])
-        if non_null:
-            return {"anyOf": non_null}
-    out = dict(sch)
-    t = out.get("type")
-    if isinstance(t, list):
-        ts = [x for x in t if x != "null"]
-        out["type"] = ts[0] if len(ts) == 1 else (ts or "string")
-    elif t == "null":
-        out["type"] = "string"
-    return out
-
-
-def _is_boolean_slot_schema(sch: Dict[str, Any]) -> bool:
-    """Return True iff the stripped non-null JSON Schema has type `boolean`."""
-    base = _strip_null_from_schema(sch)
-    return base.get("type") == "boolean"
-
-
-def _wrap_evidence_span_schema(sch: Dict[str, Any]) -> Dict[str, Any]:
-    """Wrap a nullable slot schema into `null | {value, span}` for language-agnostic provenance."""
-    val_sch = _strip_null_from_schema(sch)
-    return {
-        "anyOf": [
-            {"type": "null"},
-            {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["value", "span"],
-                "properties": {
-                    "value": val_sch,
-                    "span": {"type": "string"},
-                },
-            },
-        ]
-    }
+try:
+    from .schema_binder_utils import (
+        is_boolean_slot_schema as _is_boolean_slot_schema,
+        merge_nullable_schemas as _merge_nullable_schemas,
+        wrap_evidence_span_schema as _wrap_evidence_span_schema,
+    )
+except (ImportError, ValueError):
+    from frontends.schema_binder_utils import (
+        is_boolean_slot_schema as _is_boolean_slot_schema,
+        merge_nullable_schemas as _merge_nullable_schemas,
+        wrap_evidence_span_schema as _wrap_evidence_span_schema,
+    )
 
 
 def _update_terms_params(
@@ -2572,7 +2547,7 @@ class SchemaGroundedBinder:
         lattice: Any = None,
         backend: Any = None,
     ) -> bool:
-        if arg is None or arg.provenance != "prompt" or arg.value is None:
+        if arg is None or arg.provenance not in PROMPT_PROVENANCES or arg.value is None:
             return False
         vc = derive_value_class(slot_obj)
         is_req_no_def = bool(get_attr(slot_obj, "required", True)) and get_attr(slot_obj, "default_value", None) is None
@@ -2771,7 +2746,7 @@ class SchemaGroundedBinder:
                     existing = term.params.get(s_key)
                     if (
                         existing is not None
-                        and existing.provenance == "prompt"
+                        and existing.provenance in PROMPT_PROVENANCES
                         and existing.value is not None
                         and not get_attr(s_obj, "unit", None)
                         and eff_backend._is_numeric_carrier(
@@ -2803,7 +2778,7 @@ class SchemaGroundedBinder:
                     if (
                         vc == "identifier"
                         and existing is not None
-                        and existing.provenance == "prompt"
+                        and existing.provenance in PROMPT_PROVENANCES
                         and existing.value is not None
                         and not _is_grounded_in_prompt(
                             existing.value,
@@ -2909,7 +2884,7 @@ class SchemaGroundedBinder:
                     ex_s1 = term.params.get(sk_s1)
                 if (
                     ex_s1 is None
-                    or ex_s1.provenance != "prompt"
+                    or ex_s1.provenance not in PROMPT_PROVENANCES
                     or ex_s1.value is None
                     or ex_s1.value_class == "external_asset"
                 ):
@@ -3000,7 +2975,7 @@ class SchemaGroundedBinder:
                         continue
                     if pk in all_cand_slot_keys or pk in known_data_symbols:
                         continue
-                    if pv is None or pv.provenance != "prompt" or pv.value is None or pv.value_class == "external_asset":
+                    if pv is None or pv.provenance not in PROMPT_PROVENANCES or pv.value is None or pv.value_class == "external_asset":
                         continue
                     pk_segs = _identifier_segments(pk, min_len=2)
                     if not pk_segs:
@@ -3213,26 +3188,66 @@ class SchemaGroundedBinder:
             for term, term_slots in batch:
                 t_drops = drops_by_term.get(term.id) or set()
                 use_bool_span_wrap = eff_gmode == "legacy_strict"
+                def _slot_binding_schema(srec_i: Dict[str, Any]) -> Dict[str, Any]:
+                    sch_i = srec_i["schema"]
+                    if use_bool_span_wrap and _is_boolean_slot_schema(sch_i):
+                        return _wrap_evidence_span_schema(sch_i)
+                    if (
+                        not use_bool_span_wrap
+                        and bool(srec_i.get("required"))
+                        and srec_i.get("default_value") is None
+                        and srec_i.get("value_class") in ("literal", "enum")
+                        and not _is_boolean_slot_schema(sch_i)
+                    ):
+                        try:
+                            from .schema_binder_utils import wrap_optional_evidence_span_schema
+                        except (ImportError, ValueError):
+                            from frontends.schema_binder_utils import wrap_optional_evidence_span_schema
+                        return wrap_optional_evidence_span_schema(sch_i)
+                    return sch_i
+
                 slot_props = {
-                    sk: (
-                        _wrap_evidence_span_schema(srec["schema"])
-                        if (use_bool_span_wrap and _is_boolean_slot_schema(srec["schema"]))
-                        else srec["schema"]
-                    )
+                    sk: _slot_binding_schema(srec)
                     for sk, srec in term_slots.items()
                 }
+                ev_map_field: Optional[str] = None
+                if eff_gmode != "legacy_strict" and term_slots:
+                    try:
+                        from .grounding_canon import (
+                            DERIVATION_MAP_FIELD,
+                            EVIDENCE_MAP_FIELD,
+                            build_sibling_derivation_schema,
+                            build_sibling_evidence_schema,
+                        )
+                    except (ImportError, ValueError):
+                        from frontends.grounding_canon import (
+                            DERIVATION_MAP_FIELD,
+                            EVIDENCE_MAP_FIELD,
+                            build_sibling_derivation_schema,
+                            build_sibling_evidence_schema,
+                        )
+                    if EVIDENCE_MAP_FIELD not in slot_props:
+                        ev_map_field = EVIDENCE_MAP_FIELD
+                        slot_props[ev_map_field] = build_sibling_evidence_schema(term_slots.keys())
+                    num_slot_names = [
+                        sk_d
+                        for sk_d, srec_d in term_slots.items()
+                        if eff_backend._is_numeric_carrier(srec_d["carrier"], lattice)
+                    ]
+                    if num_slot_names and DERIVATION_MAP_FIELD not in slot_props:
+                        slot_props[DERIVATION_MAP_FIELD] = build_sibling_derivation_schema(num_slot_names)
                 batch_props[term.id] = {
                     "type": "object",
                     "additionalProperties": False,
                     "properties": slot_props,
-                    "required": list(term_slots.keys()),
+                    "required": [k for k in term_slots.keys()],
                 }
 
                 merged_hints = {
                     pk: pv
                     for pk, pv in term.params.items()
                     if pk not in t_drops
-                    and pv.provenance == "prompt"
+                    and pv.provenance in PROMPT_PROVENANCES
                     and pv.value is not None
                     and pv.value_class != "external_asset"
                 }
@@ -3310,10 +3325,10 @@ class SchemaGroundedBinder:
                 for sk_prev, prev_arg in (term.params or {}).items():
                     if sk_prev in (drops_by_term.get(term.id) or set()) or sk_prev not in valid_schema_slots or sk_prev in term_slots:
                         continue
-                    if prev_arg is not None and prev_arg.provenance == "prompt" and prev_arg.value_class != "external_asset":
+                    if prev_arg is not None and prev_arg.provenance in PROMPT_PROVENANCES and prev_arg.value_class != "external_asset":
                         prior_term_params[sk_prev] = prev_arg
                 for sk_pa, pa_arg in pre_aligned_updates.get(term.id, {}).items():
-                    if pa_arg is not None and pa_arg.provenance == "prompt" and pa_arg.value_class != "external_asset":
+                    if pa_arg is not None and pa_arg.provenance in PROMPT_PROVENANCES and pa_arg.value_class != "external_asset":
                         prior_term_params[sk_pa] = pa_arg
                 for prev_arg in prior_term_params.values():
                     f_prev = _numeric_scalar_value(prev_arg.value)
@@ -3336,20 +3351,43 @@ class SchemaGroundedBinder:
                     f_n = _numeric_scalar_value(raw_n)
                     if f_n is not None:
                         remaining_numeric_claims[sk_n] = f_n
+                try:
+                    from .grounding_canon import (
+                        DERIVATION_MAP_FIELD,
+                        EVIDENCE_MAP_FIELD,
+                        extract_canonical_span_binding,
+                        verify_arithmetic_derivation,
+                    )
+                except (ImportError, ValueError):
+                    from frontends.grounding_canon import (
+                        DERIVATION_MAP_FIELD,
+                        EVIDENCE_MAP_FIELD,
+                        extract_canonical_span_binding,
+                        verify_arithmetic_derivation,
+                    )
+                sibling_ev = t_raw.get(EVIDENCE_MAP_FIELD)
+                if not isinstance(sibling_ev, dict):
+                    sibling_ev = None
+                sibling_deriv = t_raw.get(DERIVATION_MAP_FIELD)
+                if not isinstance(sibling_deriv, dict):
+                    sibling_deriv = None
                 for sk, srec in term_slots.items():
                     remaining_numeric_claims.pop(sk, None)
                     raw_entry = t_raw.get(sk)
                     if raw_entry is None:
                         continue
-                    evidence_span: Optional[str] = None
-                    if isinstance(raw_entry, dict) and "value" in raw_entry and "span" in raw_entry:
-                        raw_val = raw_entry.get("value")
-                        raw_span = raw_entry.get("span")
-                        if raw_val is None:
-                            continue
-                        evidence_span = str(raw_span).strip() if isinstance(raw_span, str) else ""
-                    else:
-                        raw_val = raw_entry
+                    is_req_no_def_pre = bool(srec["required"]) and srec["default_value"] is None
+                    raw_val, evidence_span, pre_span_ok = extract_canonical_span_binding(
+                        raw_entry,
+                        sibling_ev,
+                        sk,
+                        raw_prompt,
+                        span_in_prompt_fn=_is_span_in_prompt,
+                        normalize_span_fn=_normalize_span_text,
+                        require_min_len=0 if is_req_no_def_pre else 2,
+                    )
+                    if isinstance(raw_entry, dict) and "value" in raw_entry and "span" in raw_entry and raw_val is None:
+                        continue
                     if isinstance(raw_val, dict):
                         val = {dk: dv for dk, dv in raw_val.items() if dv is not None}
                         if not val:
@@ -3406,12 +3444,23 @@ class SchemaGroundedBinder:
                     slot_unit = srec["unit"]
                     is_ident_slot = srec["value_class"] == "identifier"
                     is_schema_closed = False
-                    if evidence_span is not None:
-                        span_ok = _is_span_in_prompt(evidence_span, raw_prompt)
-                        if span_ok and not is_req_no_def:
-                            norm_ev = _normalize_span_text(evidence_span)
-                            if not norm_ev or (len(norm_ev) < 2 and norm_ev.isalpha() and norm_ev.isascii()):
-                                span_ok = False
+                    verified_arith_expr: Optional[str] = None
+                    if (
+                        sibling_deriv is not None
+                        and isinstance(val, (int, float))
+                        and not isinstance(val, bool)
+                    ):
+                        raw_d_expr = sibling_deriv.get(sk)
+                        if isinstance(raw_d_expr, str) and raw_d_expr.strip():
+                            ok_ar, norm_ar = verify_arithmetic_derivation(raw_d_expr, val, prompt_nums)
+                            if ok_ar and norm_ar:
+                                verified_arith_expr = norm_ar
+                    is_grounded = False
+                    span_ok = False
+                    if verified_arith_expr is not None:
+                        is_grounded = True
+                    elif evidence_span is not None:
+                        span_ok = pre_span_ok
                         if is_ident_slot:
                             is_grounded = span_ok and _is_syntactically_grounded_identifier(
                                 str(val), raw_prompt, known_identifiers=known_data_symbols
@@ -3420,8 +3469,8 @@ class SchemaGroundedBinder:
                             is_grounded = _is_concrete_external_asset(val, raw_prompt)
                         else:
                             is_grounded = span_ok
-                    else:
-                        is_grounded = _is_grounded_in_prompt(
+                    if not is_grounded:
+                        direct_ok = _is_grounded_in_prompt(
                             val,
                             raw_prompt,
                             unit_algebra=eff_ua,
@@ -3433,42 +3482,13 @@ class SchemaGroundedBinder:
                             known_identifiers=known_data_symbols,
                             _prompt_nums=prompt_nums,
                         )
-                        is_schema_closed = False
-                        if not is_grounded and eff_gmode != "legacy_strict":
-                            if isinstance(val, bool) and is_req_no_def:
-                                is_grounded = True
-                                is_schema_closed = True
-                            elif (
-                                is_req_no_def
-                                and srec["enum_values"]
-                                and not is_ident_slot
-                                and srec["value_class"] != "external_asset"
-                            ):
-                                allowed_e_l = {
-                                    str(e).strip().lower()
-                                    for e in srec["enum_values"]
-                                    if isinstance(e, str) and len(e.strip()) >= 2 and _numeric_scalar_value(e) is None
-                                }
-                                if allowed_e_l:
-                                    if isinstance(val, (list, tuple)):
-                                        is_grounded = bool(val) and all(
-                                            isinstance(item, str)
-                                            and len(item.strip()) >= 2
-                                            and _numeric_scalar_value(item) is None
-                                            and item.strip().lower() in allowed_e_l
-                                            for item in val
-                                        )
-                                    elif isinstance(val, str) and len(val.strip()) >= 2 and _numeric_scalar_value(val) is None:
-                                        is_grounded = val.strip().lower() in allowed_e_l
-                                    if is_grounded:
-                                        is_schema_closed = True
+                        if not direct_ok and eff_gmode != "legacy_strict":
                             if (
-                                not is_grounded
-                                and is_req_no_def
+                                is_req_no_def
                                 and not is_ident_slot
                                 and srec["value_class"] != "external_asset"
                             ):
-                                is_grounded = _is_schema_documented_grounded(
+                                direct_ok = _is_schema_documented_grounded(
                                     val,
                                     raw_prompt,
                                     srec["description"],
@@ -3479,7 +3499,11 @@ class SchemaGroundedBinder:
                                     known_identifiers=known_data_symbols,
                                     prompt_nums=prompt_nums,
                                 )
-                    if is_grounded and not isinstance(val, bool):
+                        if direct_ok:
+                            is_grounded = True
+                            if evidence_span is not None and not span_ok:
+                                evidence_span = None
+                    if is_grounded and not isinstance(val, bool) and verified_arith_expr is None:
                         f_cur = _numeric_scalar_value(val)
                         v_cur_s = str(val).strip().lower()
                         is_num_slot = eff_backend._is_numeric_carrier(srec["carrier"], lattice)
@@ -3589,17 +3613,38 @@ class SchemaGroundedBinder:
                             f"Rejected carrier-incompatible Stage-2 binding '{term.id}.{sk}'={val!r}."
                         )
                         continue
-                    if is_schema_closed:
+                    deriv_ev: Optional[str] = None
+                    if verified_arith_expr is not None:
+                        prov_str = "prompt_derived"
+                        deriv_ev = verified_arith_expr
+                    elif is_schema_closed:
                         prov_str = "schema_closed"
+                    elif is_grounded and evidence_span is not None and span_ok:
+                        val_l = str(val).strip().lower() if val is not None else ""
+                        ev_l = str(evidence_span).strip().lower()
+                        if val_l and val_l not in ev_l:
+                            prov_str = "prompt_derived"
+                            deriv_ev = str(evidence_span).strip()
+                        else:
+                            prov_str = "prompt"
+                            deriv_ev = str(evidence_span).strip()
                     elif is_grounded:
-                        prov_str = "prompt"
+                        val_l_g = str(val).strip().lower() if val is not None else ""
+                        if (
+                            srec["value_class"] != "external_asset"
+                            and val_l_g
+                            and val_l_g not in prompt_low
+                        ):
+                            prov_str = "prompt_derived"
+                        else:
+                            prov_str = "prompt"
                     else:
                         prov_str = "estimated"
                     if not is_grounded:
                         warnings.append(
                             f"Accepted model-estimated scalar '{term.id}.{sk}'={val!r} (allow_model_estimated_scalars=True)."
                         )
-                    if is_grounded and not is_schema_closed and not isinstance(val, bool):
+                    if is_grounded and not is_schema_closed and not isinstance(val, bool) and verified_arith_expr is None:
                         f_bound = _numeric_scalar_value(val)
                         if f_bound is not None:
                             used_num_counts.append(f_bound)
@@ -3616,6 +3661,7 @@ class SchemaGroundedBinder:
                         value=val,
                         provenance=prov_str,
                         value_class=srec["value_class"],
+                        derivation_evidence=deriv_ev,
                     )
                 if t_updates:
                     updates_by_term.setdefault(term.id, {}).update(t_updates)

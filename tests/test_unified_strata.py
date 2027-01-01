@@ -1070,7 +1070,7 @@ def test_v9_type_directed_witness_synthesis_and_cegis_monotonicity() -> None:
         morphism_id="WIDGET_MAKE",
         module_name="widgets",
         docstring="construct a widget",
-        code_template="{w} = make_widget({label})",
+        code_template="{w} = widgets.make_widget({label})",
         dependencies=["import widgets"],
         domain={"label": SlotSpec(carrier="str", value_class="literal", required=True, default_value="w0")},
         codomain={"w": SlotSpec(carrier="Widget", value_class="data")},

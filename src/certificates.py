@@ -175,6 +175,9 @@ def build_derivation_certificate(
     metamorphic_summary: Optional[Dict[str, Any]] = None,
     effect_row: Optional[Any] = None,
     session_probed_morphisms: Optional[Sequence[str]] = None,
+    degraded_components: Optional[Sequence[str]] = None,
+    constrained_decoding_active: Optional[bool] = None,
+    hybrid_j1_anchor_steps: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Build a replayable, hash-sealed `strata_certificate_v2` dictionary for a `PipelineRunResult`."""
     lang = str(language or "python").strip().lower()
@@ -246,6 +249,23 @@ def build_derivation_certificate(
         if session_probed_morphisms is not None
         else (getattr(result, "session_probed_morphisms", None) or ())
     )
+    degraded_list = list(
+        degraded_components
+        if degraded_components is not None
+        else (getattr(result, "degraded_components", None) or ())
+    )
+    constr_active = bool(
+        constrained_decoding_active
+        if constrained_decoding_active is not None
+        else getattr(result, "constrained_decoding_active", False)
+    )
+    hybrid_anchors = list(
+        hybrid_j1_anchor_steps
+        if hybrid_j1_anchor_steps is not None
+        else (getattr(result, "hybrid_j1_anchor_steps", None) or ())
+    )
+    tool_exts = list(getattr(result, "tool_extensions_enabled", None) or ())
+    assumptions_list = list(getattr(result, "assumptions", None) or ())
     payload: Dict[str, Any] = {
         "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "certificate_tier": tier,
@@ -264,10 +284,16 @@ def build_derivation_certificate(
         "assurance_vector": eff_av,
         "proof_obligation_graph": pog_dict,
         "pog_sha256": pog_sha,
+        "tool_extensions_enabled": tool_exts,
+        "assumption_scoped": bool(tier == "ASSUMPTION_SCOPED"),
+        "assumptions": assumptions_list,
         "smt_witnesses": list(smt_witnesses or ()),
         "metamorphic_summary": dict(metamorphic_summary) if isinstance(metamorphic_summary, dict) else None,
         "effect_row": eff_row_dict,
         "session_probed_morphisms": sess_probed,
+        "degraded_components": degraded_list,
+        "constrained_decoding_active": constr_active,
+        "hybrid_j1_anchor_steps": hybrid_anchors,
         "dynamic_budget": getattr(result, "dynamic_budget", None),
         "derivation_steps": ser_steps,
         "lowered_steps": lowered_out,
@@ -535,11 +561,98 @@ def verify_certificate(
         checks["syntax_valid"] = bool(syn_ok)
         if not syn_ok:
             errors.append(f"SYNTAX_ERROR:{syn_err or 'invalid syntax'}")
+
+        # Real replay: static security policy check
+        allowed_roots: Set[str] = set()
+        for mid in call_ids:
+            m_obj = morphism_by_id.get(mid)
+            if m_obj is None:
+                continue
+            mod_nm = str(get_attr(m_obj, "module_name", "") or "").strip()
+            if mod_nm:
+                allowed_roots.add(mod_nm.split(".", 1)[0])
+        sec_ok, sec_err = driver.validate_security(code) if code.strip() else (False, "Empty code")
+        checks["security_valid"] = bool(sec_ok)
+        if not sec_ok:
+            errors.append(f"SECURITY_VIOLATION:{sec_err or 'policy denied'}")
+
+        # Real replay: verify emitted code matches declared derivation steps
+        match_ok, match_err = (
+            driver.verify_code_matches_derivation(code, steps, morphism_by_id)
+            if (steps_present and len(missing_mids) == 0 and bool(syn_ok))
+            else (False, "PREREQUISITE_FAILED")
+        )
+        checks["code_matches_derivation"] = bool(match_ok)
+        if not match_ok and match_err != "PREREQUISITE_FAILED":
+            errors.append(f"CODE_DERIVATION_MISMATCH:{match_err}")
+
+        # Real replay: scope & linear resource closure check over derivation steps
+        replay_env: Set[str] = set((cert.get("initial_env") or {}).keys())
+        open_linear_vars: Set[str] = set()
+        scope_errors: List[str] = []
+
+        def _replay_steps(seq: Sequence[Any], env_set: Set[str], lin_set: Set[str]) -> None:
+            for st in seq:
+                if not isinstance(st, dict):
+                    continue
+                kind = str(st.get("kind") or "call")
+                if kind == "call":
+                    mid = str(st.get("morphism_id") or "")
+                    m_obj = morphism_by_id.get(mid) if mid else None
+                    wiring = st.get("domain_wiring") or {}
+                    dom = (get_attr(m_obj, "domain", None) or {}) if m_obj is not None else {}
+                    if isinstance(wiring, dict):
+                        for sk, sv in wiring.items():
+                            if not isinstance(sv, str) or not sv.strip():
+                                continue
+                            s_tok = sv.strip()
+                            slot_obj = dom.get(sk) if isinstance(dom, dict) else None
+                            rmode = str(get_attr(slot_obj, "resource_mode", "value") or "value").strip().lower()
+                            if rmode in ("consume", "linear", "move") and s_tok in lin_set:
+                                lin_set.discard(s_tok)
+                    out_v = str(st.get("output_var") or "").strip()
+                    if out_v:
+                        env_set.add(out_v)
+                        if m_obj is not None:
+                            cod = get_attr(m_obj, "codomain", None) or {}
+                            if isinstance(cod, dict):
+                                for c_slot in cod.values():
+                                    crm = str(get_attr(c_slot, "resource_mode", "value") or "value").strip().lower()
+                                    if crm in ("linear", "owned", "affine_linear"):
+                                        lin_set.add(out_v)
+                    for ov in (st.get("output_vars") or {}).values() if isinstance(st.get("output_vars"), dict) else ():
+                        if ov:
+                            env_set.add(str(ov).strip())
+                elif kind == "loop":
+                    body = st.get("body_steps") or ()
+                    body_lin = set()
+                    _replay_steps(body, set(env_set), body_lin)
+                    if body_lin:
+                        scope_errors.append(f"UNBALANCED_LOOP_RESOURCES:{sorted(body_lin)}")
+                elif kind == "branch":
+                    b_lin = set()
+                    e_lin = set()
+                    _replay_steps(st.get("body_steps") or (), set(env_set), b_lin)
+                    _replay_steps(st.get("else_steps") or (), set(env_set), e_lin)
+                    if b_lin != e_lin:
+                        scope_errors.append("UNBALANCED_BRANCH_RESOURCES")
+
+        _replay_steps(steps, replay_env, open_linear_vars)
+        lin_closed = (len(open_linear_vars) == 0) and (len(scope_errors) == 0)
+        checks["linear_resources_closed"] = lin_closed
+        for se in scope_errors:
+            errors.append(se)
+        if open_linear_vars:
+            errors.append(f"UNCLOSED_RESOURCE:{sorted(open_linear_vars)}")
+
         strict_certified = (
             ok_flag
             and steps_present
             and len(missing_mids) == 0
             and bool(syn_ok)
+            and bool(sec_ok)
+            and bool(match_ok)
+            and lin_closed
             and schema_ok
             and cert_hash_ok
             and code_hash_ok
@@ -607,6 +720,23 @@ def verify_certificate(
             except Exception as exc:
                 checks["boundary_replay"] = False
                 errors.append(f"BOUNDARY_REPLAY_ERROR:{exc}")
+    elif tier == "ASSUMPTION_SCOPED":
+        ok_flag = cert.get("ok") is True and bool(code.strip())
+        assump = list(cert.get("assumptions") or ())
+        has_assumptions = len(assump) > 0 and bool(cert.get("assumption_scoped", False))
+        checks["assumptions_recorded"] = has_assumptions
+        if not has_assumptions:
+            errors.append("MISSING_ASSUMPTION_LEDGER")
+        syn_ok, syn_err = driver.check_syntax(code) if code.strip() else (False, "Empty code")
+        checks["syntax_valid"] = bool(syn_ok)
+        if not syn_ok:
+            errors.append(f"SYNTAX_ERROR:{syn_err or 'invalid syntax'}")
+        sec_ok, sec_err = driver.validate_security(code) if code.strip() else (False, "Empty code")
+        checks["security_valid"] = bool(sec_ok)
+        if not sec_ok:
+            errors.append(f"SECURITY_VIOLATION:{sec_err or 'policy denied'}")
+        # ASSUMPTION_SCOPED is explicitly NEVER strict_certified (relative to unstated user intent).
+        strict_certified = False
     elif tier == "REFUSED":
         ref_ok = (cert.get("ok") is False) and (not code.strip())
         checks["refusal_consistent"] = ref_ok

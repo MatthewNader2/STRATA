@@ -57,18 +57,27 @@ def test_anti_hallucination_gate_discards_contradicted_laws() -> None:
         ),
         provenance="slm_proposed",
     )
-    filtered = filter_behavioral_oracle(
+    # 1 single pair must NOT promote an SLM-proposed law to hard=True (prevents false promotion)
+    filtered_one = filter_behavioral_oracle(
         raw,
         function_params=("x",),
         witness_io_samples=[({"x": 1}, 2), ({"x": 2}, 3)],
     )
-    kinds = [r.kind for r in filtered.relations]
+    kinds = [r.kind for r in filtered_one.relations]
     assert "scaling_invariance" not in kinds
     assert "monotonicity" in kinds
-    # Corroborated by witness pair (1->2, 2->3) so monotonicity promoted to hard=True
+    mono_one = next(r for r in filtered_one.relations if r.kind == "monotonicity")
+    assert mono_one.hard is False
+    assert any(reason == "contradicts_doctest_witness" for _, reason in filtered_one.rejected)
+
+    # >= 2 corroborated witness pairs promote monotonicity to hard=True
+    filtered = filter_behavioral_oracle(
+        raw,
+        function_params=("x",),
+        witness_io_samples=[({"x": 1}, 2), ({"x": 2}, 3), ({"x": 3}, 4)],
+    )
     mono = next(r for r in filtered.relations if r.kind == "monotonicity")
     assert mono.hard is True
-    assert any(reason == "contradicts_doctest_witness" for _, reason in filtered.rejected)
 
     # Also test symbolic contract contradiction: result == x + 1 refutes scaling_invariance
     contract = FormalContractSpec(postconditions=(PostconditionClause("result == x + 1"),))
@@ -105,12 +114,14 @@ def test_oracle_synthesis_is_stub_safe_and_starts_soft() -> None:
 
 def test_hard_corroborated_metamorphic_law_catches_bug_and_repairs() -> None:
     lat = _make_basic_lattice()
-    # Doctest pairs corroborate permutation_invariance -> promoted to hard=True!
+    # Doctest pairs (>=2 pairs) corroborate permutation_invariance -> promoted to hard=True!
     prompt = (
         "Return the mean of numeric list xs.\n"
         ">>> mean_val([1, 2, 3])\n"
         "2.0\n"
         ">>> mean_val([1, 3, 2])\n"
+        "2.0\n"
+        ">>> mean_val([1, 2, 3])\n"
         "2.0\n"
     )
     attempts: List[str] = []

@@ -32,7 +32,8 @@
     },
     "DataFrame": {
       "parents": [
-        "table"
+        "table",
+        "array-like"
       ],
       "kind": "composite",
       "properties": {
@@ -99,6 +100,12 @@
     },
     "SeriesGroupBy": {
       "parent": "GroupBy"
+    },
+    "Index": {
+      "parent": "array-like"
+    },
+    "DatetimeIndex": {
+      "parent": "Index"
     }
   },
   "top_types": [],
@@ -2284,7 +2291,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "filepath",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory",
@@ -2345,7 +2352,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "filepath",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -2398,7 +2405,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "filepath",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -2451,7 +2458,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "filepath",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -2521,7 +2528,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "con",
       "primary_codomain_slot": "output_var",
       "effects": [
         "network_or_db_access",
@@ -2534,7 +2541,7 @@
       "morphism_id": "PD_DATAFRAME_INIT",
       "module_name": "pandas",
       "docstring": "Construct two-dimensional, size-mutable, potentially heterogeneous tabular data structure.",
-      "code_template": "{output_var} = pd.DataFrame({data})",
+      "code_template": "{output_var} = pd.DataFrame({data}, index={index}, columns={columns}, dtype={dtype})",
       "code_templates": {},
       "dependencies": [
         "pandas as pd"
@@ -2554,6 +2561,54 @@
           "resource_mode": "value",
           "required": true,
           "description": "Dictionary of arrays, ndarray, or iterable mapping.",
+          "module": "pandas"
+        },
+        "index": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional row index labels.",
+          "slot_role": "literal_parameter",
+          "module": "pandas"
+        },
+        "columns": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional column labels.",
+          "slot_role": "literal_parameter",
+          "module": "pandas"
+        },
+        "dtype": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional data type to force.",
+          "slot_role": "literal_parameter",
           "module": "pandas"
         }
       },
@@ -2575,7 +2630,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -2631,7 +2686,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -2650,7 +2705,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -2736,7 +2791,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -2832,7 +2887,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -2849,7 +2904,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -2908,7 +2963,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -2938,7 +2993,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -2980,7 +3035,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -2997,7 +3052,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -3039,7 +3094,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -3056,7 +3111,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -3121,7 +3176,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -3138,7 +3193,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -3219,7 +3274,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3253,7 +3308,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -3328,7 +3383,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -3345,7 +3400,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -3403,7 +3458,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -3479,7 +3534,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3556,7 +3611,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3617,7 +3672,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -3671,7 +3726,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3785,7 +3840,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3884,7 +3939,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -3910,7 +3965,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::indexed",
           "accepted_states": [
             "indexed",
@@ -3974,7 +4029,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4055,7 +4110,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4128,7 +4183,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4201,7 +4256,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4273,7 +4328,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4349,7 +4404,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4427,7 +4482,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4502,7 +4557,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4519,7 +4574,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -4599,7 +4654,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4623,7 +4678,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::indexed",
           "accepted_states": [
             "indexed",
@@ -4683,7 +4738,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4707,7 +4762,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -4765,7 +4820,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4789,7 +4844,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -4846,7 +4901,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -4870,7 +4925,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -4945,7 +5000,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5027,7 +5082,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5044,7 +5099,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -5074,7 +5129,7 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Column name or list of columns to group by.",
@@ -5121,7 +5176,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5189,7 +5244,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5231,7 +5286,7 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Function name to transform groups.",
@@ -5260,7 +5315,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5328,7 +5383,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5379,7 +5434,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5430,7 +5485,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5481,7 +5536,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5532,7 +5587,80 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grouped",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_GROUPBY_CUMSUM",
+      "module_name": "pandas",
+      "docstring": "Compute cumulative sum within each group of a GroupBy object.",
+      "code_template": "{output_var} = {grouped}.cumsum(skipna={skipna})",
+      "code_templates": {},
+      "dependencies": [
+        "pandas as pd"
+      ],
+      "domain": {
+        "grouped": {
+          "carrier": "GroupBy",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {
+            "rank": 0,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Partitioned groupby object.",
+          "slot_role": "data_input",
+          "module": "pandas"
+        },
+        "skipna": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Exclude missing values when computing cumulative sum.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {
+            "rank": 2,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DataFrame containing cumulative sums within each group.",
+          "slot_role": "data_output",
+          "module": "pandas"
+        }
+      },
+      "primary_domain_slot": "grouped",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5549,7 +5677,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -5588,7 +5716,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5663,7 +5791,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5792,7 +5920,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -5898,7 +6026,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6030,7 +6158,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6086,7 +6214,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6159,7 +6287,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6234,7 +6362,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6307,7 +6435,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "index",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6404,7 +6532,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -6484,7 +6612,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "arrays",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6632,7 +6760,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "tuples",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6741,7 +6869,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6834,7 +6962,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -6924,7 +7052,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7032,7 +7160,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7150,7 +7278,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "left",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7282,7 +7410,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "left",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7434,7 +7562,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df1",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7530,7 +7658,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df1",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7626,7 +7754,104 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df1",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_CONCAT_LIST",
+      "module_name": "pandas",
+      "docstring": "Concatenate a sequence of pandas DataFrame or Series objects along the specified axis.",
+      "code_template": "{output_var} = pd.concat({objs}, axis={axis}, ignore_index={ignore_index})",
+      "code_templates": {},
+      "dependencies": [
+        "pandas as pd"
+      ],
+      "domain": {
+        "objs": {
+          "carrier": "Union[List[DataFrame], List[Series], sequence]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "opaque"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sequence of pandas objects to concatenate.",
+          "slot_role": "data_input",
+          "module": "pandas"
+        },
+        "axis": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "0",
+          "enum_values": [
+            "0",
+            "1"
+          ],
+          "description": "Axis to concatenate along (0 for rows, 1 for columns).",
+          "slot_role": "enum_option",
+          "module": "pandas"
+        },
+        "ignore_index": {
+          "carrier": "bool",
+          "typestate": "pandas::ignore_idx_flag",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "False",
+          "enum_values": [
+            "True",
+            "False"
+          ],
+          "description": "Do not use the index values along the concatenation axis.",
+          "slot_role": "enum_option",
+          "module": "pandas"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "DataFrame",
+          "typestate": "pandas::merged",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "composite_record"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Concatenated pandas DataFrame.",
+          "slot_role": "data_output",
+          "module": "pandas"
+        }
+      },
+      "primary_domain_slot": "objs",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7742,7 +7967,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "left",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7759,7 +7984,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -7834,7 +8059,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7851,7 +8076,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -7925,7 +8150,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -7942,7 +8167,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -8016,7 +8241,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8033,7 +8258,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -8110,7 +8335,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8127,10 +8352,13 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::datetime_indexed",
           "accepted_states": [
-            "datetime_indexed"
+            "datetime_indexed",
+            "indexed",
+            "raw",
+            "cleaned"
           ],
           "properties": {
             "rank": 2,
@@ -8159,6 +8387,20 @@
           "resource_mode": "value",
           "required": true,
           "enum_values": [
+            "D",
+            "W",
+            "M",
+            "ME",
+            "H",
+            "h",
+            "Y",
+            "YE",
+            "Q",
+            "QE",
+            "S",
+            "s",
+            "min",
+            "T",
             "1D",
             "1h",
             "1W",
@@ -8213,7 +8455,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8230,7 +8472,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::raw",
           "accepted_states": [
             "raw",
@@ -8288,7 +8530,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8305,7 +8547,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -8362,7 +8604,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8379,7 +8621,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -8436,7 +8678,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -8652,7 +8894,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         {
@@ -8749,7 +8991,7 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "filesystem_write"
@@ -8832,7 +9074,7 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "filesystem_write"
@@ -8917,7 +9159,7 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "filesystem_write"
@@ -8998,7 +9240,7 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "filesystem_write"
@@ -9057,7 +9299,7 @@
         },
         "con": {
           "carrier": "db_connection",
-          "typestate": "python_core::db_connection",
+          "typestate": "any",
           "accepted_states": [],
           "properties": {
             "dtype": "opaque"
@@ -9116,7 +9358,7 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "network_or_db_access"
@@ -9177,12 +9419,12 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": null,
       "effects": [
         "filesystem_write"
       ],
-      "mutation_type": "pure",
+      "mutation_type": "external_io",
       "is_context_manager": false
     },
     {
@@ -9196,7 +9438,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "cleaned",
@@ -9262,7 +9504,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [
         "allocates_memory"
@@ -9465,7 +9707,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -9561,7 +9803,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -9578,7 +9820,7 @@
       ],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "pandas::cleaned",
           "accepted_states": [
             "raw",
@@ -9660,7 +9902,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -9829,7 +10071,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -9937,7 +10179,7 @@
           ]
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -9996,7 +10238,7 @@
           "module": "pandas"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "series",
       "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
@@ -10166,14 +10408,21 @@
         "table": {
           "carrier": "table",
           "typestate": "any",
-          "accepted_states": [],
+          "accepted_states": [
+            "cleaned",
+            "raw",
+            "indexed",
+            "filtered",
+            "dataframe_2d_generic"
+          ],
           "properties": {
-            "dtype": "opaque"
+            "rank": 2,
+            "dtype": "composite_record"
           },
-          "property_polymorphic": false,
+          "property_polymorphic": true,
           "invariants": [],
           "value_class": "data",
-          "resource_mode": "borrow",
+          "resource_mode": "value",
           "required": true,
           "description": "Tabular carrier variable."
         },
@@ -10196,9 +10445,13 @@
       },
       "codomain": {
         "output_var": {
-          "carrier": "series",
-          "typestate": "any",
-          "accepted_states": [],
+          "carrier": "Series",
+          "typestate": "pandas::series_numeric",
+          "accepted_states": [
+            "series_numeric",
+            "series_cleaned",
+            "series_raw"
+          ],
           "properties": {
             "rank": 1,
             "dtype": "composite_record"
@@ -10228,7 +10481,7 @@
       ],
       "domain": {
         "x": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10323,7 +10576,7 @@
       ],
       "domain": {
         "x": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10578,7 +10831,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10593,7 +10846,7 @@
           "slot_role": "data_input"
         },
         "freq": {
-          "carrier": "Frequency",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10601,14 +10854,14 @@
           "properties": {},
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Parameter freq.",
           "slot_role": "data_input"
         },
         "method": {
-          "carrier": "FillnaOptions",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10644,7 +10897,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10674,7 +10927,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10767,7 +11020,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10860,7 +11113,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -10953,7 +11206,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11046,7 +11299,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11140,7 +11393,7 @@
           "slot_role": "data_input"
         },
         "func": {
-          "carrier": "PythonFuncType",
+          "carrier": "callable",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11217,7 +11470,7 @@
           "slot_role": "data_input"
         },
         "func": {
-          "carrier": "PythonFuncType",
+          "carrier": "callable",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11232,7 +11485,7 @@
           "slot_role": "data_input"
         },
         "na_action": {
-          "carrier": "NaAction",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11279,7 +11532,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11294,7 +11547,7 @@
           "slot_role": "data_input"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11451,7 +11704,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11466,7 +11719,7 @@
           "slot_role": "data_input"
         },
         "by": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11545,7 +11798,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11576,7 +11829,7 @@
           "slot_role": "literal_parameter"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11623,7 +11876,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11653,7 +11906,7 @@
           "slot_role": "literal_parameter"
         },
         "method": {
-          "carrier": "FillnaOptions",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11670,7 +11923,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11700,7 +11953,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11731,7 +11984,7 @@
           "slot_role": "literal_parameter"
         },
         "subset": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11778,7 +12031,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11825,7 +12078,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11887,7 +12140,7 @@
           "slot_role": "data_input"
         },
         "right": {
-          "carrier": "any",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -11902,7 +12155,7 @@
           "slot_role": "data_input"
         },
         "how": {
-          "carrier": "MergeHow",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12134,7 +12387,7 @@
           "slot_role": "data_input"
         },
         "subset": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12197,7 +12450,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12242,7 +12495,7 @@
           "slot_role": "literal_parameter"
         },
         "center": {
-          "carrier": "bool_t",
+          "carrier": "bool",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12290,7 +12543,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12321,7 +12574,7 @@
           "slot_role": "literal_parameter"
         },
         "freq": {
-          "carrier": "Frequency",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12368,7 +12621,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12447,7 +12700,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12495,7 +12748,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12525,7 +12778,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12603,7 +12856,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12682,7 +12935,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12776,7 +13029,7 @@
           "slot_role": "data_input"
         },
         "mapper": {
-          "carrier": "Renamer",
+          "carrier": "Union[dict, callable]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12791,7 +13044,7 @@
           "slot_role": "data_input"
         },
         "index": {
-          "carrier": "Renamer",
+          "carrier": "Union[dict, callable]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12838,7 +13091,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12853,7 +13106,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12916,7 +13169,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12946,7 +13199,7 @@
           "slot_role": "data_input"
         },
         "errors": {
-          "carrier": "IgnoreRaise",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12964,7 +13217,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12994,7 +13247,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13009,7 +13262,7 @@
           "slot_role": "data_input"
         },
         "deep": {
-          "carrier": "bool_t",
+          "carrier": "bool",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13027,7 +13280,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13057,7 +13310,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13087,7 +13340,7 @@
           "slot_role": "literal_parameter"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13134,7 +13387,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13306,7 +13559,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13321,7 +13574,7 @@
           "slot_role": "data_input"
         },
         "func": {
-          "carrier": "AggFuncType",
+          "carrier": "Union[str, list, dict, callable]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13399,7 +13652,7 @@
           "slot_role": "data_input"
         },
         "method": {
-          "carrier": "CorrelationMethod",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13546,7 +13799,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13593,7 +13846,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13623,7 +13876,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13702,7 +13955,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13781,7 +14034,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13860,7 +14113,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13939,7 +14192,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14018,7 +14271,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14097,7 +14350,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14176,7 +14429,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14255,7 +14508,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14334,7 +14587,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14351,7 +14604,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14381,7 +14634,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14444,7 +14697,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14491,7 +14744,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14521,7 +14774,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14577,7 +14830,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "DataFrame",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14607,7 +14860,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14637,7 +14890,7 @@
           "slot_role": "literal_parameter"
         },
         "keep": {
-          "carrier": "DropKeep",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14685,7 +14938,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14715,7 +14968,7 @@
           "slot_role": "literal_parameter"
         },
         "keep": {
-          "carrier": "DropKeep",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14763,7 +15016,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14793,7 +15046,7 @@
           "slot_role": "literal_parameter"
         },
         "columns": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14808,7 +15061,7 @@
           "slot_role": "data_input"
         },
         "keep": {
-          "carrier": "NsmallestNlargestKeep",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14856,7 +15109,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14886,7 +15139,7 @@
           "slot_role": "literal_parameter"
         },
         "columns": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -14901,7 +15154,7 @@
           "slot_role": "data_input"
         },
         "keep": {
-          "carrier": "NsmallestNlargestKeep",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15105,7 +15358,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15120,7 +15373,7 @@
           "slot_role": "data_input"
         },
         "column": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15198,7 +15451,7 @@
           "slot_role": "data_input"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15277,7 +15530,7 @@
           "slot_role": "data_input"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15387,7 +15640,7 @@
       "dependencies": [],
       "domain": {
         "df": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15518,7 +15771,7 @@
           "carrier"
         ],
         "cost_tier": 1.0,
-        "lossy": true,
+        "lossy": false,
         "requires_intent": false
       }
     },
@@ -15747,7 +16000,7 @@
           "slot_role": "data_input"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15919,7 +16172,7 @@
           "slot_role": "literal_parameter"
         },
         "method": {
-          "carrier": "FillnaOptions",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -15936,7 +16189,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16328,7 +16581,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16624,7 +16877,7 @@
           "slot_role": "data_input"
         },
         "errors": {
-          "carrier": "IgnoreRaise",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16642,7 +16895,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16687,7 +16940,7 @@
           "slot_role": "data_input"
         },
         "deep": {
-          "carrier": "bool_t",
+          "carrier": "bool",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16705,7 +16958,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16942,7 +17195,7 @@
           "slot_role": "literal_parameter"
         },
         "inplace": {
-          "carrier": "bool_t",
+          "carrier": "bool",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -16960,7 +17213,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -17037,7 +17290,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -17123,7 +17376,7 @@
       },
       "codomain": {
         "result": {
-          "carrier": "Self",
+          "carrier": "Series",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -18886,7 +19139,7 @@
           "slot_role": "data_input"
         },
         "level": {
-          "carrier": "IndexLabel",
+          "carrier": "Union[str, int, tuple, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -19107,7 +19360,7 @@
           "slot_role": "data_input"
         },
         "orient": {
-          "carrier": "FromDictOrient",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -19174,7 +19427,7 @@
           "slot_role": "data_input"
         },
         "index": {
-          "carrier": "sequence",
+          "carrier": "Union[sequence, ndarray]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -19191,7 +19444,7 @@
           "slot_role": "data_input"
         },
         "columns": {
-          "carrier": "sequence",
+          "carrier": "Union[sequence, ndarray]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -19482,7 +19735,7 @@
       "morphism_id": "PD_DF_INSERT",
       "module_name": "pandas",
       "docstring": "Insert column into DataFrame at specified location in place.",
-      "code_template": "{df}.insert(loc={loc}, column={column}, value={value}, allow_duplicates={allow_duplicates})",
+      "code_template": "{df}.insert(loc={loc}, column={column}, value={value}, allow_duplicates={allow_duplicates})\n{df_out} = {df}",
       "code_templates": {},
       "dependencies": [],
       "domain": {
@@ -19591,13 +19844,13 @@
     {
       "morphism_id": "PD_SER_TO_FRAME",
       "module_name": "pandas",
-      "docstring": "Convert Series to DataFrame.",
+      "docstring": "Convert Series or Index to DataFrame.",
       "code_template": "{result} = {series}.to_frame(name={name})",
       "code_templates": {},
       "dependencies": [],
       "domain": {
         "series": {
-          "carrier": "Series",
+          "carrier": "Union[Series, Index]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -19608,7 +19861,7 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Input Series object.",
+          "description": "Input Series or Index object.",
           "slot_role": "data_input"
         },
         "name": {
@@ -19640,11 +19893,1001 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "DataFrame representation of the Series.",
+          "description": "DataFrame representation of the input Series or Index.",
           "slot_role": "data_output"
         }
       },
       "primary_domain_slot": "series",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_EQUALS",
+      "module_name": "pandas",
+      "docstring": "Test whether two tabular objects contain identical shape and elements.",
+      "code_template": "{result} = {df}.equals({other})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Primary DataFrame operand.",
+          "slot_role": "data_input"
+        },
+        "other": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Comparison DataFrame operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if both objects have identical values and shape.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "result",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_ADD_PREFIX",
+      "module_name": "pandas",
+      "docstring": "Prepend a string prefix to all column or index labels.",
+      "code_template": "{out} = {df}.add_prefix({prefix})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "prefix": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Prefix string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Prefixed DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_ADD_SUFFIX",
+      "module_name": "pandas",
+      "docstring": "Append a string suffix to all column or index labels.",
+      "code_template": "{out} = {df}.add_suffix({suffix})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "suffix": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Suffix string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Suffixed DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_TZ_LOCALIZE",
+      "module_name": "pandas",
+      "docstring": "Localize tz-naive DatetimeIndex or Series to a timezone.",
+      "code_template": "{out} = {obj}.tz_localize({tz})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "obj": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tz-naive datetime Series, Index, or DataFrame.",
+          "slot_role": "data_input"
+        },
+        "tz": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "IANA timezone name.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Timezone-localized object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_RENAME_AXIS",
+      "module_name": "pandas",
+      "docstring": "Set the name of the index or columns axis.",
+      "code_template": "{out} = {df}.rename_axis({mapper})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "mapper": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Axis label name or mapping.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DataFrame with renamed axis.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_SET_AXIS",
+      "module_name": "pandas",
+      "docstring": "Assign desired labels to an index or columns axis.",
+      "code_template": "{out} = {df}.set_axis({labels}, axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "New labels for target axis.",
+          "slot_role": "literal_parameter"
+        },
+        "axis": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Axis to update (0 or 1).",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DataFrame with updated axis labels.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_FROM_RECORDS",
+      "module_name": "pandas",
+      "docstring": "Construct a DataFrame from structured records or dicts.",
+      "code_template": "{out} = pd.DataFrame.from_records({data})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "data": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Structured array, sequence of tuples, or dicts.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_ISNULL",
+      "module_name": "pandas",
+      "docstring": "Detect missing values across scalar or array-like input.",
+      "code_template": "{out} = pd.isnull({obj})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "obj": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Object to inspect for missing values.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean scalar or mask.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_NOTNULL",
+      "module_name": "pandas",
+      "docstring": "Detect non-missing values across scalar or array-like input.",
+      "code_template": "{out} = pd.notnull({obj})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "obj": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Object to inspect for present values.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean scalar or mask.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_MODE",
+      "module_name": "pandas",
+      "docstring": "Return the most frequent value(s) along an axis.",
+      "code_template": "{out} = {df}.mode(axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "axis": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Axis to compute mode along.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Mode values DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_GROUPER",
+      "module_name": "pandas",
+      "docstring": "Create a grouping specification for groupby operations.",
+      "code_template": "{out} = pd.Grouper(key={key}, freq={freq})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "key": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Column label to group by.",
+          "slot_role": "literal_parameter"
+        },
+        "freq": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional resampling frequency string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Configured Grouper object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "key",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_IS_DATETIME64_ANY",
+      "module_name": "pandas",
+      "docstring": "Check whether an array or dtype has any datetime64 type.",
+      "code_template": "{out} = pd.api.types.is_datetime64_any_dtype({arr})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "arr": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Series, Index, array, or dtype object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if datetime64-like.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "arr",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_EQ",
+      "module_name": "pandas",
+      "docstring": "Element-wise equality comparison on DataFrame.",
+      "code_template": "{out} = {df}.eq({other})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "other": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar, Series, or DataFrame to compare.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_NE",
+      "module_name": "pandas",
+      "docstring": "Element-wise inequality comparison on DataFrame.",
+      "code_template": "{out} = {df}.ne({other})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "other": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar, Series, or DataFrame to compare.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_GT",
+      "module_name": "pandas",
+      "docstring": "Element-wise greater-than comparison on DataFrame.",
+      "code_template": "{out} = {df}.gt({other})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "df": {
+          "carrier": "Union[DataFrame, Series]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame.",
+          "slot_role": "data_input"
+        },
+        "other": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar, Series, or DataFrame to compare.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison DataFrame.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_GROUPBY_NUNIQUE",
+      "module_name": "pandas",
+      "docstring": "Count number of distinct elements in each group.",
+      "code_template": "{output_var} = {grouped}.nunique(dropna={dropna})",
+      "code_templates": {},
+      "dependencies": [
+        "import pandas as pd"
+      ],
+      "domain": {
+        "grouped": {
+          "carrier": "GroupBy",
+          "typestate": "pandas::grouped",
+          "accepted_states": [
+            "pandas::grouped",
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Grouped DataFrame or Series object."
+        },
+        "dropna": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Do not include NaN in the counts."
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "Series",
+          "typestate": "pandas::aggregated",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Distinct counts per group."
+        }
+      },
+      "primary_domain_slot": "grouped",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "pure"
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PD_DF_BOXPLOT",
+      "module_name": "pandas",
+      "docstring": "Draw a box plot from DataFrame columns, optionally grouped by column.",
+      "code_template": "{result} = {df}.boxplot(column={column}, by={by}, ax={ax})",
+      "code_templates": {},
+      "dependencies": [],
+      "domain": {
+        "df": {
+          "carrier": "DataFrame",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input DataFrame object.",
+          "slot_role": "data_input"
+        },
+        "column": {
+          "carrier": "Union[str, list]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "identifier",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Column name or list of column names to plot.",
+          "slot_role": "config"
+        },
+        "by": {
+          "carrier": "Union[str, list]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "identifier",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Column(s) to group by.",
+          "slot_role": "config"
+        },
+        "ax": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional target axes handle.",
+          "slot_role": "config"
+        }
+      },
+      "codomain": {
+        "result": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result axes handle produced by boxplot.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "df",
       "primary_codomain_slot": "result",
       "effects": [],
       "mutation_type": "pure",
@@ -19744,6 +20987,16 @@
       "carrier": "Series",
       "trait": "NumericLike",
       "priority": 15
+    },
+    {
+      "carrier": "DataFrame",
+      "trait": "vectorized_broadcast",
+      "priority": 25
+    },
+    {
+      "carrier": "Series",
+      "trait": "vectorized_broadcast",
+      "priority": 25
     }
   ],
   "depends_on": [

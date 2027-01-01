@@ -1,0 +1,1469 @@
+{
+  "baseline_1h": {
+    "max_hops": 1,
+    "local_sig_patch": false,
+    "pos_repaired": 7,
+    "pos_total": 24,
+    "pos_repair_rate": 0.2917,
+    "neg_false_repairs": 0,
+    "neg_total": 6,
+    "neg_false_repair_rate": 0.0,
+    "mean_latency_ms": 0.0589,
+    "by_category": {
+      "one_hop_coercion": {
+        "ok": 6,
+        "total": 6
+      },
+      "two_hop_coercion": {
+        "ok": 1,
+        "total": 6
+      },
+      "kwarg_typo": {
+        "ok": 0,
+        "total": 6
+      },
+      "method_typo": {
+        "ok": 0,
+        "total": 6
+      },
+      "negative_control": {
+        "ok": 0,
+        "total": 6
+      }
+    },
+    "cases": [
+      {
+        "case_id": "1h_1",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(to_ndarray(x))"
+      },
+      {
+        "case_id": "1h_2",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(to_tensor2d(x))"
+      },
+      {
+        "case_id": "1h_3",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(to_table(x))"
+      },
+      {
+        "case_id": "1h_4",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "ColorObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(make_color(x))"
+      },
+      {
+        "case_id": "1h_5",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(decode_utf8(x))"
+      },
+      {
+        "case_id": "1h_6",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(parse_json(x))"
+      },
+      {
+        "case_id": "2h_1",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "2h_2",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "2h_3",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "2h_4",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "2h_5",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "2h_6",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "CleanTable",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_1h",
+        "patched_code": "consume(to_series(x))"
+      },
+      {
+        "case_id": "kw_1",
+        "category": "kwarg_typo",
+        "code": "fn(x, axiss=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "axis",
+          "inplace",
+          "how"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, axiss=1)"
+      },
+      {
+        "case_id": "kw_2",
+        "category": "kwarg_typo",
+        "code": "fn(x, subste=['a'])",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "subset",
+          "keep",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, subste=['a'])"
+      },
+      {
+        "case_id": "kw_3",
+        "category": "kwarg_typo",
+        "code": "fn(x, inplac=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "inplace",
+          "axis",
+          "thresh"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, inplac=True)"
+      },
+      {
+        "case_id": "kw_4",
+        "category": "kwarg_typo",
+        "code": "fn(x, fll_value=0)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "fill_value",
+          "dtype",
+          "order"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, fll_value=0)"
+      },
+      {
+        "case_id": "kw_5",
+        "category": "kwarg_typo",
+        "code": "fn(x, bins_n=10)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "bins",
+          "density",
+          "range"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, bins_n=10)"
+      },
+      {
+        "case_id": "kw_6",
+        "category": "kwarg_typo",
+        "code": "fn(x, enconding='utf-8')",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "encoding",
+          "errors",
+          "newline"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, enconding='utf-8')"
+      },
+      {
+        "case_id": "mt_1",
+        "category": "method_typo",
+        "code": "x.dropNa()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.dropNa()"
+      },
+      {
+        "case_id": "mt_2",
+        "category": "method_typo",
+        "code": "x.group_by('k')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "groupby",
+          "dropna",
+          "merge"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.group_by('k')"
+      },
+      {
+        "case_id": "mt_3",
+        "category": "method_typo",
+        "code": "x.sort_value('a')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "sort_values",
+          "reset_index",
+          "rename"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.sort_value('a')"
+      },
+      {
+        "case_id": "mt_4",
+        "category": "method_typo",
+        "code": "x.rehsape(2, 3)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "reshape",
+          "flatten",
+          "transpose"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.rehsape(2, 3)"
+      },
+      {
+        "case_id": "mt_5",
+        "category": "method_typo",
+        "code": "x.astypes(float)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "astype",
+          "mean",
+          "std"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.astypes(float)"
+      },
+      {
+        "case_id": "mt_6",
+        "category": "method_typo",
+        "code": "x.toLower()",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "lower",
+          "upper",
+          "strip"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.toLower()"
+      },
+      {
+        "case_id": "neg_1",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "int",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_2",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "JsonDict",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_3",
+        "category": "negative_control",
+        "code": "fn(x, quantum_mode=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "axis",
+          "how",
+          "subset"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, quantum_mode=True)"
+      },
+      {
+        "case_id": "neg_4",
+        "category": "negative_control",
+        "code": "fn(x, ax=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "ax1",
+          "ax2",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, ax=1)"
+      },
+      {
+        "case_id": "neg_5",
+        "category": "negative_control",
+        "code": "x.fly_to_mars()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.fly_to_mars()"
+      },
+      {
+        "case_id": "neg_6",
+        "category": "negative_control",
+        "code": "x.m1()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "m2",
+          "m3",
+          "m4"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.m1()"
+      }
+    ]
+  },
+  "khop_2h": {
+    "max_hops": 2,
+    "local_sig_patch": false,
+    "pos_repaired": 12,
+    "pos_total": 24,
+    "pos_repair_rate": 0.5,
+    "neg_false_repairs": 0,
+    "neg_total": 6,
+    "neg_false_repair_rate": 0.0,
+    "mean_latency_ms": 0.0982,
+    "by_category": {
+      "one_hop_coercion": {
+        "ok": 6,
+        "total": 6
+      },
+      "two_hop_coercion": {
+        "ok": 6,
+        "total": 6
+      },
+      "kwarg_typo": {
+        "ok": 0,
+        "total": 6
+      },
+      "method_typo": {
+        "ok": 0,
+        "total": 6
+      },
+      "negative_control": {
+        "ok": 0,
+        "total": 6
+      }
+    },
+    "cases": [
+      {
+        "case_id": "1h_1",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_ndarray(x))"
+      },
+      {
+        "case_id": "1h_2",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_tensor2d(x))"
+      },
+      {
+        "case_id": "1h_3",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_table(x))"
+      },
+      {
+        "case_id": "1h_4",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "ColorObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(make_color(x))"
+      },
+      {
+        "case_id": "1h_5",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(decode_utf8(x))"
+      },
+      {
+        "case_id": "1h_6",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(parse_json(x))"
+      },
+      {
+        "case_id": "2h_1",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_tensor2d(to_ndarray(x)))"
+      },
+      {
+        "case_id": "2h_2",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_table(to_tensor2d(x)))"
+      },
+      {
+        "case_id": "2h_3",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_series(to_table(x)))"
+      },
+      {
+        "case_id": "2h_4",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(make_surface(make_color(x)))"
+      },
+      {
+        "case_id": "2h_5",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(parse_json(decode_utf8(x)))"
+      },
+      {
+        "case_id": "2h_6",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "CleanTable",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_series(x))"
+      },
+      {
+        "case_id": "kw_1",
+        "category": "kwarg_typo",
+        "code": "fn(x, axiss=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "axis",
+          "inplace",
+          "how"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, axiss=1)"
+      },
+      {
+        "case_id": "kw_2",
+        "category": "kwarg_typo",
+        "code": "fn(x, subste=['a'])",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "subset",
+          "keep",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, subste=['a'])"
+      },
+      {
+        "case_id": "kw_3",
+        "category": "kwarg_typo",
+        "code": "fn(x, inplac=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "inplace",
+          "axis",
+          "thresh"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, inplac=True)"
+      },
+      {
+        "case_id": "kw_4",
+        "category": "kwarg_typo",
+        "code": "fn(x, fll_value=0)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "fill_value",
+          "dtype",
+          "order"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, fll_value=0)"
+      },
+      {
+        "case_id": "kw_5",
+        "category": "kwarg_typo",
+        "code": "fn(x, bins_n=10)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "bins",
+          "density",
+          "range"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, bins_n=10)"
+      },
+      {
+        "case_id": "kw_6",
+        "category": "kwarg_typo",
+        "code": "fn(x, enconding='utf-8')",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "encoding",
+          "errors",
+          "newline"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, enconding='utf-8')"
+      },
+      {
+        "case_id": "mt_1",
+        "category": "method_typo",
+        "code": "x.dropNa()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.dropNa()"
+      },
+      {
+        "case_id": "mt_2",
+        "category": "method_typo",
+        "code": "x.group_by('k')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "groupby",
+          "dropna",
+          "merge"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.group_by('k')"
+      },
+      {
+        "case_id": "mt_3",
+        "category": "method_typo",
+        "code": "x.sort_value('a')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "sort_values",
+          "reset_index",
+          "rename"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.sort_value('a')"
+      },
+      {
+        "case_id": "mt_4",
+        "category": "method_typo",
+        "code": "x.rehsape(2, 3)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "reshape",
+          "flatten",
+          "transpose"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.rehsape(2, 3)"
+      },
+      {
+        "case_id": "mt_5",
+        "category": "method_typo",
+        "code": "x.astypes(float)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "astype",
+          "mean",
+          "std"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.astypes(float)"
+      },
+      {
+        "case_id": "mt_6",
+        "category": "method_typo",
+        "code": "x.toLower()",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "lower",
+          "upper",
+          "strip"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.toLower()"
+      },
+      {
+        "case_id": "neg_1",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "int",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_2",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "JsonDict",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_3",
+        "category": "negative_control",
+        "code": "fn(x, quantum_mode=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "axis",
+          "how",
+          "subset"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, quantum_mode=True)"
+      },
+      {
+        "case_id": "neg_4",
+        "category": "negative_control",
+        "code": "fn(x, ax=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "ax1",
+          "ax2",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, ax=1)"
+      },
+      {
+        "case_id": "neg_5",
+        "category": "negative_control",
+        "code": "x.fly_to_mars()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.fly_to_mars()"
+      },
+      {
+        "case_id": "neg_6",
+        "category": "negative_control",
+        "code": "x.m1()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "m2",
+          "m3",
+          "m4"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.m1()"
+      }
+    ]
+  },
+  "khop_2h_plus_local_sig": {
+    "max_hops": 2,
+    "local_sig_patch": true,
+    "pos_repaired": 24,
+    "pos_total": 24,
+    "pos_repair_rate": 1.0,
+    "neg_false_repairs": 0,
+    "neg_total": 6,
+    "neg_false_repair_rate": 0.0,
+    "mean_latency_ms": 0.0983,
+    "by_category": {
+      "one_hop_coercion": {
+        "ok": 6,
+        "total": 6
+      },
+      "two_hop_coercion": {
+        "ok": 6,
+        "total": 6
+      },
+      "kwarg_typo": {
+        "ok": 6,
+        "total": 6
+      },
+      "method_typo": {
+        "ok": 6,
+        "total": 6
+      },
+      "negative_control": {
+        "ok": 0,
+        "total": 6
+      }
+    },
+    "cases": [
+      {
+        "case_id": "1h_1",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_ndarray(x))"
+      },
+      {
+        "case_id": "1h_2",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_tensor2d(x))"
+      },
+      {
+        "case_id": "1h_3",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_table(x))"
+      },
+      {
+        "case_id": "1h_4",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "ColorObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(make_color(x))"
+      },
+      {
+        "case_id": "1h_5",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(decode_utf8(x))"
+      },
+      {
+        "case_id": "1h_6",
+        "category": "one_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(parse_json(x))"
+      },
+      {
+        "case_id": "2h_1",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "ListBuf",
+        "dst_carrier": "Tensor2D",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_tensor2d(to_ndarray(x)))"
+      },
+      {
+        "case_id": "2h_2",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_table(to_tensor2d(x)))"
+      },
+      {
+        "case_id": "2h_3",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "Tensor2D",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_series(to_table(x)))"
+      },
+      {
+        "case_id": "2h_4",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RgbTuple",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(make_surface(make_color(x)))"
+      },
+      {
+        "case_id": "2h_5",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "RawBytes",
+        "dst_carrier": "JsonDict",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(parse_json(decode_utf8(x)))"
+      },
+      {
+        "case_id": "2h_6",
+        "category": "two_hop_coercion",
+        "code": "consume(x)",
+        "src_carrier": "CleanTable",
+        "dst_carrier": "SeriesVec",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "coercion_2h",
+        "patched_code": "consume(to_series(x))"
+      },
+      {
+        "case_id": "kw_1",
+        "category": "kwarg_typo",
+        "code": "fn(x, axiss=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "axis",
+          "inplace",
+          "how"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, axis=1)"
+      },
+      {
+        "case_id": "kw_2",
+        "category": "kwarg_typo",
+        "code": "fn(x, subste=['a'])",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "subset",
+          "keep",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, subset=['a'])"
+      },
+      {
+        "case_id": "kw_3",
+        "category": "kwarg_typo",
+        "code": "fn(x, inplac=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "inplace",
+          "axis",
+          "thresh"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, inplace=True)"
+      },
+      {
+        "case_id": "kw_4",
+        "category": "kwarg_typo",
+        "code": "fn(x, fll_value=0)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "fill_value",
+          "dtype",
+          "order"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, fill_value=0)"
+      },
+      {
+        "case_id": "kw_5",
+        "category": "kwarg_typo",
+        "code": "fn(x, bins_n=10)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "bins",
+          "density",
+          "range"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, bins=10)"
+      },
+      {
+        "case_id": "kw_6",
+        "category": "kwarg_typo",
+        "code": "fn(x, enconding='utf-8')",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [
+          "encoding",
+          "errors",
+          "newline"
+        ],
+        "known_methods": [],
+        "repaired": true,
+        "patch_kind": "kwarg_unique_ed2",
+        "patched_code": "fn(x, encoding='utf-8')"
+      },
+      {
+        "case_id": "mt_1",
+        "category": "method_typo",
+        "code": "x.dropNa()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": true,
+        "patch_kind": "method_norm_unique",
+        "patched_code": "x.dropna()"
+      },
+      {
+        "case_id": "mt_2",
+        "category": "method_typo",
+        "code": "x.group_by('k')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "groupby",
+          "dropna",
+          "merge"
+        ],
+        "repaired": true,
+        "patch_kind": "method_norm_unique",
+        "patched_code": "x.groupby('k')"
+      },
+      {
+        "case_id": "mt_3",
+        "category": "method_typo",
+        "code": "x.sort_value('a')",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "sort_values",
+          "reset_index",
+          "rename"
+        ],
+        "repaired": true,
+        "patch_kind": "method_unique_ed2",
+        "patched_code": "x.sort_values('a')"
+      },
+      {
+        "case_id": "mt_4",
+        "category": "method_typo",
+        "code": "x.rehsape(2, 3)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "reshape",
+          "flatten",
+          "transpose"
+        ],
+        "repaired": true,
+        "patch_kind": "method_unique_ed2",
+        "patched_code": "x.reshape(2, 3)"
+      },
+      {
+        "case_id": "mt_5",
+        "category": "method_typo",
+        "code": "x.astypes(float)",
+        "src_carrier": "NdArray",
+        "dst_carrier": "NdArray",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "astype",
+          "mean",
+          "std"
+        ],
+        "repaired": true,
+        "patch_kind": "method_unique_ed2",
+        "patched_code": "x.astype(float)"
+      },
+      {
+        "case_id": "mt_6",
+        "category": "method_typo",
+        "code": "x.toLower()",
+        "src_carrier": "TextStr",
+        "dst_carrier": "TextStr",
+        "expected_repaired": true,
+        "known_kwargs": [],
+        "known_methods": [
+          "lower",
+          "upper",
+          "strip"
+        ],
+        "repaired": true,
+        "patch_kind": "method_prefix_norm",
+        "patched_code": "x.lower()"
+      },
+      {
+        "case_id": "neg_1",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "TextStr",
+        "dst_carrier": "int",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_2",
+        "category": "negative_control",
+        "code": "consume(x)",
+        "src_carrier": "JsonDict",
+        "dst_carrier": "SurfaceObj",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "consume(x)"
+      },
+      {
+        "case_id": "neg_3",
+        "category": "negative_control",
+        "code": "fn(x, quantum_mode=True)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "axis",
+          "how",
+          "subset"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, quantum_mode=True)"
+      },
+      {
+        "case_id": "neg_4",
+        "category": "negative_control",
+        "code": "fn(x, ax=1)",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [
+          "ax1",
+          "ax2",
+          "axis"
+        ],
+        "known_methods": [],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "fn(x, ax=1)"
+      },
+      {
+        "case_id": "neg_5",
+        "category": "negative_control",
+        "code": "x.fly_to_mars()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "dropna",
+          "fillna",
+          "groupby"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.fly_to_mars()"
+      },
+      {
+        "case_id": "neg_6",
+        "category": "negative_control",
+        "code": "x.m1()",
+        "src_carrier": "TableFrame",
+        "dst_carrier": "TableFrame",
+        "expected_repaired": false,
+        "known_kwargs": [],
+        "known_methods": [
+          "m2",
+          "m3",
+          "m4"
+        ],
+        "repaired": false,
+        "patch_kind": "none",
+        "patched_code": "x.m1()"
+      }
+    ]
+  }
+}

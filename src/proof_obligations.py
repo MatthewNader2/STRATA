@@ -93,9 +93,9 @@ _CANONICAL_POG_SPEC: Dict[str, Tuple[Tuple[str, ...], str]] = {
         ),
         "contract_frame_repair",
     ),
-    WITNESS_PASSED: ((SEMANTIC_ENTAILMENT, CONTRACTS_VERIFIED), "witness_counterexample_repair"),
-    ORACLE_PASSED: ((SEMANTIC_ENTAILMENT, CONTRACTS_VERIFIED), "metamorphic_counterexample_repair"),
-    SANDBOX_EXECUTED: ((SEMANTIC_ENTAILMENT, CONTRACTS_VERIFIED), "runtime_exception_repair"),
+    WITNESS_PASSED: ((SEMANTIC_ENTAILMENT,), "witness_counterexample_repair"),
+    ORACLE_PASSED: ((SEMANTIC_ENTAILMENT,), "metamorphic_counterexample_repair"),
+    SANDBOX_EXECUTED: ((SEMANTIC_ENTAILMENT,), "runtime_exception_repair"),
 }
 
 _REFUSAL_TO_OBLIGATION: Dict[str, str] = {
@@ -191,9 +191,15 @@ class ProofObligationGraph:
 
     def __init__(self, obligations: Optional[Sequence[ProofObligation]] = None) -> None:
         self._nodes: Dict[str, ProofObligation] = {}
+        self._cached_topo_order: Optional[Tuple[str, ...]] = None
+        self._cached_topo_depths: Optional[Dict[str, int]] = None
         for ob in obligations or ():
             if ob.obligation_id:
                 self._nodes[ob.obligation_id] = ob
+
+    def _invalidate_topo_cache(self) -> None:
+        self._cached_topo_order = None
+        self._cached_topo_depths = None
 
     @classmethod
     def from_canonical_template(cls) -> "ProofObligationGraph":
@@ -258,6 +264,7 @@ class ProofObligationGraph:
 
     def add_obligation(self, ob: ProofObligation) -> None:
         self._nodes[ob.obligation_id] = ob
+        self._invalidate_topo_cache()
 
     def get(self, obligation_id: str) -> Optional[ProofObligation]:
         return self._nodes.get(obligation_id)
@@ -308,6 +315,8 @@ class ProofObligationGraph:
         return True, None
 
     def topological_order(self) -> Tuple[str, ...]:
+        if self._cached_topo_order is not None:
+            return self._cached_topo_order
         in_deg: Dict[str, int] = {oid: 0 for oid in self._nodes}
         children: Dict[str, List[str]] = {oid: [] for oid in self._nodes}
         for oid, node in self._nodes.items():
@@ -325,16 +334,20 @@ class ProofObligationGraph:
                 if in_deg[ch] == 0:
                     queue.append(ch)
             queue.sort()
-        return tuple(order)
+        self._cached_topo_order = tuple(order)
+        return self._cached_topo_order
 
     def topological_depths(self) -> Dict[str, int]:
-        """Compute longest directed path length from any root node."""
+        """Compute longest directed path length from any root node (cached per topology)."""
+        if self._cached_topo_depths is not None:
+            return self._cached_topo_depths
         order = self.topological_order()
         depths: Dict[str, int] = {}
         for oid in order:
             node = self._nodes[oid]
             dep_depths = [depths[d] for d in node.dependency_ids if d in depths]
             depths[oid] = (max(dep_depths) + 1) if dep_depths else 0
+        self._cached_topo_depths = depths
         return depths
 
     def priority_rank(self, obligation_id: str) -> int:
@@ -383,11 +396,22 @@ class ProofObligationGraph:
     ) -> AssuranceVector:
         if self.has_failures():
             return AssuranceLattice.bottom()
-        discharged = tuple(sorted(nd.kind for nd in self._nodes.values() if nd.status == "DISCHARGED"))
-        if not discharged:
+        discharged: List[str] = []
+        for oid, nd in self._nodes.items():
+            if nd.status != "DISCHARGED":
+                continue
+            ancs = self._ancestors(oid)
+            if any(
+                anc_id in self._nodes and self._nodes[anc_id].status == "FAILED"
+                for anc_id in ancs
+            ):
+                continue
+            discharged.append(nd.kind)
+        discharged_tup = tuple(sorted(set(discharged)))
+        if not discharged_tup:
             return AssuranceLattice.bottom()
         return AssuranceVector(
-            obligations=discharged,
+            obligations=discharged_tup,
             refused=False,
             active_axes=tuple(active_axes),
             max_order=max_order,

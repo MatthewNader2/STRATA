@@ -196,12 +196,20 @@ class MonotoneProgressGuard:
     and halting immediately on exact oscillation or severity regression.
     """
 
-    def __init__(self, max_repairs: int, *, allow_non_strict_same_tier: int = 0) -> None:
+    def __init__(
+        self,
+        max_repairs: int,
+        *,
+        allow_non_strict_same_tier: int = 0,
+        allow_cross_tier_bounces: int = 0,
+    ) -> None:
         self.max_repairs = max(0, int(max_repairs))
         self.allow_non_strict_same_tier = max(0, int(allow_non_strict_same_tier))
+        self.allow_cross_tier_bounces = max(0, int(allow_cross_tier_bounces))
         self.history: List[ErrorEnergy] = []
         self._seen_fingerprints: Set[str] = set()
         self._stall_count: int = 0
+        self._bounce_count: int = 0
         self.stop_reason: str = ""
 
     @staticmethod
@@ -268,6 +276,11 @@ class MonotoneProgressGuard:
                 self._seen_fingerprints.add(fp)
                 return True, "strict_progress"
             if energy.severity_rank > prev.severity_rank:
+                if self._bounce_count < self.allow_cross_tier_bounces:
+                    self._bounce_count += 1
+                    self.history.append(energy)
+                    self._seen_fingerprints.add(fp)
+                    return True, "bounded_cross_tier_repair"
                 self.stop_reason = "regressed"
                 self.history.append(energy)
                 self._seen_fingerprints.add(fp)

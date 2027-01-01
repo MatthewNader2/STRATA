@@ -94,6 +94,7 @@ NON_OVERRIDABLE_BLOCKED_MODULES: Tuple[str, ...] = (
 NON_OVERRIDABLE_BLOCKED_ATTRS: Tuple[str, ...] = (
     "__subclasses__",
     "__bases__",
+    "__base__",
     "__mro__",
     "__globals__",
     "__code__",
@@ -115,19 +116,43 @@ NON_OVERRIDABLE_BLOCKED_ATTRS: Tuple[str, ...] = (
     "__setattr__",
     "__delattr__",
     "__init_subclass__",
+    "__traceback__",
+    "__context__",
+    "__cause__",
+    "__defaults__",
+    "__kwdefaults__",
+    "__annotations__",
+    "__objclass__",
+    "cell_contents",
+    "co_code",
+    "co_consts",
     "gi_frame",
     "gi_code",
+    "gi_yieldfrom",
     "f_locals",
     "f_globals",
     "f_back",
     "f_builtins",
     "f_code",
+    "f_trace",
     "cr_frame",
     "cr_code",
+    "cr_await",
     "ag_frame",
+    "ag_await",
     "tb_frame",
     "tb_next",
 )
+
+_SAFE_DUNDER_ALLOWLIST: Set[str] = {
+    "__len__", "__iter__", "__next__", "__enter__", "__exit__",
+    "__str__", "__repr__", "__eq__", "__ne__", "__lt__", "__le__",
+    "__gt__", "__ge__", "__hash__", "__bool__", "__contains__",
+    "__getitem__", "__setitem__", "__name__", "__doc__", "__version__",
+    "__init__", "__post_init__", "__call__",
+}
+
+_BLOCKED_OPERATOR_ATTRS: Set[str] = {"attrgetter", "methodcaller"}
 
 NON_OVERRIDABLE_BLOCKED_CALLS: Tuple[str, ...] = (
     "eval",
@@ -151,7 +176,8 @@ NON_OVERRIDABLE_BLOCKED_OS_OPS: Tuple[str, ...] = (
     "mkfifo", "mknod", "chroot", "chdir", "fchdir", "putenv", "unsetenv",
     "setuid", "setgid", "seteuid", "setegid", "setresuid", "setresgid",
     "setpgid", "setsid", "truncate", "ftruncate", "read", "write", "pread",
-    "pwrite", "sendfile", "scandir", "walk", "listdir",
+    "pwrite", "sendfile", "scandir", "walk", "listdir", "_exit", "umask",
+    "waitpid", "register_at_fork", "startfile",
 )
 
 _RESTRICTED_REFLECTION_BUILTINS: Tuple[str, ...] = ("getattr", "hasattr", "setattr", "delattr")
@@ -277,6 +303,22 @@ class _SecurityVisitor(ast.NodeVisitor):
                     raise SecurityViolationError(
                         f"Line {node.lineno}: Importing dangerous operation '{alias.name}' from 'os' is blocked."
                     )
+        elif node.module == "operator":
+            for alias in node.names:
+                if alias.name in _BLOCKED_OPERATOR_ATTRS or alias.name == "*":
+                    raise SecurityViolationError(
+                        f"Line {node.lineno}: Importing reflection helper '{alias.name}' from 'operator' is blocked."
+                    )
+        self.generic_visit(node)
+
+    def visit_MatchClass(self, node: ast.MatchClass) -> None:
+        for attr_nm in getattr(node, "kwd_attrs", ()) or ():
+            if attr_nm in NON_OVERRIDABLE_BLOCKED_ATTRS or (
+                attr_nm.startswith("__") and attr_nm.endswith("__") and attr_nm not in _SAFE_DUNDER_ALLOWLIST
+            ):
+                raise SecurityViolationError(
+                    f"Line {getattr(node, 'lineno', 0)}: MatchClass access to restricted attribute '{attr_nm}' is forbidden."
+                )
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
@@ -293,6 +335,22 @@ class _SecurityVisitor(ast.NodeVisitor):
         if node.attr in NON_OVERRIDABLE_BLOCKED_ATTRS:
             raise SecurityViolationError(
                 f"Line {node.lineno}: Access to restricted meta-attribute '{node.attr}' is forbidden."
+            )
+        if node.attr.startswith("__") and node.attr.endswith("__") and node.attr not in _SAFE_DUNDER_ALLOWLIST:
+            raise SecurityViolationError(
+                f"Line {node.lineno}: Access to restricted dunder attribute '{node.attr}' is forbidden."
+            )
+        if node.attr in _BLOCKED_OPERATOR_ATTRS:
+            raise SecurityViolationError(
+                f"Line {node.lineno}: Access to reflection helper '{node.attr}' is forbidden."
+            )
+        if isinstance(node.value, ast.Name) and node.value.id == "os" and node.attr in NON_OVERRIDABLE_BLOCKED_OS_OPS:
+            raise SecurityViolationError(
+                f"Line {node.lineno}: Access to restricted OS operation 'os.{node.attr}' is forbidden."
+            )
+        if isinstance(node.value, ast.Name) and node.value.id == "type" and node.attr == "mro":
+            raise SecurityViolationError(
+                f"Line {node.lineno}: Access to 'type.mro' is forbidden."
             )
         self.generic_visit(node)
 
@@ -390,6 +448,12 @@ class _SecurityVisitor(ast.NodeVisitor):
             if node.func.id == "type" and (len(node.args) >= 3 or len(node.keywords) > 0):
                 raise SecurityViolationError(
                     f"Line {node.lineno}: Dynamic class construction via 3-arg type() is blocked."
+                )
+        elif isinstance(node.func, ast.Attribute) and node.func.attr in ("format", "format_map"):
+            recv_str = self._evaluate_constant_str(node.func.value)
+            if recv_str and ("{__" in recv_str or ".__" in recv_str or "[__" in recv_str):
+                raise SecurityViolationError(
+                    f"Line {node.lineno}: Format-string dunder attribute traversal is blocked."
                 )
         self.generic_visit(node)
 

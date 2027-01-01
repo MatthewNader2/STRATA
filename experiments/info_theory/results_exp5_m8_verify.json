@@ -1,0 +1,159 @@
+{
+  "check_a_shrinkage_riemannian": [
+    {
+      "model": "embeddinggemma-2",
+      "chosen_alpha": 0.0,
+      "accepted": false,
+      "tune_raw_mrr": 0.6346,
+      "tune_warped_mrr": 0.6346,
+      "heldout_raw_top1": 0.5867,
+      "heldout_gated_top1": 0.5867,
+      "heldout_raw_mrr": 0.7039,
+      "heldout_gated_mrr": 0.7039,
+      "raw_V_sem": 11.38,
+      "gated_V_sem": 11.38
+    },
+    {
+      "model": "embeddinggemma-300m",
+      "chosen_alpha": 0.0,
+      "accepted": false,
+      "tune_raw_mrr": 0.6657,
+      "tune_warped_mrr": 0.6657,
+      "heldout_raw_top1": 0.6333,
+      "heldout_gated_top1": 0.6333,
+      "heldout_raw_mrr": 0.7337,
+      "heldout_gated_mrr": 0.7337,
+      "raw_V_sem": 47.21,
+      "gated_V_sem": 47.21
+    },
+    {
+      "model": "jina-embeddings-v5-text-nano",
+      "chosen_alpha": 0.0,
+      "accepted": false,
+      "tune_raw_mrr": 0.5384,
+      "tune_warped_mrr": 0.5384,
+      "heldout_raw_top1": 0.5067,
+      "heldout_gated_top1": 0.5067,
+      "heldout_raw_mrr": 0.6241,
+      "heldout_gated_mrr": 0.6241,
+      "raw_V_sem": 65.1,
+      "gated_V_sem": 65.1
+    },
+    {
+      "model": "jina-embeddings-v5-text-small",
+      "chosen_alpha": 0.0,
+      "accepted": false,
+      "tune_raw_mrr": 0.5376,
+      "tune_warped_mrr": 0.5376,
+      "heldout_raw_top1": 0.4533,
+      "heldout_gated_top1": 0.4533,
+      "heldout_raw_mrr": 0.5845,
+      "heldout_gated_mrr": 0.5845,
+      "raw_V_sem": 74.29,
+      "gated_V_sem": 74.29
+    },
+    {
+      "model": "Qwen3-Embedding-0.6B-GGUF",
+      "chosen_alpha": 0.0,
+      "accepted": false,
+      "tune_raw_mrr": 0.462,
+      "tune_warped_mrr": 0.462,
+      "heldout_raw_top1": 0.3667,
+      "heldout_gated_top1": 0.3667,
+      "heldout_raw_mrr": 0.491,
+      "heldout_gated_mrr": 0.491,
+      "raw_V_sem": 21.31,
+      "gated_V_sem": 21.31
+    }
+  ],
+  "check_b_platt_calibration": {
+    "scale": 1.8187,
+    "bias": -3.565,
+    "raw_ece": 0.3788,
+    "calibrated_ece": 0.0184,
+    "ece_reduction_pct": 95.14,
+    "raw_brier": 0.2284,
+    "calibrated_brier": 0.0566,
+    "converged": true
+  },
+  "check_c_slot_normalized_passk": [
+    {
+      "model": "Qwen2.5-Coder-7B-Instruct-GGUF",
+      "choice_top1": 0.95,
+      "per_tok_p_pure": 0.1689,
+      "per_tok_p_strata": 0.5013,
+      "ppl_reduction_x": 2.97,
+      "api5_pass1_pure": 0.0001,
+      "api5_pass1_strata": 0.0316,
+      "api5_pass8_pure": 0.0011,
+      "api5_pass8_strata": 0.2268,
+      "api5_pass16_pure": 0.0022,
+      "api5_pass16_strata": 0.4022
+    },
+    {
+      "model": "qwen2.5-0.5b-instruct",
+      "choice_top1": 0.6,
+      "per_tok_p_pure": 0.1073,
+      "per_tok_p_strata": 0.4277,
+      "ppl_reduction_x": 3.99,
+      "api5_pass1_pure": 0.0,
+      "api5_pass1_strata": 0.0143,
+      "api5_pass8_pure": 0.0001,
+      "api5_pass8_strata": 0.1089,
+      "api5_pass16_pure": 0.0002,
+      "api5_pass16_strata": 0.206
+    },
+    {
+      "model": "qwen2.5-coder-0.5b-instruct",
+      "choice_top1": 0.4,
+      "per_tok_p_pure": 0.1273,
+      "per_tok_p_strata": 0.5076,
+      "ppl_reduction_x": 3.99,
+      "api5_pass1_pure": 0.0,
+      "api5_pass1_strata": 0.0337,
+      "api5_pass8_pure": 0.0003,
+      "api5_pass8_strata": 0.2399,
+      "api5_pass16_pure": 0.0005,
+      "api5_pass16_strata": 0.4222
+    },
+    {
+      "model": "qwen2.5-coder-1.5b-instruct",
+      "choice_top1": 0.9,
+      "per_tok_p_pure": 0.1406,
+      "per_tok_p_strata": 0.5084,
+      "ppl_reduction_x": 3.62,
+      "api5_pass1_pure": 0.0001,
+      "api5_pass1_strata": 0.034,
+      "api5_pass8_pure": 0.0004,
+      "api5_pass8_strata": 0.2415,
+      "api5_pass16_pure": 0.0009,
+      "api5_pass16_strata": 0.4247
+    },
+    {
+      "model": "qwen3-0.6b-instruct",
+      "choice_top1": 0.95,
+      "per_tok_p_pure": 0.0967,
+      "per_tok_p_strata": 0.4543,
+      "ppl_reduction_x": 4.7,
+      "api5_pass1_pure": 0.0,
+      "api5_pass1_strata": 0.0194,
+      "api5_pass8_pure": 0.0001,
+      "api5_pass8_strata": 0.1448,
+      "api5_pass16_pure": 0.0001,
+      "api5_pass16_strata": 0.2686
+    },
+    {
+      "model": "qwen3.5-0.8b-instruct",
+      "choice_top1": 0.55,
+      "per_tok_p_pure": 0.1102,
+      "per_tok_p_strata": 0.502,
+      "ppl_reduction_x": 4.55,
+      "api5_pass1_pure": 0.0,
+      "api5_pass1_strata": 0.0319,
+      "api5_pass8_pure": 0.0001,
+      "api5_pass8_strata": 0.2283,
+      "api5_pass16_pure": 0.0003,
+      "api5_pass16_strata": 0.4045
+    }
+  ]
+}

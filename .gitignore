@@ -111,3 +111,6 @@ output_1.npy
 *.exe
 modules/*.db-shm
 modules/*.db-wal
+
+# --- Private Local Experiments (not part of Core Paper or public repo) ---
+experiments/orchestrator_ablation/

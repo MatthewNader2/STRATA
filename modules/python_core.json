@@ -473,7 +473,7 @@
     "top",
     "unknown",
     "generic",
-    "⊤"
+    "\u22a4"
   ],
   "typestates": {
     "module": "python_core",
@@ -2805,6 +2805,566 @@
         "lossy": false,
         "requires_intent": false
       }
+    },
+    {
+      "morphism_id": "COLLECTIONS_COUNTER",
+      "module_name": "python_core",
+      "docstring": "Count hashable items in an iterable into a frequency mapping.",
+      "code_template": "{out} = collections.Counter({iterable})",
+      "code_templates": {},
+      "dependencies": [
+        "collections"
+      ],
+      "domain": {
+        "iterable": {
+          "carrier": "Iterable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input iterable of hashable elements.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Frequency mapping of items to counts.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "COLLECTIONS_DEFAULTDICT",
+      "module_name": "python_core",
+      "docstring": "Construct a mapping with a default factory callable.",
+      "code_template": "{out} = collections.defaultdict({default_factory})",
+      "code_templates": {},
+      "dependencies": [
+        "collections"
+      ],
+      "domain": {
+        "default_factory": {
+          "carrier": "callable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Factory callable invoked for missing keys.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "dict",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initialized default-factory dictionary.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "default_factory",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ITERTOOLS_COMBINATIONS",
+      "module_name": "python_core",
+      "docstring": "Yield r-length ordered combinations from an iterable without replacement.",
+      "code_template": "{out} = itertools.combinations({iterable}, {r})",
+      "code_templates": {},
+      "dependencies": [
+        "itertools"
+      ],
+      "domain": {
+        "iterable": {
+          "carrier": "Iterable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source iterable sequence.",
+          "slot_role": "data_input"
+        },
+        "r": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Combination tuple length.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Iterable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Iterator of combination tuples.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "ITERTOOLS_PERMUTATIONS",
+      "module_name": "python_core",
+      "docstring": "Yield r-length permutations from an iterable.",
+      "code_template": "{out} = itertools.permutations({iterable}, {r})",
+      "code_templates": {},
+      "dependencies": [
+        "itertools"
+      ],
+      "domain": {
+        "iterable": {
+          "carrier": "Iterable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source iterable sequence.",
+          "slot_role": "data_input"
+        },
+        "r": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional permutation tuple length.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Iterable",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Iterator of permutation tuples.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "iterable",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATH_SQRT",
+      "module_name": "python_core",
+      "docstring": "Return the square root of a non-negative real number.",
+      "code_template": "{out} = math.sqrt({x})",
+      "code_templates": {},
+      "dependencies": [
+        "math"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Non-negative numeric operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Square root value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATH_CEIL",
+      "module_name": "python_core",
+      "docstring": "Return the smallest integer greater than or equal to a real number.",
+      "code_template": "{out} = math.ceil({x})",
+      "code_templates": {},
+      "dependencies": [
+        "math"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Real numeric operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Ceiling integer value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATH_FLOOR",
+      "module_name": "python_core",
+      "docstring": "Return the largest integer less than or equal to a real number.",
+      "code_template": "{out} = math.floor({x})",
+      "code_templates": {},
+      "dependencies": [
+        "math"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Real numeric operand.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Floor integer value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "RE_FINDALL",
+      "module_name": "python_core",
+      "docstring": "Return all non-overlapping matches of a regular expression pattern in a string.",
+      "code_template": "{out} = re.findall({pattern}, {string})",
+      "code_templates": {},
+      "dependencies": [
+        "re"
+      ],
+      "domain": {
+        "pattern": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Regular expression pattern string.",
+          "slot_role": "literal_parameter"
+        },
+        "string": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target input text string.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of matched substrings or tuples.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "string",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "RE_SUB",
+      "module_name": "python_core",
+      "docstring": "Substitute occurrences of a regular expression pattern in a string.",
+      "code_template": "{out} = re.sub({pattern}, {repl}, {string})",
+      "code_templates": {},
+      "dependencies": [
+        "re"
+      ],
+      "domain": {
+        "pattern": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Regular expression pattern string.",
+          "slot_role": "literal_parameter"
+        },
+        "repl": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Replacement text string.",
+          "slot_role": "literal_parameter"
+        },
+        "string": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target input text string.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Text string after substitution.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "string",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "JSON_LOADS",
+      "module_name": "python_core",
+      "docstring": "Deserialize a JSON-formatted text string into a structured value.",
+      "code_template": "{out} = json.loads({s})",
+      "code_templates": {},
+      "dependencies": [
+        "json"
+      ],
+      "domain": {
+        "s": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "JSON-formatted input string.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Deserialized object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "s",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "JSON_DUMPS",
+      "module_name": "python_core",
+      "docstring": "Serialize a structured value to a JSON-formatted text string.",
+      "code_template": "{out} = json.dumps({obj})",
+      "code_templates": {},
+      "dependencies": [
+        "json"
+      ],
+      "domain": {
+        "obj": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input value to serialize.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Serialized JSON text string.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "obj",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     }
   ],
   "formats": {
@@ -2921,8 +3481,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µs",
-        "μs",
+        "\u00b5s",
+        "\u03bcs",
         "usec",
         "microsecond",
         "microseconds"
@@ -3012,8 +3572,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µA",
-        "μA",
+        "\u00b5A",
+        "\u03bcA",
         "microamp",
         "microamps",
         "microampere"
@@ -3050,8 +3610,8 @@
       "scale_to_base": 1e-06,
       "offset_to_base": 0.0,
       "aliases": [
-        "µm",
-        "μm",
+        "\u00b5m",
+        "\u03bcm",
         "micrometer",
         "micrometers",
         "micron"
@@ -3424,6 +3984,54 @@
       "iterable",
       "iterator",
       "collection"
+    ],
+    "core_stdlib_modules": [
+      "array",
+      "ast",
+      "base64",
+      "binascii",
+      "bisect",
+      "calendar",
+      "cgi",
+      "collections",
+      "copy",
+      "csv",
+      "dataclasses",
+      "datetime",
+      "decimal",
+      "enum",
+      "fractions",
+      "functools",
+      "glob",
+      "hashlib",
+      "heapq",
+      "io",
+      "ipaddress",
+      "itertools",
+      "json",
+      "logging",
+      "math",
+      "operator",
+      "os",
+      "pathlib",
+      "pickle",
+      "pprint",
+      "random",
+      "re",
+      "shutil",
+      "smtplib",
+      "socket",
+      "statistics",
+      "string",
+      "struct",
+      "subprocess",
+      "sys",
+      "textwrap",
+      "time",
+      "typing",
+      "unicodedata",
+      "urllib",
+      "zipfile"
     ]
   },
   "trait_instances": [

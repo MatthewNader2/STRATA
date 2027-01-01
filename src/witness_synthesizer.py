@@ -8,7 +8,6 @@ Synthesizes minimal, deterministic target-language smoke-test inputs directly fr
 from __future__ import annotations
 
 import math
-import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
@@ -214,7 +213,10 @@ def _carrier_satisfies(prod_carrier: str, target_carrier: str, lattice: Any = No
     t_s = str(target_carrier or "").strip()
     if not p_s or not t_s:
         return False
-    p_h = parse_carrier(p_s).head.lower()
+    p_ct = parse_carrier(p_s)
+    if p_ct.is_var:
+        return False
+    p_h = p_ct.head.lower()
     t_h = parse_carrier(t_s).head.lower()
     if p_h in TOP_CARRIERS:
         return False
@@ -226,6 +228,45 @@ def _carrier_satisfies(prod_carrier: str, target_carrier: str, lattice: Any = No
         except Exception:
             return False
     return False
+
+
+def _has_unresolved_brace_placeholder(text: str) -> bool:
+    """Return True iff `text` contains a `{ident}` template placeholder."""
+    n = len(text)
+    i = 0
+    while i < n:
+        start = text.find("{", i)
+        if start == -1:
+            return False
+        end = text.find("}", start + 1)
+        if end == -1:
+            return False
+        inner = text[start + 1 : end]
+        if inner and inner.isidentifier():
+            return True
+        i = start + 1
+    return False
+
+
+def _resolve_contract_carrier(
+    base_carrier: str,
+    contract_type_name: Optional[str],
+    lattice: Any,
+) -> str:
+    """Upgrade an unresolved TOP carrier using a contract-extracted type name when valid."""
+    b_clean = str(base_carrier or "").strip()
+    if not contract_type_name:
+        return b_clean
+    b_head = parse_carrier(b_clean).head.lower()
+    if b_head not in TOP_CARRIERS:
+        return b_clean
+    if lattice is not None:
+        known = getattr(lattice, "types", None) or getattr(lattice, "known_types", None) or {}
+        if isinstance(known, (dict, set, list, tuple)):
+            for kt in known:
+                if str(kt).lower() == contract_type_name.lower():
+                    return str(kt)
+    return contract_type_name
 
 
 def _synthesize_producer_helper(
@@ -241,12 +282,6 @@ def _synthesize_producer_helper(
     seen_deps: Set[str] = set()
     setup_lines: List[str] = []
     state = {"var_counter": 0}
-
-    def _add_dep(raw_dep: str) -> None:
-        line = active_driver.format_dependency(raw_dep)
-        if line and line not in seen_deps:
-            seen_deps.add(line)
-            dep_lines.append(line)
 
     def _find_producers(target_carrier: str) -> List[Tuple[int, int, int, str, Any, str, Dict[str, Any]]]:
         cands: List[Tuple[int, int, int, str, Any, str, Dict[str, Any]]] = []
@@ -272,6 +307,17 @@ def _synthesize_producer_helper(
             req_data_cnt = 0
             req_tot_cnt = 0
             str_slot_cnt = 0
+            target_is_numeric_like = False
+            if lattice is not None and target_carrier:
+                tc_low = str(target_carrier).strip().lower()
+                if tc_low in ("int", "float", "numeric", "number", "scalar", "ndarray", "array", "tensor", "matrix", "vector"):
+                    target_is_numeric_like = True
+                else:
+                    try:
+                        target_is_numeric_like = bool(lattice.is_subtype(target_carrier, "numeric"))
+                    except Exception:
+                        target_is_numeric_like = False
+            skip_producer = False
             for sv in raw_dom.values():
                 if not bool(get_attr(sv, "required", True)):
                     continue
@@ -285,11 +331,14 @@ def _synthesize_producer_helper(
                     sv_car = str(get_attr(sv, "carrier", None) or "").strip()
                     if lattice is not None and sv_car:
                         if lattice.is_subtype(sv_car, "str") and not lattice.is_subtype(sv_car, "numeric"):
+                            if target_is_numeric_like:
+                                skip_producer = True
+                                break
                             str_slot_cnt += 1
-            if has_req_asset:
+            if has_req_asset or skip_producer:
                 continue
             mid = str(get_attr(m, "morphism_id", "") or "").strip()
-            cands.append((req_data_cnt, str_slot_cnt, req_tot_cnt, mid, m, cod_k, raw_dom))
+            cands.append((str_slot_cnt, req_data_cnt, req_tot_cnt, mid, m, cod_k, raw_dom))
         cands.sort(key=lambda it: (it[0], it[1], it[2], it[3]))
         return cands
 
@@ -302,11 +351,12 @@ def _synthesize_producer_helper(
         properties: Optional[Dict[str, Any]] = None,
     ) -> Optional[str]:
         c_clean = str(carrier or "").strip()
+        props_eff = dict(properties) if isinstance(properties, dict) else {}
         if refinement is not None or properties:
             ref_val = synthesize_value_from_refinement(
                 c_clean,
                 refinement,
-                properties=properties,
+                properties=props_eff,
                 lattice=lattice,
                 depth=depth,
             )
@@ -319,7 +369,16 @@ def _synthesize_producer_helper(
         if not c_head or depth >= 2 or c_head in visiting:
             return None
         next_visiting = visiting | {c_head}
+        schema_field_prop: Optional[Tuple[str, List[str]]] = None
+        for pk_e, pv_e in props_eff.items():
+            if isinstance(pv_e, (list, tuple)) and pv_e and all(isinstance(x, str) for x in pv_e):
+                schema_field_prop = (str(pk_e), [str(x) for x in pv_e])
+                break
         for _, _, _, _, m, cod_k, raw_dom in _find_producers(c_clean):
+            snap_setup = len(setup_lines)
+            snap_deps = len(dep_lines)
+            snap_seen = set(seen_deps)
+            snap_ctr = state["var_counter"]
             bindings: Dict[str, str] = {}
             failed_slot = False
             for sk, sv in raw_dom.items():
@@ -331,14 +390,14 @@ def _synthesize_producer_helper(
                 if not is_req:
                     if def_v is not None:
                         bindings[sk_s] = active_driver.format_literal(
-                            def_v, s_car, is_enum=(derive_value_class(sv) == "enum")
+                            def_v, s_car, is_enum=(derive_value_class(sv) == "enum" or bool(enums))
                         )
                     else:
                         bindings[sk_s] = active_driver.null_literal
                     continue
                 if def_v is not None:
                     bindings[sk_s] = active_driver.format_literal(
-                        def_v, s_car, is_enum=(derive_value_class(sv) == "enum")
+                        def_v, s_car, is_enum=(derive_value_class(sv) == "enum" or bool(enums))
                     )
                     continue
                 if enums:
@@ -347,19 +406,33 @@ def _synthesize_producer_helper(
                 raw_invs = get_attr(sv, "invariants", ()) or ()
                 slot_ref = RefinementAlgebra.from_invariants(raw_invs) if raw_invs else None
                 raw_props = get_attr(sv, "properties", None)
-                slot_props = dict(raw_props) if isinstance(raw_props, dict) else None
+                slot_props = dict(raw_props) if isinstance(raw_props, dict) else {}
+                if (
+                    schema_field_prop is not None
+                    and parse_carrier(s_car).head.lower() in ("dict", "mapping", "union")
+                ):
+                    prop_k, prop_items = schema_field_prop
+                    slot_props[prop_k] = list(prop_items)
+                    slot_dict = {item_n: [1, 2] for item_n in prop_items}
+                    bindings[sk_s] = active_driver.format_literal(slot_dict, "dict")
+                    continue
                 sub_expr = _expr_for_carrier(
                     s_car,
                     depth=depth + 1,
                     visiting=next_visiting,
                     refinement=slot_ref,
-                    properties=slot_props,
+                    properties=slot_props or None,
                 )
                 if sub_expr is None:
                     failed_slot = True
                     break
                 bindings[sk_s] = sub_expr
             if failed_slot:
+                del setup_lines[snap_setup:]
+                del dep_lines[snap_deps:]
+                seen_deps.clear()
+                seen_deps.update(snap_seen)
+                state["var_counter"] = snap_ctr
                 continue
             state["var_counter"] += 1
             out_var = f"_w_arg_{state['var_counter']}"
@@ -371,14 +444,46 @@ def _synthesize_producer_helper(
             try:
                 rendered = tpl.format(**tpl_vals)
             except Exception:
+                del setup_lines[snap_setup:]
+                del dep_lines[snap_deps:]
+                seen_deps.clear()
+                seen_deps.update(snap_seen)
+                state["var_counter"] = snap_ctr
                 continue
-            if re.findall(r"\{[A-Za-z_][A-Za-z0-9_]*\}", rendered):
+            if _has_unresolved_brace_placeholder(rendered):
+                del setup_lines[snap_setup:]
+                del dep_lines[snap_deps:]
+                seen_deps.clear()
+                seen_deps.update(snap_seen)
+                state["var_counter"] = snap_ctr
                 continue
             ok_syn, _ = active_driver.check_syntax(rendered)
             if not ok_syn:
+                del setup_lines[snap_setup:]
+                del dep_lines[snap_deps:]
+                seen_deps.clear()
+                seen_deps.update(snap_seen)
+                state["var_counter"] = snap_ctr
                 continue
+            cand_dep_lines = list(dep_lines)
+            cand_seen_deps = set(seen_deps)
             for dep in (get_attr(m, "dependencies", ()) or ()):
-                _add_dep(str(dep))
+                d_line = active_driver.format_dependency(str(dep))
+                if d_line and d_line not in cand_seen_deps:
+                    cand_seen_deps.add(d_line)
+                    cand_dep_lines.append(d_line)
+            if hasattr(active_driver, "validate_witness_setup"):
+                ok_ws, _ = active_driver.validate_witness_setup("\n".join(cand_dep_lines + setup_lines + [rendered]))
+                if not ok_ws:
+                    del setup_lines[snap_setup:]
+                    del dep_lines[snap_deps:]
+                    seen_deps.clear()
+                    seen_deps.update(snap_seen)
+                    state["var_counter"] = snap_ctr
+                    continue
+            dep_lines[:] = cand_dep_lines
+            seen_deps.clear()
+            seen_deps.update(cand_seen_deps)
             setup_lines.append(rendered)
             return out_var
         return None
@@ -396,6 +501,7 @@ def synthesize_type_directed_witness(
     lattice: Any = None,
     expected_return_arity: Optional[int] = None,
     expected_return_carriers: Optional[Sequence[str]] = None,
+    formal_contract: Optional[Any] = None,
     driver: Optional[LanguageDriver] = None,
 ) -> Optional[Tuple[str, str]]:
     """
@@ -414,11 +520,19 @@ def synthesize_type_directed_witness(
     active_driver, dep_lines, setup_lines, _expr_for_carrier = _synthesize_producer_helper(
         morphisms=morphisms, lattice=lattice, driver=driver,
     )
+    var_types, var_props = active_driver.extract_contract_hints(
+        formal_contract,
+        property_schema=getattr(lattice, "property_schema", None),
+    )
 
     call_args: List[str] = []
     for p in params_list:
         sig_obj = env_map.get(p)
-        p_car = str(getattr(sig_obj, "carrier", sig_obj) or "any").strip()
+        p_car = _resolve_contract_carrier(
+            str(getattr(sig_obj, "carrier", sig_obj) or "any").strip(),
+            var_types.get(p),
+            lattice,
+        )
         has_def = p in defs_map
         def_val = defs_map.get(p)
 
@@ -428,12 +542,20 @@ def synthesize_type_directed_witness(
         if has_def and def_val is None and parse_carrier(p_car).head.lower() in TOP_CARRIERS:
             call_args.append(active_driver.null_literal)
             continue
+        # Do not fabricate a bogus `[1, 2]` stub for opaque untyped `any` required params.
+        if not has_def and parse_carrier(p_car).head.lower() in TOP_CARRIERS:
+            return None
 
         sig_invs = getattr(sig_obj, "invariants", None) or ()
         sig_ref = RefinementAlgebra.from_invariants(sig_invs) if sig_invs else None
         raw_sig_props = getattr(sig_obj, "properties", None)
-        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else None
-        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props)
+        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else {}
+        for pk_h, pv_h in (var_props.get(p) or {}).items():
+            if isinstance(pv_h, list):
+                sig_props[pk_h] = list(pv_h)
+            else:
+                sig_props.setdefault(pk_h, pv_h)
+        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props or None)
         if expr is None:
             if has_def:
                 call_args.append(active_driver.format_literal(def_val, p_car))
@@ -446,6 +568,10 @@ def synthesize_type_directed_witness(
         ok_setup, _ = active_driver.check_syntax(setup_src)
         if not ok_setup:
             return None
+        if hasattr(active_driver, "validate_witness_setup"):
+            ok_ws, _ = active_driver.validate_witness_setup(setup_src)
+            if not ok_ws:
+                return None
 
     try:
         import inspect as _ins
@@ -475,6 +601,7 @@ def synthesize_type_directed_script_witness(
     initial_env: Optional[Dict[str, Any]] = None,
     morphisms: Iterable[Any] = (),
     lattice: Any = None,
+    formal_contract: Optional[Any] = None,
     driver: Optional[LanguageDriver] = None,
 ) -> Optional[Tuple[str, str]]:
     """
@@ -488,18 +615,34 @@ def synthesize_type_directed_script_witness(
     active_driver, dep_lines, setup_lines, _expr_for_carrier = _synthesize_producer_helper(
         morphisms=morphisms, lattice=lattice, driver=driver,
     )
+    var_types, var_props = active_driver.extract_contract_hints(
+        formal_contract,
+        property_schema=getattr(lattice, "property_schema", None),
+    )
     init_lines: List[str] = []
     for k in sorted(env_map.keys()):
         k_s = str(k).strip()
         if not k_s or not k_s.isidentifier():
             continue
         sig_obj = env_map[k]
-        p_car = str(getattr(sig_obj, "carrier", sig_obj) or "any").strip()
+        p_car = _resolve_contract_carrier(
+            str(getattr(sig_obj, "carrier", sig_obj) or "any").strip(),
+            var_types.get(k_s),
+            lattice,
+        )
+        # Do not fabricate a bogus `[1, 2]` stub for opaque untyped `any` script inputs.
+        if parse_carrier(p_car).head.lower() in TOP_CARRIERS:
+            return None
         sig_invs = getattr(sig_obj, "invariants", None) or ()
         sig_ref = RefinementAlgebra.from_invariants(sig_invs) if sig_invs else None
         raw_sig_props = getattr(sig_obj, "properties", None)
-        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else None
-        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props)
+        sig_props = dict(raw_sig_props) if isinstance(raw_sig_props, (dict, tuple)) and raw_sig_props else {}
+        for pk_h, pv_h in (var_props.get(k_s) or {}).items():
+            if isinstance(pv_h, list):
+                sig_props[pk_h] = list(pv_h)
+            else:
+                sig_props.setdefault(pk_h, pv_h)
+        expr = _expr_for_carrier(p_car, depth=0, visiting=set(), refinement=sig_ref, properties=sig_props or None)
         if expr is None:
             return None
         init_lines.append(f"{k_s} = {expr}")
@@ -509,8 +652,99 @@ def synthesize_type_directed_script_witness(
     ok_setup, _ = active_driver.check_syntax(setup_src)
     if not ok_setup:
         return None
+    if hasattr(active_driver, "validate_witness_setup"):
+        ok_ws, _ = active_driver.validate_witness_setup(setup_src)
+        if not ok_ws:
+            return None
     post_src = f"_strata_target = ({tv})\nassert _strata_target is not None, 'Target variable {tv} evaluated to None'"
     return setup_src, post_src
 
 
-__all__ = ["synthesize_type_directed_witness"]
+def synthesize_adversarial_witness_values(
+    carrier: str,
+    refinement: Optional[RefinementAlgebra] = None,
+    *,
+    lattice: Any = None,
+    max_values: int = 4,
+) -> List[Any]:
+    """
+    Synthesize deterministic boundary/adversarial witness values for `carrier` that
+    still satisfy any declared `RefinementAlgebra` invariants (e.g. skips 0 when
+    `nonzero`, skips empty collections when `non_empty`).
+    """
+    c_clean = str(carrier or "").strip()
+    if not c_clean:
+        return []
+    ct = parse_carrier(c_clean)
+    head = ct.head.lower()
+    ref = refinement if isinstance(refinement, RefinementAlgebra) else None
+    canon_h = lattice.canonical_head(head) if (lattice is not None and hasattr(lattice, "canonical_head")) else head
+
+    def _ok(val: Any) -> bool:
+        if ref is None:
+            return True
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            if ref.lo is not None and (val <= ref.lo if ref.lo_strict else val < ref.lo):
+                return False
+            if ref.hi is not None and (val >= ref.hi if ref.hi_strict else val > ref.hi):
+                return False
+            if ref.effective_nonzero and val == 0:
+                return False
+            if isinstance(val, int):
+                if ref.parity == "even" and val % 2 != 0:
+                    return False
+                if ref.parity == "odd" and val % 2 == 0:
+                    return False
+            if ref.ne_vals and float(val) in ref.ne_vals:
+                return False
+        if isinstance(val, (str, bytes, list, tuple, dict, set)):
+            ln = len(val)
+            min_len = ref.effective_len_min
+            if min_len is not None and ln < int(min_len):
+                return False
+            if ref.len_max is not None and ln > int(ref.len_max):
+                return False
+        return True
+
+    raw_pool: List[Any] = []
+    if canon_h == "bool":
+        raw_pool = [True, False]
+    elif canon_h in ("int", "integer"):
+        raw_pool = [0, 1, -1, 2, -2, 10]
+    elif canon_h in ("float", "number", "numeric", "scalar"):
+        raw_pool = [0.0, 1.0, -1.0, 0.5, 2.5]
+    elif canon_h in ("str", "string"):
+        raw_pool = ["", "a", "ab", "aa"]
+    elif canon_h == "bytes":
+        raw_pool = [b"", b"a", b"ab"]
+    elif canon_h == "list":
+        inner_h = str(getattr(ct.args[0], "head", ct.args[0]) or "").lower() if ct.args else ""
+        if inner_h == "list":
+            raw_pool = [[[1, 2], [1, 2], [2, 3]], [[1, 1, 1], [1, 2, 2]]]
+        elif inner_h in ("float", "number"):
+            raw_pool = [[1.0, 2.0, 3.0], [0.5, 1.5], []]
+        elif inner_h in ("str", "string"):
+            raw_pool = [["a", "b"], ["x"], []]
+        else:
+            raw_pool = [[], [1], [1, 1], [1, 2]]
+    elif canon_h == "tuple":
+        raw_pool = [(), (1,), (1, 1), (1, 2)]
+    elif canon_h == "dict":
+        raw_pool = [{}, {"k0": 1}, {"k0": 1, "k1": 2}]
+    elif canon_h == "set":
+        raw_pool = [set(), {1}, {1, 2}]
+
+    out: List[Any] = []
+    for cand in raw_pool:
+        if _ok(cand):
+            out.append(cand)
+            if len(out) >= max(1, int(max_values)):
+                break
+    return out
+
+
+__all__ = [
+    "synthesize_adversarial_witness_values",
+    "synthesize_type_directed_script_witness",
+    "synthesize_type_directed_witness",
+]

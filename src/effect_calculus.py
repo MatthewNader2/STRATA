@@ -116,8 +116,21 @@ class EffectRow:
             a if isinstance(a, EffectAtom) else EffectAtom.parse(a)
             for a in (self.atoms or ())
         ]
-        non_pure = {(a.kind, a.region): a for a in parsed_atoms if a.kind != "Pure"}
-        norm_atoms = tuple(sorted(non_pure.values(), key=lambda a: (a.kind, a.region)))
+        # Preserve multiplicity of Alloc/Release atoms for sound linear region accounting;
+        # deduplicate idempotent non-resource atoms.
+        non_pure_multi: List[EffectAtom] = []
+        seen_idemp: Set[Tuple[str, str]] = set()
+        for a in parsed_atoms:
+            if a.kind == "Pure":
+                continue
+            if a.kind in ("Alloc", "Release"):
+                non_pure_multi.append(a)
+            else:
+                key = (a.kind, a.region)
+                if key not in seen_idemp:
+                    seen_idemp.add(key)
+                    non_pure_multi.append(a)
+        norm_atoms = tuple(sorted(non_pure_multi, key=lambda a: (a.kind, a.region)))
         norm_vars = tuple(sorted({str(v).strip() for v in (self.row_vars or ()) if str(v).strip()}))
         object.__setattr__(self, "atoms", norm_atoms)
         object.__setattr__(self, "row_vars", norm_vars)
@@ -199,16 +212,19 @@ class EffectRow:
         return len(violations) == 0, violations
 
     def unbalanced_allocations(self) -> Tuple[str, ...]:
-        """Return regions having `Alloc(r)` without a matching `Release(r)` or `Release(*)`."""
-        released = {a.region for a in self.atoms if a.kind == "Release"}
-        if "*" in released:
-            return ()
-        unbal: List[str] = []
-        seen: Set[str] = set()
+        """Return regions where Alloc(r) count exceeds Release(r) count (strict multiplicity check)."""
+        from collections import Counter
+        alloc_cnt: Counter = Counter()
+        rel_cnt: Counter = Counter()
         for a in self.atoms:
-            if a.kind == "Alloc" and a.region not in released and a.region not in seen:
-                seen.add(a.region)
-                unbal.append(a.region)
+            if a.kind == "Alloc":
+                alloc_cnt[a.region] += 1
+            elif a.kind == "Release":
+                rel_cnt[a.region] += 1
+        unbal: List[str] = []
+        for reg in sorted(alloc_cnt.keys()):
+            if alloc_cnt[reg] > rel_cnt.get(reg, 0):
+                unbal.append(reg)
         return tuple(unbal)
 
     def format(self) -> str:
@@ -276,19 +292,22 @@ def project_morphism_effect_row(
     row_vars: List[str] = []
 
     # 1. Explicit row-polymorphic annotations if declared.
+    has_explicit_rows = False
     for raw_r in (get_attr(morphism, "effect_rows", None) or ()):
         s = str(raw_r or "").strip()
         if not s:
             continue
+        has_explicit_rows = True
         if s.startswith("?"):
             row_vars.append(s[1:].strip())
         else:
             atoms.append(EffectAtom.parse(s))
 
-    # 2. Canonical `EffectGrade` via `morphism_effect_grade` (single source of truth).
-    grade = morphism_effect_grade(morphism)
-    if grade > EffectGrade.PURE:
-        atoms.append(EffectAtom(_GRADE_TO_EFFECT_KIND[grade], "*"))
+    # 2. Canonical `EffectGrade` fallback only when explicit `effect_rows` are absent.
+    if not has_explicit_rows:
+        grade = morphism_effect_grade(morphism)
+        if grade > EffectGrade.PURE:
+            atoms.append(EffectAtom(_GRADE_TO_EFFECT_KIND[grade], "*"))
 
     # 3. Domain & codomain linear resource modes.
     dom = get_attr(morphism, "domain", None) or {}

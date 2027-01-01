@@ -614,7 +614,7 @@ def compile_schemes_db(
         raise ValueError("; ".join(cycles))
 
     d_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = d_path.with_suffix(".db.tmp")
+    tmp_path = d_path.with_name(f".{d_path.name}.tmp.{os.getpid()}")
     if tmp_path.exists():
         tmp_path.unlink()
 

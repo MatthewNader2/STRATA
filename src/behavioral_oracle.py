@@ -16,10 +16,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 try:
     from .drivers.base import strip_reasoning_spans
-    from .smt_refinement import SMTRefinementEngine, parse_comparison
+    from .smt_refinement import SMTRefinementEngine, parse_comparison, validate_executable_clause_syntax
 except (ImportError, ValueError):
     from drivers.base import strip_reasoning_spans
-    from smt_refinement import SMTRefinementEngine, parse_comparison
+    from smt_refinement import SMTRefinementEngine, parse_comparison, validate_executable_clause_syntax
 
 METAMORPHIC_KINDS: Tuple[str, ...] = (
     "scaling_invariance",
@@ -265,6 +265,8 @@ def _invoke_oracle_generator(
             extra["max_tokens"] = int(max_tokens)
         if "temperature" in sig.parameters or has_varkw:
             extra["temperature"] = 0.0
+        if "schema_decode_mode" in sig.parameters or has_varkw:
+            extra["schema_decode_mode"] = "gbnf_only"
         if extra:
             return generate_fn(user_msg, schema, sys_prompt, **extra)
     except (TypeError, ValueError):
@@ -590,6 +592,7 @@ def filter_behavioral_oracle(
         corroborated = bool(sym_chk is True)
 
         # 2. Explicit doctest witness pair cross-check.
+        corroborated_pairs = 0
         contradicted = False
         for i in range(len(witness_io_samples)):
             env1, y1 = witness_io_samples[i]
@@ -606,7 +609,7 @@ def filter_behavioral_oracle(
                             contradicted = True
                             break
                         if eq_y is True:
-                            corroborated = True
+                            corroborated_pairs += 1
                 if contradicted:
                     break
                 continue
@@ -621,7 +624,7 @@ def filter_behavioral_oracle(
                         contradicted = True
                         break
                     if eq_y is True:
-                        corroborated = True
+                        corroborated_pairs += 1
                 elif rel.kind == "scaling_invariance":
                     k = _is_scaled_ratio(x1, x2)
                     if k is not None:
@@ -630,7 +633,7 @@ def filter_behavioral_oracle(
                             contradicted = True
                             break
                         if eq_y is True:
-                            corroborated = True
+                            corroborated_pairs += 1
                 elif rel.kind == "homogeneity":
                     k = _is_scaled_ratio(x1, x2)
                     if k is not None:
@@ -641,7 +644,7 @@ def filter_behavioral_oracle(
                                 contradicted = True
                                 break
                             if eq_y is True:
-                                corroborated = True
+                                corroborated_pairs += 1
                 elif rel.kind == "shift_invariance":
                     d = _shift_delta_pair(x1, x2)
                     if d is not None:
@@ -650,28 +653,29 @@ def filter_behavioral_oracle(
                             contradicted = True
                             break
                         if eq_y is True:
-                            corroborated = True
+                            corroborated_pairs += 1
                 elif rel.kind == "monotonicity":
                     if _is_num(x1) and _is_num(x2) and _is_num(y1) and _is_num(y2):
                         if float(x2) > float(x1) + _NUMERIC_TOL:
                             if float(y2) < float(y1) - _NUMERIC_TOL:
                                 contradicted = True
                                 break
-                            corroborated = True
+                            corroborated_pairs += 1
                         elif float(x1) > float(x2) + _NUMERIC_TOL:
                             if float(y1) < float(y2) - _NUMERIC_TOL:
                                 contradicted = True
                                 break
-                            corroborated = True
+                            corroborated_pairs += 1
             if contradicted:
                 break
         if contradicted:
             rejected.append((tag, "contradicts_doctest_witness"))
             continue
 
-        # Keep existing hard=True only if caller explicitly marked it hard (e.g. direct
-        # user/spec-supplied oracle) OR if corroborated by witness/contract.
-        eff_hard = bool(rel.hard or corroborated) if rel.source != "slm_proposed" else bool(corroborated)
+        # Require formal contract proof OR >= 2 corroborated pairs before promoting
+        # an SLM-proposed relation to hard=True (prevents false promotion from 1 lucky pair).
+        corroborated_strong = bool(corroborated or corroborated_pairs >= 2)
+        eff_hard = bool(rel.hard or corroborated_strong) if rel.source != "slm_proposed" else bool(corroborated_strong)
         kept_rels.append(replace(rel, hard=eff_hard))
 
     kept_bnds: List[BoundaryWitnessCase] = []
@@ -679,6 +683,21 @@ def filter_behavioral_oracle(
         if allowed_params and any(k not in allowed_params for k, _ in bw.inputs):
             rejected.append((f"boundary({bw.expected_property})", "unknown_param_name"))
             continue
+        exp_p = str(bw.expected_property or "").strip()
+        if exp_p not in ("no_crash", "exception"):
+            syn_err = validate_executable_clause_syntax(exp_p)
+            if syn_err is not None:
+                rejected.append((f"boundary({exp_p})", syn_err))
+                continue
+            # Reject bare string literals like "'Invalid input'" (prose) without any comparison/call
+            if (
+                len(exp_p) >= 2
+                and exp_p[0] in ("'", '"')
+                and exp_p[-1] == exp_p[0]
+                and exp_p[0] not in exp_p[1:-1]
+            ):
+                rejected.append((f"boundary({exp_p})", "bare_string_expected_property"))
+                continue
         kept_bnds.append(bw)
 
     return replace(
@@ -692,17 +711,23 @@ def filter_behavioral_oracle(
 def rank_candidates_with_oracle(
     candidates: Sequence[Tuple[Any, OracleEvaluationResult]],
 ) -> List[Tuple[Any, OracleEvaluationResult]]:
-    """Stable rank descending by hard pass, soft law count, fewest boundary failures, score."""
-    return sorted(
-        list(candidates),
-        key=lambda item: (
-            1 if item[1].passed_hard else 0,
-            int(item[1].soft_passed),
-            -len(item[1].boundary_failures),
-            float(item[1].score),
-        ),
-        reverse=True,
-    )
+    """
+    Stable lexicographic rank descending by:
+    `(passed_hard, -boundary_failures, soft_passed, -complexity, score)`.
+    """
+    def _rank_key(item: Tuple[Any, OracleEvaluationResult]) -> Tuple[int, int, int, int, float]:
+        cand_obj, o_res = item
+        cand_code = str(getattr(cand_obj, "code", "") or "")
+        code_len = len(cand_code) if cand_code else 0
+        return (
+            1 if o_res.passed_hard else 0,
+            -len(o_res.boundary_failures),
+            int(o_res.soft_passed),
+            -code_len,
+            float(o_res.score),
+        )
+
+    return sorted(list(candidates), key=_rank_key, reverse=True)
 
 
 def parse_oracle_marker_text(text: str) -> Optional[OracleEvaluationResult]:
