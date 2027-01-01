@@ -2,7 +2,7 @@
 
 ## Latest Release Evaluation (`0.1.0-alpha`, Core Paper Mode — Local Matrix + Cloud & Colab Frontier)
 
-Synced to branch `dev` (`510/510` pytest tests, `34/34` linted & strict-audited manifests, `1,401` compiled morphisms / `1,507` total with `4,995` strict 5-axis slots, `20` algebraic schemes, `34/34` Profile-0 symbolic checks, `ZERO_FROZENSET_OK`). Figures are generated reproducibly via [`scripts/generate_readme_figures.py`](../scripts/generate_readme_figures.py) into `docs/figures/`.
+Synced to branch `dev` (`518` pytest tests — `516` passed, `2` optional skipped — `34/34` linted & strict-audited manifests, `1,401` compiled morphisms / `1,507` total with `4,995` strict 5-axis slots, `20` algebraic schemes, `34/34` Profile-0 symbolic checks, `ZERO_FROZENSET_OK`). Figures are generated reproducibly via [`scripts/generate_readme_figures.py`](../scripts/generate_readme_figures.py) into `docs/figures/`.
 
 - **Local `Qwen2.5-Coder-7B-Instruct-GGUF` (`7.6B` Q4, RTX 3070 Ti 8 GiB, \$0, Core Paper Mode / Option A):**
   - `internal_full` (`n=30`, Profile `O` + RR): **`18/30 (60.0%)` Pass / `27/30 (90.0%)` Acc** (`SMC=17, BV=2, REF=11`, `180.4k` tok, `7.40 GiB` peak VRAM, `17.6%` non-LLM overhead) — ahead of every tested cloud/Colab frontier model (`83.3%`).

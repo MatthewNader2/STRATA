@@ -19,8 +19,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Enforce Release Flow (Only dev -> main)
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref != 'dev'
+      - name: Enforce Internal Release Flow (Only dev -> main)
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref != 'dev'
         run: |
           echo "::error::Pull requests targeting 'main' must originate from 'dev' (got '${{ github.head_ref }}'). Please merge into 'dev' first."
           exit 1

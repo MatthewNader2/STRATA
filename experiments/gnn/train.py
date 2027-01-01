@@ -7,18 +7,20 @@ import os
 import random
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import torch
 import torch.nn.functional as F
 
 from .dataset import HELD_OUT, SplitOracle
+from .features import FeatureEncoder, build_feature_encoder
 from .graph_builder import BipartiteGraph, LatticeData, build_bipartite, load_lattice
 from .model import (
     BipartiteAStarGNN,
     GraphTensors,
     advance_clause_idx,
     build_graph_tensors,
+    compute_clause_thresholds,
     encode_prompt_clauses,
     resolve_device,
     segmented_multitarget_ce,
@@ -51,11 +53,15 @@ def prepare_trajectories(
     bip: BipartiteGraph,
     gt: GraphTensors,
     feat_dim: int = 256,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> List[PreparedTraj]:
     """Converts JSONL records into inductive trajectory tensors using advance_clause_idx only."""
     trajs: List[PreparedTraj] = []
     for rec in records:
-        c_vecs = encode_prompt_clauses(rec.get("prompt_text", ""), feat_dim=feat_dim, device=gt.device)
+        c_vecs = encode_prompt_clauses(
+            rec.get("prompt_text", ""), feat_dim=feat_dim, device=gt.device, encoder=encoder
+        )
+        clause_thresholds = compute_clause_thresholds(gt.fn_x, c_vecs)
         n_clauses = int(c_vecs.shape[0])
         end_idx = bip.fn_to_idx[rec["end"]]
         end_x = gt.fn_x[end_idx]
@@ -89,7 +95,12 @@ def prepare_trajectories(
             s_dist.append(float(st["dist"]))
 
             tgt_idx = bip.fn_to_idx[st["target"]]
-            c_idx = advance_clause_idx(c_idx, gt.fn_x[tgt_idx], c_vecs)
+            c_idx = advance_clause_idx(
+                c_idx,
+                gt.fn_x[tgt_idx],
+                c_vecs,
+                clause_thresholds=clause_thresholds,
+            )
 
         if s_cur:
             trajs.append(
@@ -241,6 +252,7 @@ def _collect_dagger_trajectories(
     seed: int,
     max_rollouts: int = 600,
     max_recovery_steps: int = 1500,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> List[PreparedTraj]:
     """Rolls out greedy GNN on train queries and labels off-path recovery states with SplitOracle."""
     model.eval()
@@ -267,6 +279,7 @@ def _collect_dagger_trajectories(
             alpha_h=0.25,
             max_steps=8,
             h_cache=(h_fn, h_ts),
+            encoder=encoder,
         )
         if pred_path == rec["path"]:
             continue
@@ -344,7 +357,9 @@ def _collect_dagger_trajectories(
             )
             collected_steps += len(rec_steps)
 
-    return prepare_trajectories(dagger_recs, bip, gt, feat_dim=model.feat_dim)
+    return prepare_trajectories(
+        dagger_recs, bip, gt, feat_dim=model.feat_dim, encoder=encoder
+    )
 
 
 def train_model(
@@ -360,16 +375,45 @@ def train_model(
     seed: int = 0,
     ablation: Optional[str] = None,
     device: str = "auto",
+    encoder: Optional[FeatureEncoder] = None,
+    encoder_type: str = "hash",
+    embedder_model: Optional[str] = None,
+    cache_db_path: Optional[str] = None,
+    hash_dim: int = 256,
+    dense_weight: float = 0.75,
+    held_out: Optional[Set[str]] = None,
 ) -> dict:
-    """Trains BipartiteAStarGNN (or no_gnn ablation) and saves the best validation checkpoint."""
+    """Trains BipartiteAStarGNN (or no_gnn/no_poset ablation) and saves the best validation checkpoint."""
     t_start = time.perf_counter()
     torch.manual_seed(seed)
     rng = random.Random(seed)
     dev = resolve_device(device)
 
+    enc: FeatureEncoder = encoder if encoder is not None else build_feature_encoder(
+        encoder_type=encoder_type,
+        feat_dim=256,
+        embedder_model=embedder_model,
+        device=device,
+        cache_db_path=cache_db_path,
+        hash_dim=hash_dim,
+        dense_weight=dense_weight,
+    )
+    feat_dim = int(enc.dim)
+
+    if held_out is not None:
+        held_out_domains = set(held_out)
+    else:
+        meta_path = os.path.join(data_dir, "dataset_meta.json")
+        if os.path.isfile(meta_path):
+            with open(meta_path, "r", encoding="utf-8") as fp:
+                meta = json.load(fp)
+            held_out_domains = set(meta.get("held_out_domains") or HELD_OUT)
+        else:
+            held_out_domains = set(HELD_OUT)
+
     data: LatticeData = load_lattice(db_path=db_path, modules_dir=modules_dir, trees_dir=trees_dir)
-    train_domains = set(data.fn_domain.values()) - HELD_OUT
-    train_bip = build_bipartite(data, domains=train_domains)
+    train_domains = set(data.fn_domain.values()) - held_out_domains
+    train_bip = build_bipartite(data, domains=train_domains, feat_dim=feat_dim, encoder=enc)
     gt = build_graph_tensors(train_bip, top_k=16, device=dev)
 
     train_records = load_jsonl(os.path.join(data_dir, "train.jsonl"))
@@ -378,17 +422,19 @@ def train_model(
     n_enc = 0 if ablation == "no_gnn" else 2
     n_prop = 0 if ablation == "no_gnn" else 3
     top_k = None if ablation == "no_gnn" else 16
+    use_poset = ablation != "no_poset"
 
     model = BipartiteAStarGNN(
-        feat_dim=256,
+        feat_dim=feat_dim,
         d_model=128,
         n_enc_layers=n_enc,
         n_prop_hops=n_prop,
         top_k=top_k,
+        use_poset=use_poset,
     ).to(dev)
 
-    train_trajs = prepare_trajectories(train_records, train_bip, gt, feat_dim=256)
-    val_trajs = prepare_trajectories(val_records, train_bip, gt, feat_dim=256)
+    train_trajs = prepare_trajectories(train_records, train_bip, gt, feat_dim=feat_dim, encoder=enc)
+    val_trajs = prepare_trajectories(val_records, train_bip, gt, feat_dim=feat_dim, encoder=enc)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     best_val_acc = -1.0
@@ -396,8 +442,10 @@ def train_model(
     history: List[dict] = []
 
     print(
-        f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, enc={n_enc}, prop={n_prop}, "
-        f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)})"
+        f"Training BipartiteAStarGNN (ablation={ablation or 'none'}, encoder={enc.encoder_type}, "
+        f"feat_dim={feat_dim}, enc={n_enc}, prop={n_prop}, use_poset={use_poset}, "
+        f"held_out={sorted(held_out_domains)}, "
+        f"train_trajs={len(train_trajs)}, val_trajs={len(val_trajs)}, device={dev})"
     )
 
     for epoch in range(1, epochs + 1):
@@ -448,7 +496,7 @@ def train_model(
     if dagger_epochs > 0 and ablation != "no_gnn":
         train_oracle = SplitOracle(train_bip.fn_adj)
         dagger_trajs = _collect_dagger_trajectories(
-            model, gt, train_bip, train_oracle, train_records, seed=seed
+            model, gt, train_bip, train_oracle, train_records, seed=seed, encoder=enc
         )
         print(f"  [DAgger] collected {len(dagger_trajs)} recovery trajectories")
         if dagger_trajs:
@@ -459,12 +507,12 @@ def train_model(
                 model.eval()
                 h_fn, h_ts = model.encode_graph(gt)
                 hits = 0
-                sub = val_records[:120]
+                sub = val_records[:200]
                 for rec in sub:
                     p, _ = gnn_beam_search(
                         model, gt, train_bip, rec["start"], rec["end"],
                         rec.get("prompt_text", ""), beam_width=4, alpha_h=0.25,
-                        h_cache=(h_fn, h_ts),
+                        h_cache=(h_fn, h_ts), encoder=enc,
                     )
                     if p[-1] == rec["end"] and len(p) == len(rec["path"]):
                         pos = -1
@@ -483,6 +531,7 @@ def train_model(
                 return hits / max(len(sub), 1)
 
             best_roll = _val_rollout_exact()
+            best_dagger_acc = best_val_acc
             for d_ep in range(1, dagger_epochs + 1):
                 ep_t0 = time.perf_counter()
                 model.train()
@@ -517,23 +566,28 @@ def train_model(
                         "sec": ep_sec,
                     }
                 )
-                if val_roll >= best_roll:
+                if (val_roll, val_acc) > (best_roll, best_dagger_acc):
                     best_roll = val_roll
+                    best_dagger_acc = val_acc
                     best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
             model.load_state_dict(best_state)
 
     total_sec = time.perf_counter() - t_start
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    cfg_meta = {
+        "feat_dim": feat_dim,
+        "d_model": 128,
+        "n_enc_layers": n_enc,
+        "n_prop_hops": n_prop,
+        "top_k": top_k,
+        "use_poset": use_poset,
+        "ablation": ablation or "none",
+        "held_out_domains": sorted(held_out_domains),
+    }
+    cfg_meta.update(enc.metadata())
     payload = {
         "model_state_dict": best_state,
-        "config": {
-            "feat_dim": 256,
-            "d_model": 128,
-            "n_enc_layers": n_enc,
-            "n_prop_hops": n_prop,
-            "top_k": top_k,
-            "ablation": ablation or "none",
-        },
+        "config": cfg_meta,
         "summary": {
             "best_val_step_acc": best_val_acc,
             "total_sec": total_sec,

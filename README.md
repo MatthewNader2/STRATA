@@ -7,7 +7,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Status: Early Pre-Alpha 0.1.0-alpha](https://img.shields.io/badge/status-early%20pre--alpha%20(0.1.0--alpha)-orange?style=flat-square)](pyproject.toml)
 [![CI: Lint, Compile & Validate](https://img.shields.io/badge/CI-passing-1a7f37?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Tests: 510 Passing](https://img.shields.io/badge/tests-510%2F510%20passing-1a7f37?style=flat-square)](tests/)
+[![Tests: 518 Collected](https://img.shields.io/badge/tests-518%20passing-1a7f37?style=flat-square)](tests/)
 [![Architecture: Domain-Agnostic Core](https://img.shields.io/badge/architecture-domain--agnostic%20core-0969da?style=flat-square)](scripts/check_static.py)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-6e7781?style=flat-square)](LICENSE)
 
@@ -212,7 +212,7 @@ python3 scripts/lint_modules.py --include-fixtures                        # 34/3
 python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures  # 4,995/4,995 5-axis slots
 python3 scripts/neutralize_modules.py --check --include-fixtures          # 22/22 canonical & idempotent manifests
 python3 strata_cli.py compile --clean && python3 strata_cli.py validate && python3 strata_cli.py audit
-pytest tests/ -q                                                          # 510/510 unit & integration tests
+pytest tests/ -q                                                          # 518 unit & integration tests (516 passed, 2 optional skipped)
 python3 test.py --profiles 0 --early-stop                                 # 34/34 Profile-0 pure symbolic matrix
 ```
 
@@ -237,7 +237,7 @@ STRATA/
 ├── benchmarks/               # Local matrix, telemetry, multi-language suite, cloud/Colab evals, 34-manifest fixtures
 ├── scripts/                  # Static checks, manifest linter/auditor/normalizer, README figure generator
 ├── docs/                     # Formal spec, benchmarks, ablations, roadmap, and light/dark figures/
-└── tests/                    # 510 deterministic unit, soundness, fairness, and regression tests
+└── tests/                    # 518 deterministic unit, soundness, fairness, and regression tests
 ```
 
 ---

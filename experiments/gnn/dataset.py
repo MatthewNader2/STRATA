@@ -2,15 +2,41 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
 from collections import deque
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from .graph_builder import LatticeData, build_bipartite
+from .graph_builder import BipartiteGraph, LatticeData, build_bipartite
 
 HELD_OUT: Set[str] = {"seaborn", "cryptography", "audio"}
+HARD_HELD_OUT: Set[str] = {"cv2", "sklearn", "pillow"}
+HELD_OUT_PRESETS: Dict[str, Set[str]] = {
+    "standard": set(HELD_OUT),
+    "hard": set(HARD_HELD_OUT),
+}
+
+
+def resolve_held_out(
+    preset: Optional[str] = None,
+    held_out_csv: Optional[str] = None,
+) -> Set[str]:
+    """Resolves held-out domain set from explicit CSV override or named preset."""
+    if held_out_csv:
+        domains = {tok.strip() for tok in held_out_csv.split(",") if tok.strip()}
+        if not domains:
+            raise ValueError(f"Empty --held-out override: {held_out_csv!r}")
+        return domains
+    if preset:
+        key = preset.strip().lower()
+        if key not in HELD_OUT_PRESETS:
+            raise ValueError(
+                f"Unknown held-out preset {preset!r}; expected one of {sorted(HELD_OUT_PRESETS)}"
+            )
+        return set(HELD_OUT_PRESETS[key])
+    return set(HELD_OUT)
 
 
 def _first_sentence(doc: str, fallback: str) -> str:
@@ -313,6 +339,121 @@ def generate_dataset(
         "multi_optimal_pct": (100.0 * multi_opt / len(all_steps)) if all_steps else 0.0,
     }
     return {"train": train_recs, "val": val_recs, "test_heldout": test_recs}, summary
+
+
+def generate_deep_bridge_split(
+    data: LatticeData,
+    bip: Optional[BipartiteGraph] = None,
+    count: int = 200,
+    min_dist: int = 3,
+    max_dist: int = 4,
+    target_domains: Optional[Set[str]] = None,
+    seed: int = 0,
+) -> List[dict]:
+    """Samples exact-oracle deep silent-bridge tasks (required=[], 2-3 silent intermediate hops)."""
+    eff_bip = bip if bip is not None else build_bipartite(data, domains=None)
+    oracle = SplitOracle(eff_bip.fn_adj)
+    starts = sorted(
+        u
+        for u in eff_bip.fn_nodes
+        if eff_bip.fn_adj.get(u)
+        and (not target_domains or data.fn_domain.get(u) in target_domains)
+    )
+    if not starts or count <= 0:
+        return []
+
+    rng = random.Random(seed)
+    records: List[dict] = []
+    seen_pairs: Set[Tuple[str, str]] = set()
+    attempts = 0
+    max_attempts = max(count * 80, 15000)
+
+    while len(records) < count and attempts < max_attempts:
+        attempts += 1
+        s = rng.choice(starts)
+        q: deque[Tuple[str, int]] = deque([(s, 0)])
+        vis: Dict[str, int] = {s: 0}
+        while q:
+            cur, d = q.popleft()
+            if d >= max_dist:
+                continue
+            for nxt in eff_bip.fn_adj.get(cur, ()):
+                if nxt not in vis:
+                    vis[nxt] = d + 1
+                    q.append((nxt, d + 1))
+
+        cands = [v for v, d in vis.items() if min_dist <= d <= max_dist]
+        if not cands:
+            continue
+        e = rng.choice(cands)
+        if (s, e) in seen_pairs:
+            continue
+
+        rec = _build_record(
+            sample_id=f"deep_bridge_{len(records):06d}",
+            split_name="test_deep_bridge",
+            start=s,
+            end=e,
+            required=[],
+            silent=[],
+            oracle=oracle,
+            data=data,
+        )
+        if rec is None:
+            continue
+        if not (min_dist + 1 <= len(rec["path"]) <= max_dist + 1):
+            continue
+        if rec["required"]:
+            continue
+
+        rec["silent"] = list(rec["path"][1:-1])
+        seen_pairs.add((s, e))
+        records.append(rec)
+
+    return records
+
+
+def perturb_prompt_text(
+    rec: dict,
+    data: LatticeData,
+    drop_rate: float = 0.40,
+) -> str:
+    """Deterministically strips domain/morphism-ID tokens and drops tokens (language-agnostic)."""
+    prompt_text = str(rec.get("prompt_text", "") or "")
+    clauses = [c.strip() for c in prompt_text.split(", then ") if c.strip()]
+    if not clauses:
+        return ""
+    required = list(rec.get("required") or ())
+    strip_chars = ".,;:()[]{}'\"`"
+    perturbed: List[str] = []
+    for i, clause in enumerate(clauses):
+        req = str(required[i]) if i < len(required) else ""
+        raw_toks = clause.split()
+        if not raw_toks:
+            continue
+        if req:
+            dom = str(data.fn_domain.get(req, "") or "").lower()
+            banned = {p.lower() for p in req.split("_") if len(p) >= 2}
+            if dom:
+                banned.add(dom)
+            toks = [t for t in raw_toks if t.strip(strip_chars).lower() not in banned]
+            if not toks:
+                toks = raw_toks
+        else:
+            toks = raw_toks
+
+        kept = [
+            t
+            for pos, t in enumerate(toks)
+            if (int(hashlib.md5(f"{req}:{pos}:{t}".encode("utf-8")).hexdigest()[:4], 16) / 65535.0)
+            >= drop_rate
+        ]
+        if len(kept) < 2 and len(toks) >= 2:
+            kept = toks[:2]
+        elif not kept:
+            kept = toks[:1]
+        perturbed.append(" ".join(kept))
+    return ", then ".join(perturbed)
 
 
 def write_jsonl(records: Sequence[dict], out_path: str) -> None:

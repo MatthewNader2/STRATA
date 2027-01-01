@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import random
 from typing import List, Optional, Set, Tuple
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
+from .features import FeatureEncoder
 from .graph_builder import BipartiteGraph
 from .model import (
     BipartiteAStarGNN,
     GraphTensors,
     advance_clause_idx,
+    compute_clause_thresholds,
     encode_prompt_clauses,
 )
 
@@ -23,9 +26,13 @@ def greedy_cosine_rollout(
     end: str,
     prompt_text: str,
     max_steps: int = 10,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> Tuple[List[str], int]:
     """Parameter-free local cosine baseline over valid fn_adj edges."""
-    clause_vecs = encode_prompt_clauses(prompt_text, feat_dim=bip.fn_features.shape[1]).numpy()
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=bip.fn_features.shape[1], encoder=encoder
+    ).numpy()
+    clause_thresholds = compute_clause_thresholds(bip.fn_features, clause_vecs)
     n_clauses = len(clause_vecs)
     end_vec = bip.fn_features[bip.fn_to_idx[end]]
 
@@ -51,9 +58,147 @@ def greedy_cosine_rollout(
         path.append(nxt)
         visited.add(nxt)
         cur = nxt
-        c_idx = advance_clause_idx(c_idx, bip.fn_features[bip.fn_to_idx[cur]], clause_vecs)
+        c_idx = advance_clause_idx(
+            c_idx,
+            bip.fn_features[bip.fn_to_idx[cur]],
+            clause_vecs,
+            clause_thresholds=clause_thresholds,
+        )
 
     return path, expanded
+
+
+def random_beam_search(
+    bip: BipartiteGraph,
+    start: str,
+    end: str,
+    prompt_text: str,
+    beam_width: int = 6,
+    max_steps: int = 10,
+    seed: int = 0,
+    encoder: Optional[FeatureEncoder] = None,
+) -> Tuple[List[str], int]:
+    """Random beam search baseline over the exact same symbolic fn_adj gate and clause cursor."""
+    rng = random.Random(seed)
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=bip.fn_features.shape[1], encoder=encoder
+    ).numpy()
+    clause_thresholds = compute_clause_thresholds(bip.fn_features, clause_vecs)
+    n_clauses = len(clause_vecs)
+
+    beam: List[Tuple[int, str, List[str], Set[str], int]] = [
+        (0, start, [start], {start}, 0)
+    ]
+    completed: List[Tuple[int, List[str]]] = []
+    expanded = 0
+
+    for _ in range(max_steps):
+        if not beam or len(completed) >= beam_width:
+            break
+        nxt_beam: List[Tuple[int, str, List[str], Set[str], int]] = []
+        for g_steps, cur_cid, path_list, visited, c_idx in beam:
+            if cur_cid == end and c_idx >= n_clauses:
+                completed.append((len(path_list), path_list))
+                continue
+            cands = [u for u in bip.fn_adj.get(cur_cid, ()) if u not in visited]
+            if not cands:
+                continue
+            expanded += 1
+            rng.shuffle(cands)
+            for u in cands[:beam_width]:
+                next_c_idx = advance_clause_idx(
+                    c_idx,
+                    bip.fn_features[bip.fn_to_idx[u]],
+                    clause_vecs,
+                    clause_thresholds=clause_thresholds,
+                )
+                new_path = path_list + [u]
+                if u == end and next_c_idx >= n_clauses:
+                    completed.append((len(new_path), new_path))
+                else:
+                    nxt_beam.append((g_steps + 1, u, new_path, visited | {u}, next_c_idx))
+        if len(completed) >= beam_width:
+            break
+        rng.shuffle(nxt_beam)
+        beam = nxt_beam[:beam_width]
+
+    if completed:
+        completed.sort(key=lambda x: x[0])
+        return completed[0][1], expanded
+    if beam:
+        return beam[0][2], expanded
+    return [start], expanded
+
+
+def cosine_beam_search(
+    bip: BipartiteGraph,
+    start: str,
+    end: str,
+    prompt_text: str,
+    beam_width: int = 6,
+    max_steps: int = 10,
+    encoder: Optional[FeatureEncoder] = None,
+) -> Tuple[List[str], int]:
+    """Parameter-free B=6 local cosine beam search baseline over valid fn_adj edges."""
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=bip.fn_features.shape[1], encoder=encoder
+    ).numpy()
+    clause_thresholds = compute_clause_thresholds(bip.fn_features, clause_vecs)
+    n_clauses = len(clause_vecs)
+    end_vec = bip.fn_features[bip.fn_to_idx[end]]
+
+    beam: List[Tuple[float, str, List[str], Set[str], int]] = [
+        (0.0, start, [start], {start}, 0)
+    ]
+    completed: List[Tuple[int, float, List[str]]] = []
+    expanded = 0
+
+    for _ in range(max_steps):
+        if not beam or len(completed) >= beam_width:
+            break
+        nxt_beam: List[Tuple[float, str, List[str], Set[str], int]] = []
+        for score, cur_cid, path_list, visited, c_idx in beam:
+            if cur_cid == end and c_idx >= n_clauses:
+                completed.append((len(path_list), score, path_list))
+                continue
+            cands = [u for u in bip.fn_adj.get(cur_cid, ()) if u not in visited]
+            if not cands:
+                continue
+            expanded += 1
+            focus = clause_vecs[c_idx] if c_idx < n_clauses else end_vec
+            scored = [
+                (
+                    float(np.dot(bip.fn_features[bip.fn_to_idx[u]], focus))
+                    + (2.0 if (u == end and c_idx >= n_clauses) else 0.0),
+                    u,
+                )
+                for u in cands
+            ]
+            scored.sort(key=lambda x: -x[0])
+            for sim, u in scored[:beam_width]:
+                next_c_idx = advance_clause_idx(
+                    c_idx,
+                    bip.fn_features[bip.fn_to_idx[u]],
+                    clause_vecs,
+                    clause_thresholds=clause_thresholds,
+                )
+                new_path = path_list + [u]
+                if u == end and next_c_idx >= n_clauses:
+                    completed.append((len(new_path), score - sim, new_path))
+                else:
+                    nxt_beam.append((score - sim, u, new_path, visited | {u}, next_c_idx))
+        if len(completed) >= beam_width:
+            break
+        nxt_beam.sort(key=lambda x: x[0])
+        beam = nxt_beam[:beam_width]
+
+    if completed:
+        completed.sort(key=lambda x: (x[0], x[1]))
+        return completed[0][2], expanded
+    if beam:
+        beam.sort(key=lambda x: x[0])
+        return beam[0][2], expanded
+    return [start], expanded
 
 
 @torch.no_grad()
@@ -69,6 +214,7 @@ def gnn_beam_search(
     max_steps: int = 10,
     h_cache: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
     top_k_override: Optional[int] = -1,
+    encoder: Optional[FeatureEncoder] = None,
 ) -> Tuple[List[str], int]:
     """
     Beam / A* search guided by BipartiteAStarGNN over STRATA's symbolic fn_adj gate.
@@ -78,7 +224,10 @@ def gnn_beam_search(
     device = gt.device
     h_fn, h_ts = h_cache if h_cache is not None else model.encode_graph(gt)
 
-    clause_vecs = encode_prompt_clauses(prompt_text, feat_dim=model.feat_dim, device=device)
+    clause_vecs = encode_prompt_clauses(
+        prompt_text, feat_dim=model.feat_dim, device=device, encoder=encoder
+    )
+    clause_thresholds = compute_clause_thresholds(gt.fn_x, clause_vecs)
     n_clauses = int(clause_vecs.shape[0])
     end_idx = bip.fn_to_idx[end]
     start_idx = bip.fn_to_idx[start]
@@ -166,7 +315,12 @@ def gnn_beam_search(
             for lp_t, pos_t in zip(top_lps.tolist(), top_pos.tolist()):
                 u = valid_cands[pos_t]
                 u_idx = int(cand_indices[pos_t].item())
-                next_c_idx = advance_clause_idx(c_idx, gt.fn_x[u_idx], clause_vecs)
+                next_c_idx = advance_clause_idx(
+                    c_idx,
+                    gt.fn_x[u_idx],
+                    clause_vecs,
+                    clause_thresholds=clause_thresholds,
+                )
                 new_neg_lp = neg_lp - float(lp_t)
                 new_path = path_list + [u]
                 new_visited = visited | {u}
