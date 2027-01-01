@@ -166,6 +166,7 @@ def test_dynamic_subcapability_and_mixed_domain_scoping(compiled_universe):
                         "id": "n1",
                         "kind": "call",
                         "intent": "generate linspace numerical grid array",
+                        "module_hint": "numpy",
                         "inputs": [],
                         "outputs": ["arr"],
                         "params": {"start": 0.0, "stop": 10.0, "num": 5},

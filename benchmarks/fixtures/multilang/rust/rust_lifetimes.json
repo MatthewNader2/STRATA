@@ -1,0 +1,240 @@
+{
+  "module": "rust_lifetimes",
+  "version": "1.0.0",
+  "description": "Rust lifetime poset and higher-order closure fixture module.",
+  "is_core": false,
+  "imports": [
+    "rust_core"
+  ],
+  "depends_on": [
+    "rust_core"
+  ],
+  "axis_schema": {
+    "lifetime": {
+      "law": "poset",
+      "parents": {
+        "'static": [
+          "'session"
+        ],
+        "'session": [
+          "'local"
+        ]
+      },
+      "direction": "covariant",
+      "strict_absent": true
+    }
+  },
+  "types": {
+    "any": {
+      "parent": null,
+      "kind": "top"
+    },
+    "i64": {
+      "parent": "any"
+    },
+    "RustSlice": {
+      "parent": "any"
+    },
+    "RustBuf": {
+      "parent": "any"
+    }
+  },
+  "top_types": [
+    "any"
+  ],
+  "typestates": {
+    "module": "rust_lifetimes",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "RUST_SLICE_STATIC",
+      "module_name": "rust_lifetimes",
+      "docstring": "Construct a borrowed slice with static lifetime.",
+      "code_template": "let {slice}: &[i64] = STATIC_SLICE;",
+      "dependencies": [],
+      "domain": {},
+      "codomain": {
+        "slice": {
+          "carrier": "RustSlice",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "lifetime": "'static"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Slice reference valid for static lifetime.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "RUST_SLICE_LOCAL",
+      "module_name": "rust_lifetimes",
+      "docstring": "Construct a borrowed slice restricted to local stack lifetime.",
+      "code_template": "let {slice}: &[i64] = &local_arr;",
+      "dependencies": [],
+      "domain": {},
+      "codomain": {
+        "slice": {
+          "carrier": "RustSlice",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "lifetime": "'local"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Slice reference valid only for local lifetime.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "RUST_READ_SESSION_SLICE",
+      "module_name": "rust_lifetimes",
+      "docstring": "Read a borrowed slice valid for at least session lifetime.",
+      "code_template": "let {out}: i64 = read_session({slice});",
+      "dependencies": [],
+      "domain": {
+        "slice": {
+          "carrier": "RustSlice",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "lifetime": "'session"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Slice reference requiring at least session lifetime.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar integer value read from the slice.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "RUST_MAP_INT_CLOSURE",
+      "module_name": "rust_lifetimes",
+      "docstring": "Apply a first-order closure i64 -> i64 to an integer value.",
+      "code_template": "let {out}: i64 = ({cb})({val});",
+      "dependencies": [],
+      "domain": {
+        "cb": {
+          "carrier": "i64 -> i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First-order integer transformation closure.",
+          "slot_role": "functional_operator"
+        },
+        "val": {
+          "carrier": "i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input integer passed to the closure.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result integer produced by the closure.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "RUST_DOUBLE_I64",
+      "module_name": "rust_lifetimes",
+      "docstring": "Double a 64-bit signed integer value.",
+      "code_template": "let {out}: i64 = ({x}) * 2;",
+      "dependencies": [],
+      "domain": {
+        "x": {
+          "carrier": "i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input integer value to double.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "i64",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Doubled integer output value.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    }
+  ]
+}

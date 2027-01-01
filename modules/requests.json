@@ -246,7 +246,7 @@
           "slot_role": "source_data"
         },
         "params": {
-          "carrier": "http_params",
+          "carrier": "Union[http_params, dict]",
           "typestate": "requests::query_parameters",
           "accepted_states": [],
           "properties": {
@@ -262,7 +262,7 @@
           "slot_role": "configuration"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -361,7 +361,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -460,7 +460,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -559,7 +559,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -658,7 +658,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -741,7 +741,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -824,7 +824,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -907,7 +907,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1038,7 +1038,7 @@
           "slot_role": "source_data"
         },
         "params": {
-          "carrier": "http_params",
+          "carrier": "Union[http_params, dict]",
           "typestate": "requests::query_parameters",
           "accepted_states": [],
           "properties": {
@@ -1054,7 +1054,7 @@
           "slot_role": "configuration"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1168,7 +1168,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1282,7 +1282,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1396,7 +1396,7 @@
           "slot_role": "data_input"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1494,7 +1494,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1587,7 +1587,7 @@
       "morphism_id": "REQ_SESSION_CONTEXT",
       "module_name": "requests",
       "docstring": "Resource context manager: creates a scoped HTTP Session that auto-closes upon block exit.",
-      "code_template": "with requests.Session() as {session}:\n    ({body_fn})({session})",
+      "code_template": "with requests.Session() as _strata_session:\n    ({body_fn})(_strata_session)",
       "code_templates": {},
       "dependencies": [
         "import requests"
@@ -1611,7 +1611,7 @@
       "primary_domain_slot": null,
       "primary_codomain_slot": null,
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "stateful_allocation",
       "is_context_manager": false
     },
     {
@@ -1641,7 +1641,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1759,7 +1759,7 @@
       ],
       "domain": {
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1842,7 +1842,7 @@
       ],
       "domain": {
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -1924,7 +1924,7 @@
           "slot_role": "data_input"
         },
         "cookies": {
-          "carrier": "http_cookies",
+          "carrier": "Union[http_cookies, dict]",
           "typestate": "requests::cookie_jar",
           "accepted_states": [],
           "properties": {
@@ -1974,7 +1974,7 @@
       ],
       "domain": {
         "params": {
-          "carrier": "http_params",
+          "carrier": "Union[http_params, dict]",
           "typestate": "requests::raw_params",
           "accepted_states": [],
           "properties": {
@@ -2042,7 +2042,7 @@
       },
       "codomain": {
         "data": {
-          "carrier": "http_payload",
+          "carrier": "Union[dict, list, http_payload]",
           "typestate": "requests::parsed_json",
           "accepted_states": [],
           "properties": {
@@ -2743,7 +2743,7 @@
           "slot_role": "source_data"
         },
         "params": {
-          "carrier": "http_params",
+          "carrier": "Union[http_params, dict]",
           "typestate": "requests::query_parameters",
           "accepted_states": [],
           "properties": {
@@ -2759,7 +2759,7 @@
           "slot_role": "configuration"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -3090,7 +3090,7 @@
           "slot_role": "configuration"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -3864,7 +3864,7 @@
           "slot_role": "source_data"
         },
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {
@@ -4597,7 +4597,7 @@
       ],
       "domain": {
         "headers": {
-          "carrier": "http_headers",
+          "carrier": "Union[http_headers, dict]",
           "typestate": "requests::request_headers",
           "accepted_states": [],
           "properties": {

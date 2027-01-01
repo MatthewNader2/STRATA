@@ -74,6 +74,15 @@
     },
     "canvas": {
       "parent": "object"
+    },
+    "BarContainer": {
+      "parent": "object"
+    },
+    "Line2D": {
+      "parent": "object"
+    },
+    "PathCollection": {
+      "parent": "object"
     }
   },
   "top_types": [],
@@ -951,7 +960,8 @@
           ],
           "value_class": "literal",
           "resource_mode": "value",
-          "required": true,
+          "required": false,
+          "default_value": 1,
           "description": "Number of columns of the subplot grid.",
           "slot_role": "literal_parameter",
           "module": "matplotlib"
@@ -991,7 +1001,7 @@
           "module": "matplotlib"
         },
         "axes": {
-          "carrier": "ndarray",
+          "carrier": "Union[Axes, ndarray]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1435,7 +1445,7 @@
           "module": "matplotlib"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1516,7 +1526,7 @@
           "module": "matplotlib"
         },
         "x": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1536,7 +1546,7 @@
           "module": "matplotlib"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1714,7 +1724,7 @@
           "module": "matplotlib"
         },
         "x": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -1734,7 +1744,7 @@
           "module": "matplotlib"
         },
         "height": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3248,7 +3258,7 @@
           "module": "matplotlib"
         },
         "xs": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3267,7 +3277,7 @@
           "module": "matplotlib"
         },
         "ys": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -3286,7 +3296,7 @@
           "module": "matplotlib"
         },
         "zs": {
-          "carrier": "ndarray",
+          "carrier": "Union[ndarray, sequence, scalar]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -4499,6 +4509,7 @@
           "carrier": "Axes",
           "typestate": "matplotlib::axes_with_content",
           "accepted_states": [
+            "axes_initialized",
             "axes_with_content"
           ],
           "properties": {
@@ -5651,7 +5662,7 @@
           "module": "matplotlib"
         },
         "ticks": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -6262,6 +6273,60 @@
       "is_context_manager": false
     },
     {
+      "morphism_id": "matplotlib_ax_xaxis_inverted",
+      "module_name": "matplotlib",
+      "docstring": "Return whether the x-axis is oriented in the inverse direction.",
+      "code_template": "{out_flag} = {ax}.xaxis_inverted()",
+      "code_templates": {},
+      "dependencies": [
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [
+            "axes_initialized",
+            "axes_with_content",
+            "styled_axes"
+          ],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Target axes.",
+          "module": "matplotlib"
+        }
+      },
+      "codomain": {
+        "out_flag": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "bool"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "True if the x-axis runs in the inverted direction.",
+          "module": "matplotlib"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out_flag",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
       "morphism_id": "matplotlib_ax_invert_yaxis",
       "module_name": "matplotlib",
       "docstring": "Invert the positive direction of the Y axis.",
@@ -6504,7 +6569,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "style",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "Mutates global plt.rcParams styling dictionary."
       ],
@@ -7253,12 +7318,12 @@
       ],
       "domain": {},
       "codomain": {},
-      "primary_domain_slot": "void",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": null,
+      "primary_codomain_slot": null,
       "effects": [
         "Spawns GUI window event loop."
       ],
-      "mutation_type": "pure",
+      "mutation_type": "ambient_state",
       "is_context_manager": false
     },
     {
@@ -7294,7 +7359,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "fig",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "De-registers figure from pyplot GUI manager and frees memory."
       ],
@@ -7900,7 +7965,7 @@
       ],
       "domain": {
         "group": {
-          "carrier": "RcGroupKeyType",
+          "carrier": "str",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -7908,7 +7973,7 @@
           "properties": {},
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Parameter group.",
@@ -8328,7 +8393,7 @@
       "morphism_id": "MATPLOTLIB_PLT_HIST",
       "module_name": "matplotlib",
       "docstring": "Compute and plot a histogram.",
-      "code_template": "{result} = plt.hist({x}, bins={bins}, range={range})",
+      "code_template": "{result} = plt.hist({x}, bins={bins}, range={range}, density={density}, color={color}, alpha={alpha}, edgecolor={edgecolor}, label={label})",
       "code_templates": {},
       "dependencies": [
         "import matplotlib.pyplot as plt"
@@ -8378,6 +8443,81 @@
           "required": false,
           "description": "Parameter range.",
           "slot_role": "literal_parameter"
+        },
+        "density": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "False",
+          "description": "Whether to normalize histogram counts to form a probability density."
+        },
+        "color": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Color specification for histogram bars."
+        },
+        "alpha": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Opacity value for histogram bars."
+        },
+        "edgecolor": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Edge color specification for histogram bars."
+        },
+        "label": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Legend label for the histogram series."
         }
       },
       "codomain": {
@@ -9237,6 +9377,1111 @@
       "primary_domain_slot": "axis",
       "primary_codomain_slot": "out_axis",
       "effects": [],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "matplotlib_ax_plot_xy",
+      "module_name": "matplotlib",
+      "docstring": "Plot paired horizontal and vertical coordinates onto the provided Axes.",
+      "code_template": "{ax}.plot({x}, {y})\n{out_ax} = {ax}",
+      "code_templates": {},
+      "dependencies": [
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::axes_initialized",
+          "accepted_states": [
+            "axes_initialized",
+            "axes_with_content"
+          ],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Target Axes for line rendering.",
+          "module": "matplotlib"
+        },
+        "x": {
+          "carrier": "Union[ndarray, sequence, scalar]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Horizontal coordinate values",
+          "slot_role": "data_input",
+          "module": "matplotlib"
+        },
+        "y": {
+          "carrier": "Union[ndarray, sequence, scalar]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "shape": [
+              "N"
+            ],
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Vertical coordinate values",
+          "slot_role": "data_input",
+          "module": "matplotlib"
+        }
+      },
+      "codomain": {
+        "out_ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::axes_with_content",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Axes with plotted line artist.",
+          "module": "matplotlib"
+        }
+      },
+      "primary_domain_slot": "y",
+      "primary_codomain_slot": "out_ax",
+      "effects": [
+        "Adds Line2D artist to axes lines collection.",
+        {
+          "expression": "len(out_ax.lines) > 0",
+          "description": "Line2D element added into axes.",
+          "variable": "out_ax",
+          "state": "axes_with_content",
+          "predicate": "has_lines"
+        }
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "matplotlib_ax_xaxis_date",
+      "module_name": "matplotlib",
+      "docstring": "Configure the X axis to format tick labels and locations as calendar dates.",
+      "code_template": "{ax}.xaxis_date()\n{out_ax} = {ax}",
+      "code_templates": {},
+      "dependencies": [
+        "matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::axes_with_content",
+          "accepted_states": [
+            "axes_initialized",
+            "axes_with_content"
+          ],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Target axes.",
+          "module": "matplotlib"
+        }
+      },
+      "codomain": {
+        "out_ax": {
+          "carrier": "Axes",
+          "typestate": "matplotlib::styled_axes",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Axes configured with date formatting on the X axis.",
+          "module": "matplotlib"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out_ax",
+      "effects": [],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_MINORTICKS_ON",
+      "module_name": "matplotlib",
+      "docstring": "Enable minor tick marks on current axes.",
+      "code_template": "plt.minorticks_on()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {},
+      "primary_domain_slot": null,
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_AXLINE",
+      "module_name": "matplotlib",
+      "docstring": "Draw an infinite straight line across axes.",
+      "code_template": "{out} = {ax}.axline({xy1}, slope={slope})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "xy1": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Anchor point (x, y).",
+          "slot_role": "literal_parameter"
+        },
+        "slope": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Line slope.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created line artist.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_AXVSPAN",
+      "module_name": "matplotlib",
+      "docstring": "Draw a vertical span rectangle across axes.",
+      "code_template": "{out} = {ax}.axvspan({xmin}, {xmax})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "xmin": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lower x bound.",
+          "slot_role": "literal_parameter"
+        },
+        "xmax": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Upper x bound.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created polygon patch.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_MARGINS",
+      "module_name": "matplotlib",
+      "docstring": "Set autoscaling margins on axes.",
+      "code_template": "{ax}.margins({x}, {y})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "x": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Horizontal margin fraction.",
+          "slot_role": "literal_parameter"
+        },
+        "y": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Vertical margin fraction.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_YSCALE",
+      "module_name": "matplotlib",
+      "docstring": "Set y-axis scale mode.",
+      "code_template": "plt.yscale({value})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "value": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "linear",
+            "log",
+            "symlog",
+            "logit"
+          ],
+          "description": "Scale transform mode.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "value",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_LOGLOG",
+      "module_name": "matplotlib",
+      "docstring": "Plot with logarithmic scaling on both axes.",
+      "code_template": "{out} = plt.loglog({x}, {y})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "X coordinates.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Y coordinates.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Line2D artist list.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_PCOLOR",
+      "module_name": "matplotlib",
+      "docstring": "Create a pseudocolor plot of a 2D array.",
+      "code_template": "{out} = plt.pcolor({C})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "C": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "2D scalar array to color-map.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "PolyCollection artist.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "C",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_FIGLEGEND",
+      "module_name": "matplotlib",
+      "docstring": "Place a legend on the figure canvas.",
+      "code_template": "{out} = plt.figlegend()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {},
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Figure legend artist.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_SET_COLOR",
+      "module_name": "matplotlib",
+      "docstring": "Set artist color attribute.",
+      "code_template": "{artist}.set_color({color})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "artist": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Matplotlib artist object.",
+          "slot_role": "data_input"
+        },
+        "color": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Color specification string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "artist",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_SET_TICKS",
+      "module_name": "matplotlib",
+      "docstring": "Set tick locations on an axis object.",
+      "code_template": "{axis}.set_ticks({ticks})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "axis": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "XAxis or YAxis object.",
+          "slot_role": "data_input"
+        },
+        "ticks": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Numeric tick positions.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "axis",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_TICK_TOP",
+      "module_name": "matplotlib",
+      "docstring": "Move x-axis ticks to the top spine.",
+      "code_template": "{ax}.xaxis.tick_top()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_TICK_RIGHT",
+      "module_name": "matplotlib",
+      "docstring": "Move y-axis ticks to the right spine.",
+      "code_template": "{ax}.yaxis.tick_right()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_GET_XTICKLABELS",
+      "module_name": "matplotlib",
+      "docstring": "Retrieve x-axis tick label Text objects.",
+      "code_template": "{out} = {ax}.get_xticklabels()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of Text label objects.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_GET_XTICKS",
+      "module_name": "matplotlib",
+      "docstring": "Retrieve x-axis tick positions.",
+      "code_template": "{out} = {ax}.get_xticks()",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of tick positions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_SET_YTICKLABELS",
+      "module_name": "matplotlib",
+      "docstring": "Set y-axis tick label strings.",
+      "code_template": "{ax}.set_yticklabels({labels})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "labels": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tick label strings.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_SET_LINESTYLE",
+      "module_name": "matplotlib",
+      "docstring": "Set line style on a line artist.",
+      "code_template": "{artist}.set_linestyle({ls})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "artist": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Line artist object.",
+          "slot_role": "data_input"
+        },
+        "ls": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Line style specifier.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "artist",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_SET_RLABEL_POSITION",
+      "module_name": "matplotlib",
+      "docstring": "Set radial tick label angle on a polar axes.",
+      "code_template": "{ax}.set_rlabel_position({value})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Polar matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "value": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Angle in degrees.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MPL_TICKLABEL_FORMAT",
+      "module_name": "matplotlib",
+      "docstring": "Configure scalar tick label formatting style.",
+      "code_template": "{ax}.ticklabel_format(style={style})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "ax": {
+          "carrier": "Axes",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target matplotlib Axes.",
+          "slot_role": "data_input"
+        },
+        "style": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": true,
+          "enum_values": [
+            "sci",
+            "scientific",
+            "plain"
+          ],
+          "description": "Formatting style.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
+      "effects": [],
+      "mutation_type": "stateful_mutation",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_SUPTITLE",
+      "module_name": "matplotlib",
+      "docstring": "Add a centered super-title to the current figure.",
+      "code_template": "{out_text} = plt.suptitle({t}, fontsize={fontsize})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "t": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Super-title text string.",
+          "slot_role": "config"
+        },
+        "fontsize": {
+          "carrier": "Union[int, float, str]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Optional font size."
+        }
+      },
+      "codomain": {
+        "out_text": {
+          "carrier": "Text",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created figure super-title Text artist."
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "out_text",
+      "effects": [
+        "mutates_state"
+      ],
+      "mutation_type": "in_place",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "MATPLOTLIB_PLT_TABLE",
+      "module_name": "matplotlib",
+      "docstring": "Add a table to the current axes.",
+      "code_template": "{out_table} = plt.table(cellText={cellText}, rowLabels={rowLabels}, colLabels={colLabels}, loc={loc})",
+      "code_templates": {},
+      "dependencies": [
+        "import matplotlib.pyplot as plt"
+      ],
+      "domain": {
+        "cellText": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "2D array-like of table cell text values."
+        },
+        "rowLabels": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Optional row labels."
+        },
+        "colLabels": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Optional column labels."
+        },
+        "loc": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "'bottom'",
+          "description": "Placement location of the table."
+        }
+      },
+      "codomain": {
+        "out_table": {
+          "carrier": "Table",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Created matplotlib Table artist."
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "out_table",
+      "effects": [
+        "mutates_state"
+      ],
       "mutation_type": "in_place",
       "is_context_manager": false
     }

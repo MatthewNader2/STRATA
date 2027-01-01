@@ -33,7 +33,7 @@
 
 * **Key Scaling Challenge (Carrier Hub Explosion):** High-degree "carrier types" (e.g., `(dataframe, any)`: 48 prod / 66 cons = 3,168 clique edges; `(ndarray, numpy::nd_tensor)`: 48 prod / 52 cons = 2,496; `(series, any)`: 36 prod / 50 cons = 1,800; plus `Image`, `str`, `dict`) create $M \times N$ complete-bipartite cliques under naive function-to-function edges (thousands per carrier now; $25\text{M}+$ edges at full Python ecosystem scale). Naive GNNs suffer from quadratic memory blowup and severe hub over-smoothing/over-squashing.
 * **SOTA Solution (Still 100% a GNN — Heterogeneous Bipartite / Hypergraph GNN + `A*Net`):**
-  1. **Bipartite Morphism–Typestate Star Expansion (`AllSet`, ICLR 2022):** Represent **Morphisms ($V_{\text{fn}}$)** and **Typestate Carriers ($V_\tau$)** as two node types in a **Heterogeneous Bipartite GNN** ($V_{\text{fn}} \to V_\tau \xrightarrow{\text{poset}} V_\tau \to V_{\text{fn}}$). Edges drop from $M \times N$ ($O(N^2)$) to $M + N$ (**exact $O(N)$**), implemented in `src/gnn/graph_builder.py` over `modules/universe.db`.
+  1. **Bipartite Morphism–Typestate Star Expansion (`AllSet`, ICLR 2022):** Represent **Morphisms ($V_{\text{fn}}$)** and **Typestate Carriers ($V_\tau$)** as two node types in a **Heterogeneous Bipartite GNN** ($V_{\text{fn}} \to V_\tau \xrightarrow{\text{poset}} V_\tau \to V_{\text{fn}}$). Edges drop from $M \times N$ ($O(N^2)$) to $M + N$ (**exact $O(N)$**), implemented in `experiments/gnn/graph_builder.py` over `modules/universe.db`.
   2. **Poset Edges:** Poset edges are derived from `CarrierLattice` (`src/type_system.py`: 27 carriers with multiple declared parents, state subtyping, and qualified/generic base extraction); the edge-validity oracle is STRATA's 6-axis `signatures_unify` check (`src/coercion_graph.py`) with pure wildcard/type-variable endpoints excluded from direct shortcut transitions.
   3. **Neural Priority Top-$K$ Hub Pruning (`A*Net`, NeurIPS 2023 + `NBFNet`, NeurIPS 2021):** Anchor Bellman-Ford GNN message passing at $v_{\text{start}}$, and at each Typestate Hub $\tau$, use a learned priority scorer $s_\theta(v \mid \tau, \mathbf{e}_{\text{prompt}}, v_{\text{end}})$ to propagate messages **only to the Top-$K$ relevant functions** ($K \approx 16$) per hop; messages to selected consumers are multiplied by $s_\theta(u)$ so gradients reach the priority scorer (as in `A*Net`)—preventing hub collapse. `A*Net` reports visiting ~10% of nodes/edges per iteration on its KG benchmarks.
   4. **Scope (v1):** v1 handles linear chains over primary ports; multi-input DAG joins are future work.
@@ -105,7 +105,7 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 ### Estimated Timeline (4 – 6 Months, ~15–20 hrs/week)
 1. **Dataset & Ground Truth Generation (3–4 weeks):** 10k–30k `(start, end, prompt) -> path` tuples via random walks + `SplitOracle` / `CategoricalPlanner` + `GEVRSandbox`.
 2. **GNN & Masked Decoder / Heuristic (4–5 weeks):** pure-PyTorch implementation (PyG not installed), debugging over-smoothing and dead-end traps.
-3. **STRATA Integration (3 weeks):** Hooking `GNNChoiceScorer` (`src/gnn/strata_adapter.py`) into `CategoricalPlanner(..., choice_scorer_fn=...)` (`src/categorical_planner.py`) and `StrataPipeline` (`src/strata_pipeline.py`).
+3. **STRATA Integration (3 weeks):** Hooking `GNNChoiceScorer` (`experiments/gnn/strata_adapter.py`) into `CategoricalPlanner(..., choice_scorer_fn=...)` (`src/categorical_planner.py`) and `StrataPipeline` (`src/strata_pipeline.py`).
 4. **Benchmarking & Ablations (3 weeks):** Comparing GNN + symbolic edge-validity oracle (`signatures_unify`) vs. Pure LLM vs. Pure Symbolic search on Execution Success %, Declared Type Correctness %, Latency, and Leave-One-Domain-Out generalization.
 5. **Thesis & Defense (3 weeks).**
 
@@ -124,7 +124,7 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 ### A. Recent State-of-the-Art (2024 – 2026)
 1. **Can Graph Learning Improve Planning in LLM-based Agents?**  
    *X. Wu, Y. Shen, C. Shan, K. Song, S. Wang, B. Zhang, J. Feng, H. Cheng, W. Chen, Y. Xiong, D. Li (NeurIPS 2024)* — [`arXiv:2405.19119`](https://arxiv.org/abs/2405.19119)  
-   *Proves autoregressive attention masks hinder graph decision-making; introduces a GNN module for sub-task retrieval and tool-graph navigation.*
+   *Shows sparse attention and lack of graph-isomorphism invariance limit Transformers on sequential graph inputs (Prop. 1), and next-token auto-regressive loss introduces frequency-based spurious correlations (Thm. 2); proposes static `SGC`/`GAT`/`GraphSAGE` + BPR for greedy 1-to-1 step retrieval on flat homogeneous task graphs (§4.2–4.3, distinct from our multi-hop bipartite typed pathfinder).*
 2. **GTool: Graph Enhanced Tool Planning with Large Language Model**  
    *W. Chen, W. Li, D. Yao, X. Meng, C. Gong, J. Bi (2025)* — [`arXiv:2508.12725`](https://arxiv.org/abs/2508.12725)  
    *Constructs request-specific tool subgraphs and handles multi-step tool planning under incomplete dependencies.*
@@ -196,7 +196,7 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 
 * **Dataset (`seed=0`, `modules/universe.db`):** `4,000` train / `500` val (12 modules) / `500` zero-shot `test_heldout` (`seaborn`, `cryptography`, `audio`; every test path traverses $\ge 1$ unseen-module morphism). Multi-optimal step ties: `856 / 14,537` (`5.89%`).
 * **Training Runtime (CPU):** `BipartiteAStarGNN` (12 supervised + 4 DAgger epochs, `d_model=128, top_k=16`): **208.1s** (`val_acc` peak `0.969`, `val_rollout` `0.917`); `ablation_no_gnn` (12 supervised epochs): **28.2s**.
-* **Evaluation (`tools/eval_gnn.py`, saved to `reports/gnn_eval.json`):**
+* **Evaluation (`experiments/gnn/eval_gnn.py`, saved to `reports/gnn_eval.json`):**
 
 ### Val (In-Domain, 12 modules)
 | Method | Overall StepAcc | Overall PlanSucc | Overall ExactOpt | Bridge (`N=97`) StepAcc | Bridge PlanSucc | Bridge ExactOpt | ms/q |
@@ -217,6 +217,48 @@ To avoid memorizing a closed static graph (`modules/universe.db`) and generalize
 | `bipartite_gnn_no_h (B=6, a=0)` | 94.5% | 90.6% | **89.4%** | **95.0%** | **94.0%** | **92.6%** | 20.13 |
 | `bipartite_gnn_no_topk (B=6)` | **94.7%** | 90.8% | **89.4%** | **95.0%** | **94.0%** | 91.9% | 52.56 |
 | `bipartite_gnn_full (B=6)` | 94.5% | 90.6% | **89.4%** | **95.0%** | **94.0%** | **92.6%** | 54.14 |
+
+---
+
+## 8. Milestone 4: Pluggable Encoders, Fast Option E Adapter, Blind SDKs, & Live `CategoricalPlanner` Eval
+
+* **Code Added:**
+  * Pluggable encoders (`hash`, `dense` with STRATA's SQLite float16 `PersistentEmbeddingCache`, `hybrid`): [`experiments/gnn/features.py`](../experiments/gnn/features.py)
+  * Fast static (`mode="fast"`) & trajectory-aware (`score_step`, `observe_selection`, `reset`) Option E adapter: [`experiments/gnn/strata_adapter.py`](../experiments/gnn/strata_adapter.py)
+  * Blind-SDK + live `CategoricalPlanner` evaluation CLI: [`experiments/gnn/eval_gnn_strata.py`](../experiments/gnn/eval_gnn_strata.py) (`reports/gnn_strata_eval.json`)
+  * Single-command Colab GPU encoder & `10k`-node `Top-K` scaling suite: [`experiments/gnn/run_gnn_colab_suite.py`](../experiments/gnn/run_gnn_colab_suite.py)
+
+### Part A: Zero-Shot Unseen Blind-SDK Pathfinding (`seed=0`, exhaustive paths len 3–6, no retraining)
+| SDK | Morphs | Tasks (Bridge) | `greedy_cosine` PlanSucc / ExactOpt | `ablation_no_gnn (B=6)` PlanSucc / ExactOpt | `bipartite_gnn_no_h (B=6)` PlanSucc / ExactOpt | `bipartite_gnn_full (B=6)` PlanSucc / ExactOpt |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `aetheris` | 15 | 85 (40) | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| `cryopulse` | 11 | 58 (27) | 100.0% / 96.6% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| `helioflux` | 9 | 16 (8) | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% | 100.0% / 100.0% |
+| **Aggregate** | **35** | **159 (75)** | **100.0% / 98.7%** (`0.11 ms/q`) | **100.0% / 100.0%** (`2.05 ms/q`) | **100.0% / 100.0%** (`1.76 ms/q`) | **100.0% / 100.0%** (`2.88 ms/q`) |
+
+*Note: the three fixture SDKs are compact (`9–15` morphisms, `7–14` edges), so this confirms zero-shot schema/graph portability rather than stress-testing carrier hubs.*
+
+### Part B: Live STRATA v2.0 `CategoricalPlanner` Option E Disambiguation (`N=30` docstring-only workflows, hash retriever)
+| Arm | DerivOK | Ambiguity Refusals | ExactMid (Accepted) | AST-Valid Emitted | Scorer Calls | Mean Scorer ms/call | Mean Planner ms/q |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `retriever_only` | 13.3% | 2 | 9.6% | 6.7% | 0 | 0.00 | 2.02 |
+| `retriever_gnn_fast` | **20.0%** | **0** | **15.1%** | **13.3%** | 32 | **0.28** | **2.28** |
+| `retriever_gnn_full` | **20.0%** | **0** | **15.1%** | **13.3%** | 32 | 1.53 | 3.65 |
+
+*Honest refusal breakdown for `retriever_gnn_fast`/`full`: `UNCOMPOSABLE_TYPES: 17`, `UNDER_SPECIFIED: 6`, `MISSING_EXTERNAL_ASSET: 1` (upstream hash retrieval / ungrounded literal config parameters; `AMBIGUITY` dropped from `2` to `0`). `mode="fast"` scores **5.4× faster** than `mode="full"` (`0.28 ms/call` vs. `1.53 ms/call`, adding only `0.26 ms/query` total planner latency).*
+
+### Colab GPU Next Step (`hash` vs. `dense` vs. `hybrid` + `10k`-node `Top-K` Scaling)
+Open [`benchmarks/STRATA_GNN_Colab_Benchmark.ipynb`](../benchmarks/STRATA_GNN_Colab_Benchmark.ipynb) in Google Colab (T4 / L4 / A100 GPU), or run the CLI directly:
+
+```bash
+python experiments/gnn/run_gnn_colab_suite.py \
+  --device cuda \
+  --encoders hash dense hybrid \
+  --embedder-model BAAI/bge-small-en-v1.5 \
+  --epochs 12 --dagger-epochs 4 --seed 0 \
+  --scale-test --scale-nodes 10000 \
+  --out reports/gnn_colab_suite.json
+```
 
 
 

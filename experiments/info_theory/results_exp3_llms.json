@@ -1,0 +1,203 @@
+{
+  "n_tasks": 20,
+  "models": [
+    {
+      "model": "Qwen2.5-Coder-7B-Instruct-GGUF",
+      "status": "ok",
+      "elapsed_s": 13.85,
+      "gguf_file": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.95,
+      "choice_infonce_mi_bits": 2.9017,
+      "mean_free_entropy_bits": 1.0717,
+      "mean_choice_entropy_bits": 0.0968,
+      "gbnf_bits_saved_per_tok": 0.9749,
+      "gbnf_reduction_ratio": 0.9097,
+      "mean_surprisal_pure_bits": 63.371,
+      "mean_surprisal_strata_bits": 24.613,
+      "strata_context_bit_gain": 38.759,
+      "mean_ppl_pure": 5.92,
+      "mean_ppl_strata": 1.995,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0,
+        "4": 0.0001,
+        "8": 0.0002,
+        "16": 0.0003
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.6
+    },
+    {
+      "model": "qwen2.5-0.5b-instruct",
+      "status": "ok",
+      "elapsed_s": 4.03,
+      "gguf_file": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.6,
+      "choice_infonce_mi_bits": 1.3765,
+      "mean_free_entropy_bits": 1.3252,
+      "mean_choice_entropy_bits": 1.2388,
+      "gbnf_bits_saved_per_tok": 0.0864,
+      "gbnf_reduction_ratio": 0.0652,
+      "mean_surprisal_pure_bits": 79.529,
+      "mean_surprisal_strata_bits": 30.258,
+      "strata_context_bit_gain": 49.272,
+      "mean_ppl_pure": 9.317,
+      "mean_ppl_strata": 2.338,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0,
+        "4": 0.0001,
+        "8": 0.0003,
+        "16": 0.0005
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.6
+    },
+    {
+      "model": "qwen2.5-coder-0.5b-instruct",
+      "status": "ok",
+      "elapsed_s": 3.98,
+      "gguf_file": "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.4,
+      "choice_infonce_mi_bits": 0.1087,
+      "mean_free_entropy_bits": 2.1666,
+      "mean_choice_entropy_bits": 2.6707,
+      "gbnf_bits_saved_per_tok": -0.5041,
+      "gbnf_reduction_ratio": -0.2326,
+      "mean_surprisal_pure_bits": 73.45,
+      "mean_surprisal_strata_bits": 24.169,
+      "strata_context_bit_gain": 49.282,
+      "mean_ppl_pure": 7.856,
+      "mean_ppl_strata": 1.97,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0,
+        "4": 0.0001,
+        "8": 0.0002,
+        "16": 0.0004
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.45
+    },
+    {
+      "model": "qwen2.5-coder-1.5b-instruct",
+      "status": "ok",
+      "elapsed_s": 4.52,
+      "gguf_file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.9,
+      "choice_infonce_mi_bits": 2.3607,
+      "mean_free_entropy_bits": 1.1864,
+      "mean_choice_entropy_bits": 1.4826,
+      "gbnf_bits_saved_per_tok": -0.2962,
+      "gbnf_reduction_ratio": -0.2497,
+      "mean_surprisal_pure_bits": 69.913,
+      "mean_surprisal_strata_bits": 24.105,
+      "strata_context_bit_gain": 45.808,
+      "mean_ppl_pure": 7.113,
+      "mean_ppl_strata": 1.967,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0001,
+        "4": 0.0005,
+        "8": 0.001,
+        "16": 0.0021
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.45
+    },
+    {
+      "model": "qwen3-0.6b-instruct",
+      "status": "ok",
+      "elapsed_s": 4.63,
+      "gguf_file": "Qwen3-0.6B-Q8_0.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.95,
+      "choice_infonce_mi_bits": 2.7689,
+      "mean_free_entropy_bits": 2.0731,
+      "mean_choice_entropy_bits": 0.3003,
+      "gbnf_bits_saved_per_tok": 1.7728,
+      "gbnf_reduction_ratio": 0.8552,
+      "mean_surprisal_pure_bits": 83.229,
+      "mean_surprisal_strata_bits": 28.112,
+      "strata_context_bit_gain": 55.117,
+      "mean_ppl_pure": 10.336,
+      "mean_ppl_strata": 2.201,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0001,
+        "4": 0.0002,
+        "8": 0.0004,
+        "16": 0.0008
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.5
+    },
+    {
+      "model": "qwen3.5-0.8b-instruct",
+      "status": "ok",
+      "elapsed_s": 6.08,
+      "gguf_file": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "gpu_layers": -1,
+      "n_tasks": 20,
+      "choice_top1": 0.55,
+      "choice_infonce_mi_bits": 0.6091,
+      "mean_free_entropy_bits": 2.9008,
+      "mean_choice_entropy_bits": 1.864,
+      "gbnf_bits_saved_per_tok": 1.0368,
+      "gbnf_reduction_ratio": 0.3574,
+      "mean_surprisal_pure_bits": 80.65,
+      "mean_surprisal_strata_bits": 25.206,
+      "strata_context_bit_gain": 55.443,
+      "mean_ppl_pure": 9.072,
+      "mean_ppl_strata": 1.992,
+      "pass_at_k_pure": {
+        "1": 0.0,
+        "4": 0.0,
+        "8": 0.0,
+        "16": 0.0
+      },
+      "pass_at_k_strata": {
+        "1": 0.0009,
+        "4": 0.0035,
+        "8": 0.0069,
+        "16": 0.0132
+      },
+      "hard_floor_pure": 1.0,
+      "hard_floor_strata": 0.55
+    }
+  ]
+}

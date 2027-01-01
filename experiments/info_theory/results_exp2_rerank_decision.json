@@ -1,0 +1,68 @@
+{
+  "base_embedder": "embeddinggemma-300m",
+  "n_eval_queries": 80,
+  "pool_size": 8,
+  "dense_top8_baseline": {
+    "top1": 0.6125,
+    "mrr": 0.7648,
+    "infonce_mi_bits": 1.4589,
+    "ood_fisher_info": 75.52,
+    "ood_js_bits": 0.1752
+  },
+  "models": [
+    {
+      "model": "jina-reranker-v3.5",
+      "kind": "reranker",
+      "status": "ok",
+      "elapsed_s": 7.55,
+      "top1": 0.75,
+      "top5": 1.0,
+      "mrr": 0.8646,
+      "infonce_mi_bits": 2.1875,
+      "delta_mi_bits_vs_dense": 0.7285,
+      "rescues_over_dense": 17,
+      "regressions_vs_dense": 6,
+      "net_top1_gain": 11,
+      "ood_fisher_info": 233.01,
+      "ood_js_bits": 0.1913,
+      "brier": 0.2372,
+      "ece": 0.4128
+    },
+    {
+      "model": "laya",
+      "kind": "decision_model",
+      "status": "ok",
+      "elapsed_s": 0.19,
+      "top1": 0.6125,
+      "top5": 1.0,
+      "mrr": 1.0,
+      "infonce_mi_bits": 0.0,
+      "delta_mi_bits_vs_dense": -1.4589,
+      "rescues_over_dense": 0,
+      "regressions_vs_dense": 0,
+      "net_top1_gain": 0,
+      "ood_fisher_info": 0.0,
+      "ood_js_bits": 0.0,
+      "brier": 0.125,
+      "ece": 0.125
+    },
+    {
+      "model": "valen-decision-1.5-2b",
+      "kind": "decision_model",
+      "status": "ok",
+      "elapsed_s": 19.39,
+      "top1": 0.5125,
+      "top5": 0.9,
+      "mrr": 0.6745,
+      "infonce_mi_bits": 0.778,
+      "delta_mi_bits_vs_dense": -0.681,
+      "rescues_over_dense": 8,
+      "regressions_vs_dense": 16,
+      "net_top1_gain": -8,
+      "ood_fisher_info": 1.74,
+      "ood_js_bits": 0.0394,
+      "brier": 0.1261,
+      "ece": 0.1177
+    }
+  ]
+}

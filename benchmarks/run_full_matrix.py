@@ -163,15 +163,17 @@ def _suite_base_args(
     bfcl_per_split: int,
     bcb_max_tasks: int,
     ds1000_per_lib: int,
+    filter_mode: str = "in_domain",
 ) -> List[str]:
+    eff_fm = str(filter_mode or "in_domain").strip().lower()
     if suite == "internal_full":
         return ["--suite", "internal_full"]
     if suite == "bfcl":
         return ["--per-split", str(bfcl_per_split)]
     if suite == "bigcodebench":
-        return ["--filter-mode", "basis_complete", "--max-tasks", str(bcb_max_tasks)]
+        return ["--filter-mode", eff_fm, "--max-tasks", str(bcb_max_tasks)]
     if suite == "ds1000":
-        return ["--filter-mode", "basis_complete", "--per-lib", str(ds1000_per_lib)]
+        return ["--filter-mode", eff_fm, "--per-lib", str(ds1000_per_lib)]
     raise ValueError(f"Unknown suite: {suite}")
 
 
@@ -192,6 +194,7 @@ def _build_job(
     bfcl_per_split: int,
     bcb_max_tasks: int,
     ds1000_per_lib: int,
+    filter_mode: str = "in_domain",
     extra_cli_flags: Sequence[str] = (),
     run_tag: str = "",
     flag_preset: str = "",
@@ -221,6 +224,7 @@ def _build_job(
             bfcl_per_split=bfcl_per_split,
             bcb_max_tasks=bcb_max_tasks,
             ds1000_per_lib=ds1000_per_lib,
+            filter_mode=filter_mode,
         ),
         "--llm",
         llm,
@@ -427,6 +431,7 @@ def build_matrix_jobs(
     bfcl_per_split: int = 40,
     bcb_max_tasks: int = 40,
     ds1000_per_lib: int = 10,
+    filter_mode: str = "in_domain",
     include_ablations: bool = False,
     available_models: Optional[Dict[str, List[str]]] = None,
 ) -> List[MatrixJob]:
@@ -475,6 +480,7 @@ def build_matrix_jobs(
                         bfcl_per_split=bfcl_per_split,
                         bcb_max_tasks=bcb_max_tasks,
                         ds1000_per_lib=ds1000_per_lib,
+                        filter_mode=filter_mode,
                         flag_preset="default_upgraded",
                         description=f"STRATA default Profile {def_prof} + RR",
                     )
@@ -483,7 +489,7 @@ def build_matrix_jobs(
     # 2. Baselines tier: pure / SKILL.md / haystack / RAG-SKILL.md / ReAct across all LLMs
     if "baselines" in tiers_active:
         baseline_arms_by_suite: Dict[str, Tuple[str, ...]] = {
-            "internal_full": ("pure_gguf", "skill_md_gguf", "skill_md_haystack_gguf", "react_skill_md_gguf"),
+            "internal_full": ("pure_gguf", "skill_md_gguf", "skill_md_haystack_gguf", "rag_skill_md_gguf", "react_skill_md_gguf"),
             "bfcl": ("skill_md_gguf", "react_skill_md_gguf"),
             "bigcodebench": ("pure_gguf", "rag_skill_md_gguf"),
             "ds1000": ("pure_gguf", "rag_skill_md_gguf"),
@@ -508,6 +514,7 @@ def build_matrix_jobs(
                             bfcl_per_split=bfcl_per_split,
                             bcb_max_tasks=bcb_max_tasks,
                             ds1000_per_lib=ds1000_per_lib,
+                            filter_mode=filter_mode,
                             flag_preset="baseline",
                             description=f"Baseline {b_arm}",
                         )
@@ -543,6 +550,7 @@ def build_matrix_jobs(
                             bfcl_per_split=bfcl_per_split,
                             bcb_max_tasks=bcb_max_tasks,
                             ds1000_per_lib=ds1000_per_lib,
+                            filter_mode=filter_mode,
                             flag_preset=f"profile_{prof}_{'rr' if rr_flag else 'norr'}",
                             description=f"Profile {prof} ({'RR' if rr_flag else 'No-RR'})",
                         )
@@ -574,6 +582,7 @@ def build_matrix_jobs(
                             bfcl_per_split=bfcl_per_split,
                             bcb_max_tasks=bcb_max_tasks,
                             ds1000_per_lib=ds1000_per_lib,
+                            filter_mode=filter_mode,
                             extra_cli_flags=preset["flags"],
                             run_tag=preset["name"],
                             flag_preset=preset["name"],
@@ -986,6 +995,12 @@ def main() -> None:
     ap.add_argument("--bfcl-per-split", type=int, default=40)
     ap.add_argument("--bcb-max-tasks", type=int, default=40)
     ap.add_argument("--ds1000-per-lib", type=int, default=10)
+    ap.add_argument(
+        "--filter-mode",
+        choices=["all", "in_domain", "basis_complete"],
+        default="in_domain",
+        help="Fairness split for DS-1000/BigCodeBench (default: 'in_domain' — no ground-truth API filtering; 'all' unfiltered; 'basis_complete' opt-in diagnostic only).",
+    )
     ap.add_argument("--out-dir", default="test_logs/full_matrix_v1")
     ap.add_argument("--resume", dest="resume", action="store_true", default=True)
     ap.add_argument("--no-resume", dest="resume", action="store_false")
@@ -1020,6 +1035,7 @@ def main() -> None:
         bfcl_per_split=int(args.bfcl_per_split),
         bcb_max_tasks=int(args.bcb_max_tasks),
         ds1000_per_lib=int(args.ds1000_per_lib),
+        filter_mode=str(args.filter_mode),
         include_ablations=bool(args.include_ablations),
         available_models=inv,
     )

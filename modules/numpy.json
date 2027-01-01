@@ -18,8 +18,9 @@
     },
     "ndarray": {
       "parents": [
-        "array-like",
-        "Array"
+        "tensor",
+        "Array",
+        "sequence"
       ],
       "kind": "array",
       "properties": {
@@ -42,7 +43,7 @@
       }
     },
     "array-like": {
-      "parent": "tensor",
+      "parent": "collection",
       "kind": "array",
       "properties": {
         "is_composite": true,
@@ -52,8 +53,14 @@
         ]
       }
     },
+    "sequence": {
+      "parents": [
+        "array-like"
+      ],
+      "kind": "collection"
+    },
     "tensor": {
-      "parent": "sequence",
+      "parent": "array-like",
       "kind": "array",
       "properties": {
         "is_composite": true,
@@ -76,6 +83,9 @@
           "isnan"
         ]
       }
+    },
+    "BufferProtocol": {
+      "parent": "array-like"
     }
   },
   "top_types": [],
@@ -1531,7 +1541,7 @@
           "carrier",
           "layout"
         ],
-        "cost_tier": 0.01,
+        "cost_tier": 1.0,
         "lossy": false,
         "requires_intent": false
       }
@@ -3566,7 +3576,7 @@
       ],
       "domain": {
         "condition": {
-          "carrier": "ndarray",
+          "carrier": "Union[array-like, bool]",
           "typestate": "numpy::boolean_mask",
           "accepted_states": [],
           "properties": {
@@ -3583,7 +3593,7 @@
           "module": "numpy"
         },
         "x": {
-          "carrier": "ndarray",
+          "carrier": "any",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -3599,7 +3609,7 @@
           "module": "numpy"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "any",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -4665,7 +4675,7 @@
       ],
       "domain": {
         "array": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -5281,7 +5291,7 @@
       ],
       "domain": {
         "array": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -7291,7 +7301,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7304,7 +7314,7 @@
           "resource_mode": "value",
           "required": false,
           "default_value": "None",
-          "description": "Output shape tuple",
+          "description": "Output shape integer or tuple.",
           "module": "numpy"
         }
       },
@@ -7381,7 +7391,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7433,7 +7443,7 @@
       ],
       "domain": {
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7520,7 +7530,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7590,7 +7600,7 @@
       ],
       "domain": {
         "a": {
-          "carrier": "ndarray",
+          "carrier": "Union[array-like, int]",
           "typestate": "numpy::1d_vector",
           "accepted_states": [
             "1d_vector",
@@ -7608,7 +7618,7 @@
           "module": "numpy"
         },
         "size": {
-          "carrier": "tuple",
+          "carrier": "Union[int, tuple]",
           "typestate": "numpy::shape_tuple",
           "accepted_states": [],
           "properties": {
@@ -7695,7 +7705,7 @@
       ],
       "domain": {
         "a": {
-          "carrier": "sequence[T]",
+          "carrier": "Union[int, array-like]",
           "typestate": "any",
           "accepted_states": [],
           "properties": {},
@@ -8198,7 +8208,7 @@
           "module": "numpy"
         },
         "array": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -8265,7 +8275,7 @@
           "module": "numpy"
         },
         "array": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "numpy::nd_tensor",
           "accepted_states": [],
           "properties": {
@@ -8949,7 +8959,7 @@
           },
           "property_polymorphic": false,
           "invariants": [
-            "min=1"
+            ">= 1 | == -1"
           ],
           "value_class": "literal",
           "resource_mode": "value",
@@ -8996,7 +9006,7 @@
     {
       "morphism_id": "NP_AS_ARRAY",
       "module_name": "numpy",
-      "docstring": "Declared morphism ArrayLike -> Tensor: materialize an array-like carrier as a dense tensor.",
+      "docstring": "Materialize an array-like carrier as a dense ndarray.",
       "code_template": "{output_var} = np.asarray({array_like})",
       "code_templates": {},
       "dependencies": [
@@ -9020,7 +9030,7 @@
       },
       "codomain": {
         "output_var": {
-          "carrier": "tensor",
+          "carrier": "ndarray",
           "typestate": "any",
           "accepted_states": [],
           "properties": {
@@ -9032,7 +9042,7 @@
           "value_class": "data",
           "resource_mode": "value",
           "required": true,
-          "description": "Dense tensor carrier."
+          "description": "Dense ndarray carrier."
         }
       },
       "primary_domain_slot": null,
@@ -9046,7 +9056,7 @@
           "carrier",
           "layout"
         ],
-        "cost_tier": 0.01,
+        "cost_tier": 1.0,
         "lossy": false,
         "requires_intent": false
       }
@@ -12967,6 +12977,1676 @@
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_ARRAY_RESHAPE_2D",
+      "module_name": "numpy",
+      "docstring": "Reshape an array into a two-dimensional shape with optional inferred dimension.",
+      "code_template": "{output_var} = {array}.reshape({rows}, {cols})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "numpy::ndarray_generic",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "D"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source array to reshape",
+          "module": "numpy"
+        },
+        "rows": {
+          "carrier": "int",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            ">= 1 | == -1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target row count or sentinel for automatic dimension inference",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        },
+        "cols": {
+          "carrier": "int",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [
+            ">= 1 | == -1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target column count or sentinel for automatic dimension inference",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "numpy::2d_matrix",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reshaped 2D matrix of shape (-1, n_columns)",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "preserves:is_complex",
+        {
+          "property": "ndim",
+          "operator": "==",
+          "value": 2,
+          "expression": "output_var.ndim == 2",
+          "target": "output_var",
+          "description": "Dimensionality must be strictly 2"
+        }
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_ARRAY_RESHAPE_1D",
+      "module_name": "numpy",
+      "docstring": "Reshape an array to a target integer length or tuple shape.",
+      "code_template": "{output_var} = {array}.reshape({shape})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "numpy::ndarray_generic",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "D"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source array to reshape",
+          "module": "numpy"
+        },
+        "shape": {
+          "carrier": "Union[int, tuple]",
+          "typestate": "numpy::dim_size",
+          "accepted_states": [],
+          "properties": {
+            "rank": 0,
+            "dtype": "int64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Target length or dimension tuple for reshaping",
+          "slot_role": "literal_parameter",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "numpy::2d_matrix",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Reshaped 2D matrix of shape (-1, n_columns)",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "preserves:is_complex",
+        {
+          "property": "ndim",
+          "operator": "==",
+          "value": 2,
+          "expression": "output_var.ndim == 2",
+          "target": "output_var",
+          "description": "Dimensionality must be strictly 2"
+        }
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_EMPTY_LIKE",
+      "module_name": "numpy",
+      "docstring": "Allocate an uninitialized array sharing shape and dtype with prototype.",
+      "code_template": "{out} = np.empty_like({prototype})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "prototype": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Template array providing shape and dtype.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Uninitialized output array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "prototype",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ZEROS_LIKE",
+      "module_name": "numpy",
+      "docstring": "Allocate a zero-filled array matching shape and dtype of input.",
+      "code_template": "{out} = np.zeros_like({a})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Template array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Zero-filled output array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ONES_LIKE",
+      "module_name": "numpy",
+      "docstring": "Allocate a one-filled array matching shape and dtype of input.",
+      "code_template": "{out} = np.ones_like({a})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Template array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "One-filled output array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ISCLOSE",
+      "module_name": "numpy",
+      "docstring": "Test element-wise approximate equality within tolerances.",
+      "code_template": "{out} = np.isclose({a}, {b}, rtol={rtol}, atol={atol})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First array.",
+          "slot_role": "data_input"
+        },
+        "b": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second array.",
+          "slot_role": "data_input"
+        },
+        "rtol": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1e-05,
+          "description": "Relative tolerance.",
+          "slot_role": "literal_parameter"
+        },
+        "atol": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1e-08,
+          "description": "Absolute tolerance.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean comparison mask.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_TAKE_ALONG_AXIS",
+      "module_name": "numpy",
+      "docstring": "Select array values using an index array along an axis.",
+      "code_template": "{out} = np.take_along_axis({arr}, {indices}, axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "arr": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Source array.",
+          "slot_role": "data_input"
+        },
+        "indices": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Index array.",
+          "slot_role": "data_input"
+        },
+        "axis": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": -1,
+          "description": "Axis along which to take values.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Indexed output array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "arr",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_FLIPLR",
+      "module_name": "numpy",
+      "docstring": "Reverse order of elements along axis 1 (left-right).",
+      "code_template": "{out} = np.fliplr({m})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "m": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array with at least two dimensions.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Flipped array view.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "m",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ISIN",
+      "module_name": "numpy",
+      "docstring": "Compute element-wise membership test against test elements.",
+      "code_template": "{out} = np.isin({element}, {test_elements}, invert={invert})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "element": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "test_elements": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Values to test membership against.",
+          "slot_role": "data_input"
+        },
+        "invert": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Invert membership mask.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean membership array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "element",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_DEG2RAD",
+      "module_name": "numpy",
+      "docstring": "Convert angles from degrees to radians element-wise.",
+      "code_template": "{out} = np.deg2rad({x})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input angles in degrees.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Angles in radians.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_DEGREES",
+      "module_name": "numpy",
+      "docstring": "Convert angles from radians to degrees element-wise.",
+      "code_template": "{out} = np.degrees({x})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input angles in radians.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Angles in degrees.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_COS",
+      "module_name": "numpy",
+      "docstring": "Compute element-wise cosine of input values in radians.",
+      "code_template": "{out} = np.cos({x})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input angle values in radians.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Cosine values.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ARCSIN",
+      "module_name": "numpy",
+      "docstring": "Compute element-wise inverse sine.",
+      "code_template": "{out} = np.arcsin({x})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input values in [-1, 1].",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Inverse sine values in radians.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_INDICES",
+      "module_name": "numpy",
+      "docstring": "Construct coordinate index arrays representing a grid shape.",
+      "code_template": "{out} = np.indices({dimensions})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "dimensions": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Shape tuple of the coordinate grid.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Grid indices array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "dimensions",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ARRAY_EQUAL",
+      "module_name": "numpy",
+      "docstring": "Return True when two arrays have identical shape and elements.",
+      "code_template": "{out} = np.array_equal({a1}, {a2})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a1": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First array.",
+          "slot_role": "data_input"
+        },
+        "a2": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Equality boolean result.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a1",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_FLATNONZERO",
+      "module_name": "numpy",
+      "docstring": "Return indices of non-zero elements in flattened array.",
+      "code_template": "{out} = np.flatnonzero({a})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D array of nonzero flat indices.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ARGWHERE",
+      "module_name": "numpy",
+      "docstring": "Return coordinates of non-zero elements grouped by element.",
+      "code_template": "{out} = np.argwhere({a})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "2D array of nonzero coordinates.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_AMAX",
+      "module_name": "numpy",
+      "docstring": "Return maximum element value of an array or along an axis.",
+      "code_template": "{out} = np.amax({a}, axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "axis": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional reduction axis.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Maximum value or reduced array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_POLYFIT",
+      "module_name": "numpy",
+      "docstring": "Fit a least-squares polynomial of specified degree.",
+      "code_template": "{out} = np.polyfit({x}, {y}, {deg})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sample x coordinates.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sample y values.",
+          "slot_role": "data_input"
+        },
+        "deg": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Polynomial degree.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Polynomial coefficients highest power first.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_ATLEAST_2D",
+      "module_name": "numpy",
+      "docstring": "Ensure input array has at least two dimensions.",
+      "code_template": "{out} = np.atleast_2d({a})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input scalar or array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array with at least two dimensions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_CORRELATE",
+      "module_name": "numpy",
+      "docstring": "Compute cross-correlation of two 1D sequences.",
+      "code_template": "{out} = np.correlate({a}, {v}, mode={mode})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First input sequence.",
+          "slot_role": "data_input"
+        },
+        "v": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second input sequence.",
+          "slot_role": "data_input"
+        },
+        "mode": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "valid",
+          "enum_values": [
+            "valid",
+            "same",
+            "full"
+          ],
+          "description": "Output length mode.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Discrete cross-correlation array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_SELECT",
+      "module_name": "numpy",
+      "docstring": "Return elements drawn from choicelist matching condition list.",
+      "code_template": "{out} = np.select({condlist}, {choicelist}, default={default})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "condlist": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of boolean condition arrays.",
+          "slot_role": "data_input"
+        },
+        "choicelist": {
+          "carrier": "list",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "List of value arrays corresponding to conditions.",
+          "slot_role": "data_input"
+        },
+        "default": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Default value when no condition matches.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Selected output array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "condlist",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_NANPERCENTILE",
+      "module_name": "numpy",
+      "docstring": "Compute percentile along axis while ignoring NaN entries.",
+      "code_template": "{out} = np.nanpercentile({a}, {q}, axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "q": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=0",
+            "max=100"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Percentile in [0, 100].",
+          "slot_role": "literal_parameter"
+        },
+        "axis": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional reduction axis.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Computed percentile scalar or array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NP_MATRIX",
+      "module_name": "numpy",
+      "docstring": "Deprecated matrix constructor; prefer np.asarray for two-dimensional numeric arrays.",
+      "code_template": "{out} = np.matrix({data})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "data": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array-like data.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Matrix array object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "data",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_NDARRAY_TRANSPOSE",
+      "module_name": "numpy",
+      "docstring": "Permute or reverse the axes of an array.",
+      "code_template": "{output_var} = {array}.transpose({axes})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "array": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array."
+        },
+        "axes": {
+          "carrier": "any",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Optional axis permutation tuple or integers."
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "numpy::transposed",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Transposed array view."
+        }
+      },
+      "primary_domain_slot": "array",
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "pure"
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_RANDOM_RANDINT_SCALAR",
+      "module_name": "numpy",
+      "docstring": "Return a single random integer from low (inclusive) to high (exclusive).",
+      "code_template": "{output_var} = np.random.randint(low={low}, high={high})",
+      "code_templates": {},
+      "dependencies": [
+        "import numpy as np"
+      ],
+      "domain": {
+        "low": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Lowest signed integer to draw.",
+          "slot_role": "config"
+        },
+        "high": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "None",
+          "description": "Upper exclusive bound."
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Drawn random integer scalar."
+        }
+      },
+      "primary_domain_slot": null,
+      "primary_codomain_slot": "output_var",
+      "effects": [
+        "pure"
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_WHERE_NONZERO",
+      "module_name": "numpy",
+      "docstring": "Return indices of elements that are non-zero in a condition array (1-argument form; rejects 0D scalar booleans).",
+      "code_template": "{output_var} = np.where({condition})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "condition": {
+          "carrier": "array-like",
+          "typestate": "numpy::boolean_mask",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D or higher-rank condition array whose non-zero element indices are returned.",
+          "slot_role": "data_input",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Tuple of index arrays, one per dimension of the condition array.",
+          "slot_role": "data_output",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "condition",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_SIN",
+      "module_name": "numpy",
+      "docstring": "Compute element-wise trigonometric sine of input values in radians.",
+      "code_template": "{output_var} = np.sin({x})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "Union[array-like, float, int]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array or scalar operand.",
+          "slot_role": "data_input",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "Union[ndarray, float]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Element-wise output array or scalar.",
+          "slot_role": "data_output",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "NUMPY_TAN",
+      "module_name": "numpy",
+      "docstring": "Compute element-wise trigonometric tangent of input values in radians.",
+      "code_template": "{output_var} = np.tan({x})",
+      "code_templates": {},
+      "dependencies": [
+        "numpy as np"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "Union[array-like, float, int]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array or scalar operand.",
+          "slot_role": "data_input",
+          "module": "numpy"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "Union[ndarray, float]",
+          "typestate": "any",
+          "accepted_states": [
+            "any"
+          ],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Element-wise output array or scalar.",
+          "slot_role": "data_output",
+          "module": "numpy"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "output_var",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     }
   ],
   "formats": {
@@ -13008,6 +14688,11 @@
       "carrier": "ndarray",
       "trait": "NumericLike",
       "priority": 20
+    },
+    {
+      "carrier": "ndarray",
+      "trait": "vectorized_broadcast",
+      "priority": 25
     }
   ],
   "depends_on": [

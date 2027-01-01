@@ -1,6 +1,6 @@
 # Task List 2: Post-Review Roadmap — State-Dependent Control, Automation & End-to-End Product System
 
-*(Lower priority than **Task List 1 ([PEER_REVIEW_TASK_LIST.md](PEER_REVIEW_TASK_LIST.md))** — execute after Peer-Review Waves 1–3 are clean so product features build on a sound, uncontaminated core.)*
+*(Lower priority than **Task List 1 ([PEER_REVIEW_TASK_LIST.md](archive/PEER_REVIEW_TASK_LIST.md))** — execute after Peer-Review Waves 1–3 are clean so product features build on a sound, uncontaminated core.)*
 
 ---
 
@@ -46,3 +46,21 @@
     - Full composed active path, auto-inserted `LiveBridgeGraph` morphisms, linear resource lifetimes ($\Delta \to \mathcal{R}$), rejected paths/refusals, and sandbox outputs.
 - [ ] **Hybrid Internet/Docs RAG + Domain Tree RAG:**
   - Combine dense/hybrid retrieval over compiled STRATA trees with optional live official-documentation / web search retrieval when discovering new libraries or synthesizing on-demand candidate cells (strictly disabled in offline benchmarks).
+
+---
+
+## Deferred Software-Track Upgrades (Outside Core Paper Claims)
+
+The items below are explicitly **product/software-track** engineering upgrades — intentionally kept outside STRATA's core paper claims and headline benchmarks so the paper stays focused on the formal neuro-symbolic kernel:
+
+- [ ] **STRATA MCP Server (`tools/strata_mcp.py`):**
+  - Expose three clean tools to frontier coding agents (local or cloud orchestrators):
+    - `strata_synthesize(spec, universe, mode)` → certified code + certificate (`CERTIFIED_SMC` / `BOUNDARY_VERIFIED` / `ASSUMPTION_SCOPED`) + structured diagnostics.
+    - `strata_verify(code, universe, policy)` → pure Judgment-2 reverse-verification & cold-branch static audit of agent-authored code (catches undefined names, wrong kwargs, typestate/resource leaks, and security violations across all branches).
+    - `strata_describe_universe(universe)` → compact capability card so an orchestrator agent knows how to decompose tasks into bounded STRATA-native units.
+- [ ] **Automated Manifest Introspector (`tools/auto_manifest.py`):**
+  - Generate draft 5-axis JSON manifests automatically from installed Python, TypeScript, Rust, and OpenAPI packages (closing partial-manifest gaps such as missing `*_ip` methods) while gating acceptance on `lint_modules.py` and `audit_modules.py`.
+- [ ] **Multi-File Project Orchestrator + Editable `ASSUMPTION_SCOPED` Assumption-Ledger UI:**
+  - Route open-ended app prompts directly to J2 / multi-file module synthesis under Software Tool Mode (`assume_with_warning` + `allow_external_open_world=True`), surfacing an interactive editable assumption ledger so users can inspect or override every assumed default.
+- [ ] **Opt-In `CapabilityPolicy.software_tool_scoped` UX & Signed Capability Audit Logs:**
+  - Provide explicit user-granted, scoped filesystem/network/process permissions with tamper-evident audit logs for end-user software runs while keeping `paper_strict` strictly default-deny.

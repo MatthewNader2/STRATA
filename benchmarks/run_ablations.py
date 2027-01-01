@@ -44,7 +44,7 @@ from benchmarks.evaluators import (  # noqa: E402
     read_gpu_vram_mb,
     read_proc_mem_mb,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 from benchmarks.skill_docs import BLIND_SDK_NAMES, MODULE_SET_PATHS  # noqa: E402
 from benchmarks.suites import get_suite_tasks  # noqa: E402
 
@@ -77,6 +77,33 @@ ARM_DISPLAY_NAMES: Dict[str, str] = {
     "no_linear_resources": "Ablation: No Linear/Ambient Resources",
     "no_refinement_algebra": "Ablation: No Refinement Algebra",
 }
+
+
+def apply_pipeline_ablation(pipe: Any, arm: str) -> None:
+    """Apply runtime graph/gate ablations against the real pipeline and retriever attributes."""
+    if arm == "no_coercion_graph":
+        from coercion_graph import CoercionSubcategory
+
+        empty_cg = CoercionSubcategory(edges=(), lattice=getattr(pipe, "lattice", None))
+        if hasattr(pipe, "coercion_graph"):
+            pipe.coercion_graph = empty_cg
+        if hasattr(pipe, "planner") and pipe.planner is not None:
+            pipe.planner.coercion_graph = empty_cg
+            if hasattr(pipe.planner, "max_coercion_hops"):
+                pipe.planner.max_coercion_hops = 0
+        if hasattr(pipe, "retriever") and pipe.retriever is not None:
+            if hasattr(pipe.retriever, "_coercible_carrier_edges"):
+                pipe.retriever._coercible_carrier_edges = {}
+    elif arm == "no_h0_ood_gate" and hasattr(pipe, "retriever") and pipe.retriever is not None:
+        ret = pipe.retriever
+        ret._h0_ood_gate_disabled = True
+        ret.ood_dense_threshold = 0.0
+        ret.ood_lex_override_coverage = 0.0
+        ret.ood_rerank_threshold = 0.0
+        ret._conformal_threshold = 0.0
+        ret._conformal_dense_threshold = 0.0
+        ret._conformal_dense_pool_floor = 0.0
+        ret._conformal_median = 0.0
 
 
 def apply_manifest_ablation(raw_modules: Sequence[Dict[str, Any]], arm: str) -> List[Dict[str, Any]]:
@@ -389,7 +416,9 @@ def _run_symbolic_ablations(out_dir: Path, timeout: float = 30.0) -> List[Path]:
                 extra_kw: Dict[str, Any] = {}
                 if arm == "no_coercion_graph":
                     extra_kw["max_coercion_hops"] = 0
-                pipe_cache[dom] = StrataPipeline.from_modules(ablated_mods, **extra_kw)
+                pipe = StrataPipeline.from_modules(ablated_mods, **extra_kw)
+                apply_pipeline_ablation(pipe, arm)
+                pipe_cache[dom] = pipe
             pipe = pipe_cache[dom]
             expected = str(task["expected"])
             t0 = time.perf_counter()
@@ -485,6 +514,7 @@ def _run_neural_ablations(args: argparse.Namespace, hook: LlamaTelemetry, out_di
     mm.initialize_profile("E", embedder_name=args.embedder or "", llm_name=args.llm or "")
     rr_obj = LocalReranker.get_shared(device="auto")
     resolved_llm = mm.llm_name or args.llm or "unknown"
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
 
     raw_embed = make_embed_fn(mm)
@@ -538,17 +568,9 @@ def _run_neural_ablations(args: argparse.Namespace, hook: LlamaTelemetry, out_di
                         timeout=float(args.timeout),
                         embed_fn_override=embed_override,
                     )
-                    if arm == "no_coercion_graph":
-                        if hasattr(pipe, "max_coercion_hops"):
-                            pipe.max_coercion_hops = 0
-                        if hasattr(pipe, "planner") and hasattr(pipe.planner, "coercions"):
-                            pipe.planner.coercions = {}
-                    if arm == "no_h0_ood_gate" and hasattr(pipe, "retriever"):
-                        pipe.retriever.ood_dense_threshold = 0.0
-                        pipe.retriever.ood_lex_override_coverage = 0.0
-                        pipe.retriever.ood_rerank_threshold = 0.0
                     if spec.uses_embedder:
                         pipe.retriever._ensure_doc_index()
+                    apply_pipeline_ablation(pipe, arm)
                     pipe_cache[dom] = pipe
 
                 pipe = pipe_cache[dom]
@@ -585,7 +607,7 @@ def _run_neural_ablations(args: argparse.Namespace, hook: LlamaTelemetry, out_di
                         "family": "STRATA" if arm == "full_strata" else "STRATA-Ablation",
                         "params_b": params_b,
                         "active_params_b": params_b,
-                        "quant": "Q4_K_M",
+                        "quant": quant_tag,
                         "task_id": task["id"],
                         "group": task["group"],
                         "kind": task["kind"],

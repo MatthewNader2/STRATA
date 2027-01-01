@@ -104,7 +104,15 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
     accepts_temperature = False
     accepts_seed = False
     accepts_attach_schema_hint = False
+    accepts_logits_processor = False
     gen_method = getattr(model_manager, "generate_text", None)
+    accepts_few_shot = False
+    accepts_disable_thinking = False
+    accepts_temperature = False
+    accepts_seed = False
+    accepts_attach_schema_hint = False
+    accepts_logits_processor = False
+    accepts_schema_decode_mode = False
     if callable(gen_method):
         try:
             sig = inspect.signature(gen_method)
@@ -114,12 +122,16 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             accepts_temperature = "temperature" in sig.parameters or has_varkw
             accepts_seed = "seed" in sig.parameters or has_varkw
             accepts_attach_schema_hint = "attach_schema_hint" in sig.parameters or has_varkw
+            accepts_logits_processor = "logits_processor" in sig.parameters or has_varkw
+            accepts_schema_decode_mode = "schema_decode_mode" in sig.parameters or has_varkw
         except (TypeError, ValueError):
             accepts_few_shot = False
             accepts_disable_thinking = False
             accepts_temperature = False
             accepts_seed = False
             accepts_attach_schema_hint = False
+            accepts_logits_processor = False
+            accepts_schema_decode_mode = False
 
     def _generate(
         user_prompt: str,
@@ -132,6 +144,8 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
         temperature: Optional[float] = None,
         seed: Optional[int] = None,
         attach_schema_hint: Optional[bool] = None,
+        logits_processor: Optional[Any] = None,
+        schema_decode_mode: Optional[str] = None,
     ) -> str:
         eff_max_tokens = int(max_tokens if max_tokens is not None else (getattr(settings, "llm_max_tokens", 1024) or 1024))
         extra_kw: Dict[str, Any] = {}
@@ -145,6 +159,10 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             extra_kw["seed"] = int(seed)
         if accepts_attach_schema_hint and attach_schema_hint is not None:
             extra_kw["attach_schema_hint"] = bool(attach_schema_hint)
+        if accepts_logits_processor and logits_processor is not None:
+            extra_kw["logits_processor"] = logits_processor
+        if accepts_schema_decode_mode and schema_decode_mode is not None:
+            extra_kw["schema_decode_mode"] = str(schema_decode_mode)
         return model_manager.generate_text(
             user_prompt,
             max_tokens=eff_max_tokens,
@@ -153,19 +171,69 @@ def make_generate_fn(model_manager: Any) -> Optional[Callable[..., str]]:
             **extra_kw,
         )
 
+    def _build_type_logits_processor(oracle: Any) -> Optional[Any]:
+        llm = getattr(model_manager, "llm", None)
+        if llm is None or oracle is None:
+            return None
+        try:
+            try:
+                from .constrained_decoder import build_llama_type_constrained_processor
+            except (ImportError, ValueError):
+                from constrained_decoder import build_llama_type_constrained_processor
+            return build_llama_type_constrained_processor(llm, oracle)
+        except Exception:
+            return None
+
+    _generate.build_type_logits_processor = _build_type_logits_processor  # type: ignore[attr-defined]
+    _generate.supports_structured_aux_calls = True  # type: ignore[attr-defined]
+    llm_obj = getattr(model_manager, "llm", None)
+    live_n_ctx: Optional[int] = None
+    if llm_obj is not None:
+        raw_ctx = getattr(llm_obj, "n_ctx", None)
+        if callable(raw_ctx):
+            try:
+                raw_ctx = raw_ctx()
+            except Exception:
+                raw_ctx = None
+        if isinstance(raw_ctx, (int, float)) and not isinstance(raw_ctx, bool) and int(raw_ctx) > 0:
+            live_n_ctx = int(raw_ctx)
+    if live_n_ctx is None:
+        cfg_ctx = getattr(settings, "llm_context_length", None)
+        if isinstance(cfg_ctx, (int, float)) and not isinstance(cfg_ctx, bool) and int(cfg_ctx) > 0:
+            live_n_ctx = int(cfg_ctx)
+    if live_n_ctx is not None:
+        _generate._strata_n_ctx = live_n_ctx  # type: ignore[attr-defined]
+        _generate.n_ctx = live_n_ctx  # type: ignore[attr-defined]
+    if llm_obj is not None:
+        raw_embd = getattr(llm_obj, "n_embd", None)
+        if callable(raw_embd):
+            try:
+                raw_embd = raw_embd()
+            except Exception:
+                raw_embd = None
+        if isinstance(raw_embd, (int, float)) and not isinstance(raw_embd, bool) and int(raw_embd) > 0:
+            _generate._strata_n_embd = int(raw_embd)  # type: ignore[attr-defined]
     return _generate
 
 
-def make_choice_scorer_fn(model_manager: Any) -> Optional[Callable[[str, List[str]], List[float]]]:
+def make_choice_scorer_fn(
+    model_manager: Any,
+    morphism_docs: Optional[Dict[str, str]] = None,
+) -> Optional[Callable[[str, List[str]], List[float]]]:
     """Build a calibrated constrained-choice scorer callback when supported by the profile."""
     if model_manager is None or not getattr(model_manager, "has_choice_scorer", lambda: False)():
         return None
+    docs_map = morphism_docs or {}
 
     def _score_choices(prompt: str, candidates: List[str]) -> List[float]:
         cand_list = list(candidates)
-        score_map = model_manager.score_choices(prompt, cand_list) or {}
+        try:
+            score_map = model_manager.score_choices(prompt, cand_list, candidate_docs=docs_map) or {}
+        except TypeError:
+            score_map = model_manager.score_choices(prompt, cand_list) or {}
         return [float(score_map.get(c, 0.0)) for c in cand_list]
 
+    _score_choices._is_morphism_choice_scorer = True  # type: ignore[attr-defined]
     return _score_choices
 
 
@@ -224,6 +292,7 @@ def make_decision_choice_scorer_fn(
         )
         return [float(probs.get(cid, 0.0)) for cid in cand_list]
 
+    _score_choices._is_morphism_choice_scorer = True  # type: ignore[attr-defined]
     return _score_choices
 
 
@@ -301,6 +370,7 @@ def make_reranker_choice_scorer_fn(
             q = f"{q} | context: {goal_hint.strip()[:300]}"
         return [float(s) for s in scorer_target.score_documents(q, docs)]
 
+    _score_choices._is_morphism_choice_scorer = True  # type: ignore[attr-defined]
     return _score_choices
 
 
@@ -373,17 +443,19 @@ def _resolve_profile_callbacks(
         if (dec_mod is not None and getattr(dec_mod, "is_decision_model", False))
         else set()
     )
+    uses_cs = bool(getattr(profile_spec, "uses_choice_scorer", False))
+    uses_rr = bool(getattr(profile_spec, "uses_reranker", False))
     dec_choice = (
         make_decision_choice_scorer_fn(dec_mod, morphism_docs=morphism_docs)
-        if (dec_mod is not None and ("choice" in dec_roles or cs_mode == "decision"))
+        if (dec_mod is not None and (uses_cs or cs_mode == "decision") and ("choice" in dec_roles or cs_mode == "decision"))
         else None
     )
     rr_choice = (
         make_reranker_choice_scorer_fn(reranker, morphism_docs=morphism_docs)
-        if (getattr(profile_spec, "uses_reranker", False) and reranker is not None)
+        if (uses_rr and reranker is not None and cs_mode == "reranker")
         else None
     )
-    llm_choice = make_choice_scorer_fn(model_manager) if getattr(profile_spec, "uses_choice_scorer", False) else None
+    llm_choice = make_choice_scorer_fn(model_manager, morphism_docs=morphism_docs) if uses_cs else None
     if cs_mode == "none":
         choice_fn = None
     elif cs_mode == "decision":
@@ -393,7 +465,9 @@ def _resolve_profile_callbacks(
     elif cs_mode == "reranker":
         choice_fn = rr_choice
     else:
-        choice_fn = dec_choice if dec_choice is not None else (rr_choice if rr_choice is not None else llm_choice)
+        # In auto mode, Layer 1 already cross-encoder-scored candidates; avoid redundant
+        # reranker re-scoring inside beam search unless a dedicated decision model or LLM choice scorer is enabled.
+        choice_fn = dec_choice if dec_choice is not None else llm_choice
     entailment_verify_fn = make_decision_entailment_fn(dec_mod) if "entailment" in dec_roles else None
     decision_slot_fn = make_decision_slot_fn(dec_mod) if "slots" in dec_roles else None
     return {
@@ -452,6 +526,15 @@ def build_strata_pipeline_for_profile(
     max_prerequisite_hops: Optional[int] = None,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
     allow_model_estimated_scalars: Optional[bool] = None,
+    max_repair_turns: Optional[int] = None,
+    max_elaboration_repairs: Optional[int] = None,
+    enable_dynamic_contract_synthesis: Optional[bool] = None,
+    enable_behavioral_oracle: Optional[bool] = None,
+    enable_micro_universe_injection: Optional[bool] = None,
+    contract_generate_fn: Optional[Callable[..., str]] = None,
+    oracle_generate_fn: Optional[Callable[..., str]] = None,
+    generate_fn_override: Optional[Callable[..., str]] = None,
+    j2_generate_fn: Optional[Callable[..., str]] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline wired strictly according to ProfileSpec capability flags."""
     morphism_docs = _collect_morphism_docs_from_compiled(compiled)
@@ -466,12 +549,22 @@ def build_strata_pipeline_for_profile(
         allow_model_estimated_scalars=allow_model_estimated_scalars,
         morphism_docs=morphism_docs,
     )
+    if generate_fn_override is not None:
+        callbacks["generate_fn"] = generate_fn_override
     return StrataPipeline.from_compiled_universe(
         compiled,
         max_coercion_hops=max_coercion_hops,
         enable_prerequisite_planning=enable_prerequisite_planning,
         max_prerequisite_hops=max_prerequisite_hops,
         allow_model_estimated_scalars=allow_model_estimated_scalars,
+        max_repair_turns=max_repair_turns,
+        max_elaboration_repairs=max_elaboration_repairs,
+        enable_dynamic_contract_synthesis=enable_dynamic_contract_synthesis,
+        enable_behavioral_oracle=enable_behavioral_oracle,
+        enable_micro_universe_injection=enable_micro_universe_injection,
+        contract_generate_fn=contract_generate_fn,
+        oracle_generate_fn=oracle_generate_fn,
+        j2_generate_fn=j2_generate_fn,
         **callbacks,
     )
 
@@ -490,6 +583,15 @@ def build_strata_pipeline_from_modules(
     max_prerequisite_hops: Optional[int] = None,
     embed_fn_override: Optional[Callable[..., List[List[float]]]] = None,
     allow_model_estimated_scalars: Optional[bool] = None,
+    max_repair_turns: Optional[int] = None,
+    max_elaboration_repairs: Optional[int] = None,
+    enable_dynamic_contract_synthesis: Optional[bool] = None,
+    enable_behavioral_oracle: Optional[bool] = None,
+    enable_micro_universe_injection: Optional[bool] = None,
+    contract_generate_fn: Optional[Callable[..., str]] = None,
+    oracle_generate_fn: Optional[Callable[..., str]] = None,
+    generate_fn_override: Optional[Callable[..., str]] = None,
+    j2_generate_fn: Optional[Callable[..., str]] = None,
 ) -> StrataPipeline:
     """Construct a StrataPipeline from explicit module manifests strictly according to ProfileSpec flags."""
     mod_list, morphism_docs = _collect_morphism_docs_from_modules(modules)
@@ -504,12 +606,22 @@ def build_strata_pipeline_from_modules(
         allow_model_estimated_scalars=allow_model_estimated_scalars,
         morphism_docs=morphism_docs,
     )
+    if generate_fn_override is not None:
+        callbacks["generate_fn"] = generate_fn_override
     return StrataPipeline.from_modules(
         mod_list,
         max_coercion_hops=max_coercion_hops,
         enable_prerequisite_planning=enable_prerequisite_planning,
         max_prerequisite_hops=max_prerequisite_hops,
         allow_model_estimated_scalars=allow_model_estimated_scalars,
+        max_repair_turns=max_repair_turns,
+        max_elaboration_repairs=max_elaboration_repairs,
+        enable_dynamic_contract_synthesis=enable_dynamic_contract_synthesis,
+        enable_behavioral_oracle=enable_behavioral_oracle,
+        enable_micro_universe_injection=enable_micro_universe_injection,
+        contract_generate_fn=contract_generate_fn,
+        oracle_generate_fn=oracle_generate_fn,
+        j2_generate_fn=j2_generate_fn,
         **callbacks,
     )
 

@@ -116,7 +116,11 @@ def verify_database_sync(modules_dir: Path, db_path: Path, auto_compile: bool = 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="STRATA Environment & Universe DB Sync Checker")
-    parser.add_argument("--lockfile", type=Path, default=PROJECT_ROOT / "requirements.lock")
+    parser.add_argument(
+        "--lockfile",
+        type=Path,
+        default=(PROJECT_ROOT / "requirements.lock" if (PROJECT_ROOT / "requirements.lock").is_file() else PROJECT_ROOT / "requirements.txt"),
+    )
     parser.add_argument("--modules-dir", type=Path, default=PROJECT_ROOT / "modules")
     parser.add_argument("--db-path", type=Path, default=PROJECT_ROOT / "modules" / "universe.db")
     parser.add_argument("--check", action="store_true", help="Verify lockfile and universe DB synchronization (default)")

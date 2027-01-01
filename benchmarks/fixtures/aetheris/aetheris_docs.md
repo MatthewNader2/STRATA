@@ -58,7 +58,7 @@ Locks the reference laser cavity mode onto a mounted `OpticalBench`.
 - **Precondition**: `bench` MUST be an `OpticalBench` (`bench_mounted`) from `mount_optical_table` (NOT `LegacyBench` and NOT a coarse alignment draft).
 - **Parameters**:
   - `bench` (`OpticalBench`, required)
-  - `cavity_mode` (`str`, required): Transverse mode (e.g. `"TEM00"`, `"HE11"`, `"TE01"`).
+  - `cavity_mode` (`str`, required): Transverse mode (e.g. `"LP01"`, `"HE11"`, `"TE01"`).
   - `power_mw` (`float`, optional, default `12.0`)
 - **Returns**: `LockedCavity` (`cavity_locked`).
 
@@ -74,7 +74,7 @@ Reads instantaneous sub-nanometer thermal drift of a mounted `OpticalBench`.
 ### 9. `aetheris.mount_optical_table(rack_id: str, wavelength_nm: float = 1550.0) -> OpticalBench`
 Mounts and levels a vibration-isolated v2.x `OpticalBench` handle tuned to `wavelength_nm`.
 - **Parameters**:
-  - `rack_id` (`str`, required): Rack tag (e.g. `"OPT-NORTH-2"`).
+  - `rack_id` (`str`, required): Rack tag (e.g. `"OPT-DEMO-0"`).
   - `wavelength_nm` (`float`, optional, default `1550.0`): Reference wavelength in nm.
 - **Returns**: `OpticalBench` (`bench_mounted`).
 

@@ -1,0 +1,824 @@
+{
+  "module": "scipy",
+  "version": "1.0.0",
+  "description": "Scientific computing routines across stats, linalg, optimize, sparse, spatial, ndimage, interpolate, and signal.",
+  "is_core": false,
+  "imports": [
+    "python_core"
+  ],
+  "types": {
+    "SciPyOptimizeResult": {
+      "parent": "any"
+    },
+    "SparseMatrix": {
+      "parent": "any"
+    }
+  },
+  "top_types": [],
+  "typestates": {
+    "module": "scipy",
+    "states": [],
+    "transitions": [],
+    "initial_state": null,
+    "terminal_states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "SCIPY_STATS_TTEST_IND",
+      "module_name": "scipy",
+      "docstring": "Compute two-sample independent Student t-test.",
+      "code_template": "{out} = scipy.stats.ttest_ind({a}, {b}, equal_var={equal_var})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.stats"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First sample array.",
+          "slot_role": "data_input"
+        },
+        "b": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second sample array.",
+          "slot_role": "data_input"
+        },
+        "equal_var": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Assume equal population variance.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Statistic and p-value result.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_STATS_PEARSONR",
+      "module_name": "scipy",
+      "docstring": "Compute Pearson correlation coefficient and p-value.",
+      "code_template": "{out} = scipy.stats.pearsonr({x}, {y})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.stats"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First variable array.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second variable array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Correlation statistic and p-value.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_STATS_NORM_PDF",
+      "module_name": "scipy",
+      "docstring": "Evaluate normal distribution probability density function.",
+      "code_template": "{out} = scipy.stats.norm.pdf({x}, loc={loc}, scale={scale})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.stats"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Evaluation points.",
+          "slot_role": "data_input"
+        },
+        "loc": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0.0,
+          "description": "Distribution mean.",
+          "slot_role": "literal_parameter"
+        },
+        "scale": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Distribution standard deviation.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Density values.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_STATS_RANKDATA",
+      "module_name": "scipy",
+      "docstring": "Assign ranks to array values dealing with ties.",
+      "code_template": "{out} = scipy.stats.rankdata({a}, method={method})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.stats"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "method": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "average",
+          "enum_values": [
+            "average",
+            "min",
+            "max",
+            "dense",
+            "ordinal"
+          ],
+          "description": "Tie-handling method.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Rank values array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_STATS_ZSCORE",
+      "module_name": "scipy",
+      "docstring": "Standardize array values to z-scores.",
+      "code_template": "{out} = scipy.stats.zscore({a}, axis={axis})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.stats"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "axis": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 0,
+          "description": "Axis along which to compute z-score.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Z-score standardized array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_LINALG_SOLVE",
+      "module_name": "scipy",
+      "docstring": "Solve linear equation system a x = b.",
+      "code_template": "{out} = scipy.linalg.solve({a}, {b})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.linalg"
+      ],
+      "domain": {
+        "a": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Square coefficient matrix.",
+          "slot_role": "data_input"
+        },
+        "b": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Right-hand side vector or matrix.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Solution vector or matrix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "a",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_OPTIMIZE_MINIMIZE",
+      "module_name": "scipy",
+      "docstring": "Minimize a scalar objective function of one or more variables.",
+      "code_template": "{out} = scipy.optimize.minimize({fun}, {x0}, method={method})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.optimize"
+      ],
+      "domain": {
+        "fun": {
+          "carrier": "Callable[..., float]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Scalar objective callable.",
+          "slot_role": "data_input"
+        },
+        "x0": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Initial parameter guess.",
+          "slot_role": "data_input"
+        },
+        "method": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional optimization solver name.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "SciPyOptimizeResult",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Optimization result object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "fun",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_SPATIAL_CDIST",
+      "module_name": "scipy",
+      "docstring": "Compute pairwise distance matrix between two observation collections.",
+      "code_template": "{out} = scipy.spatial.distance.cdist({XA}, {XB}, metric={metric})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.spatial.distance"
+      ],
+      "domain": {
+        "XA": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First observation matrix.",
+          "slot_role": "data_input"
+        },
+        "XB": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second observation matrix.",
+          "slot_role": "data_input"
+        },
+        "metric": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "euclidean",
+          "description": "Distance metric name.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pairwise distance matrix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "XA",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_NDIMAGE_GAUSSIAN_FILTER",
+      "module_name": "scipy",
+      "docstring": "Apply multidimensional Gaussian smoothing filter.",
+      "code_template": "{out} = scipy.ndimage.gaussian_filter({input}, sigma={sigma})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.ndimage"
+      ],
+      "domain": {
+        "input": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input array.",
+          "slot_role": "data_input"
+        },
+        "sigma": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Gaussian kernel standard deviation.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Smoothed array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "input",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_INTERP1D",
+      "module_name": "scipy",
+      "docstring": "Construct a 1D interpolation callable from sample points.",
+      "code_template": "{out} = scipy.interpolate.interp1d({x}, {y}, kind={kind})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.interpolate"
+      ],
+      "domain": {
+        "x": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D sample x coordinates.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sample y values.",
+          "slot_role": "data_input"
+        },
+        "kind": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "linear",
+          "enum_values": [
+            "linear",
+            "nearest",
+            "zero",
+            "slinear",
+            "quadratic",
+            "cubic"
+          ],
+          "description": "Interpolation scheme.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Callable[..., ndarray]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "1D interpolator callable.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "x",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_SIGNAL_CONVOLVE",
+      "module_name": "scipy",
+      "docstring": "Convolve two N-dimensional arrays.",
+      "code_template": "{out} = scipy.signal.convolve({in1}, {in2}, mode={mode})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.signal"
+      ],
+      "domain": {
+        "in1": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First input array.",
+          "slot_role": "data_input"
+        },
+        "in2": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Second input array.",
+          "slot_role": "data_input"
+        },
+        "mode": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "full",
+          "enum_values": [
+            "full",
+            "valid",
+            "same"
+          ],
+          "description": "Convolution output mode.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Convolved array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "in1",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SCIPY_SPARSE_CSR_MATRIX",
+      "module_name": "scipy",
+      "docstring": "Construct a compressed sparse row matrix.",
+      "code_template": "{out} = scipy.sparse.csr_matrix({arg1})",
+      "code_templates": {},
+      "dependencies": [
+        "import scipy.sparse"
+      ],
+      "domain": {
+        "arg1": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Dense array or sparse coordinate input.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "SparseMatrix",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Compressed sparse row matrix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "arg1",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    }
+  ],
+  "depends_on": [
+    "python_core",
+    "numpy"
+  ]
+}

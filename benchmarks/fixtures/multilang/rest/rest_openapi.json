@@ -1,0 +1,216 @@
+{
+  "module": "rest_openapi",
+  "version": "1.0.0",
+  "description": "RESTful protocol fixture module modeling authentication typestates and effect rows.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "effect_row_vocabulary": ["pure", "network_io", "idempotent"],
+  "language_spec": {
+    "name": "openapi_rest",
+    "file_extension": ".json",
+    "ast_backend": "lexical",
+    "driver": "declarative",
+    "artifact_kind": "protocol",
+    "line_comment": "",
+    "null_literal": "null",
+    "bool_literals": ["true", "false"],
+    "fence_aliases": ["openapi", "json"]
+  },
+  "types": {
+    "any": { "parent": null, "kind": "top" },
+    "void": { "parent": "any", "kind": "void" },
+    "str": { "parent": "any" },
+    "ApiSession": { "parent": "any" },
+    "ApiPage": { "parent": "any" }
+  },
+  "top_types": ["any"],
+  "typestates": {
+    "module": "rest_openapi",
+    "states": [
+      { "name": "rest_openapi::unauth", "parent_state": "any", "description": "Unauthenticated HTTP session." },
+      { "name": "rest_openapi::authed", "parent_state": "any", "description": "Authenticated HTTP session with bearer token." }
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "REST_OPEN_SESSION",
+      "module_name": "rest_openapi",
+      "docstring": "Open an unauthenticated API session handle for a base URL.",
+      "code_template": "{session} = open_session({base_url})",
+      "dependencies": [],
+      "effect_rows": ["pure"],
+      "domain": {
+        "base_url": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "API base endpoint URL.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "session": {
+          "carrier": "ApiSession",
+          "typestate": "rest_openapi::unauth",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Acquired unauthenticated session handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "base_url",
+      "primary_codomain_slot": "session",
+      "mutation_type": "stateful_allocation",
+      "effects": []
+    },
+    {
+      "morphism_id": "REST_AUTHENTICATE",
+      "module_name": "rest_openapi",
+      "docstring": "Authenticate a session handle using a bearer token.",
+      "code_template": "{authed} = authenticate({session}, token={token})",
+      "dependencies": [],
+      "effect_rows": ["network_io"],
+      "domain": {
+        "session": {
+          "carrier": "ApiSession",
+          "typestate": "rest_openapi::unauth",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Unauthenticated session handle.",
+          "slot_role": "data_input"
+        },
+        "token": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Authentication credential string.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "authed": {
+          "carrier": "ApiSession",
+          "typestate": "rest_openapi::authed",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Authenticated session handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "session",
+      "primary_codomain_slot": "authed",
+      "mutation_type": "external_io",
+      "effects": []
+    },
+    {
+      "morphism_id": "REST_GET_PAGE",
+      "module_name": "rest_openapi",
+      "docstring": "Issue an idempotent GET request against an authenticated session.",
+      "code_template": "{page} = get_page({session}, path={path})",
+      "dependencies": [],
+      "effect_rows": ["network_io", "idempotent"],
+      "domain": {
+        "session": {
+          "carrier": "ApiSession",
+          "typestate": "rest_openapi::authed",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Authenticated session handle.",
+          "slot_role": "data_input"
+        },
+        "path": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Resource path segment.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "page": {
+          "carrier": "ApiPage",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fetched response page payload.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "session",
+      "primary_codomain_slot": "page",
+      "mutation_type": "external_io",
+      "effects": []
+    },
+    {
+      "morphism_id": "REST_CLOSE_SESSION",
+      "module_name": "rest_openapi",
+      "docstring": "Close and release an API session handle.",
+      "code_template": "close_session({session})",
+      "dependencies": [],
+      "effect_rows": ["pure"],
+      "domain": {
+        "session": {
+          "carrier": "ApiSession",
+          "typestate": "rest_openapi::unauth",
+          "accepted_states": ["rest_openapi::authed"],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Session handle to close.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {},
+      "primary_domain_slot": "session",
+      "mutation_type": "stateful",
+      "effects": []
+    }
+  ]
+}

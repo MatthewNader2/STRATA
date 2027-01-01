@@ -15,11 +15,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import HELD_OUT, generate_dataset
-from src.gnn.graph_builder import build_bipartite, load_lattice
-from src.gnn.model import BipartiteAStarGNN, build_graph_tensors
-from src.gnn.search import gnn_beam_search
-from src.gnn.train import _run_trajectory_batch, prepare_trajectories
+from experiments.gnn.dataset import HELD_OUT, generate_dataset
+from experiments.gnn.graph_builder import build_bipartite, load_lattice
+from experiments.gnn.model import BipartiteAStarGNN, build_graph_tensors
+from experiments.gnn.search import gnn_beam_search
+from experiments.gnn.train import _run_trajectory_batch, prepare_trajectories
 
 
 class TestGnnModel(unittest.TestCase):
@@ -120,10 +120,17 @@ class TestGnnModel(unittest.TestCase):
 
     def test_overfit_tiny_silent_bridge_batch(self) -> None:
         torch.manual_seed(0)
-        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=0)
+        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=42)
         all_recs = splits["train"]
-        bridge_recs = [r for r in all_recs if len(r["path"]) - 2 > len(r["required"])]
-        non_bridge_recs = [r for r in all_recs if len(r["path"]) - 2 <= len(r["required"])]
+        non_shortcut = [
+            r for r in all_recs if r["end"] not in self.train_bip.fn_adj.get(r["start"], ())
+        ]
+        bridge_recs = [r for r in non_shortcut if len(r["path"]) - 2 > len(r["required"])]
+        if len(bridge_recs) < 3:
+            bridge_recs = [r for r in all_recs if len(r["path"]) - 2 > len(r["required"])]
+        non_bridge_recs = [r for r in non_shortcut if len(r["path"]) - 2 <= len(r["required"])]
+        if len(non_bridge_recs) < 3:
+            non_bridge_recs = [r for r in all_recs if len(r["path"]) - 2 <= len(r["required"])]
         self.assertGreaterEqual(len(bridge_recs), 2)
         tiny_recs = bridge_recs[:3] + non_bridge_recs[:3]
 

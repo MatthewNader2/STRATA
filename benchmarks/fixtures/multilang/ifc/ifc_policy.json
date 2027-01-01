@@ -1,0 +1,284 @@
+{
+  "module": "ifc_policy",
+  "version": "1.0.0",
+  "description": "Information-flow control fixture module with taint poset and audited declassification.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "axis_schema": {
+    "sec_level": {
+      "law": "poset",
+      "parents": {
+        "public": [
+          "internal"
+        ],
+        "internal": [
+          "secret"
+        ]
+      },
+      "direction": "covariant",
+      "strict_absent": true
+    }
+  },
+  "effect_row_vocabulary": [
+    "pure",
+    "audit",
+    "egress"
+  ],
+  "language_spec": {
+    "name": "ifc_dsl",
+    "file_extension": ".ifc",
+    "ast_backend": "lexical",
+    "driver": "external",
+    "assignment_operator": "=",
+    "statement_terminator": ";",
+    "line_comment": "//",
+    "null_literal": "null",
+    "bool_literals": [
+      "true",
+      "false"
+    ],
+    "fence_aliases": [
+      "ifc"
+    ]
+  },
+  "types": {
+    "any": {
+      "parent": null,
+      "kind": "top"
+    },
+    "void": {
+      "parent": "any",
+      "kind": "void"
+    },
+    "Record": {
+      "parent": "any"
+    },
+    "str": {
+      "parent": "any"
+    }
+  },
+  "top_types": [
+    "any"
+  ],
+  "typestates": {
+    "module": "ifc_policy",
+    "states": []
+  },
+  "morphisms": [
+    {
+      "morphism_id": "IFC_READ_PUBLIC",
+      "module_name": "ifc_policy",
+      "docstring": "Read a record tagged with public confidentiality level.",
+      "code_template": "let {rec} = read_public();",
+      "dependencies": [],
+      "effect_rows": [
+        "pure"
+      ],
+      "domain": {},
+      "codomain": {
+        "rec": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "public"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Record classified as public.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "IFC_READ_SECRET",
+      "module_name": "ifc_policy",
+      "docstring": "Read a record tagged with secret confidentiality level.",
+      "code_template": "let {rec} = read_secret();",
+      "dependencies": [],
+      "effect_rows": [
+        "pure"
+      ],
+      "domain": {},
+      "codomain": {
+        "rec": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "secret"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Record classified as secret.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "IFC_WRITE_SECRET_SINK",
+      "module_name": "ifc_policy",
+      "docstring": "Write a record into a secret-clearance sink.",
+      "code_template": "let {out} = write_secret_sink({rec});",
+      "dependencies": [],
+      "effect_rows": [
+        "egress"
+      ],
+      "domain": {
+        "rec": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "secret"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Record accepted by secret sink.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "secret"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stored secret-classified record.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "external_io",
+      "effects": []
+    },
+    {
+      "morphism_id": "IFC_WRITE_PUBLIC_SINK",
+      "module_name": "ifc_policy",
+      "docstring": "Write a record into a public-clearance sink.",
+      "code_template": "let {out} = write_public_sink({rec});",
+      "dependencies": [],
+      "effect_rows": [
+        "egress"
+      ],
+      "domain": {
+        "rec": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "public"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Record restricted to public clearance.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "public"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Stored public-classified record.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "external_io",
+      "effects": []
+    },
+    {
+      "morphism_id": "IFC_DECLASSIFY",
+      "module_name": "ifc_policy",
+      "docstring": "Audited declassification coercion from secret to public record.",
+      "code_template": "let {pub} = audit_declassify({sec});",
+      "dependencies": [],
+      "effect_rows": [
+        "audit"
+      ],
+      "coercion_spec": {
+        "is_coercion": true,
+        "lossy": true,
+        "requires_intent": false,
+        "delta_axes": [
+          "axis:sec_level"
+        ]
+      },
+      "domain": {
+        "sec": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "secret"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Secret record pending audited declassification.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "pub": {
+          "carrier": "Record",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "sec_level": "public"
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Audited declassified public record.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 """Frontends converting user specifications into ProgramTerm."""
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Iterable, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from .formal_parser import FormalParseResult, parse_formal_term
 from .neural_frontend import (
@@ -10,6 +10,7 @@ from .neural_frontend import (
     SchemaBindResult,
     SchemaGroundedBinder,
     bind_program_to_schemas,
+    compile_hierarchical_program_term,
     compile_neural_program_term,
     parse_slm_json_to_program_term,
 )
@@ -29,6 +30,7 @@ def compile_prompt_to_term(
     target_var: Optional[str] = None,
     return_vars: Iterable[str] = (),
     repair_feedback: Optional[str] = None,
+    dynamic_few_shot: Optional[List[Dict[str, str]]] = None,
 ) -> FrontendCompileResult:
     """
     Single frontend entrypoint routing non-LLM profiles strictly through
@@ -61,6 +63,7 @@ def compile_prompt_to_term(
         target_var=target_var,
         return_vars=return_vars,
         repair_feedback=repair_feedback,
+        dynamic_few_shot=dynamic_few_shot,
     )
 
 
@@ -72,6 +75,7 @@ __all__ = [
     "IntentDecomposer",
     "SchemaGroundedBinder",
     "bind_program_to_schemas",
+    "compile_hierarchical_program_term",
     "compile_neural_program_term",
     "parse_slm_json_to_program_term",
     "compile_prompt_to_term",

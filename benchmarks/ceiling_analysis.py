@@ -23,6 +23,10 @@ _UNIVERSE_BLOCK_STATUSES = (
     "OUT_OF_UNIVERSE_SYMBOL",
     "UNAVAILABLE_DOMAIN",
 )
+_RETRIEVAL_OOD_BLOCK_STATUSES = (
+    "OUT_OF_UNIVERSE",
+    "NO_MATCHING_OPERATION",
+)
 _STAGE1_BLOCK_STATUSES = (
     "SLM_COMPILE_ERROR",
     "SYNTAX_ERROR",
@@ -53,6 +57,10 @@ def classify_record(record: Dict[str, Any]) -> Dict[str, Any]:
         status_base in _UNIVERSE_BLOCK_STATUSES
         or (not expects_refusal and refusal_kind in _UNIVERSE_BLOCK_STATUSES)
     )
+    retrieval_ood_blocked = (not acceptable) and (not expects_refusal) and (
+        status_base in _RETRIEVAL_OOD_BLOCK_STATUSES
+        or refusal_kind in _RETRIEVAL_OOD_BLOCK_STATUSES
+    )
     stage1_blocked = (not acceptable) and (
         status_base in _STAGE1_BLOCK_STATUSES
         or refusal_kind in _STAGE1_BLOCK_STATUSES
@@ -65,6 +73,7 @@ def classify_record(record: Dict[str, Any]) -> Dict[str, Any]:
         "status": status,
         "status_base": status_base,
         "universe_blocked": universe_blocked,
+        "retrieval_ood_blocked": retrieval_ood_blocked,
         "stage1_blocked": stage1_blocked,
         "cleared_stage1": cleared_stage1,
     }
@@ -79,6 +88,7 @@ def analyze_results_file(path: Path) -> Dict[str, Any]:
     acceptable_cnt = 0
     passed_cnt = 0
     universe_blocked_cnt = 0
+    retrieval_ood_blocked_cnt = 0
     stage1_blocked_cnt = 0
     kernel_reached_cnt = 0
     kernel_passed_cnt = 0
@@ -94,6 +104,8 @@ def analyze_results_file(path: Path) -> Dict[str, Any]:
             passed_cnt += 1
         if c["universe_blocked"]:
             universe_blocked_cnt += 1
+        if c["retrieval_ood_blocked"]:
+            retrieval_ood_blocked_cnt += 1
         if c["stage1_blocked"]:
             stage1_blocked_cnt += 1
         if c["cleared_stage1"]:
@@ -102,6 +114,7 @@ def analyze_results_file(path: Path) -> Dict[str, Any]:
                 kernel_passed_cnt += 1
 
     c_univ = (float(total - universe_blocked_cnt) / float(total)) if total else 0.0
+    c_univ_strict = (float(total - universe_blocked_cnt - retrieval_ood_blocked_cnt) / float(total)) if total else 0.0
     c_kernel = (float(kernel_passed_cnt) / float(kernel_reached_cnt)) if kernel_reached_cnt else 0.0
     c_e2e = (float(acceptable_cnt) / float(total)) if total else 0.0
     delta_slm = c_kernel - c_e2e
@@ -120,9 +133,11 @@ def analyze_results_file(path: Path) -> Dict[str, Any]:
         "acceptable": acceptable_cnt,
         "passed": passed_cnt,
         "universe_blocked": universe_blocked_cnt,
+        "retrieval_ood_blocked": retrieval_ood_blocked_cnt,
         "stage1_blocked": stage1_blocked_cnt,
         "kernel_reached": kernel_reached_cnt,
         "c_univ": round(c_univ, 4),
+        "c_univ_strict": round(c_univ_strict, 4),
         "c_kernel": round(c_kernel, 4),
         "c_e2e": round(c_e2e, 4),
         "delta_slm": round(delta_slm, 4),

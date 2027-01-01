@@ -197,7 +197,7 @@ def test_binder_schema_aware_vs_legacy_strict_and_hallucination_guards(monkeypat
     assert p_sa["area"].value == {"width": 20, "height": 12}
     assert p_sa["info_required"].value == ["average_review_rating"]
     assert p_sa["mode"].value == "FULL"
-    assert p_sa["strict_only"].value is True
+    assert "strict_only" not in p_sa  # bare ungrounded bool absent from prompt is rejected
     assert "opt_flag" not in p_sa  # optional bool absent from prompt stays rejected
 
     # Fabricated schema-documented option without prompt token corroboration stays rejected
@@ -261,8 +261,13 @@ def test_choice_scorer_mode_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
     spec_o = resolve_profile_spec("O")
     docs = {"OP_TARGET": "target operation", "OP_OTHER": "unrelated helper"}
 
-    # auto: uses reranker choice scorer on Profile E and Profile O when reranker is resident
+    # auto: skips redundant reranker re-scoring inside beam search (Layer 1 already cross-encoder-scored)
+    # while explicit cs_mode='reranker' runs the reranker choice scorer on Profile E and Profile O.
     monkeypatch.setattr(pa_mod.settings, "choice_scorer_mode", "auto")
+    cb_e_auto = pa_mod._resolve_profile_callbacks(spec_e, _StubMM(), reranker=_StubRR(), morphism_docs=docs)
+    assert cb_e_auto["choice_scorer_fn"] is None
+
+    monkeypatch.setattr(pa_mod.settings, "choice_scorer_mode", "reranker")
     cb_e = pa_mod._resolve_profile_callbacks(spec_e, _StubMM(), reranker=_StubRR(), morphism_docs=docs)
     cb_o = pa_mod._resolve_profile_callbacks(spec_o, _StubMM(), reranker=_StubRR(), morphism_docs=docs)
     assert cb_e["choice_scorer_fn"] is not None

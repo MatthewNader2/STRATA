@@ -1,6 +1,6 @@
 # STRATA Isolated Layer-by-Layer Ablation Study
 
-> **Scope & Status:** Nine isolated layer evaluations (`exp1_layer1a_retrieval`, `exp2_layer2_decomposer`, `exp3_layer3_planner`, `exp4_layer4_binder`, `exp4b_layer4_upgraded`, `exp4c_layer4_closure_and_safety`, `exp5_layer5_conformal_cascade`, `exp6_layer6_j2_elaborator`, and `exp6b_layer6_scaling_and_best_of_k`) were executed sequentially on an NVIDIA GeForce RTX 3070 Ti Laptop GPU (`8192 MiB` VRAM). Raw metrics for all runs are stored verbatim in [strata_layer_ablations_results.json](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/strata_layer_ablations_results.json). All verified bug fixes, automated/dynamic calibration logic, and flaggable architectural upgrades (with legacy overrides preserved) are now implemented in `src/` and `benchmarks/`. No full end-to-end LLM benchmark suites were run.
+> **Scope & Status:** Nine isolated layer evaluations (`exp1_layer1a_retrieval`, `exp2_layer2_decomposer`, `exp3_layer3_planner`, `exp4_layer4_binder`, `exp4b_layer4_upgraded`, `exp4c_layer4_closure_and_safety`, `exp5_layer5_conformal_cascade`, `exp6_layer6_j2_elaborator`, and `exp6b_layer6_scaling_and_best_of_k`) were executed sequentially on an NVIDIA GeForce RTX 3070 Ti Laptop GPU (`8192 MiB` VRAM). Raw metrics for all runs are stored verbatim in [strata_layer_ablations_results.json](strata_layer_ablations_results.json). All verified bug fixes, automated/dynamic calibration logic, and flaggable architectural upgrades (with legacy overrides preserved) are now implemented in `src/` and `benchmarks/`. No full end-to-end LLM benchmark suites were run.
 
 ---
 
@@ -216,7 +216,7 @@ Evaluated on `20` real type-compatible hom-set ties built with `ObjectSignature.
 
 ## Experiment 4C: Layer 4 Closure Fixes & Adversarial Missing-Input Safety Scaling (`0.8B -> 1.5B -> 7B`)
 
-Following Experiment 4B, four domain-agnostic fixes were implemented cleanly in [neural_frontend.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/frontends/neural_frontend.py) and [external_bfcl.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/benchmarks/external_bfcl.py):
+Following Experiment 4B, four domain-agnostic fixes were implemented cleanly in [neural_frontend.py](../src/frontends/neural_frontend.py) and [external_bfcl.py](../benchmarks/external_bfcl.py):
 1. **Numeric string grounding order (`_is_grounded_in_prompt`):** Evaluate purely numeric values (stripped of commas/signs/decimals) against prompt numbers before the generic short ASCII fallback so unit-attached values (e.g. `"20"` from `"20ft"`, `"440"` from `"440Hz"`) ground reliably.
 2. **Typed closed `record_fields` GBNF schemas & null stripping:** Map BFCL object sub-properties through `_JSON_TYPE_TO_CARRIER`, emit `"required": list(prop_schemas.keys())` and `"additionalProperties": False` on finite `record_fields` objects (eliminating GBNF extra-key hallucination and digit-repeat loops on `simple_260`), and strip nullable sub-keys with `None` values from bound dicts.
 3. **Non-wrapping `schema_aware` system prompts:** Add `_SCHEMA_BINDER_SCHEMA_AWARE_SYSTEM_PROMPT` and `_SCHEMA_BINDER_SCHEMA_AWARE_ESTIMATE_SYSTEM_PROMPT` so strict/estimated modes emit direct `true`/`false` booleans instead of wrapping primitives in `{"value", "span"}` objects (reserved for `legacy_strict`).
@@ -243,7 +243,7 @@ Experiment 4C evaluates the `n=60` BFCL slot-binding slice alongside an `n=20` a
 
 ## Experiment 6B: Layer 6 Scaling (`0.8B -> 1.5B -> 7B`) & Verifier-Guided Best-of-$K$
 
-Implemented verifier-guided `elaboration_best_of_k` inside `_run_bidirectional_elaboration` ([strata_pipeline.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/strata_pipeline.py)) with explicit `temperature` and `seed` threading ([inference.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/inference.py), [profile_adapters.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/profile_adapters.py)): sample `0` runs greedy (`temp=0.0`); samples `1..K-1` draw at `temp=0.45` only when sample `0` fails type/scope or input/output witness verification, early-stopping on the first verified sample or forwarding the lowest-error near-miss to CEGIS repair (`max_repairs=2`).
+Implemented verifier-guided `elaboration_best_of_k` inside `_run_bidirectional_elaboration` ([strata_pipeline.py](../src/strata_pipeline.py)) with explicit `temperature` and `seed` threading ([inference.py](../src/inference.py), [profile_adapters.py](../src/profile_adapters.py)): sample `0` runs greedy (`temp=0.0`); samples `1..K-1` draw at `temp=0.45` only when sample `0` fails type/scope or input/output witness verification, early-stopping on the first verified sample or forwarding the lowest-error near-miss to CEGIS repair (`max_repairs=2`).
 
 Evaluated on `n=40` (`20` BigCodeBench + `20` DS-1000) stratified open-context tasks across all three model scales (`0.8B`, `1.5B`, `7B`), comparing raw `base_llm_direct` (single pass), `strata_j2_k1_repair2` (`K=1`, CEGIS `2`), and `strata_j2_k3_repair2` (`K=3`, CEGIS `2`):
 
@@ -279,7 +279,7 @@ Evaluated on `n=40` (`20` BigCodeBench + `20` DS-1000) stratified open-context t
 
 ## Flag & Upgrade Configuration Matrix (Implemented Defaults & Legacy Overrides)
 
-Every verified upgrade is now the **default** in [config.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/config.py) and exposed consistently across [cli.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/src/cli.py) and all benchmark runners ([run_local.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/benchmarks/run_local.py), [external_bfcl.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/benchmarks/external_bfcl.py), [external_bigcodebench.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/benchmarks/external_bigcodebench.py), [external_ds1000.py](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/benchmarks/external_ds1000.py)):
+Every verified upgrade is now the **default** in [config.py](../src/config.py) and exposed consistently across [cli.py](../src/cli.py) and all benchmark runners ([run_local.py](../benchmarks/run_local.py), [external_bfcl.py](../benchmarks/external_bfcl.py), [external_bigcodebench.py](../benchmarks/external_bigcodebench.py), [external_ds1000.py](../benchmarks/external_ds1000.py)):
 
 | Setting / Capability | New Default | Legacy / Alternative Flag (`CLI` & `STRATA_*`) | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -295,4 +295,4 @@ Every verified upgrade is now the **default** in [config.py](file:///media/matth
 
 ---
 
-*Cross-reference: Earlier isolated Decision Model v2 ablation report is archived at [LAYER1_DECISION_MODEL_ABLATION.md](file:///media/matthew/New%20Volume/grad_test/nstl_prototype/docs/LAYER1_DECISION_MODEL_ABLATION.md).*
+*Cross-reference: Earlier isolated Decision Model v2 ablation report is archived at [LAYER1_DECISION_MODEL_ABLATION.md](LAYER1_DECISION_MODEL_ABLATION.md).*

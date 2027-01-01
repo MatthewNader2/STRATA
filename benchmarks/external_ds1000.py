@@ -55,7 +55,7 @@ from benchmarks.process_telemetry import (  # noqa: E402
     compute_run_summary,
     sanitize_run_tag,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
 DS1000_HF_REPO = "xlangai/DS-1000"
@@ -386,6 +386,24 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
     harness_reserved = {"exec_context", "test_input", "expected_result", "ans"}
     gamma0: Dict[str, str] = {}
     fn_default_aliases: List[Tuple[str, str]] = []
+    pure_const_vars: Set[str] = set()
+    consumed_in_setup: Set[str] = set()
+
+    def _is_pure_const_literal(node: Optional[ast.AST]) -> bool:
+        if node is None:
+            return False
+        if isinstance(node, ast.Constant):
+            return True
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return all(_is_pure_const_literal(el) for el in node.elts)
+        if isinstance(node, ast.Dict):
+            return all(
+                k is not None and _is_pure_const_literal(k) and _is_pure_const_literal(v)
+                for k, v in zip(node.keys, node.values)
+            )
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            return _is_pure_const_literal(node.operand)
+        return False
     for src, allow_solve in sources:
         tree = _parse_snippet_tolerant(src)
         if tree is None:
@@ -415,9 +433,21 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
             if p_name and p_name not in harness_reserved:
                 gamma0.setdefault(p_name, "any")
         for st in stmts:
+            for nd_l in ast.walk(st):
+                if isinstance(nd_l, ast.Call):
+                    for arg_c in nd_l.args:
+                        for sub_l in ast.walk(arg_c):
+                            if isinstance(sub_l, ast.Name) and isinstance(sub_l.ctx, ast.Load):
+                                consumed_in_setup.add(sub_l.id)
+                    for kw_c in nd_l.keywords:
+                        for sub_l in ast.walk(kw_c.value):
+                            if isinstance(sub_l, ast.Name) and isinstance(sub_l.ctx, ast.Load):
+                                consumed_in_setup.add(sub_l.id)
             if isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
                 if st.target.id in harness_reserved:
                     continue
+                if _is_pure_const_literal(st.value):
+                    pure_const_vars.add(st.target.id)
                 car = _simplify_type_expr(st.annotation)
                 if not car and st.value is not None:
                     car = _infer_ast_rhs_carrier(st.value, gamma0)
@@ -425,10 +455,15 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
                     gamma0.setdefault(st.target.id, car)
             elif isinstance(st, ast.Assign) and st.value is not None:
                 inferred = _infer_ast_rhs_carrier(st.value, gamma0)
+                rhs_is_const = _is_pure_const_literal(st.value)
                 for tgt in st.targets:
                     if isinstance(tgt, ast.Name):
                         if tgt.id in harness_reserved:
                             continue
+                        if rhs_is_const:
+                            pure_const_vars.add(tgt.id)
+                        else:
+                            pure_const_vars.discard(tgt.id)
                         gamma0.setdefault(tgt.id, inferred or "any")
                     elif isinstance(tgt, ast.Tuple):
                         if len(tgt.elts) == 2 and inferred == "tuple[Figure, Axes]":
@@ -459,29 +494,80 @@ def extract_ds1000_initial_context(code_context: str, prompt: str = "") -> Dict[
             gamma0[param_nm] = gamma0[src_fix_nm]
         if is_fn_body and src_fix_nm in gamma0 and src_fix_nm != param_nm:
             gamma0.pop(src_fix_nm, None)
+    if any(k not in pure_const_vars for k in gamma0):
+        for k_drop in list(pure_const_vars & consumed_in_setup):
+            gamma0.pop(k_drop, None)
     return gamma0
 
 
 def extract_ds1000_target_var(prompt: str) -> Optional[str]:
-    """Extractor for declared DS-1000 deliverable variable (`x = ... # put solution`)."""
-    for raw_ln in str(prompt or "").splitlines():
+    """Extractor for declared DS-1000 deliverable variable (`x = ... # put solution` or backtick prose)."""
+    text = str(prompt or "")
+    for raw_ln in text.splitlines():
         s = raw_ln.strip()
         if "# put solution" in s and "=" in s:
             lhs = s.split("=", 1)[0].strip()
             if lhs.isidentifier():
                 return lhs
+    tail = text.rsplit("</code>", 1)[-1] if "</code>" in text else text
+    tail = tail.split("BEGIN SOLUTION", 1)[0]
+    m = re.search(r"\b(?:put|store|save)\b[^`\n]{0,40}\bin\s+`([A-Za-z_][A-Za-z0-9_]*)`", tail, flags=re.IGNORECASE)
+    if m and m.group(1).isidentifier():
+        return m.group(1)
     return None
 
 
 def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str, Any]:
     """Upgrade DS-1000 AST-inferred Gamma_0 carriers with observable 1D vector rank/dtype when explicit."""
-    from coercion_graph import ObjectSignature
+    try:
+        from src.coercion_graph import ObjectSignature
+    except ImportError:
+        from coercion_graph import ObjectSignature
 
     gamma0 = extract_ds1000_initial_context("", prompt)
     snippets: List[str] = _extract_code_blocks_from_prompt(str(prompt or ""))
 
     fn_name_body, _, _, is_fn_body = extract_ds1000_function_body_spec(str(prompt or ""))
     rank1_vars = set()
+    ctor_vars: Dict[str, str] = {}
+    fitted_vars: Set[str] = set()
+    schema_present: Dict[str, List[str]] = {}
+    schema_exact: Dict[str, bool] = {}
+    schema_absent: Dict[str, List[str]] = {}
+
+    def _lit_str_keys(node: Optional[ast.AST]) -> Optional[List[str]]:
+        if node is None:
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return [node.value]
+        if isinstance(node, (ast.List, ast.Tuple)):
+            vals: List[str] = []
+            for el in node.elts:
+                if not (isinstance(el, ast.Constant) and isinstance(el.value, str)):
+                    return None
+                vals.append(el.value)
+            return vals
+        if isinstance(node, ast.Dict):
+            if any(k is None for k in node.keys):
+                return None
+            vals_d: List[str] = []
+            for k in node.keys:
+                if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
+                    return None
+                vals_d.append(k.value)
+            return vals_d
+        return None
+
+    def _record_drop(var_name: str, dropped_keys: List[str]) -> None:
+        if not dropped_keys:
+            return
+        pres = schema_present.setdefault(var_name, [])
+        schema_present[var_name] = [k for k in pres if k not in dropped_keys]
+        ab = schema_absent.setdefault(var_name, [])
+        for dk in dropped_keys:
+            if dk not in ab:
+                ab.append(dk)
+
     for src in snippets:
         tree = _parse_snippet_tolerant(src)
         if tree is None:
@@ -495,6 +581,33 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
             ):
                 top_stmts.extend(nd.body)
         for st in top_stmts:
+            if isinstance(st, ast.Assign):
+                if isinstance(st.value, ast.Dict):
+                    dk = _lit_str_keys(st.value)
+                    if dk is not None:
+                        for tgt in st.targets:
+                            if isinstance(tgt, ast.Name) and tgt.id in gamma0:
+                                schema_present[tgt.id] = list(dict.fromkeys(dk))
+                                schema_exact[tgt.id] = True
+                                schema_absent[tgt.id] = []
+                elif len(st.targets) == 1 and isinstance(st.targets[0], ast.Subscript):
+                    sub_t = st.targets[0]
+                    if isinstance(sub_t.value, ast.Name) and sub_t.value.id in gamma0:
+                        ik = _lit_str_keys(sub_t.slice)
+                        if ik:
+                            vn = sub_t.value.id
+                            pres = schema_present.setdefault(vn, [])
+                            for k_i in ik:
+                                if k_i not in pres:
+                                    pres.append(k_i)
+                            if vn in schema_absent:
+                                schema_absent[vn] = [k for k in schema_absent[vn] if k not in ik]
+            elif isinstance(st, ast.Delete):
+                for td in st.targets:
+                    if isinstance(td, ast.Subscript) and isinstance(td.value, ast.Name) and td.value.id in gamma0:
+                        dk = _lit_str_keys(td.slice)
+                        if dk:
+                            _record_drop(td.value.id, dk)
             if isinstance(st, ast.Assign) and isinstance(st.value, ast.Call):
                 fn = st.value.func
                 callee = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
@@ -508,13 +621,253 @@ def extract_ds1000_initial_env(code_context: str, prompt: str = "") -> Dict[str,
                     for tgt in st.targets:
                         if isinstance(tgt, ast.Name) and tgt.id in gamma0:
                             rank1_vars.add(tgt.id)
+                elif callee == "DataFrame":
+                    kw_m = {kw.arg: kw.value for kw in st.value.keywords if kw.arg}
+                    df_keys = _lit_str_keys(kw_m.get("columns"))
+                    if df_keys is None:
+                        df_keys = _lit_str_keys(kw_m.get("data"))
+                    if df_keys is None and st.value.args:
+                        df_keys = _lit_str_keys(st.value.args[0])
+                    if df_keys is not None:
+                        for tgt in st.targets:
+                            if isinstance(tgt, ast.Name) and tgt.id in gamma0:
+                                schema_present[tgt.id] = list(dict.fromkeys(df_keys))
+                                schema_exact[tgt.id] = True
+                                schema_absent[tgt.id] = []
+                elif callee == "drop" and isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
+                    kw_m = {kw.arg: kw.value for kw in st.value.keywords if kw.arg}
+                    is_col_drop = "columns" in kw_m
+                    if not is_col_drop and "axis" in kw_m:
+                        ax_n = kw_m["axis"]
+                        if isinstance(ax_n, ast.Constant) and (ax_n.value == 1 or str(ax_n.value).lower() == "columns"):
+                            is_col_drop = True
+                    if is_col_drop:
+                        dr_ks = _lit_str_keys(kw_m.get("columns")) or _lit_str_keys(kw_m.get("labels"))
+                        if dr_ks is None and st.value.args:
+                            dr_ks = _lit_str_keys(st.value.args[0])
+                        if dr_ks:
+                            for tgt in st.targets:
+                                if isinstance(tgt, ast.Name) and tgt.id in gamma0:
+                                    _record_drop(tgt.id, dr_ks)
+                elif callee and callee[0].isupper():
+                    for tgt in st.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id in gamma0:
+                            ctor_vars[tgt.id] = callee
+            elif isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
+                fn_e = st.value.func
+                if (
+                    isinstance(fn_e, ast.Attribute)
+                    and fn_e.attr == "drop"
+                    and isinstance(fn_e.value, ast.Name)
+                    and fn_e.value.id in gamma0
+                ):
+                    kw_m = {kw.arg: kw.value for kw in st.value.keywords if kw.arg}
+                    is_ip = isinstance(kw_m.get("inplace"), ast.Constant) and bool(kw_m["inplace"].value)
+                    is_col_drop = "columns" in kw_m or (
+                        isinstance(kw_m.get("axis"), ast.Constant)
+                        and (kw_m["axis"].value == 1 or str(kw_m["axis"].value).lower() == "columns")
+                    )
+                    if is_ip and is_col_drop:
+                        dr_ks = _lit_str_keys(kw_m.get("columns")) or _lit_str_keys(kw_m.get("labels"))
+                        if dr_ks is None and st.value.args:
+                            dr_ks = _lit_str_keys(st.value.args[0])
+                        if dr_ks:
+                            _record_drop(fn_e.value.id, dr_ks)
+            for sub in ast.walk(st):
+                if (
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Attribute)
+                    and sub.func.attr in ("fit", "fit_transform", "fit_predict")
+                    and isinstance(sub.func.value, ast.Name)
+                ):
+                    fitted_vars.add(sub.func.value.id)
 
     env_out: Dict[str, Any] = {}
     for k, car in gamma0.items():
+        has_row_meta = bool(schema_present.get(k) or schema_exact.get(k) or schema_absent.get(k))
+        row_props: Tuple[Tuple[str, Any], ...] = ()
+        if has_row_meta:
+            row_props = (
+                ("absent_keys", tuple(schema_absent.get(k, ()))),
+                ("schema_keys", tuple(schema_present.get(k, ()))),
+                ("schema_keys_exact", bool(schema_exact.get(k, False))),
+            )
         if k in rank1_vars and car == "ndarray":
-            env_out[k] = ObjectSignature(carrier="ndarray", properties=(("dtype", "float64"), ("rank", 1)), property_polymorphic=False)
+            props_r = tuple(sorted(dict((("dtype", "float64"), ("rank", 1)) + row_props).items(), key=lambda kv: kv[0]))
+            env_out[k] = ObjectSignature(carrier="ndarray", properties=props_r, property_polymorphic=False)
+        elif k in ctor_vars and k not in fitted_vars and car == "any":
+            env_out[k] = ObjectSignature(carrier=ctor_vars[k], typestate="uninitialized", properties=row_props, property_polymorphic=not has_row_meta)
+        elif has_row_meta:
+            env_out[k] = ObjectSignature(carrier=car, properties=row_props, property_polymorphic=False)
         else:
             env_out[k] = car
+    # Upgrade 7: Safe isolated subprocess probe of prompt-only setup snippets (NEVER code_context!)
+    _unsafe_mods = {"os", "subprocess", "sys", "urllib", "requests", "socket", "shutil", "pathlib", "pickle"}
+    probe_lines: List[str] = []
+    for src in snippets:
+        tree_p = _parse_snippet_tolerant(src)
+        if tree_p is None:
+            continue
+        safe_blk = True
+        for nd_p in ast.walk(tree_p):
+            if isinstance(nd_p, ast.Import):
+                if any(al.name.split(".", 1)[0] in _unsafe_mods for al in nd_p.names):
+                    safe_blk = False
+                    break
+            elif isinstance(nd_p, ast.ImportFrom):
+                if (nd_p.module or "").split(".", 1)[0] in _unsafe_mods:
+                    safe_blk = False
+                    break
+            elif isinstance(nd_p, ast.Call):
+                fn_p = nd_p.func
+                c_p = fn_p.attr if isinstance(fn_p, ast.Attribute) else (fn_p.id if isinstance(fn_p, ast.Name) else "")
+                if c_p in _UNSAFE_OR_EXTERNAL_IO_CALLS or c_p in ("eval", "exec", "compile", "__import__", "input"):
+                    safe_blk = False
+                    break
+        if safe_blk:
+            probe_lines.append(src)
+
+    if probe_lines and env_out:
+        import subprocess as _sp
+        _probe_script = (
+            "import json\n"
+            "ns = {}\n"
+            f"exec({chr(10).join(probe_lines)!r}, ns)\n"
+            "out = {}\n"
+            "for k, v in ns.items():\n"
+            "    if k.startswith('_'): continue\n"
+            "    tname = type(v).__name__\n"
+            "    info = {'carrier': tname}\n"
+            "    if tname == 'DataFrame' and hasattr(v, 'columns'):\n"
+            "        info['columns'] = [str(c) for c in list(v.columns)]\n"
+            "    elif tname == 'dict':\n"
+            "        info['keys'] = [str(ck) for ck in v.keys() if isinstance(ck, str)]\n"
+            "        info['keys_exact'] = all(isinstance(ck, str) for ck in v.keys())\n"
+            "    elif tname == 'ndarray' and hasattr(v, 'ndim'):\n"
+            "        info['rank'] = int(v.ndim)\n"
+            "        info['dtype'] = str(getattr(v, 'dtype', ''))\n"
+            "    out[k] = info\n"
+            "print(json.dumps(out))\n"
+        )
+        try:
+            proc = _sp.run(
+                [sys.executable, "-I", "-c", _probe_script],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                last_line = proc.stdout.strip().splitlines()[-1]
+                probed = json.loads(last_line)
+                if isinstance(probed, dict):
+                    for k, info in probed.items():
+                        if k not in env_out or not isinstance(info, dict):
+                            continue
+                        p_car = str(info.get("carrier") or "").strip()
+                        if not p_car or p_car in ("module", "type", "function", "builtin_function_or_method"):
+                            continue
+                        cur_val = env_out[k]
+                        cur_car = cur_val.carrier if isinstance(cur_val, ObjectSignature) else str(cur_val)
+                        cur_props = dict(cur_val.properties) if isinstance(cur_val, ObjectSignature) else {}
+                        if cur_car in ("any", ""):
+                            cur_car = p_car
+                        if p_car == "DataFrame" and isinstance(info.get("columns"), list):
+                            cur_props["schema_keys"] = tuple(info["columns"])
+                            cur_props["schema_keys_exact"] = True
+                            cur_props.setdefault("absent_keys", ())
+                        elif p_car == "dict" and info.get("keys_exact") and isinstance(info.get("keys"), list):
+                            cur_props["schema_keys"] = tuple(info["keys"])
+                            cur_props["schema_keys_exact"] = True
+                            cur_props.setdefault("absent_keys", ())
+                        elif p_car == "ndarray" and "rank" in info:
+                            cur_props["rank"] = int(info["rank"])
+                            if info.get("dtype"):
+                                cur_props["dtype"] = str(info["dtype"])
+                        if cur_props:
+                            env_out[k] = ObjectSignature(
+                                carrier=cur_car,
+                                typestate=(cur_val.typestate if isinstance(cur_val, ObjectSignature) else "any"),
+                                properties=tuple(sorted(cur_props.items(), key=lambda kv: kv[0])),
+                                property_polymorphic=False,
+                            )
+                        else:
+                            env_out[k] = cur_car
+        except Exception:
+            pass
+
+    # Upgrade 2: Prompt-prose ast.literal_eval fallback for variables still typed 'any' (NEVER code_context!)
+    unresolved_any = {
+        k
+        for k, v in env_out.items()
+        if (v.carrier if isinstance(v, ObjectSignature) else str(v)) in ("any", "")
+    }
+    if unresolved_any and prompt:
+        def _carrier_from_literal(val: Any) -> str:
+            if isinstance(val, bool):
+                return "bool"
+            if isinstance(val, int):
+                return "int"
+            if isinstance(val, float):
+                return "float"
+            if isinstance(val, str):
+                return "str"
+            if isinstance(val, list):
+                if not val:
+                    return "list"
+                elem_cars = {_carrier_from_literal(el) for el in val}
+                if len(elem_cars) == 1:
+                    return f"list[{next(iter(elem_cars))}]"
+                if elem_cars <= {"int", "float"}:
+                    return "list[float]"
+                return "list"
+            if isinstance(val, tuple):
+                return "tuple"
+            if isinstance(val, dict):
+                return "dict"
+            return "any"
+
+        prose_only = re.sub(r"<code>.*?</code>", " ", str(prompt), flags=re.DOTALL | re.IGNORECASE)
+        for line in prose_only.splitlines():
+            s_ln = line.strip()
+            if "=" not in s_ln:
+                continue
+            lhs_raw, rhs_raw = s_ln.split("=", 1)
+            lhs_id = lhs_raw.strip()
+            if lhs_id not in unresolved_any:
+                continue
+            rhs_clean = rhs_raw.strip().rstrip(".")
+            try:
+                assign_mod = ast.parse(f"{lhs_id} = {rhs_clean}", mode="exec")
+            except SyntaxError:
+                continue
+            if (
+                len(assign_mod.body) != 1
+                or not isinstance(assign_mod.body[0], ast.Assign)
+                or len(assign_mod.body[0].targets) != 1
+            ):
+                continue
+            try:
+                lit_val = ast.literal_eval(assign_mod.body[0].value)
+            except Exception:
+                continue
+            inf_car = _carrier_from_literal(lit_val)
+            if inf_car in ("any", ""):
+                continue
+            if isinstance(lit_val, dict) and all(isinstance(dk, str) for dk in lit_val.keys()):
+                d_props = (
+                    ("absent_keys", ()),
+                    ("schema_keys", tuple(str(dk) for dk in lit_val.keys())),
+                    ("schema_keys_exact", True),
+                )
+                env_out[lhs_id] = ObjectSignature(
+                    carrier="dict",
+                    properties=d_props,
+                    property_polymorphic=False,
+                )
+            else:
+                env_out[lhs_id] = ObjectSignature(carrier=inf_car) if inf_car != "any" else inf_car
+            unresolved_any.discard(lhs_id)
     return env_out
 
 
@@ -529,6 +882,41 @@ _UNSAFE_OR_EXTERNAL_IO_CALLS: Tuple[str, ...] = (
     "popen",
     "urlopen",
 )
+
+
+def extract_ds1000_function_body_locals(prompt: str) -> List[str]:
+    """Extract local variable names assigned inside the target `def <fn>(...):` header before `BEGIN SOLUTION`."""
+    fn_name_b, _, _, is_fn_b = extract_ds1000_function_body_spec(str(prompt or ""))
+    if not is_fn_b:
+        return []
+    out: List[str] = []
+    seen: Set[str] = set()
+    for blk in _extract_code_blocks_from_prompt(str(prompt or "")):
+        tree = _parse_snippet_tolerant(blk)
+        if tree is None:
+            continue
+        for nd in tree.body:
+            if isinstance(nd, ast.Import):
+                for al in nd.names:
+                    bn = (al.asname or al.name.split(".", 1)[0]).strip()
+                    if bn and bn not in seen:
+                        seen.add(bn)
+                        out.append(bn)
+            elif isinstance(nd, ast.ImportFrom):
+                for al in nd.names:
+                    bn = (al.asname or al.name).strip()
+                    if bn and bn != "*" and bn not in seen:
+                        seen.add(bn)
+                        out.append(bn)
+            elif isinstance(nd, ast.FunctionDef) and (not fn_name_b or nd.name == fn_name_b):
+                for st in nd.body:
+                    if isinstance(st, (ast.Assign, ast.AnnAssign)):
+                        tgts = st.targets if isinstance(st, ast.Assign) else [st.target]
+                        for tgt in tgts:
+                            if isinstance(tgt, ast.Name) and tgt.id not in seen:
+                                seen.add(tgt.id)
+                                out.append(tgt.id)
+    return out
 
 
 def extract_ds1000_formal_setup_witness(
@@ -558,17 +946,26 @@ def extract_ds1000_formal_setup_witness(
     setup_src = "\n".join(raw_lines).strip()
     if not setup_src:
         return None
-    try:
-        tree = ast.parse(setup_src)
-    except SyntaxError:
+    tree = _parse_snippet_tolerant(setup_src)
+    if tree is None:
         return None
 
     kept_stmts: List[ast.stmt] = []
+    name_defaults: Dict[str, str] = {}
     defined_names: Set[str] = set(dir(__builtins__)) if isinstance(__builtins__, dict) else set(dir(__builtins__))
     for st in tree.body:
         if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and is_function_body and (
             not function_name or st.name == function_name
         ):
+            pos_a = list(st.args.posonlyargs) + list(st.args.args)
+            n_def = len(st.args.defaults)
+            if n_def > 0:
+                for arg_n, def_n in zip(pos_a[-n_def:], st.args.defaults):
+                    if isinstance(def_n, ast.Name):
+                        name_defaults[arg_n.arg] = def_n.id
+            for arg_n, def_n in zip(st.args.kwonlyargs, st.args.kw_defaults):
+                if isinstance(def_n, ast.Name):
+                    name_defaults[arg_n.arg] = def_n.id
             continue
         for nd in ast.walk(st):
             if isinstance(nd, ast.Import):
@@ -608,11 +1005,13 @@ def extract_ds1000_formal_setup_witness(
 
     fn_defs = dict(function_defaults or {})
     if is_function_body and function_name and function_name.isidentifier():
-        if all(p in fn_defs or p in defined_names for p in function_params):
+        if all(p in fn_defs or p in defined_names or (p in name_defaults and name_defaults[p] in defined_names) for p in function_params):
             call_args: List[str] = []
             for p in function_params:
                 if p in fn_defs:
                     call_args.append(f"{p}={repr(fn_defs[p])}")
+                elif p in name_defaults and name_defaults[p] in defined_names:
+                    call_args.append(f"{p}={name_defaults[p]}")
                 elif p in defined_names:
                     call_args.append(f"{p}={p}")
             post_assert = (
@@ -632,6 +1031,22 @@ def extract_ds1000_formal_setup_witness(
     return setup_prefix, post_assert
 
 
+def _load_frozen_task_ids_file(path_str: str) -> List[str]:
+    """Load an ordered frozen task ID list from a JSON array or newline-delimited text file."""
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Task IDs file not found: {p}")
+    raw = p.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise ValueError(f"Expected JSON array in {p}")
+        return [str(x).strip() for x in data if str(x).strip()]
+    return [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
 def load_ds1000_tasks(
     *,
     per_lib: int = 10,
@@ -640,6 +1055,7 @@ def load_ds1000_tasks(
     filter_mode: str = "all",
     modules_dir: Optional[Path] = None,
     expansion_ledger_path: Optional[Path] = None,
+    frozen_task_ids: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Download/cache official xlangai/DS-1000 test.jsonl and evenly sample `per_lib` tasks per library."""
     from huggingface_hub import hf_hub_download
@@ -664,6 +1080,30 @@ def load_ds1000_tasks(
         ledger_md = generate_expansion_ledger_markdown(eff_mods_dir, ds1000_rows=all_raw_rows)
         Path(expansion_ledger_path).parent.mkdir(parents=True, exist_ok=True)
         Path(expansion_ledger_path).write_text(ledger_md, encoding="utf-8")
+
+    want_frozen = [str(tid).strip() for tid in (frozen_task_ids or ()) if str(tid).strip()]
+    if want_frozen:
+        by_id: Dict[str, Dict[str, Any]] = {}
+        for idx, row in enumerate(all_raw_rows):
+            meta = row.get("metadata") or {}
+            lib = str(meta.get("library") or "")
+            reqs = extract_ds1000_required_domains(row)
+            missing = sorted(r for r in reqs if r not in loaded_tokens)
+            tid = f"ds1000_{lib.lower()}_{meta.get('problem_id', idx)}"
+            by_id[tid] = {
+                "id": tid,
+                "group": f"ds1000_{lib.lower()}",
+                "library": lib,
+                "kind": "ds1000_exec",
+                "expected": "synthesize",
+                "domain_set": "default",
+                "prompt": str(row.get("prompt") or ""),
+                "code_context": str(row.get("code_context") or ""),
+                "reference_code": str(row.get("reference_code") or ""),
+                "required_domains": sorted(reqs),
+                "missing_domains": missing,
+            }
+        return [by_id[tid] for tid in want_frozen if tid in by_id]
 
     by_lib: Dict[str, List[Dict[str, Any]]] = {str(lib): [] for lib in libs}
     for idx, row in enumerate(all_raw_rows):
@@ -810,8 +1250,21 @@ def _run_ds1000_strata(
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
+    j2_llm_name = str(getattr(args, "j2_llm", "") or "").strip()
+    router_gen_fn: Any = None
+    router_close_fn: Any = None
+    j2_gen_fn: Any = None
     with ProcessResourceMonitor() as init_mon:
-        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        mm.initialize_profile(
+            spec.code,
+            embedder_name=args.embedder or "",
+            llm_name=(j2_llm_name or args.llm or ""),
+        )
+        if j2_llm_name and args.llm:
+            from benchmarks.hetero_helper import load_cpu_router_generate_fn
+            from profile_adapters import make_generate_fn
+            router_gen_fn, router_close_fn = load_cpu_router_generate_fn(args.llm)
+            j2_gen_fn = make_generate_fn(mm)
         rr_obj = (
             build_reranker(
                 model_name_or_path=settings.reranker_model,
@@ -827,6 +1280,7 @@ def _run_ds1000_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"ds1000_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -858,6 +1312,8 @@ def _run_ds1000_strata(
         reranker=rr_obj,
         sandbox=None,
         embed_fn_override=embed_override,
+        generate_fn_override=router_gen_fn,
+        j2_generate_fn=j2_gen_fn,
     )
     if spec.uses_embedder:
         pipe.retriever._ensure_doc_index()
@@ -874,6 +1330,7 @@ def _run_ds1000_strata(
             ds_fn_name, ds_fn_params, ds_fn_defs, ds_is_body = extract_ds1000_function_body_spec(
                 task.get("prompt", "")
             )
+            ds_fn_locals = extract_ds1000_function_body_locals(task.get("prompt", ""))
             setup_witness = extract_ds1000_formal_setup_witness(
                 task.get("prompt", ""),
                 target_var,
@@ -893,8 +1350,10 @@ def _run_ds1000_strata(
                     function_defaults=ds_fn_defs or None,
                     target_var=target_var,
                     is_function_body=ds_is_body,
+                    function_body_locals=ds_fn_locals or (),
                     synthesis_mode=eff_mode,
                     public_spec=setup_witness,
+                    allow_external_open_world=(str(args.filter_mode) != "basis_complete"),
                 )
                 raw_code = res.code or ""
                 code = format_ds1000_solution_for_context(raw_code, task.get("prompt", "")) if raw_code else ""
@@ -918,6 +1377,19 @@ def _run_ds1000_strata(
                 else:
                     ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
 
+                _core_raw = getattr(res, "core_candidate_code", None)
+                if _core_raw is None or (str(_core_raw) == str(raw_code)):
+                    _core_passed = bool(ev["passed"])
+                    _core_status = str(ev["status"])
+                elif not str(_core_raw).strip():
+                    _core_passed = False
+                    _core_status = "CORE_REFUSED"
+                else:
+                    _core_fmt = format_ds1000_solution_for_context(str(_core_raw), task.get("prompt", ""))
+                    _core_ev = evaluate_ds1000_code(_core_fmt, task, timeout=float(args.timeout))
+                    _core_passed = bool(_core_ev["passed"])
+                    _core_status = str(_core_ev["status"])
+
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
             llm_wall_ms = round(hook.llm_wall_ms, 2)
@@ -929,7 +1401,7 @@ def _run_ds1000_strata(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -941,6 +1413,19 @@ def _run_ds1000_strata(
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
                     "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
+                    "upgrade_attribution": dict(getattr(res, "upgrade_attribution", None) or {}),
+                    "security_blocked": bool(ev.get("refusal_kind", res.refusal_kind) == "SECURITY_VIOLATION"),
+                    "core_paper_passed": _core_passed,
+                    "core_paper_status": _core_status,
+                    "diagnostic_preview": getattr(res, "diagnostic_preview", None),
+                    "assumptions": [
+                        a.to_dict() if hasattr(a, "to_dict") else str(a)
+                        for a in (getattr(res, "assumptions", ()) or ())
+                    ],
+                    "session_probed_morphisms": list(getattr(res, "session_probed_morphisms", ()) or ()),
+                    "hybrid_j1_anchor_steps": list(getattr(res, "hybrid_j1_anchor_steps", ()) or ()),
+                    "degraded_components": list(getattr(res, "degraded_components", ()) or ()),
+                    "constrained_decoding_active": bool(getattr(res, "constrained_decoding_active", False)),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -977,6 +1462,8 @@ def _run_ds1000_strata(
                     print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
                 break
     finally:
+        if router_close_fn is not None:
+            router_close_fn()
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
@@ -1008,7 +1495,7 @@ def _run_ds1000_strata(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1037,7 +1524,8 @@ def _run_ds1000_gguf(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_embedder, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_embedder, select_optimal_llm
     from profile_adapters import make_embed_fn
 
     context_mode = "rag_skill_md" if args.arm == "rag_skill_md_gguf" else "pure"
@@ -1082,6 +1570,7 @@ def _run_ds1000_gguf(
                 print(f"[warn] DS-1000 RAG embedder unavailable ({exc}); falling back to BM25.")
 
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -1110,10 +1599,11 @@ def _run_ds1000_gguf(
                     }
                     if args.seed is not None:
                         chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                     msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
-                    code = extract_code_clean(raw_reply)
+                    raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
+                    raw_code = extract_code_clean(raw_reply)
+                    code = format_ds1000_solution_for_context(raw_code, str(task.get("prompt") or ""))
                     ev = evaluate_ds1000_code(code, task, timeout=float(args.timeout))
                 except Exception as exc:
                     ev = {"status": "LLM_ERROR", "passed": False, "acceptable": False, "detail": str(exc)}
@@ -1129,7 +1619,7 @@ def _run_ds1000_gguf(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -1198,7 +1688,7 @@ def _run_ds1000_gguf(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1222,6 +1712,7 @@ def main() -> None:
     ap.add_argument("--arm", choices=["strata", "pure_gguf", "rag_skill_md_gguf"], default="strata")
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="E")
     ap.add_argument("--llm", default="")
+    ap.add_argument("--j2-llm", default="", help="Optional larger GPU J2 model; runs --llm as CPU router")
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
@@ -1248,8 +1739,11 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--emit-refusal-preview", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--task-ids-file", default="", help="Optional JSON array or newline-delimited frozen task IDs file")
+    ap.add_argument("--save-task-ids", default="", help="Optional path to save the selected frozen task IDs as JSON")
     ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/ds1000_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.2_ds1000")
@@ -1260,9 +1754,12 @@ def main() -> None:
     from config import settings
     if args.allow_estimated_scalars:
         settings.allow_model_estimated_scalars = True
+    if args.emit_refusal_preview:
+        settings.emit_refusal_preview = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    frozen_ids = _load_frozen_task_ids_file(args.task_ids_file) if args.task_ids_file.strip() else None
     tasks = load_ds1000_tasks(
         per_lib=int(args.per_lib),
         libs=tuple(args.libs),
@@ -1270,10 +1767,15 @@ def main() -> None:
         filter_mode=str(args.filter_mode),
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
+        frozen_task_ids=frozen_ids,
     )
     if args.task_ids.strip():
         want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
         tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
+    if args.save_task_ids.strip():
+        save_p = Path(args.save_task_ids)
+        save_p.parent.mkdir(parents=True, exist_ok=True)
+        save_p.write_text(json.dumps([t["id"] for t in tasks], indent=2), encoding="utf-8")
     print(f"[DS-1000] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)} ({args.per_lib} x {args.libs})")
 
     hook = LlamaTelemetry()

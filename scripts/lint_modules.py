@@ -598,6 +598,12 @@ def lint_module_file(path: str) -> List[str]:
                     if ref_chk.unsatisfiable:
                         violations.append(f"{s_loc}: unsatisfiable refinement invariants ({ref_chk.unsat_reason})")
 
+        # Primary slot pointers must reference real keys in domain/codomain.
+        if morph.primary_domain_slot is not None and morph.primary_domain_slot not in (morph.domain or {}):
+            violations.append(f"[{rel_path}:{mid}] primary_domain_slot '{morph.primary_domain_slot}' not in domain")
+        if morph.primary_codomain_slot is not None and morph.primary_codomain_slot not in (morph.codomain or {}):
+            violations.append(f"[{rel_path}:{mid}] primary_codomain_slot '{morph.primary_codomain_slot}' not in codomain")
+
     return violations
 
 

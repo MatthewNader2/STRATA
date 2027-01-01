@@ -274,6 +274,7 @@
         {
           "capability": "pygame::runtime",
           "mode": "acquire",
+          "idempotent": true,
           "description": "Initializes Pygame global runtime subsystem."
         }
       ]
@@ -1095,7 +1096,7 @@
           "slot_role": "data_input"
         },
         "dest_pos": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list, rect]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -1632,7 +1633,7 @@
           "slot_role": "data_input"
         },
         "rect_b": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -1836,7 +1837,7 @@
           "slot_role": "data_input"
         },
         "outer_rect": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -1872,6 +1873,72 @@
       "primary_codomain_slot": "clamped_rect",
       "effects": [],
       "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYGAME_RECT_CLAMP_IP",
+      "module_name": "pygame",
+      "docstring": "Moves a Rect in place so it lies completely inside another Rect.",
+      "code_template": "{rect}.clamp_ip({outer_rect})\n{out_rect} = {rect}",
+      "code_templates": {},
+      "dependencies": [
+        "import pygame"
+      ],
+      "domain": {
+        "rect": {
+          "carrier": "rect",
+          "typestate": "pygame::geometry",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Rect to be clamped in place.",
+          "slot_role": "data_input"
+        },
+        "outer_rect": {
+          "carrier": "Union[rect, tuple, list]",
+          "typestate": "pygame::geometry",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Bounding Rect container.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out_rect": {
+          "carrier": "rect",
+          "typestate": "pygame::geometry",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Mutated Rect handle constrained within outer_rect.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "rect",
+      "primary_codomain_slot": "out_rect",
+      "effects": [
+        "mutate"
+      ],
+      "mutation_type": "in_place",
       "is_context_manager": false
     },
     {
@@ -1989,7 +2056,7 @@
           "slot_role": "configuration"
         },
         "rect": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -2080,7 +2147,7 @@
           "slot_role": "configuration"
         },
         "center": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -2192,7 +2259,7 @@
           "slot_role": "configuration"
         },
         "start_pos": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -2212,7 +2279,7 @@
           "slot_role": "configuration"
         },
         "end_pos": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -2548,7 +2615,7 @@
           "slot_role": "configuration"
         },
         "rect": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -2951,7 +3018,7 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Text content to render.",
@@ -3472,7 +3539,7 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Loop continuation flag.",
@@ -4034,7 +4101,7 @@
           "slot_role": "data_input"
         },
         "rect": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -5946,7 +6013,7 @@
           "slot_role": "configuration"
         },
         "start_pos": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -5966,7 +6033,7 @@
           "slot_role": "configuration"
         },
         "end_pos": {
-          "carrier": "Tuple[int, int]",
+          "carrier": "Union[Tuple[int, int], tuple, list]",
           "typestate": "pygame::coordinate",
           "accepted_states": [],
           "properties": {
@@ -6079,7 +6146,7 @@
           "slot_role": "configuration"
         },
         "rect": {
-          "carrier": "rect",
+          "carrier": "Union[rect, tuple, list]",
           "typestate": "pygame::geometry",
           "accepted_states": [],
           "properties": {
@@ -6453,6 +6520,57 @@
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false
+    },
+    {
+      "morphism_id": "PYGAME_COERCE_RGB_TO_COLOR",
+      "module_name": "pygame",
+      "docstring": "Convert an RGB or RGBA integer tuple to a pygame Color object.",
+      "code_template": "{color} = pygame.Color(*{rgb})",
+      "code_templates": {},
+      "dependencies": [
+        "import pygame"
+      ],
+      "domain": {
+        "rgb": {
+          "carrier": "Tuple[int, int, int]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "RGB color tuple."
+        }
+      },
+      "codomain": {
+        "color": {
+          "carrier": "color",
+          "typestate": "pygame::color_object",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed Color instance."
+        }
+      },
+      "primary_domain_slot": "rgb",
+      "primary_codomain_slot": "color",
+      "effects": [
+        "pure"
+      ],
+      "mutation_type": "pure",
+      "is_context_manager": false,
+      "coercion_spec": {
+        "is_coercion": true,
+        "cost_tier": 1.0,
+        "lossy": false,
+        "requires_intent": false
+      }
     }
   ],
   "runtime_setup": {

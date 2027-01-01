@@ -517,8 +517,10 @@ def verify_task_artifacts(
 
     csv_candidate: Optional[Path] = Path(input_csv_path) if input_csv_path is not None else None
     if (csv_candidate is None or not csv_candidate.is_file()) and source_csv:
-        cand = wd / source_csv
-        csv_candidate = cand if cand.is_file() else (ROOT_DIR / source_csv)
+        for cand in (wd / source_csv, MEDIA_FIXTURES_DIR / source_csv, ROOT_DIR / source_csv):
+            if cand.is_file():
+                csv_candidate = cand
+                break
     if csv_candidate is None or not csv_candidate.is_file():
         return f"Reference CSV '{source_csv or '<unspecified>'}' unavailable for SQLite artifact verification"
 
@@ -698,21 +700,43 @@ def run_confined_python_script(
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_secs, cpu_secs))
         resource.setrlimit(resource.RLIMIT_FSIZE, (fsize_bytes, fsize_bytes))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-
-    env = dict(os.environ)
-    env["MPLBACKEND"] = "Agg"
-    env["SDL_VIDEODRIVER"] = "dummy"
-    env["SDL_AUDIODRIVER"] = "dummy"
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    env["OMP_NUM_THREADS"] = "1"
-    env["OPENBLAS_NUM_THREADS"] = "1"
-    env["MKL_NUM_THREADS"] = "1"
-    env["VECLIB_MAXIMUM_THREADS"] = "1"
-    env["NUMEXPR_NUM_THREADS"] = "1"
-    env["MALLOC_ARENA_MAX"] = "2"
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
+        if hasattr(resource, "RLIMIT_NOFILE"):
+            try:
+                _, hard_nf = resource.getrlimit(resource.RLIMIT_NOFILE)
+                t_nf = 256 if hard_nf == resource.RLIM_INFINITY else min(256, hard_nf)
+                resource.setrlimit(resource.RLIMIT_NOFILE, (t_nf, t_nf))
+            except (OSError, ValueError):
+                pass
 
     with tempfile.TemporaryDirectory(prefix=tmp_prefix) as tmpdir:
+        # Strict allowlisted environment: NEVER leak host API keys (.env) into untrusted eval code.
+        _safe_env_keys = (
+            "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+            "LD_LIBRARY_PATH", "PYTHONPATH",
+            "VIRTUAL_ENV", "CONDA_PREFIX",
+        )
+        env: Dict[str, str] = {}
+        for _ek in _safe_env_keys:
+            if _ek in os.environ:
+                env[_ek] = os.environ[_ek]
+        env["HOME"] = tmpdir
+        env["TMPDIR"] = tmpdir
+        env["TEMP"] = tmpdir
+        env["TMP"] = tmpdir
+        env["XDG_CACHE_HOME"] = tmpdir
+        env["MPLCONFIGDIR"] = tmpdir
+        env["MPLBACKEND"] = "Agg"
+        env["SDL_VIDEODRIVER"] = "dummy"
+        env["SDL_AUDIODRIVER"] = "dummy"
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        env["OMP_NUM_THREADS"] = "1"
+        env["OPENBLAS_NUM_THREADS"] = "1"
+        env["MKL_NUM_THREADS"] = "1"
+        env["VECLIB_MAXIMUM_THREADS"] = "1"
+        env["NUMEXPR_NUM_THREADS"] = "1"
+        env["MALLOC_ARENA_MAX"] = "2"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONNOUSERSITE"] = "1"
         script_path = Path(tmpdir) / "run_eval_script.py"
         script_path.write_text(script_src, encoding="utf-8")
         proc = subprocess.Popen(

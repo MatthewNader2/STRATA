@@ -40,6 +40,24 @@
     },
     "imageformat": {
       "parent": "image_format"
+    },
+    "cv2.VideoCapture": {
+      "parent": "object"
+    },
+    "cv2.VideoWriter": {
+      "parent": "object"
+    },
+    "cv2.BFMatcher": {
+      "parent": "object"
+    },
+    "cv2.CLAHE": {
+      "parent": "object"
+    },
+    "cv2.ORB": {
+      "parent": "object"
+    },
+    "cv2.SIFT": {
+      "parent": "object"
     }
   },
   "top_types": [],
@@ -1607,9 +1625,9 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "ambient_state",
       "is_context_manager": false
     },
     {
@@ -1678,10 +1696,10 @@
       ],
       "domain": {},
       "codomain": {},
-      "primary_domain_slot": "void",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": null,
+      "primary_codomain_slot": null,
       "effects": [],
-      "mutation_type": "pure",
+      "mutation_type": "ambient_state",
       "is_context_manager": false
     },
     {
@@ -9719,7 +9737,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "cap",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [],
       "mutation_type": "in_place",
       "is_context_manager": false
@@ -9898,7 +9916,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "image",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [],
       "mutation_type": "in_place",
       "is_context_manager": false
@@ -9931,7 +9949,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "writer",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [],
       "mutation_type": "in_place",
       "is_context_manager": false
@@ -10199,6 +10217,64 @@
         "is_isomorphism": true,
         "inverse_morphism_id": "CV2_CVT_COLOR_BGR2RGB"
       }
+    },
+    {
+      "morphism_id": "CV2_BLUR",
+      "module_name": "cv2",
+      "docstring": "Smooth an image using a normalized box filter.",
+      "code_template": "{out} = cv2.blur({src}, {ksize})",
+      "code_templates": {},
+      "dependencies": [
+        "import cv2"
+      ],
+      "domain": {
+        "src": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Input image array.",
+          "slot_role": "data_input"
+        },
+        "ksize": {
+          "carrier": "tuple",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Box filter kernel size (w, h).",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Blurred image array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "src",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
     }
   ],
   "formats": {

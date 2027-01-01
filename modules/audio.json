@@ -6,7 +6,8 @@
   "imports": [
     "matplotlib",
     "numpy",
-    "python_core"
+    "python_core",
+    "scipy"
   ],
   "types": {
     "audio_waveform": {
@@ -3845,8 +3846,9 @@
     "scipy_audio"
   ],
   "depends_on": [
-    "python_core",
-    "numpy"
+    "matplotlib",
+    "numpy",
+    "python_core"
   ],
   "effect_grades": {
     "io_write": "external_io"

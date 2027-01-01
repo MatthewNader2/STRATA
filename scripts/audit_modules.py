@@ -19,6 +19,7 @@ import builtins
 import collections
 import glob
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -401,6 +402,23 @@ def audit_directory(
 
             dom_d = morph.get("domain") or {}
             cod_d = morph.get("codomain") or {}
+            tmpl_str = str(morph.get("code_template") or "")
+            if isinstance(dom_d, dict) and tmpl_str:
+                for d_sn, d_sv in dom_d.items():
+                    if not isinstance(d_sv, dict):
+                        continue
+                    d_vc = str(d_sv.get("value_class") or "").strip().lower()
+                    d_car = str(d_sv.get("carrier") or "").strip().lower()
+                    if (
+                        d_vc == "external_asset"
+                        and d_car not in ("str", "string")
+                        and re.search(r"\{" + re.escape(str(d_sn)) + r"\}\s*\.", tmpl_str)
+                    ):
+                        d_counts["receiver_external_asset_violations"] += 1
+                        schema_errors.append(
+                            f"{p.name}:{mid}.{d_sn}: non-string carrier '{d_car}' marked external_asset "
+                            f"is invoked as a method/attribute receiver in code_template"
+                        )
             if not dom_d and mut == "pure" and isinstance(cod_d, dict):
                 for cs_slot in cod_d.values():
                     if isinstance(cs_slot, dict) and str(cs_slot.get("resource_mode") or "").lower() in ("borrow", "release"):
@@ -526,11 +544,93 @@ def audit_directory(
             "undeclared_samples": undeclared_samples,
         }
 
+    # Strict carrier-lattice closure check: every non-primitive, non-type-var carrier head
+    # must be declared in `types` (child or parent) across the audited module set.
+    _PRIMS_AND_VARS = {
+        "any", "object", "int", "float", "str", "bool", "bytes", "list", "dict",
+        "tuple", "set", "frozenset", "none", "nonetype", "callable", "iterable",
+        "sequence", "mapping", "number", "numeric", "array-like", "file_handle",
+        "path", "type", "exception", "function", "void", "unit", "unknown",
+        "slice", "range", "complex", "scalar", "string", "boolean", "integer",
+        "comparable", "contextmanager", "t", "u", "v", "r", "s", "c", "a", "b", "k",
+    }
+    lattice_heads: Set[str] = set(_PRIMS_AND_VARS)
+    for _p, data in parsed_manifests:
+        tmap = data.get("types") or {}
+        if isinstance(tmap, dict):
+            for tk, tv in tmap.items():
+                lattice_heads.add(str(tk).strip().lower())
+                if isinstance(tv, str):
+                    lattice_heads.add(tv.strip().lower())
+                elif isinstance(tv, list):
+                    for xp in tv:
+                        lattice_heads.add(str(xp).strip().lower())
+                elif isinstance(tv, dict):
+                    if isinstance(tv.get("parent"), str):
+                        lattice_heads.add(tv["parent"].strip().lower())
+                    for xp in (tv.get("parents") or ()):
+                        lattice_heads.add(str(xp).strip().lower())
+        for tr_name in (data.get("top_types") or ()):
+            lattice_heads.add(str(tr_name).strip().lower())
+
+    def _unpack_carrier_heads(raw_c: Any) -> List[str]:
+        cs = str(raw_c or "").strip()
+        if not cs or (cs.startswith("[") and cs.endswith("]")):
+            return []
+        if "->" in cs or cs.lower().startswith("trait::"):
+            return []
+        mm_u = re.match(
+            r"^(Union|Optional|List|Tuple|Dict|Set|Sequence|Iterable|Mapping|Callable|FrozenSet|Literal|File|ContextManager|Type)\[(.*)\]$",
+            cs,
+        )
+        if mm_u:
+            if mm_u.group(1) in ("Literal", "File"):
+                return []
+            inner = mm_u.group(2)
+            parts: List[str] = []
+            buf: List[str] = []
+            depth = 0
+            for ch in inner:
+                if ch == "[":
+                    depth += 1
+                elif ch == "]":
+                    depth -= 1
+                if ch == "," and depth == 0:
+                    parts.append("".join(buf).strip())
+                    buf = []
+                else:
+                    buf.append(ch)
+            if buf:
+                parts.append("".join(buf).strip())
+            out_h: List[str] = []
+            for pp in parts:
+                out_h.extend(_unpack_carrier_heads(pp))
+            return out_h
+        return [cs]
+
+    unlinked_carriers: List[str] = []
+    for _p, data in parsed_manifests:
+        mod_nm = str(data.get("module") or _p.stem).strip().lower()
+        for m_obj in (data.get("morphisms") or ()):
+            mid_s = str(m_obj.get("morphism_id") or "")
+            for side_nm in ("domain", "codomain"):
+                side_d = m_obj.get(side_nm) or {}
+                if not isinstance(side_d, dict):
+                    continue
+                for sk_s, sv_d in side_d.items():
+                    if not isinstance(sv_d, dict):
+                        continue
+                    for head_c in _unpack_carrier_heads(sv_d.get("carrier")):
+                        if head_c == "..." or head_c.lower() in lattice_heads:
+                            continue
+                        unlinked_carriers.append(f"{mod_nm}:{mid_s}.{sk_s}({side_nm})={head_c!r}")
+
     return {
         "files_scanned": len(parsed_manifests),
         "schema_errors": schema_errors,
         "colliding_states": colliding_states,
         "dep_errors": dep_errors,
+        "unlinked_carriers": unlinked_carriers,
         "totals": dict(totals),
         "per_module": per_module_report,
     }
@@ -543,7 +643,11 @@ def main() -> int:
     parser.add_argument("--strict-neutral", action="store_true", help="Fail on any legacy keys, undeclared foreign imports, collisions, or leaks")
     parser.add_argument("--strict-deps", action="store_true", help="Fail on any depends_on cycle, foreign namespace outside depends_on, undeclared property key, or undeclared effect grade")
     parser.add_argument("--strict-symbols", action="store_true", help="Fail if any Python template references unbound free symbols")
+    parser.add_argument("--strict-lattice", action="store_true", help="Fail if any non-primitive domain/codomain carrier head is unlinked from `types`")
     parser.add_argument("--include-fixtures", action="store_true", help="Also audit held-out fixture modules under benchmarks/fixtures/*/*.json")
+    parser.add_argument("--report-volume-crowding", action="store_true", help="Compute and report per-module V_sem, crowding density rho=N/V_sem, V_cat, marginal dV_sem/dN, and redundant pairs")
+    parser.add_argument("--max-crowding-rho", type=float, default=5.0, help="Crowding threshold rho=N/V_sem above which a module is flagged for splitting or scheme factoring")
+    parser.add_argument("--strict-crowding", action="store_true", help="Exit non-zero if any module exceeds --max-crowding-rho (requires --report-volume-crowding)")
     parser.add_argument("--json", action="store_true", help="Emit JSON report")
     args = parser.parse_args()
 
@@ -561,6 +665,10 @@ def main() -> int:
         print(f"Cross-module colliding typestates: {len(rep['colliding_states'])}")
         for st, defs in sorted(rep["colliding_states"].items()):
             print(f"  [COLLISION] {st}: {[d[0] for d in defs]}")
+        unlinked = rep.get("unlinked_carriers") or []
+        print(f"Unlinked carrier heads: {len(unlinked)}")
+        for uc in unlinked[:25]:
+            print(f"  [UNLINKED CARRIER] {uc}")
         print("Totals:", json.dumps(rep["totals"], sort_keys=True))
         print("\nPer-module summary:")
         for mod, info in sorted(rep["per_module"].items()):
@@ -600,6 +708,7 @@ def main() -> int:
             or t.get("zero_in_pure_borrowed_handle", 0) > 0
             or t.get("slots_unsat_refinement", 0) > 0
             or t.get("slots_opaque_invariants", 0) > 0
+            or t.get("receiver_external_asset_violations", 0) > 0
         ):
             return 2
     if args.strict_neutral:
@@ -620,7 +729,83 @@ def main() -> int:
             or t.get("undeclared_effect_grades", 0) > 0
         ):
             return 4
+    if args.strict_lattice and (rep.get("unlinked_carriers") or ()):
+        return 5
+    if args.report_volume_crowding:
+        vol_rep = _compute_volume_crowding_report(
+            args.modules_dir,
+            include_fixtures=args.include_fixtures,
+            max_rho=float(args.max_crowding_rho),
+        )
+        if args.json:
+            print(json.dumps({"volume_crowding": vol_rep}, indent=2, sort_keys=True))
+        else:
+            print(f"\nVolume & Crowding Diagnostics (threshold rho > {args.max_crowding_rho:.2f}):")
+            for mod_k, vm in sorted(
+                vol_rep["per_module"].items(),
+                key=lambda kv: kv[1]["crowding_rho"],
+                reverse=True,
+            ):
+                flag = "  [FLAG: split/factor]" if vm["flagged"] else ""
+                print(
+                    f"  {mod_k:18s} N={int(vm['N']):3d} V_sem={vm['V_sem']:6.2f} "
+                    f"rho={vm['crowding_rho']:5.2f} V_cat={vm['V_cat']:6.2f} "
+                    f"dV/dN={vm['marginal_v_per_n']:5.3f}{flag}"
+                )
+            for mod_k, pairs in sorted(vol_rep["top_redundant_pairs"].items()):
+                if not pairs:
+                    continue
+                print(f"  [REDUNDANT PAIRS: {mod_k}]")
+                for sim_v, a_id, b_id in pairs[:5]:
+                    print(f"    cos={sim_v:.3f}  {a_id}  <->  {b_id}")
+        if args.strict_crowding and vol_rep["flagged_modules"]:
+            return 6
     return 0
+
+
+def _compute_volume_crowding_report(
+    modules_dir: Path,
+    *,
+    include_fixtures: bool = False,
+    max_rho: float = 5.0,
+) -> Dict[str, Any]:
+    """Compute per-module V_sem, crowding density rho=N/V_sem, V_cat, marginal dV/dN, and redundant pairs."""
+    src_dir = ROOT / "src"
+    if str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
+    from optimization.retrieval_opt import compute_module_volume_diagnostics
+
+    files = sorted(modules_dir.glob("*.json"))
+    if include_fixtures:
+        files.extend(sorted((ROOT / "benchmarks" / "fixtures").glob("*/*.json")))
+
+    all_morphs: List[Dict[str, Any]] = []
+    all_docs: List[str] = []
+    for fp in files:
+        if fp.name in {"manifest.json", "index.json"}:
+            continue
+        try:
+            data = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        morphs = data.get("morphisms") or []
+        if not isinstance(morphs, list) or not morphs:
+            continue
+        mod_k = str(data.get("module_name") or fp.stem).strip().lower()
+        for m in morphs:
+            if not isinstance(m, dict):
+                continue
+            mc = dict(m)
+            mc["module_name"] = mod_k
+            all_morphs.append(mc)
+            all_docs.append(f"{mod_k} {mc.get('morphism_id', '')} {mc.get('docstring', '')}")
+
+    return compute_module_volume_diagnostics(
+        all_morphs,
+        all_docs,
+        dim=128,
+        max_crowding_rho=float(max_rho),
+    )
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ src/utils.py — Minimal shared utilities for STRATA.
 """
 from __future__ import annotations
 
+import errno
 import json
 from typing import Any, Dict, List, Optional
 
@@ -109,6 +110,27 @@ def extract_json_from_llm(raw: str) -> Optional[Dict[str, Any]]:
 
 
 extract_json_object = extract_json_from_llm
+
+
+def is_oom_error(exc: BaseException) -> bool:
+    """Detect out-of-memory errors structurally via exception hierarchy and errno."""
+    if isinstance(exc, MemoryError):
+        return True
+    if getattr(exc, "errno", None) == errno.ENOMEM:
+        return True
+    return any(cls.__name__ == "OutOfMemoryError" for cls in type(exc).__mro__)
+
+
+def parse_bool_flag(raw: Any, default: Optional[bool] = None) -> Optional[bool]:
+    """Parse canonical CLI/environment boolean flag tokens without duplicating sets."""
+    if isinstance(raw, bool):
+        return raw
+    s = str(raw or "").strip().lower()
+    if s in ("1", "true", "on", "yes", "enable", "enabled"):
+        return True
+    if s in ("0", "false", "off", "no", "disable", "disabled"):
+        return False
+    return default
 
 
 def validate_code_template(template: str) -> bool:

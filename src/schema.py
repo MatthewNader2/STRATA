@@ -14,7 +14,7 @@ TOP_CARRIERS: Tuple[str, ...] = ("", "any", "object", "*", "top", "unknown", "ge
 TOP_STATES: Tuple[str, ...] = ("", "any", "*", "default", "top", "unregistered", "unbound", "\u22a4")
 UNIVERSAL_TOP_SYMBOLS: Tuple[str, ...] = ("any", "*", "top", "unknown", "generic", "\u22a4")
 DEFAULT_STATE_SYMBOLS: Tuple[str, ...] = TOP_STATES
-UNIVERSAL_BOTTOM_SYMBOLS: Tuple[str, ...] = ("void", "unit", "never", "bottom", "\u22a5")
+UNIVERSAL_BOTTOM_SYMBOLS: Tuple[str, ...] = ("never", "bottom", "\u22a5")
 VOID_CARRIERS: Tuple[str, ...] = ("void", "unit", "none", "nonetype", "never", "bottom")
 VOID_OR_EMPTY_CARRIERS: Tuple[str, ...] = ("", "void", "unit", "none", "nonetype", "never", "bottom")
 SCALAR_CARRIER_BASES: Tuple[str, ...] = ("int", "integer", "float", "number", "scalar", "bool", "boolean", "str", "string")
@@ -327,8 +327,7 @@ def _unwrap_quoted_enum(ev: Any) -> Any:
 
 def canonicalize_enum_member(val: Any, enum_vals: Sequence[Any]) -> Tuple[bool, Any]:
     """
-    Canonicalize a single candidate scalar against allowed `enum_vals` using exact
-    and lexical case/separator normalization (no fuzzy edit-distance or English plural heuristics):
+    Canonicalize a single candidate scalar against allowed `enum_vals` using:
     1. Exact / unwrapped-quote membership
     2. Casefolded & separator-normalized (`_`, `-`, whitespace) equality
     3. Separator-collapsed equality (`pet friendly` -> `pet_friendly`)
@@ -631,6 +630,7 @@ class AmbientEffectSpec(BaseModel):
 
     capability: str
     mode: Literal["acquire", "borrow", "release"]
+    idempotent: bool = False
     description: Optional[str] = None
 
 
@@ -658,22 +658,22 @@ class LanguageSpec(BaseModel):
     forbidden_identifiers: List[str] = Field(default_factory=list)
     permitted_builtins: List[str] = Field(default_factory=list)
     variadic_markers: List[str] = Field(default_factory=list)
-    null_literal: str = "None"
-    bool_literals: List[str] = Field(default_factory=lambda: ["True", "False"])
+    null_literal: str = "null"
+    bool_literals: List[str] = Field(default_factory=lambda: ["true", "false"])
     empty_collection_literals: List[str] = Field(default_factory=lambda: ["[]", "()"])
-    method_receiver_names: List[str] = Field(default_factory=lambda: ["self", "cls"])
+    method_receiver_names: List[str] = Field(default_factory=list)
     debug_builtins: List[str] = Field(default_factory=list)
     union_type_constructors: List[str] = Field(default_factory=lambda: ["Union"])
-    noop_statement: str = "pass"
+    noop_statement: str = ""
     return_keyword: str = "return"
     loop_keyword: str = "for"
     loop_in_keyword: str = "in"
-    block_suffix: str = ":"
+    block_suffix: str = ""
     container_constructors: Dict[str, str] = Field(default_factory=dict)
     collection_append_templates: Dict[str, str] = Field(default_factory=dict)
     reserved_keywords: List[str] = Field(default_factory=list)
-    import_keywords: List[str] = Field(default_factory=lambda: ["import"])
-    from_import_keywords: List[str] = Field(default_factory=lambda: ["from"])
+    import_keywords: List[str] = Field(default_factory=list)
+    from_import_keywords: List[str] = Field(default_factory=list)
     alias_keyword: str = "as"
     literal_formatters: Dict[str, str] = Field(default_factory=dict)
     generic_variance_defaults: Dict[str, List[str]] = Field(default_factory=dict)
@@ -682,6 +682,8 @@ class LanguageSpec(BaseModel):
     driver: str = "lexical"
     fence_aliases: List[str] = Field(default_factory=list)
     syntax_check_cmd: Optional[List[str]] = None
+    type_check_cmd: Optional[List[str]] = None
+    diagnostic_format: str = "text"
     run_cmd: Optional[List[str]] = None
     import_template: str = ""
     sample_literals: Dict[str, str] = Field(default_factory=dict)
@@ -692,6 +694,12 @@ class LanguageSpec(BaseModel):
     builtin_return_carriers: Dict[str, str] = Field(default_factory=dict)
     schema_guard_templates: Dict[str, str] = Field(default_factory=dict)
     iterable_carriers: List[str] = Field(default_factory=list)
+    syntax_error_codes: List[str] = Field(default_factory=list)
+    type_error_codes: List[str] = Field(default_factory=list)
+    syntax_code_prefixes: List[str] = Field(default_factory=list)
+    type_code_prefixes: List[str] = Field(default_factory=list)
+    artifact_kind: str = "imperative"
+    core_stdlib_modules: List[str] = Field(default_factory=list)
 
 
 class ConditionPredicate(BaseModel):
@@ -722,6 +730,20 @@ class TypestateDefinition(BaseModel):
     carrier_type: Optional[str] = None
     description: Optional[str] = None
     properties: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AxisAlgebraSpec(BaseModel):
+    """Manifest-declared algebraic law for an arbitrary extra fibered type axis."""
+    model_config = ConfigDict(extra="forbid")
+
+    law: Literal["equality", "poset", "row_union", "row_subset", "monoid_add", "monoid_max"] = "equality"
+    parents: Dict[str, List[str]] = Field(default_factory=dict)
+    direction: Literal["covariant", "contravariant"] = "covariant"
+    order: Literal["le", "ge"] = "le"
+    identity: Optional[Any] = None
+    strict_absent: bool = False
+    wildcards: List[str] = Field(default_factory=lambda: ["any", "*"])
+    description: Optional[str] = None
 
 
 class PropertyLawSpec(BaseModel):
@@ -764,7 +786,10 @@ class PolymorphicPropagationSchema(BaseModel):
 
     preserves_properties: bool = False
     preserved_property_keys: List[str] = Field(default_factory=list)
+    preserves_axes: bool = False
+    preserved_axis_keys: List[str] = Field(default_factory=list)
     preserves_typestate: bool = False
+    row_delta: Optional[Dict[str, Any]] = None
     preserves_semantics: bool = False
     preserves_nominal: bool = False
     source_slot: Optional[str] = None
@@ -799,6 +824,7 @@ class SlotSpec(BaseModel):
     accepted_states: List[str] = Field(default_factory=list)
     properties: Dict[str, Any] = Field(default_factory=dict)
     property_polymorphic: bool = False
+    axes: Dict[str, Any] = Field(default_factory=dict)
     invariants: List[str] = Field(default_factory=list)
     value_class: Literal["data", "literal", "external_asset", "identifier", "enum"] = "data"
     resource_mode: Literal["value", "acquire", "borrow", "borrow_mut", "release"] = "value"
@@ -829,6 +855,8 @@ class SlotSpec(BaseModel):
             d["accepted_states"] = []
         if d.get("properties") is None:
             d["properties"] = {}
+        if d.get("axes") is None:
+            d["axes"] = {}
         if d.get("invariants") is None:
             d["invariants"] = []
         if d.get("qualifier_tags") is None:
@@ -860,6 +888,7 @@ class SlotSpec(BaseModel):
             "carrier": str(self.carrier or "any").strip(),
             "properties": dict(self.properties or ()),
             "property_polymorphic": bool(self.property_polymorphic),
+            "axes": dict(self.axes or ()),
             "typestate": ts,
             "accepted_states": norm_acc,
             "invariants": list(self.invariants or ()),
@@ -881,6 +910,7 @@ class MorphismSpec(BaseModel):
 
     morphism_id: str
     module_name: str = ""
+    sub_namespace: Optional[str] = None
     docstring: str = ""
     code_template: str = ""
     code_templates: Dict[str, str] = Field(default_factory=dict)
@@ -891,6 +921,9 @@ class MorphismSpec(BaseModel):
     primary_codomain_slot: Optional[str] = None
     effects: List[Union[ConditionPredicate, str, Dict[str, Any]]] = Field(default_factory=list)
     ambient_effects: List[AmbientEffectSpec] = Field(default_factory=list)
+    effect_rows: List[str] = Field(default_factory=list)
+    handled_effects: List[str] = Field(default_factory=list)
+    allowed_effect_rows: Optional[List[str]] = None
     mutation_type: str = "pure"
     coercion_spec: Optional[CoercionSpec] = None
     polymorphic_propagation: Optional[PolymorphicPropagationSchema] = None
@@ -898,7 +931,12 @@ class MorphismSpec(BaseModel):
     inverse_of: Optional[str] = None
     is_natural_transformation: bool = False
     prerequisite_safe: bool = False
+    requires_explicit_intent: bool = False
+    row_effect: Optional[str] = None
+    row_key_slots: List[str] = Field(default_factory=list)
+    deprecated_replacement: Optional[str] = None
     is_synthetic_fixture: bool = False
+    provenance: str = "compiled_manifest"
 
     @field_validator("code_template", mode="before")
     @classmethod
@@ -969,7 +1007,9 @@ class ModuleManifest(BaseModel):
     types: Dict[str, Any] = Field(default_factory=dict)
     top_types: List[str] = Field(default_factory=list)
     property_schema: Dict[str, PropertyLawSpec] = Field(default_factory=dict)
+    axis_schema: Dict[str, AxisAlgebraSpec] = Field(default_factory=dict)
     effect_grades: Dict[str, Literal["pure", "alloc", "mutating", "external_io"]] = Field(default_factory=dict)
+    effect_row_vocabulary: List[str] = Field(default_factory=list)
     pure_methods: List[str] = Field(default_factory=list)
     typestates: Optional[TypestateVocabularySchema] = None
     formats: Dict[str, FormatSpec] = Field(default_factory=dict)

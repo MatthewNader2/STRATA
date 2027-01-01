@@ -1,6 +1,6 @@
-# STRATA v2 Local Model & Profile Reference
+# STRATA (`0.1.0-alpha`) Local Model & Profile Reference
 
-STRATA v2 discovers local embedding, GGUF language, and cross-encoder reranking models dynamically from `models/` (configurable via `NSTL_MODELS_DIR` and `.env`) without hardcoded model paths in inference kernels.
+STRATA discovers local embedding, GGUF language, and cross-encoder reranking models dynamically from `models/` (configurable via `STRATA_MODELS_DIR` and `.env`) without hardcoded model paths in inference kernels.
 
 ## Inference Profiles (`0, A, B, C, D, E, O`)
 

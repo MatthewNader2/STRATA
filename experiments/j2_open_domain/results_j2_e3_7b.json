@@ -1,0 +1,167 @@
+{
+  "llm": "Qwen2.5-Coder-7B-Instruct-GGUF",
+  "modes": {
+    "pure_j1": {
+      "n_tasks": 4,
+      "n_ok": 1,
+      "n_exec_ok": 1,
+      "n_balanced": 4,
+      "total_wall_ms": 153097,
+      "rows": [
+        {
+          "task_id": "v2_nl_sqlite_pandas",
+          "ok": true,
+          "exec_ok": true,
+          "certificate_tier": "CERTIFIED_SMC",
+          "resource_balanced": true,
+          "wall_ms": 10702.0,
+          "detail": "ok",
+          "code": ""
+        },
+        {
+          "task_id": "user_etl_sqlite",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "UNCOMPOSABLE_TYPES",
+          "resource_balanced": true,
+          "wall_ms": 35240.0,
+          "detail": "n1:PD_SERIES_INIT:no_upstream_carrier",
+          "code": ""
+        },
+        {
+          "task_id": "control_flow",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "ENTAILMENT_MISMATCH",
+          "resource_balanced": true,
+          "wall_ms": 20582.0,
+          "detail": "Operation failed semantic entailment verification",
+          "code": ""
+        },
+        {
+          "task_id": "canonical",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "ENTAILMENT_MISMATCH",
+          "resource_balanced": true,
+          "wall_ms": 86573.0,
+          "detail": "Operation failed semantic entailment verification",
+          "code": ""
+        }
+      ]
+    },
+    "strata_hybrid": {
+      "n_tasks": 4,
+      "n_ok": 2,
+      "n_exec_ok": 2,
+      "n_balanced": 4,
+      "total_wall_ms": 169577,
+      "rows": [
+        {
+          "task_id": "v2_nl_sqlite_pandas",
+          "ok": true,
+          "exec_ok": true,
+          "certificate_tier": "CERTIFIED_SMC",
+          "resource_balanced": true,
+          "wall_ms": 7828.0,
+          "detail": "ok",
+          "code": ""
+        },
+        {
+          "task_id": "user_etl_sqlite",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "UNCOMPOSABLE_TYPES",
+          "resource_balanced": true,
+          "wall_ms": 45660.0,
+          "detail": "n1:PD_SERIES_INIT:no_upstream_carrier",
+          "code": ""
+        },
+        {
+          "task_id": "control_flow",
+          "ok": true,
+          "exec_ok": true,
+          "certificate_tier": "BOUNDARY_VERIFIED",
+          "resource_balanced": true,
+          "wall_ms": 27556.0,
+          "winning_source": "strata_core",
+          "detail": "ok",
+          "code": ""
+        },
+        {
+          "task_id": "canonical",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "ENTAILMENT_MISMATCH",
+          "resource_balanced": true,
+          "wall_ms": 88533.0,
+          "detail": "Operation failed semantic entailment verification",
+          "code": ""
+        }
+      ]
+    },
+    "whole_j2": {
+      "n_tasks": 4,
+      "n_ok": 2,
+      "n_exec_ok": 2,
+      "n_balanced": 4,
+      "total_wall_ms": 37288.3,
+      "total_completion_tokens": 1266,
+      "rows": [
+        {
+          "task_id": "v2_nl_sqlite_pandas",
+          "ok": true,
+          "exec_ok": true,
+          "certificate_tier": "BOUNDARY_VERIFIED",
+          "refusal_kind": "",
+          "wall_ms": 4904.4,
+          "completion_tokens": 116,
+          "resource_balanced": true,
+          "detail": "ok",
+          "code": "import sqlite3\nimport pandas as pd\nconnection = sqlite3.connect(':memory:')\nquery = 'SELECT 1 AS a, 2 AS b'\ndf = pd.read_sql(query, connection)\nconnection.close()\nprint(df)"
+        },
+        {
+          "task_id": "user_etl_sqlite",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "WITNESS_FAILED",
+          "wall_ms": 12649.1,
+          "completion_tokens": 471,
+          "resource_balanced": true,
+          "detail": "Dependent witness runtime check failed: FileNotFoundError: [Errno 2] No such file or directory: 'input.csv'\nTraceback (most recent call last):\n  File \"/media/matthew/New Volume/grad_test/nstl_prototyp",
+          "code": ""
+        },
+        {
+          "task_id": "control_flow",
+          "ok": true,
+          "exec_ok": true,
+          "certificate_tier": "BOUNDARY_VERIFIED",
+          "refusal_kind": "",
+          "wall_ms": 3755.1,
+          "completion_tokens": 151,
+          "resource_balanced": true,
+          "detail": "ok",
+          "code": "def process_data(data):\n    index = 0\n    while index < len(data):\n        try:\n            item = data[index]\n            if isinstance(item, int):\n                print(f'Processing integer: {item}')\n            elif isinstance(item, str):\n                print(f'Processing string: {item.upper()}')\n            else:\n                raise ValueError('Unsupported data type')\n        except Exception as e:\n            print(f'Error processing item at index {index}: {e}')\n        finally:\n            index += 1\n    return 'Data processing complete'"
+        },
+        {
+          "task_id": "canonical",
+          "ok": false,
+          "exec_ok": false,
+          "certificate_tier": "REFUSED",
+          "refusal_kind": "WITNESS_FAILED",
+          "wall_ms": 15979.7,
+          "completion_tokens": 528,
+          "resource_balanced": true,
+          "detail": "Dependent witness runtime check failed: FileNotFoundError: [Errno 2] No such file or directory: 'input.csv'\nTraceback (most recent call last):\n  File \"/media/matthew/New Volume/grad_test/nstl_prototyp",
+          "code": ""
+        }
+      ]
+    }
+  }
+}

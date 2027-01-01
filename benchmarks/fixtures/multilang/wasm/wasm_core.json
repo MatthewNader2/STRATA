@@ -1,0 +1,284 @@
+{
+  "module": "wasm_core",
+  "version": "1.0.0",
+  "description": "WebAssembly text-format fixture module with stack-depth monoid and linear memory handles.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "axis_schema": {
+    "stack_depth": {
+      "law": "monoid_max",
+      "order": "le",
+      "identity": 0,
+      "strict_absent": true
+    }
+  },
+  "language_spec": {
+    "name": "wasm",
+    "file_extension": ".wat",
+    "ast_backend": "lexical",
+    "driver": "external",
+    "runtime": "wasm",
+    "assignment_operator": "=",
+    "statement_terminator": "",
+    "line_comment": ";;",
+    "null_literal": "0",
+    "bool_literals": [
+      "1",
+      "0"
+    ],
+    "noop_statement": "nop",
+    "return_keyword": "return",
+    "fence_aliases": [
+      "wat",
+      "wasm"
+    ],
+    "type_check_cmd": [
+      "wat2wasm",
+      "{src}",
+      "-o",
+      "{out}"
+    ],
+    "diagnostic_format": "text"
+  },
+  "types": {
+    "any": {
+      "parent": null,
+      "kind": "top"
+    },
+    "void": {
+      "parent": "any",
+      "kind": "void"
+    },
+    "i32": {
+      "parent": "any"
+    },
+    "WasmMem": {
+      "parent": "any"
+    }
+  },
+  "top_types": [
+    "any"
+  ],
+  "typestates": {
+    "module": "wasm_core",
+    "states": [
+      {
+        "name": "wasm_mem_live",
+        "parent_state": null,
+        "carrier_type": "WasmMem",
+        "description": "Allocated WebAssembly linear memory page."
+      },
+      {
+        "name": "wasm_mem_freed",
+        "parent_state": null,
+        "carrier_type": "WasmMem",
+        "description": "Released WebAssembly linear memory page."
+      }
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "WASM_MEM_ALLOC",
+      "module_name": "wasm_core",
+      "docstring": "Allocate a linear WebAssembly memory page handle.",
+      "code_template": "(local.set ${mem} (call $alloc_page))",
+      "dependencies": [],
+      "domain": {},
+      "codomain": {
+        "mem": {
+          "carrier": "WasmMem",
+          "typestate": "wasm_mem_live",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 1
+          },
+          "value_class": "data",
+          "resource_mode": "acquire",
+          "required": true,
+          "description": "Acquired linear memory page handle.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "stateful_allocation",
+      "effects": []
+    },
+    {
+      "morphism_id": "WASM_COMPUTE_SHALLOW",
+      "module_name": "wasm_core",
+      "docstring": "Compute a bounded integer result within stack depth 2.",
+      "code_template": "(local.set ${res} (call $compute_shallow (local.get ${mem})))",
+      "dependencies": [],
+      "domain": {
+        "mem": {
+          "carrier": "WasmMem",
+          "typestate": "wasm_mem_live",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 4
+          },
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Borrowed live linear memory page handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "res": {
+          "carrier": "i32",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 2
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result value produced at stack depth 2.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "WASM_COMPUTE_DEEP",
+      "module_name": "wasm_core",
+      "docstring": "Compute an integer result exceeding bounded stack depth (depth 8).",
+      "code_template": "(local.set ${res} (call $compute_deep (local.get ${mem})))",
+      "dependencies": [],
+      "domain": {
+        "mem": {
+          "carrier": "WasmMem",
+          "typestate": "wasm_mem_live",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 4
+          },
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Borrowed live linear memory page handle.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "res": {
+          "carrier": "i32",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 8
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Result value produced at stack depth 8.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "WASM_EMIT_BOUNDED",
+      "module_name": "wasm_core",
+      "docstring": "Emit an integer value whose producer respected stack depth <= 4.",
+      "code_template": "(local.set ${out} (call $emit_bounded (local.get ${val})))",
+      "dependencies": [],
+      "domain": {
+        "val": {
+          "carrier": "i32",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 4
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Integer input constrained to stack depth <= 4.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "i32",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "axes": {
+            "stack_depth": 4
+          },
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Emitted integer output within stack budget.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "WASM_MEM_FREE",
+      "module_name": "wasm_core",
+      "docstring": "Release a live linear WebAssembly memory page handle.",
+      "code_template": "(call $free_page (local.get ${mem}))",
+      "dependencies": [],
+      "domain": {
+        "mem": {
+          "carrier": "WasmMem",
+          "typestate": "wasm_mem_live",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "release",
+          "required": true,
+          "description": "Live memory page handle to release.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "void",
+          "typestate": "wasm_mem_freed",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Unit marker indicating memory release.",
+          "slot_role": "data_output"
+        }
+      },
+      "mutation_type": "stateful_mutation",
+      "effects": []
+    }
+  ]
+}

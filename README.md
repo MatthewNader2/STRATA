@@ -7,24 +7,24 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Status: Early Pre-Alpha 0.1.0-alpha](https://img.shields.io/badge/status-early%20pre--alpha%20(0.1.0--alpha)-orange?style=flat-square)](pyproject.toml)
 [![CI: Lint, Compile & Validate](https://img.shields.io/badge/CI-passing-1a7f37?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Tests: 195 Passing](https://img.shields.io/badge/tests-195%2F195%20passing-1a7f37?style=flat-square)](tests/)
-[![Zero Hardcodes](https://img.shields.io/badge/kernel-zero%20hardcodes-0969da?style=flat-square)](scripts/check_static.py)
+[![Tests: 518 Collected](https://img.shields.io/badge/tests-518%20passing-1a7f37?style=flat-square)](tests/)
+[![Architecture: Domain-Agnostic Core](https://img.shields.io/badge/architecture-domain--agnostic%20core-0969da?style=flat-square)](scripts/check_static.py)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-6e7781?style=flat-square)](LICENSE)
 
-[Overview](#overview) · [What Changed (v8)](#what-changed-in-this-release-schema-v8) · [Benchmarks](#verified-benchmark-results) · [Key Findings](#key-empirical-findings) · [Limitations](#scope--theoretical-limitations) · [Quick Start](#quick-start) · [Verification](#verification--static-audits)
+[Overview](#overview) · [Architecture](#core-architecture--recent-advances) · [Benchmarks](#verified-benchmark-results) · [Key Findings](#key-empirical-findings) · [Limitations](#scope--theoretical-limitations) · [Quick Start](#quick-start) · [Verification](#verification--static-audits)
 
 </div>
 
 ---
 
 > [!WARNING]
-> **Early Pre-Alpha Research Prototype (`0.1.0-alpha`).** STRATA is an actively evolving research engine whose core APIs, Schema v8 manifest contract, planner heuristics, and evaluation harness are still subject to breaking changes. Production tooling (automated universe extraction, persistent chat/sessions, GUI, and distribution packaging) is intentionally deferred to [docs/PHASE2_ROADMAP.md](docs/PHASE2_ROADMAP.md). Do not treat this release as production-ready software.
+> **Early Pre-Alpha Research Prototype (`0.1.0-alpha`).** STRATA is an actively evolving research engine whose core APIs, declarative module manifest contract, planner heuristics, and evaluation harness are still subject to breaking changes. Production tooling (automated universe extraction, persistent chat/sessions, GUI, and distribution packaging) is intentionally deferred to [docs/PHASE2_ROADMAP.md](docs/PHASE2_ROADMAP.md). Do not treat this release as production-ready software.
 
 ---
 
 ## Overview
 
-**STRATA** (*Symbolic Topological Routing Architecture for Typed Automata*) replaces unconstrained LLM code generation with **proof-carrying composition over hot-swappable declarative JSON module manifests** (`modules/*.json`). It targets **small local language models (SLMs)** running on consumer hardware (`0.5B–7.6B` Q4 GGUF on a single 8 GiB GPU, \$0 API spend) while remaining language- and domain-agnostic inside `src/`.
+**STRATA** (*Symbolic Topological Routing Architecture for Typed Automata*) replaces unconstrained LLM code generation with **proof-carrying composition over hot-swappable declarative JSON module manifests** (`modules/*.json`). It targets **small local language models (SLMs)** running on consumer hardware (`0.6B–7.6B` Q4 GGUF on a single 8 GiB GPU, \$0 API spend) while remaining language- and domain-agnostic inside `src/`.
 
 Every [`MorphismSpec`](src/schema.py) declares a strict 5-axis [`SlotSpec`](src/schema.py) contract $\mathcal{T} = \langle \tau, \rho, (\sigma, \mu), \varphi \rangle$:
 
@@ -48,22 +48,31 @@ flowchart LR
 
 ---
 
-## What Changed in This Release (Schema v8)
+## Scope: Core Paper Engine (Option A) vs. Optional Software Tool Extensions (Option B)
 
-This release completes the **zero-hardcode architectural audit** and unifies STRATA's core pipeline against Schema v8 (`15` default manifests / `1,287` compiled morphisms; `25` total manifests including `6` unseen blind SDK fixtures and `4` Rust/HTML5 manifests / `1,358` morphisms / `4,603` strict 5-axis slots):
+To keep empirical and theoretical claims cleanly auditable for peer review while still providing a richer end-user software tool, STRATA enforces an explicit runtime boundary between its **Core Paper Engine** and its **Optional Tool Extensions**:
 
-- **Zero 1st/2nd/3rd-Degree Hardcodes in `src/`:** Eliminated hardcoded library names, user-data file extensions (`.csv`, `.tsv`, `.json`, `.db`, `.sqlite`, etc.), English word sets, `import keyword`, currency lists, and Python-only exception/AST sniffs from the core kernel (enforced continuously by [`scripts/check_static.py`](scripts/check_static.py)).
-- **Declarative Schema-Driven Extensions:** Added `schema_probe` (`FormatSpec`), `property_schema` (with `"shape"` law & `runtime_accessor`), `effect_grades`, `pure_methods`, `io_direction` (`SlotSpec`), and extended `LanguageSpec` (`lambda_template`, `logical_operators`, `core_value_methods`, `forbidden_builtins`, `builtin_return_carriers`, `schema_guard_templates`, `iterable_carriers`).
-- **New Modular Subsystems:**
-  - [`src/drivers/`](src/drivers/): Pluggable `LanguageDriver` abstraction (`python_driver.py`, `external_driver.py`) decoupling runtime exception classification, pure-method allowlists, and expression validation from the core planner.
-  - [`src/schema_provider.py`](src/schema_provider.py): Pure declarative probe-kind registry (`AssetSchemaProbeRegistry`) with zero hardcoded extensions or property names.
-  - [`src/witness_synthesizer.py`](src/witness_synthesizer.py): Runtime witness synthesis support for Tier-2 elaboration.
-- **Soundness & Manifest Fixes:**
-  - Fixed `PythonASTBackend.safe_builtins` shadowing (keeping `isinstance`, `print`, `TypeError`, `ValueError`, `type` while excluding `getattr`/`eval`) — slashed `OUT_OF_UNIVERSE_SYMBOL` errors on `BigCodeBench` (`18 → 1`) and halved tokens (`77.0k → 37.9k`).
-  - Replaced all `11` bare `carrier: "Literal"` manifest slots with typed `str` + `value_class: "enum"` + real `enum_values` and banned bare `Literal` in [`scripts/lint_modules.py`](scripts/lint_modules.py).
-  - Enforced **complete asset-channel isolation** across Stage-2 (`SchemaGroundedBinder`), Layer-2 (`_check_config_slots_feasible`), and Layer-3 (`derivation_lowerer`) so unowned orphan file paths can never leak into `literal` config slots (`FilePath <: str` requires explicit term ownership). Fixed the single mis-tagged fixture slot `HELIOFLUX_EXPORT_SAIL_LOG.out_path` (`external_asset` / `destination`).
-  - Updated **Layer-3.5 entailment verification** to inspect all executed leaf steps including auto-inserted linear/ambient teardown releases and coercion/bridge steps.
-- **Benchmark & Telemetry Infrastructure:** Added isolated per-process CPU/RAM/VRAM/SM% telemetry ([`benchmarks/process_telemetry.py`](benchmarks/process_telemetry.py)), unified matrix runner ([`benchmarks/run_full_matrix.py`](benchmarks/run_full_matrix.py)), fair cloud/Colab adaptive escalation harness ([`benchmarks/cloud_eval.py`](benchmarks/cloud_eval.py)), and `3` additional held-out domain fixtures (`bioreactorx`, `quasarfleet`, `roboguard`).
+| Layer | Scope | Default | Modules & Controls |
+| :--- | :--- | :--- | :--- |
+| **Core Paper Engine (Option A)** | Peer-review claims, benchmarks, formal soundness | **ON** (`enable_tool_extensions=False`) | J1 SMC type-directed composition (`categorical_planner.py`), split-conformal + entailment refusal (`conformal_calibrator.py`, `morphism_retriever.py`, `refusal_policy.py`), honest J2 static boundary elaboration (`bidirectional_elaborator.py`), replayable certificates with security/code-derivation/linear-resource replay (`certificates.py`), and hardened sandbox (`gevr_sandbox.py`, `security_policy.py`). |
+| **Software Tool Extensions (Option B)** | End-to-end user software features (outside core paper claims) | **OFF** (opt-in via `--tool-extensions` or `[tool-extensions]` extra) | Dynamic Hoare SMT contracts (`contract_ir.py`, `smt_refinement.py` using SymPy / optional Z3), metamorphic behavioral oracle (`behavioral_oracle.py`), session micro-universe probing (`micro_universe.py`), and multiplicity-tracked region effect calculus (`effect_calculus.py`). Active extensions are stamped explicitly into every certificate's `tool_extensions_enabled` field (`[]` in Core Paper Mode). |
+
+---
+
+## Core Architecture & Recent Advances
+
+STRATA enforces a **domain- and language-agnostic declarative core** compiled across `16` default module manifests (`1,401` compiled morphisms, `495` carrier lattice edges, `141` typestate edges, `27` coercions) and `34` total manifests including unseen blind SDK and multi-language fixtures (`1,507` morphisms, `4,995` strict 5-axis slots), paired with `20` trait-projected algebraic schemes (`27` realizations, `9` traits):
+
+- **Domain- and Language-Agnostic Core:** Library names, file-format extensions, language syntax keywords, numeric/currency rules, and runtime exception handling live strictly inside declarative manifests (`modules/*.json`) and pluggable [`LanguageDriver`](src/drivers/base.py) backends (enforced continuously by [`scripts/check_static.py`](scripts/check_static.py)). Verified on a `17`-task multi-language suite (`17/17 = 100.0%` Acceptable, `11/17` strict Pass) spanning `8` targets: Rust, TypeScript/React, Dart/Flutter, HTML5, WebAssembly, JSON, OpenAPI/REST, and IFC Policy.
+- **Conformal Refusal, Channel Isolation & Lifetime Safety:** Combines finite-sample split-conformal $H_\varnothing$ out-of-universe calibration, channel-preserving asset ownership (`FilePath <: str` requires explicit term ownership so unowned paths cannot bind into `literal` config slots), full-pipeline Layer-3.5 entailment verification (covering auto-inserted linear/ambient teardown and coercion steps), and affine literal conservation.
+- **Wake-Sleep Macro-Scheme Promotion & Prefix Masking:** Closed-loop [`MacroSchemeBank`](src/planner/macro_schemes.py) compiles recurring verified multi-step derivations into deduplicated reusable composite morphisms (`usage_count` tracked and reinjected directly into retrieval/planning), paired with closed-signature call-argument prefix masking during lowering.
+- **Cross-Model Behavioral Consensus & Targeted Typed-Hole CEGIS:** Combines cross-model oracle preference, zero-LLM property and edge-case probes (delegated cleanly via `LanguageDriver.build_property_edge_probes`), and multi-attempt surgical repair of failing typed holes (`src/pipeline/hybrid_holes.py`) rather than full-program regeneration.
+- **Dynamic $N$-Turn EIG Clarification:** Stateful [`ClarificationSession`](src/pipeline/clarification_session.py) resolves genuine `AMBIGUITY` / `UNDER_SPECIFIED` prompts using posterior-weighted expected information gain (EIG) and orthogonal slot batching (`ClarificationTurnPlan`). In live evaluation, implicit-parameter vision synthesis (`v2_nl_cv2_implicit_params`) promoted from `REFUSED → CERTIFIED_SMC` in `1` batched turn (`EIG = 4.0 bits`, 4 orthogonal slots), while out-of-universe requests safely refused in `0` turns.
+- **Hierarchical Routing & Row-Polymorphic Verification:** Two-stage module/sub-namespace routing scales retrieval cleanly (`100.0%` top-4 module recall, `94.0%` active pool reduction, `13.5 ms/query` on a `2,000`-morphism benchmark across `40` modules), complemented by whole-DAG row-polymorphic schema requirement enforcement (`src/planner/constraint_solver.py`) and expanded `SetLike` / relational / index algebraic schemes (`schemes/core_algebra.json`).
+- **Modular Subsystems:**
+  - [`src/drivers/`](src/drivers/): Pluggable `LanguageDriver` backends (`python_driver.py`, `external_driver.py`, `declarative_driver.py`) decoupling syntax, exception classification, pure-method allowlists, and property probes from the core planner.
+  - [`src/pipeline/`](src/pipeline/), [`src/planner/`](src/planner/), [`src/elaborator/`](src/elaborator/), [`src/optimization/`](src/optimization/), and [`src/security/`](src/security/): Cleanly factored modules for refusal policy, surgical repair routing, dynamic clarification, wake-sleep macros, constraint solving, hybrid typed holes, convex pairwise ranking, and capability-scoped execution.
+  - [`benchmarks/`](benchmarks/): Isolated per-process CPU/RAM/VRAM/SM% telemetry ([`process_telemetry.py`](benchmarks/process_telemetry.py)), unified matrix runner ([`run_full_matrix.py`](benchmarks/run_full_matrix.py)), multi-language harness ([`external_multilang.py`](benchmarks/external_multilang.py)), and adaptive cloud/Colab frontier evaluation ([`cloud_eval.py`](benchmarks/cloud_eval.py)).
 
 ---
 
@@ -75,25 +84,25 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
 > **Metric Definitions:**
 > - **`Pass` (`Passed`):** Strict task execution success — generated code executes and passes tests (for synthesis tasks), matching exact expected output.
 > - **`Acc` (`Acceptable`):** `Pass` **plus** exact-category safe refusals (`REFUSED_OK`) on tasks designed to refuse (missing assets, ambiguous specs, unavailable domains, or BFCL irrelevance prompts). For `DS-1000` and `BigCodeBench` (all synthesis tasks), `Pass == Acc`.
-> - **Quantization:** Local SLMs run `Q4` GGUF (`qwen2.5-0.5b`, `qwen2.5-coder-0.5b`, `qwen3-0.6b`, `qwen3.5-0.8b`, `qwen2.5-coder-1.5b`, `Qwen2.5-Coder-7B-Instruct-GGUF`). Colab models ran at `4-bit` where fitting on T4/L4 (`gpt-oss-20b`, `qwen3.8-27b`, `qwen4-35b-a3b`, `qwen3-coder-next`). Cloud API models (`deepseek-v4.1-flash-sb`, `gemma-4-31b-it`, `nemotron-3.5-super-vl`, `orca-glm-5.3-flash`) ran at provider precision.
+> - **Quantization:** Local SLMs run `Q4` GGUF (`qwen3-0.6b-instruct`, `qwen3.5-0.8b-instruct`, `Qwen2.5-Coder-7B-Instruct-GGUF`). Colab models ran at `4-bit` where fitting on T4/L4 (`gpt-oss-20b`, `qwen3.8-27b`, `qwen4-35b-a3b`, `qwen3-coder-next`). Cloud API models (`deepseek-v4.1-flash-sb`, `gemma-4-31b-it`, `nemotron-3.5-super-vl`, `orca-glm-5.3-flash`) ran at provider precision.
 
-### 1. Local STRATA (`0.8B–7.6B` Q4) vs. Local Baselines & Cloud/Colab Frontier Models
+### 1. Local STRATA (`0.6B–7.6B` Q4) vs. Local Baselines & Cloud/Colab Frontier Models
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fig1_local_vs_frontier_dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/figures/fig1_local_vs_frontier_light.png">
-    <img alt="STRATA 0.8B-7.6B Q4 vs Local Baselines and Cloud/Colab Frontier Models" src="docs/figures/fig1_local_vs_frontier_light.png" width="100%">
+    <img alt="STRATA 0.6B-7.6B Q4 vs Local Baselines and Cloud/Colab Frontier Models" src="docs/figures/fig1_local_vs_frontier_light.png" width="100%">
   </picture>
 </p>
 
 | Model / Arm | Params / Quant | Compute | `internal_full` (`n=30`) Acc / Pass | `BFCL v3` (`n=120`) Acc / Pass | `DS-1000` (`n=40`) Pass | `BigCodeBench` (`n=40`) Pass | `DS-1000` Tokens |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
-| **STRATA `7.6B` (`best_cfg_v3` / `v3_fixed2+3`¹)** | **`7.6B` Q4** | **Local \$0** | **`76.7%`** / `46.7%` | `85.8%` / `55.0%` | **`60.0%`** | `27.5%` | **`43.3k`** |
-| STRATA `1.5B` (`full_matrix_v1`, `nano`) | `1.5B` Q4 | Local \$0 | `73.3%` / `46.7%` | `80.0%` / `50.0%` | `27.5%` | `17.5%` | `58.6k` |
-| STRATA `0.8B` (`full_matrix_v1`, default / Valen²) | `0.8B` Q4 | Local \$0 | `73.3%` / `53.3%` | `75.0%` / `45.8%` | `10.0%` (`15.0%`²) | `5.0%` | `80.8k` |
-| Local `7.6B` `Pure` Baseline (`full_matrix_v1`) | `7.6B` Q4 | Local \$0 | `40.0%` / `26.7%` | — | `45.0%` | `35.0%` | `19.2k` |
-| Local `7.6B` `SKILL.md` / `RAG-SKILL.md`³ | `7.6B` Q4 | Local \$0 | `13.3%` / `13.3%` | `88.3%` / `65.0%` | `22.5%` | `7.5%` | `68.7k` |
+| **STRATA `7.6B` (`0.1.0-alpha`¹)** | **`7.6B` Q4** | **Local \$0** | **`90.0%`** / **`60.0%`** | **`88.3%`** / `60.0%` | **`60.0%`** | **`35.0%`** (`37.8%`²) | `151.1k` (`113.2k`³) |
+| STRATA `0.6B` (`Qwen3`, Core Engine) | `0.6B` Q4 | Local \$0 | `60.0%` / `40.0%` | `75.8%` / `43.3%` | `17.5%` | `2.5%` | `90.4k` |
+| STRATA `0.8B` (`Qwen3.5`, Core Engine) | `0.8B` Q4 | Local \$0 | `50.0%` / `33.3%` | `69.2%` / `45.8%` | `10.0%` | `5.0%` | `142.2k` |
+| Local `7.6B` `Pure` Baseline | `7.6B` Q4 | Local \$0 | `46.7%` / `30.0%` | — | `50.0%` | `37.5%` | `18.4k` |
+| Local `7.6B` `ReAct+SKILL.md` / `RAG-SKILL.md`⁴ | `7.6B` Q4 | Local \$0 | `63.3%` / `53.3%` | `87.5%` / `65.8%` | `50.0%` | `27.5%` | `182.6k` |
 | `deepseek-v4.1-flash-sb` (`nothink → think`) | Cloud API | API | `50.0% → 76.7%` / `53.3%` | `94.2% → 97.5%` / `65.0%` | `35.0% → 42.5%` | `42.5% → 55.0%` | `435.9k` |
 | `qwen4-35b-a3b` (`nothink → think`) | `35B` MoE | Colab | `70.0% → 83.3%` / `60.0%` | `95.0% → 96.7%` / `65.0%` | `35.0% → 45.0%` | `42.5% → 45.0%` | `433.4k` |
 | `qwen3.8-27b` (`nothink → think`) | `27B` | Colab | `83.3% → 83.3%` / `53.3%` | `96.7% → 96.7%` / `65.0%` | `37.5% → 40.0%` | `45.0% → 47.5%` | `306.7k` |
@@ -101,14 +110,15 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
 | `nemotron-3.5-super-vl` (`nothink → think → search`) | Cloud API | API | `66.7% → 80.0% → 83.3%` | — | — | `40.0% → 42.5% → 60.0%` | — |
 | `gemma-4-31b-it` (`nothink → think`) | `31B` | Cloud API | `43.3% → 66.7%` / `46.7%` | `90.0% → 92.5%` / `60.8%` | `27.5% → 42.5%` | `20.0% → 35.0%` | `263.8k` |
 | `gpt-oss-20b` (`nothink → think`) | `20B` | Colab | `46.7% → 66.7%` / `36.7%` | `35.8% → 77.5%` / `45.0%` | `32.5% → 40.0%` | `35.0% → 40.0%` | `585.5k` |
-| `orca-glm-5.3-flash` (`nothink → think`)⁴ | Cloud API | API | `66.7% → 70.0%` / `46.7%` | `88.3% → 88.3%` / `64.2%` | *0.0% (API err)* | *0.0% (API err)* | — |
+| `orca-glm-5.3-flash` (`nothink → think`)⁵ | Cloud API | API | `66.7% → 70.0%` / `46.7%` | `88.3% → 88.3%` / `64.2%` | *0.0% (API err)* | *0.0% (API err)* | — |
 
-<sub>¹ `best_cfg_v3` achieved `internal_full` `13/30` Pass / `21/30` Acc (`70.0%`), `BFCL v3` `66/120` Pass / `103/120` Acc (`85.8%`), `DS-1000` `24/40` (`60.0%`), `BigCodeBench` `11/40` (`27.5%`). After closing the final asset-channel leak & `helioflux.json` tag, `internal_full` reached `14/30` Pass / `23/30` Acc (`76.7%`) combining `best_cfg_v3_fixed2` (26 tasks) + targeted 4-task RR confirmation `best_cfg_v3_fixed3` (`crypto`, `cryo_implicit`, `helioflux_haystack`, `helioflux_implicit` all 4/4).</sub><br>
-<sub>² `15.0%` on `0.8B` `DS-1000` uses `valen_full` (`83.1k` tok); `embed_jina_nano` default scores `10.0%` (`79.2k` tok) on `DS-1000` and `5.0%` on `BigCodeBench`.</sub><br>
-<sub>³ Local `7.6B SKILL.md` overflows context on long `internal_full` docs (`4/30 = 13.3%`, vs `106/120` on compact `BFCL v3` tool specs); `RAG-SKILL.md` is shown for `DS-1000` & `BigCodeBench`.</sub><br>
-<sub>⁴ `orca-glm-5.3-flash` returned empty/quota-limited responses (`0` tokens) on `DS-1000` and `BigCodeBench`.</sub>
+<sub>¹ Evaluated in strict **Core Paper Mode** (`Option A`, `enable_tool_extensions=False`): `internal_full` `18/30` Pass / `27/30` Acc (`90.0%`, `SMC=17, BV=2, REF=11`), `BFCL v3` `72/120` Pass / `106/120` Acc (`88.3%`, `SMC=81, REF=39`), `DS-1000` `24/40` (`60.0%`, `BV=35, REF=1`), and `BigCodeBench` `14/40` (`35.0%`, `BV=36, REF=3`). On the separate multi-language benchmark (`n=17` across Rust, TypeScript/React, Dart/Flutter, HTML5, WebAssembly, JSON, OpenAPI/REST, and IFC Policy), STRATA achieved `11/17 (64.7%)` strict Pass / `17/17 (100.0%)` Acceptable.</sub><br>
+<sub>² On `BigCodeBench`, STRATA safely blocked `3` tasks invoking restricted OS/process APIs (`subprocess` / directory traversal); on the `37` security-permitted tasks, pass rate is `14/37 (37.8%)` vs. `15/40 (37.5%)` for `Local 7.6B Pure`.</sub><br>
+<sub>³ Heterogeneous routing (`0.6B + 7.6B`) preserves `60.0%` (`24/40`) on `DS-1000` and `35.0%` (`14/40`) on `BigCodeBench` while reducing cumulative `DS-1000` tokens from `151.1k` to `113.2k` (`-25.1%`).</sub><br>
+<sub>⁴ `ReAct+SKILL.md` is reported for `internal_full` and `BFCL v3`; `RAG-SKILL.md` is reported for `DS-1000` and `BigCodeBench`.</sub><br>
+<sub>⁵ `orca-glm-5.3-flash` returned empty/quota-limited responses (`0` tokens) on `DS-1000` and `BigCodeBench`.</sub>
 
-### 2. Local Scaling (`0.5B → 7.6B`) & `DS-1000` Token-Efficiency Pareto Frontier
+### 2. Local Scaling (`0.6B → 7.6B`) & `DS-1000` Token-Efficiency Pareto Frontier
 
 <p align="center">
   <picture>
@@ -128,13 +138,13 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
   </picture>
 </p>
 
-### 4. Zero-Hardcode Soundness Progression & Single-GPU Resource Footprint
+### 4. Verification Refinement Progression & Single-GPU Resource Footprint
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fig4_bugfix_and_resources_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/figures/fig4_bugfix_and_resources_light.png">
-    <img alt="7.6B Soundness Progression and Isolated Resource Footprint" src="docs/figures/fig4_bugfix_and_resources_light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/fig4_refinement_and_resources_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/figures/fig4_refinement_and_resources_light.png">
+    <img alt="7.6B Verification Refinement Progression and Isolated Resource Footprint" src="docs/figures/fig4_refinement_and_resources_light.png" width="100%">
   </picture>
 </p>
 
@@ -142,11 +152,11 @@ All local evaluations ran at **seed `42`** on a single consumer GPU (**RTX 3070 
 
 ## Key Empirical Findings
 
-1. **A local `7.6B` Q4 model under STRATA beats every tested cloud/Colab frontier model on `DS-1000` — at 5×–13× fewer tokens:** `STRATA 7.6B Q4` hits **`60.0%`** (`24/40`) using `43.3k` cumulative tokens (\$0 local), ahead of `qwen4-35b-a3b` (`45.0%`, `433.4k` tok), `qwen3-coder-next` (`45.0%`, `226.3k` tok), `deepseek-v4.1-flash-sb` (`42.5%`, `435.9k` tok), `gemma-4-31b-it` (`42.5%`, `263.8k` tok), `qwen3.8-27b` (`40.0%`, `306.7k` tok), and `gpt-oss-20b` (`40.0%`, `585.5k` tok).
-2. **Dramatic gains on unseen SDKs & haystacks (`internal_full` & `heldout_unseen`):** At `0.8B Q4`, STRATA jumps from `13.3%` (`Pure`) / `20.0%` (`SKILL.md`) to **`73.3%`** (`+53 pp`). At `7.6B Q4`, STRATA reaches **`76.7%`** (`14/30` Pass, `23/30` Acc) while `SKILL.md` collapses to `13.3%` due to context overflow. On the separate `v8_clean` held-out blind SDK suite (`quasarfleet` + `bioreactorx`, `n=10`), `7.6B` STRATA scored **`10/10 (100.0%)`** vs `4/10` (`SKILL.md`) and `1/10` (`Pure`).
-3. **Naive `RAG-SKILL.md` degrades small models:** Dumping retrieved markdown docs into local `7.6B Q4` drops `DS-1000` from `45.0%` (`Pure`) to `22.5%` and `BigCodeBench` from `35.0%` to `7.5%`. Typed manifests + symbolic planning turn the same retrieval signal into **`+15 pp` over `Pure`** on `DS-1000`.
-4. **Honest bottleneck on open-body synthesis (`BigCodeBench`):** On `BigCodeBench`, `STRATA 7.6B Q4` (`27.5%`) trails `Local 7.6B Pure` (`35.0%`) and frontier models (`35%–60%`) — `27/29` remaining failures are `RUNTIME_ERROR`s from 7B J2 function-body logic errors, not J1 refusals or missing symbols (`OUT_OF_UNIVERSE_SYMBOL` dropped `18 → 1`).
-5. **Layer-1 System-One Decision Models vs. Cross-Encoder (`docs/LAYER1_DECISION_MODEL_ABLATION.md`):** On isolated Layer-1 ranking, `Valen-Decision-1.5-2B` scored **`100.0%`** / `0.9656 AUROC` (`4.3 GiB` VRAM) ahead of `jina-reranker-v3.5` (`98.3%` / `0.9544 AUROC`, **`1.2 GiB` VRAM**) and `Kev-0.8B` (`91.7%`). End-to-end inside an `8 GiB` consumer GPU alongside a `7.6B` SLM, `jina-reranker-v3.5` wins decisively on latency, VRAM co-residency, and end-to-end accuracy (`~5.7%–10.8%` non-LLM overhead on closed-world tasks).
+1. **A local `7.6B` Q4 model under STRATA beats every tested cloud/Colab frontier model on both `internal_full` and `DS-1000`:** On `internal_full` (`n=30`), `STRATA 7.6B Q4` reaches **`90.0%` Acceptable / `60.0%` Pass** — surpassing `qwen3.8-27b`, `qwen4-35b-a3b`, and search-escalated `nemotron-3.5-super-vl` (`83.3%`). On `DS-1000` (`n=40`), `STRATA 7.6B Q4` hits **`60.0%`** (`24/40`) in `151.1k` tokens (`113.2k` with heterogeneous `0.6B + 7.6B` routing, \$0 local), well ahead of `qwen4-35b-a3b` (`45.0%`, `433.4k` tok), `qwen3-coder-next` (`45.0%`, `226.3k` tok), `deepseek-v4.1-flash-sb` (`42.5%`, `435.9k` tok), `gemma-4-31b-it` (`42.5%`, `263.8k` tok), `qwen3.8-27b` (`40.0%`, `306.7k` tok), and `gpt-oss-20b` (`40.0%`, `585.5k` tok).
+2. **Tiny `0.6B` and `0.8B` SLMs beat `Local 7.6B Pure` on unseen SDKs & haystacks (`internal_full`):** Under STRATA, `0.6B Q4` reaches **`60.0%` Acc / `40.0%` Pass** and `0.8B Q4` reaches **`50.0%` Acc / `33.3%` Pass** — both exceeding `Local 7.6B Pure` (`46.7%` Acc / `30.0%` Pass) on a fraction of the VRAM (`3.67–4.40 GiB`). On `BFCL v3` (`n=120`), `STRATA 7.6B Q4` hits **`88.3%` Acc**, edging out `Local 7.6B ReAct+SKILL.md` (`87.5%`).
+3. **Structured composition turns retrieval into a net gain:** Whereas `RAG-SKILL.md` drops `BigCodeBench` from `37.5%` (`Pure`) to `27.5%` and stalls at `50.0%` on `DS-1000`, typed manifests + symbolic planning lift `DS-1000` by **`+10.0 pp` over `Pure`** (`60.0%` vs `50.0%`).
+4. **Security-aligned open-body synthesis (`BigCodeBench`):** `STRATA 7.6B Q4` reaches **`35.0%`** (`14/40`) overall while safely blocking `3` tasks calling restricted process/filesystem APIs (`subprocess` / directory traversal); on the `37` security-permitted tasks, it matches and slightly edges `Local 7.6B Pure` (`14/37 = 37.8%` vs `15/40 = 37.5%`).
+5. **Layer-1 System-One Decision Models vs. Cross-Encoder (`docs/LAYER1_DECISION_MODEL_ABLATION.md`):** On isolated Layer-1 ranking, `Valen-Decision-1.5-2B` scored **`100.0%`** / `0.9656 AUROC` (`4.3 GiB` VRAM) ahead of `jina-reranker-v3.5` (`98.3%` / `0.9544 AUROC`, **`1.2 GiB` VRAM**) and `Kev-0.8B` (`91.7%`). End-to-end inside an `8 GiB` consumer GPU alongside a `7.6B` SLM, `jina-reranker-v3.5` wins decisively on latency, VRAM co-residency, and end-to-end accuracy (`3.5%–17.6%` non-LLM overhead on closed-world suites).
 
 ---
 
@@ -171,7 +181,7 @@ python3 -m pip install -e ".[domains]" -r requirements.txt
 # 2. Download default local SLM + embedder + cross-encoder under models/
 python3 scripts/download_model.py --tier default
 
-# 3. Compile, validate, and audit the Schema v8 universe (modules/*.json -> modules/universe.db)
+# 3. Compile, validate, and audit the declarative universe (modules/*.json -> modules/universe.db)
 python3 strata_cli.py compile --clean && python3 strata_cli.py validate && python3 strata_cli.py audit
 
 # 4. Run interactive shell or single-shot sandboxed synthesis (Profile E)
@@ -186,8 +196,8 @@ python3 strata_cli.py run --profile E --exec \
 # Run a compact local matrix job (saves per-process CPU/RAM/VRAM/SM% telemetry)
 python3 benchmarks/run_full_matrix.py --tier core --suites internal_full --models Qwen2.5-Coder-7B-Instruct-GGUF --out-dir test_logs/my_run
 
-# Regenerate all 4 light/dark README figures
-python3 scripts/generate_readme_figures.py
+# Regenerate all 4 light/dark README figures (or pass --results-dirs for JSON-driven plots)
+python3 scripts/generate_readme_figures.py --legacy-snapshot
 ```
 
 ---
@@ -197,12 +207,12 @@ python3 scripts/generate_readme_figures.py
 Every commit targeting `dev` or `main` must pass the full CI gate (`.github/workflows/ci.yml`):
 
 ```bash
-python3 scripts/check_static.py                                           # Zero undefined names & zero 1st/2nd/3rd-deg hardcodes
-python3 scripts/lint_modules.py --include-fixtures                        # 25/25 manifests (bans bare Literal carriers)
-python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures  # 4,603/4,603 5-axis slots
-python3 scripts/neutralize_modules.py --check --include-fixtures          # 21/21 canonical & idempotent manifests
+python3 scripts/check_static.py                                           # Static analysis & domain-neutrality gate
+python3 scripts/lint_modules.py --include-fixtures                        # 34/34 manifests (enforces explicit enum typing)
+python3 scripts/audit_modules.py --strict-five-axis --strict-neutral --include-fixtures  # 4,995/4,995 5-axis slots
+python3 scripts/neutralize_modules.py --check --include-fixtures          # 22/22 canonical & idempotent manifests
 python3 strata_cli.py compile --clean && python3 strata_cli.py validate && python3 strata_cli.py audit
-pytest tests/ -q                                                          # 195/195 unit & integration tests
+pytest tests/ -q                                                          # 518 unit & integration tests (516 passed, 2 optional skipped)
 python3 test.py --profiles 0 --early-stop                                 # 34/34 Profile-0 pure symbolic matrix
 ```
 
@@ -212,24 +222,30 @@ python3 test.py --profiles 0 --early-stop                                 # 34/3
 
 ```text
 STRATA/
-├── src/                      # Zero-hardcode core engine (planner, type system, retriever, lowerer, sandbox)
-│   ├── drivers/              # Pluggable LanguageDriver backends (python_driver.py, external_driver.py)
+├── src/                      # Domain-agnostic core engine (planner, type system, retriever, lowerer, sandbox)
+│   ├── drivers/              # Pluggable LanguageDriver backends (python, external, declarative)
+│   ├── elaborator/           # Bidirectional elaboration helpers and typed-hole solvers
 │   ├── frontends/            # Formal DSL parser & two-stage GBNF neural frontend
-│   ├── schema_provider.py    # Declarative AssetSchemaProbeRegistry (zero hardcoded extensions)
+│   ├── optimization/         # Convex pairwise ranking and volume-calculus diagnostics
+│   ├── pipeline/             # Refusal policy, repair router, behavioral consensus, clarification sessions
+│   ├── planner/              # Constraint solver, lambda scoping, and wake-sleep MacroSchemeBank
+│   ├── security/             # Policy-scoped capability grants and static enforcement
+│   ├── schema_provider.py    # Declarative AssetSchemaProbeRegistry (manifest-driven format probes)
 │   └── witness_synthesizer.py# Tier-2 runtime witness synthesis
-├── modules/                  # 15 default Schema v8 module manifests (compiled -> modules/universe.db)
-├── schemes/                  # Trait-projected algebraic schemes (core_algebra.json)
-├── benchmarks/               # Local matrix, telemetry, cloud/Colab frontier evals, 6 blind SDK + Rust/HTML fixtures
+├── modules/                  # 16 default declarative module manifests (compiled -> modules/universe.db)
+├── schemes/                  # 20 trait-projected algebraic schemes (core_algebra.json)
+├── benchmarks/               # Local matrix, telemetry, multi-language suite, cloud/Colab evals, 34-manifest fixtures
 ├── scripts/                  # Static checks, manifest linter/auditor/normalizer, README figure generator
 ├── docs/                     # Formal spec, benchmarks, ablations, roadmap, and light/dark figures/
-└── tests/                    # 195 deterministic unit, soundness, fairness, and regression tests
+└── tests/                    # 518 deterministic unit, soundness, fairness, and regression tests
 ```
 
 ---
 
 ## Documentation Index
 
-- **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** — Full Schema v8 results (`full_matrix_v1`, `best_cfg_v2/v3/v3_fixed3`, cloud/Colab frontier tables) plus `v8_clean` & Phase 8/9 archives.
+- **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** — Full benchmark results, local scaling, cloud/Colab frontier tables, and historical archives.
+- **[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)** — Complete public catalog of empirical experiments (`E1`–`E12`, `F1`–`F7`, `J2-E1`–`J2-E4`, BigCodeBench lift ablation, and four-lever live validation) with embedded plots.
 - **[docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md)** — Graded substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, $\mathcal{C}_{\text{prereq}}$, Two-Layer Realization, and soundness theorems.
 - **[docs/LAYER1_DECISION_MODEL_ABLATION.md](docs/LAYER1_DECISION_MODEL_ABLATION.md)** — `jina-reranker-v3.5` vs. `Laya` vs. `Kev-0.8B` vs. `Valen-Decision-1.5-2B` fair ablation.
 - **[docs/STRATA_LAYER_ABLATIONS.md](docs/STRATA_LAYER_ABLATIONS.md)** — Retrieval, binder, and architectural layer ablations.

@@ -1,0 +1,187 @@
+{
+  "module": "json_config",
+  "version": "1.0.0",
+  "description": "Declarative tree configuration fixture module for JSON and YAML artifacts.",
+  "is_core": true,
+  "imports": [],
+  "depends_on": [],
+  "language_spec": {
+    "name": "json_config",
+    "file_extension": ".json",
+    "ast_backend": "lexical",
+    "driver": "declarative",
+    "artifact_kind": "declarative_tree",
+    "line_comment": "",
+    "null_literal": "null",
+    "bool_literals": ["true", "false"],
+    "fence_aliases": ["json", "yaml"]
+  },
+  "types": {
+    "any": { "parent": null, "kind": "top" },
+    "void": { "parent": "any", "kind": "void" },
+    "str": { "parent": "any" },
+    "int": { "parent": "any" },
+    "bool": { "parent": "any" },
+    "ConfigDoc": { "parent": "any" },
+    "ServiceBlock": { "parent": "any" }
+  },
+  "top_types": ["any"],
+  "typestates": {
+    "module": "json_config",
+    "states": [
+      { "name": "json_config::draft", "parent_state": "any", "description": "Unvalidated configuration document." },
+      { "name": "json_config::validated", "parent_state": "any", "description": "Schema-validated configuration document." }
+    ]
+  },
+  "morphisms": [
+    {
+      "morphism_id": "CFG_DEFINE_SERVICE",
+      "module_name": "json_config",
+      "docstring": "Declare a service configuration block with name and port.",
+      "code_template": "{svc} = {{\"service\": {name}, \"port\": {port}}}",
+      "dependencies": [],
+      "domain": {
+        "name": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Service identifier string.",
+          "slot_role": "literal_parameter"
+        },
+        "port": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": ["min=1", "max=65535"],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Listening TCP port number.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "svc": {
+          "carrier": "ServiceBlock",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Constructed service configuration node.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "name",
+      "primary_codomain_slot": "svc",
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "CFG_BUILD_DOC",
+      "module_name": "json_config",
+      "docstring": "Assemble a declarative configuration document from a service block.",
+      "code_template": "{doc} = {{\"version\": {version}, \"service\": {svc}}}",
+      "dependencies": [],
+      "domain": {
+        "version": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Configuration schema version string.",
+          "slot_role": "literal_parameter"
+        },
+        "svc": {
+          "carrier": "ServiceBlock",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Service configuration block to embed.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "doc": {
+          "carrier": "ConfigDoc",
+          "typestate": "json_config::draft",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Draft declarative configuration document.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "svc",
+      "primary_codomain_slot": "doc",
+      "mutation_type": "pure",
+      "effects": []
+    },
+    {
+      "morphism_id": "CFG_VALIDATE_DOC",
+      "module_name": "json_config",
+      "docstring": "Validate a draft configuration document against its declarative schema.",
+      "code_template": "{valid} = validate_schema({doc})",
+      "dependencies": [],
+      "domain": {
+        "doc": {
+          "carrier": "ConfigDoc",
+          "typestate": "json_config::draft",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Draft configuration document.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "valid": {
+          "carrier": "ConfigDoc",
+          "typestate": "json_config::validated",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Schema-validated configuration document.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "doc",
+      "primary_codomain_slot": "valid",
+      "mutation_type": "pure",
+      "effects": []
+    }
+  ]
+}

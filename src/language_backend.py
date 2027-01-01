@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import ast
 import builtins
+import collections
+import contextlib
+import contextvars
+import datetime
 from functools import lru_cache
 import json
 import keyword
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 try:
     from .schema import TOP_CARRIERS, TOP_STATES, UNIVERSAL_BOTTOM_SYMBOLS
@@ -598,6 +602,18 @@ class LexicalLanguageBackend:
         return self._permitted_builtin_names()
 
     @property
+    def pure_safe_builtins(self) -> Set[str]:
+        return self.safe_builtins
+
+    @property
+    def pure_value_methods(self) -> Set[str]:
+        return self.core_value_methods
+
+    @property
+    def core_carrier_names(self) -> Set[str]:
+        return set(TOP_CARRIERS)
+
+    @property
     def builtin_return_carriers(self) -> Dict[str, str]:
         raw = getattr(self.spec, "builtin_return_carriers", None) if self.spec is not None else None
         if isinstance(raw, dict):
@@ -751,7 +767,7 @@ class LexicalLanguageBackend:
             try:
                 if s[0] == '"':
                     return True, json.loads(s)
-            except Exception:
+            except (ValueError, TypeError, json.JSONDecodeError):
                 pass
             return True, s[1:-1]
         if (s.startswith("(") and s.endswith(")")) or (s.startswith("[") and s.endswith("]")):
@@ -1118,9 +1134,10 @@ class PythonASTBackend(LexicalLanguageBackend):
         else:
             target_expr = v_s
         label = p_l or "fields"
+        msg_prefix = f"Missing required {label}: "
         return (
             f"if not all(_k in {target_expr} for _k in ({key_repr},)):\n"
-            f"    raise KeyError(f'Missing required {label}: {{[k for k in ({key_repr},) if k not in {target_expr}]}}')"
+            f"    raise KeyError({msg_prefix!r} + str([k for k in ({key_repr},) if k not in {target_expr}]))"
         )
 
     @property
@@ -1131,59 +1148,33 @@ class PythonASTBackend(LexicalLanguageBackend):
     @property
     def safe_builtins(self) -> Set[str]:
         declared = super().safe_builtins
-        defaults = {
-            "abs", "all", "any", "ascii", "bin", "bool", "bytearray", "bytes", "callable",
-            "chr", "complex", "dict", "divmod", "enumerate", "filter", "float", "format",
-            "hasattr", "hash", "hex", "int", "isinstance", "issubclass", "iter",
-            "len", "list", "map", "max", "min", "next", "object", "oct", "ord", "pow",
-            "print", "range", "repr", "reversed", "round", "set", "slice", "sorted", "str",
-            "sum", "tuple", "type", "zip", "True", "False", "None",
-            "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
-            "RuntimeError", "ZeroDivisionError", "AssertionError", "StopIteration",
-        }
-        return (declared | defaults) - self.forbidden_builtins
+        return (declared | set(_reflect_python_safe_builtins())) - self.forbidden_builtins
+
+    @property
+    def pure_safe_builtins(self) -> Set[str]:
+        return _reflect_python_pure_safe_builtins() - self.forbidden_builtins
 
     @property
     def builtin_return_carriers(self) -> Dict[str, str]:
         declared = super().builtin_return_carriers
         if declared:
             return declared
-        return {
-            "int": "int", "len": "int", "round": "int", "hash": "int", "ord": "int",
-            "float": "float",
-            "bool": "bool", "all": "bool", "any": "bool", "isinstance": "bool",
-            "issubclass": "bool", "hasattr": "bool", "callable": "bool",
-            "str": "str", "repr": "str", "format": "str", "chr": "str",
-            "bin": "str", "hex": "str", "oct": "str",
-            "list": "list", "sorted": "list", "reversed": "list",
-            "tuple": "tuple", "zip": "tuple", "enumerate": "tuple", "divmod": "tuple",
-            "dict": "dict",
-            "set": "set",
-            "print": "void",
-        }
+        return dict(_reflect_python_builtin_return_carriers())
 
     @property
     def core_value_methods(self) -> Set[str]:
         declared = super().core_value_methods
         if declared:
             return declared
-        return {
-            "append", "extend", "insert", "pop", "remove", "clear", "index", "count",
-            "sort", "reverse", "copy", "get", "items", "keys", "values", "setdefault",
-            "update", "popitem", "add", "discard", "union", "intersection", "difference",
-            "symmetric_difference", "issubset", "issuperset", "isdisjoint",
-            "join", "split", "rsplit", "splitlines", "strip", "lstrip", "rstrip",
-            "lower", "upper", "title", "capitalize", "casefold", "swapcase", "replace",
-            "find", "rfind", "startswith", "endswith", "format", "encode", "decode",
-            "isdigit", "isalpha", "isalnum", "isdecimal", "isnumeric", "isascii",
-            "isidentifier", "islower", "isupper", "isspace", "istitle", "zfill",
-            "center", "ljust", "rjust", "partition", "rpartition", "removeprefix",
-            "removesuffix", "translate", "to_bytes", "from_bytes", "bit_length", "bit_count",
-            "conjugate", "is_integer", "as_integer_ratio", "hex", "fromhex", "real", "imag",
-            "most_common", "elements", "subtract",
-            "toordinal", "strftime", "strptime", "isoformat", "total_seconds",
-            "fromtimestamp", "date", "time", "timestamp",
-        }
+        return set(_reflect_python_core_value_methods())
+
+    @property
+    def pure_value_methods(self) -> Set[str]:
+        return set(_reflect_python_pure_value_methods())
+
+    @property
+    def core_carrier_names(self) -> Set[str]:
+        return set(_reflect_python_core_carrier_names())
 
     def extract_lhs_placeholders(self, tmpl: str, placeholders: List[str]) -> List[str]:
         if not tmpl or not placeholders:
@@ -1191,8 +1182,101 @@ class PythonASTBackend(LexicalLanguageBackend):
         return list(_cached_python_lhs_placeholders(tmpl, tuple(placeholders)) or super().extract_lhs_placeholders(tmpl, placeholders))
 
 
-_ACTIVE_LANGUAGE_SPEC: Optional[Any] = None
-_ACTIVE_BACKEND: LexicalLanguageBackend = LexicalLanguageBackend(None)
+_UNSAFE_OR_INTERACTIVE_BUILTINS: Set[str] = {
+    "open", "input", "breakpoint", "eval", "exec", "compile", "__import__",
+    "vars", "globals", "locals", "getattr", "setattr", "delattr",
+    "memoryview", "help", "exit", "quit", "copyright", "credits", "license", "dir",
+}
+_SIDE_EFFECT_BUILTINS: Set[str] = {"print", "id", "super", "staticmethod", "classmethod", "property", "type", "object", "iter", "next", "hasattr", "issubclass", "callable", "hash"}
+_IMMUTABLE_CORE_TYPES = (int, float, complex, bool, str, bytes)
+_MUTABLE_CORE_TYPES = (bytearray, list, tuple, dict, set, datetime.date, datetime.datetime, datetime.timedelta, collections.Counter)
+_CONTAINER_PURE_QUERY_METHODS: Set[str] = {
+    "copy", "count", "index", "get", "items", "keys", "values",
+    "union", "intersection", "difference", "symmetric_difference",
+    "issubset", "issuperset", "isdisjoint",
+}
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_safe_builtins() -> Tuple[str, ...]:
+    names: Set[str] = {"True", "False", "None"}
+    for name, obj in builtins.__dict__.items():
+        if name.startswith("_") or name in _UNSAFE_OR_INTERACTIVE_BUILTINS:
+            continue
+        if isinstance(obj, type) and issubclass(obj, BaseException):
+            names.add(name)
+        elif callable(obj):
+            names.add(name)
+    return tuple(sorted(names))
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_pure_safe_builtins() -> Set[str]:
+    out: Set[str] = set()
+    for name in _reflect_python_safe_builtins():
+        if name in _SIDE_EFFECT_BUILTINS:
+            continue
+        obj = builtins.__dict__.get(name)
+        if isinstance(obj, type) and issubclass(obj, BaseException):
+            continue
+        out.add(name)
+    return out
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_core_value_methods() -> Tuple[str, ...]:
+    attrs: Set[str] = set()
+    for cls in _IMMUTABLE_CORE_TYPES + _MUTABLE_CORE_TYPES:
+        for attr in dir(cls):
+            if not attr.startswith("_"):
+                attrs.add(attr)
+    return tuple(sorted(attrs))
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_pure_value_methods() -> Tuple[str, ...]:
+    attrs: Set[str] = set(_CONTAINER_PURE_QUERY_METHODS)
+    for cls in _IMMUTABLE_CORE_TYPES:
+        for attr in dir(cls):
+            if not attr.startswith("_"):
+                attrs.add(attr)
+    return tuple(sorted(attrs))
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_core_carrier_names() -> Tuple[str, ...]:
+    names = {cls.__name__.lower() for cls in (list, dict, str, set, tuple, int, float, bool, complex, bytes, object)}
+    names.add("any")
+    return tuple(sorted(names))
+
+
+@lru_cache(maxsize=1)
+def _reflect_python_builtin_return_carriers() -> Tuple[Tuple[str, str], ...]:
+    mapping: Dict[str, str] = {
+        cls.__name__: cls.__name__ for cls in (int, float, bool, str, bytes, list, tuple, dict, set)
+    }
+    mapping.update({
+        "len": "int", "round": "int", "hash": "int", "ord": "int",
+        "all": "bool", "any": "bool", "isinstance": "bool", "issubclass": "bool",
+        "hasattr": "bool", "callable": "bool",
+        "repr": "str", "format": "str", "chr": "str", "bin": "str",
+        "hex": "str", "oct": "str", "ascii": "str",
+        "sorted": "list", "reversed": "list",
+        "zip": "tuple", "enumerate": "tuple", "divmod": "tuple",
+        "print": "void",
+    })
+    return tuple(sorted(mapping.items()))
+
+
+_DEFAULT_BACKEND: LexicalLanguageBackend = LexicalLanguageBackend(None)
+_ACTIVE_LANGUAGE_SPEC_VAR: contextvars.ContextVar[Optional[Any]] = contextvars.ContextVar(
+    "strata_active_language_spec",
+    default=None,
+)
+_ACTIVE_BACKEND_VAR: contextvars.ContextVar[LexicalLanguageBackend] = contextvars.ContextVar(
+    "strata_active_language_backend",
+    default=_DEFAULT_BACKEND,
+)
 
 
 def get_language_backend(spec: Optional[Any] = None) -> LexicalLanguageBackend:
@@ -1207,27 +1291,41 @@ def get_language_backend(spec: Optional[Any] = None) -> LexicalLanguageBackend:
 
 
 def set_active_language_spec(spec: Optional[Any]) -> LexicalLanguageBackend:
-    """Set the active LanguageSpec registered by the loaded core module."""
-    global _ACTIVE_LANGUAGE_SPEC, _ACTIVE_BACKEND
-    _ACTIVE_LANGUAGE_SPEC = spec
-    _ACTIVE_BACKEND = get_language_backend(spec)
-    return _ACTIVE_BACKEND
+    """Set the active LanguageSpec in the current thread/task context."""
+    backend = get_language_backend(spec)
+    _ACTIVE_LANGUAGE_SPEC_VAR.set(spec)
+    _ACTIVE_BACKEND_VAR.set(backend)
+    return backend
 
 
 def get_active_language_spec() -> Optional[Any]:
-    """Return the currently active LanguageSpec registered by the loaded core module."""
-    return _ACTIVE_LANGUAGE_SPEC
+    """Return the currently active LanguageSpec in the current thread/task context."""
+    return _ACTIVE_LANGUAGE_SPEC_VAR.get()
 
 
 def get_active_language_backend() -> LexicalLanguageBackend:
-    """Return the active LanguageBackend."""
-    return _ACTIVE_BACKEND
+    """Return the active LanguageBackend in the current thread/task context."""
+    return _ACTIVE_BACKEND_VAR.get()
+
+
+@contextlib.contextmanager
+def active_language_context(spec: Optional[Any]) -> Iterator[LexicalLanguageBackend]:
+    """Thread- and async-task-isolated context manager binding the active LanguageSpec/Backend."""
+    backend = get_language_backend(spec)
+    tok_spec = _ACTIVE_LANGUAGE_SPEC_VAR.set(spec)
+    tok_be = _ACTIVE_BACKEND_VAR.set(backend)
+    try:
+        yield backend
+    finally:
+        _ACTIVE_BACKEND_VAR.reset(tok_be)
+        _ACTIVE_LANGUAGE_SPEC_VAR.reset(tok_spec)
 
 
 __all__ = [
     "TOP_STATES",
     "LexicalLanguageBackend",
     "PythonASTBackend",
+    "active_language_context",
     "get_language_backend",
     "set_active_language_spec",
     "get_active_language_spec",

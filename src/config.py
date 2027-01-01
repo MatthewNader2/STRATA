@@ -161,7 +161,7 @@ class StrataSettings(BaseSettings):
     reranker_model: Optional[str] = Field(default=None, description="Configured neural reranker identifier.")
     reranker_cascade_model: Optional[str] = Field(
         default=None,
-        description="Optional Stage-2 cascade decision/reranker model (e.g. 'valen-decision-1.5-2b') invoked only in the uncertainty band.",
+        description="Optional Stage-2 cascade decision/reranker model (e.g. '<local-decision-model>') invoked only in the uncertainty band.",
     )
     reranker_cascade_band: str = Field(
         default="auto",
@@ -169,7 +169,7 @@ class StrataSettings(BaseSettings):
     )
     decision_model: Optional[str] = Field(
         default=None,
-        description="Optional dedicated System-One decision model (e.g. 'valen-decision-1.5-2b') wired into native STRATA decision roles without replacing the Layer-1 cross-encoder.",
+        description="Optional dedicated System-One decision model (e.g. '<local-decision-model>') wired into native STRATA decision roles without replacing the Layer-1 cross-encoder.",
     )
     decision_roles: str = Field(
         default="choice,entailment",
@@ -189,8 +189,8 @@ class StrataSettings(BaseSettings):
     )
     use_reranker: bool = Field(default=False, description="Whether neural reranking is explicitly forced on/off.")
     preferred_embedders: List[str] = Field(
-        default_factory=lambda: ["jina-embeddings-v5-text-nano", "embeddinggemma-300m"],
-        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL).",
+        default_factory=list,
+        description="Optional preference order for embedder discovery (overridable via --embedder or STRATA_EMBEDDER_MODEL). When empty, local discovery prefers native PyTorch embedders without remote model code.",
     )
     preferred_llms: List[str] = Field(default_factory=list, description="Optional preference order for LLM discovery.")
     preferred_rerankers: List[str] = Field(default_factory=list, description="Optional preference order for reranker discovery.")
@@ -299,10 +299,10 @@ class StrataSettings(BaseSettings):
         description="Automatically transfer or self-calibrate dense H_0 thresholds on small (<5 non-core) universes.",
     )
     mdl_coercion_weight: float = Field(
-        default=0.25,
+        default=1.0,
         ge=0.0,
         le=5.0,
-        description="MDL prior weight per unit lossless coercion cost.",
+        description="Unit Shannon-MDL prior weight (nats) per unit lossless coercion cost.",
     )
     enable_prerequisite_planning: bool = Field(
         default=True,
@@ -338,16 +338,195 @@ class StrataSettings(BaseSettings):
         le=5,
         description="Maximum formal counterexample-guided repair turns in bidirectional elaboration mode.",
     )
-    max_prerequisite_hops: int = Field(
+    j2_best_of_k_temperature: float = Field(
+        default=0.45,
+        ge=0.0,
+        le=1.5,
+        description="Sampling temperature for non-greedy Best-of-K exploration candidates in Judgment 2.",
+    )
+    j2_adaptive_clause_threshold: int = Field(
+        default=3,
+        ge=1,
+        le=20,
+        description="Minimum structural clause count enabling adaptive Best-of-2 sampling on witness-backed open-world J2 tasks.",
+    )
+    enable_residual_identity_shortcut: bool = Field(
+        default=True,
+        description="Preserve the clean base-model output as identity shortcut c_0 in open-world J2 (ResNet dominance invariant).",
+    )
+    j2_best_of_k: int = Field(
+        default=1,
+        ge=1,
+        le=16,
+        description="Number of open-world J2 candidate samples evaluated by VerifiedResidualSelector.",
+    )
+    j2_adaptive_best_of_k: int = Field(
+        default=3,
+        ge=1,
+        le=8,
+        description="Adaptive Best-of-K exploration budget triggered in open-world J2 when Attempt 0 fails a hard/witness/edge check.",
+    )
+    enable_adaptive_aux_gating: bool = Field(
+        default=True,
+        description="Gate noisy auxiliary LLM synthesis (Layer S / Layer M) on neutral model capacity metadata (n_embd) and grounding.",
+    )
+    aux_synthesis_min_n_embd: int = Field(
+        default=2048,
+        ge=0,
+        description="Minimum model embedding dimension (n_embd) required before running auxiliary Layer S / Layer M LLM calls.",
+    )
+    enable_j2_edge_witnesses: bool = Field(
+        default=True,
+        description="Run deterministic zero-LLM adversarial edge witnesses in Judgment 2 ranking and repair.",
+    )
+    enable_dual_execution_consensus: bool = Field(
+        default=True,
+        description="Enable CodeT-style dual-execution consensus over Best-of-K candidates in open-world J2 (capacity-gated).",
+    )
+    consensus_num_candidates: int = Field(
+        default=4,
+        ge=1,
+        le=8,
+        description="Candidate pool size for CodeT dual-execution consensus.",
+    )
+    consensus_num_tests: int = Field(
+        default=3,
+        ge=0,
+        le=8,
+        description="Number of independent prompt-derived self-tests for dual-execution consensus.",
+    )
+    capability_policy_mode: str = Field(
+        default="paper_strict",
+        description="Sandbox capability policy: 'paper_strict' (Core Paper default, CSPRNG only) or 'software_scoped' (opt-in Tool Mode).",
+    )
+    ambiguity_policy: str = Field(
+        default="refuse_strict",
+        description="Policy on under-specified/ambiguous prompts: 'refuse_strict' (Core Paper default), 'clarify', or 'assume_with_warning' (Software Tool mode).",
+    )
+    emit_refusal_preview: bool = Field(
+        default=False,
+        description="When True under refuse_strict, attach a non-certified diagnostic preview on ambiguous refusals (OFF by default in Core Paper mode).",
+    )
+    enable_macro_promotion: bool = Field(
+        default=False,
+        description="Opt-in Wake-Sleep session promotion of verified multi-step CERTIFIED_SMC derivations into reusable MacroSchemeBank entries.",
+    )
+    enable_hierarchical_retrieval: bool = Field(
+        default=True,
+        description="Enable 2-stage module/capability cluster routing before dense+BM25+reranker retrieval on large universes.",
+    )
+    hierarchical_retrieval_min_morphisms: int = Field(
+        default=2500,
+        ge=1,
+        description="Universe morphism count threshold triggering automatic hierarchical 2-stage retrieval.",
+    )
+    hierarchical_routing_min_morphisms: int = Field(
+        default=200,
+        ge=16,
+        description="Minimum universe size before sub-namespace routing activates inside crowded modules.",
+    )
+    enable_property_edge_fuzzing: bool = Field(
+        default=True,
+        description="Include deterministic carrier-typed property/edge probes in J2 consensus ranking.",
+    )
+    j2_hole_repair_attempts: int = Field(
         default=2,
         ge=0,
         le=4,
-        description="Maximum hop depth for opt-in bounded stateful prerequisite search.",
+        description="Maximum targeted hole-only CEGIS repair attempts inside J1-skeleton + J2-hole splicing.",
+    )
+    max_prerequisite_hops: int = Field(
+        default=3,
+        ge=0,
+        le=5,
+        description="Maximum hop depth for opt-in bounded stateful prerequisite search (pruned via TYGAR coarse-to-fine abstraction).",
+    )
+    enable_tygar_abstraction: bool = Field(
+        default=True,
+        description="Enable TYGAR-style coarse-to-fine carrier-head abstraction pruning inside PrerequisiteGraph.",
+    )
+    enable_j2_type_constrained_decoding: bool = Field(
+        default=True,
+        description="Enable incremental type- and import-constrained token masking inside Tier-2 elaboration when logits_processor is supported.",
+    )
+    enable_weighted_hole_search: bool = Field(
+        default=True,
+        description="Use neural choice_scorer_fn priors (when available) + Shannon-MDL energy to weight typed-hole enumerative search.",
+    )
+    enable_dynamic_few_shot: bool = Field(
+        default=True,
+        description="Retrieve structurally similar universe-derived 1-step/2-step few-shot exemplars for Stage-1 IntentDecomposer.",
+    )
+    enable_hierarchical_stage1: bool = Field(
+        default=True,
+        description="Enable macro-stage clause-segmented hierarchical decomposition for long-horizon Stage-1 prompts.",
+    )
+    hierarchical_stage1_min_chars: int = Field(
+        default=420,
+        ge=120,
+        le=4000,
+        description="Minimum prompt length (characters) to trigger hierarchical Stage-1 decomposition.",
+    )
+    hierarchical_stage1_min_clauses: int = Field(
+        default=7,
+        ge=3,
+        le=32,
+        description="Minimum structural punctuation-delimited clause count to trigger hierarchical Stage-1 decomposition.",
+    )
+    hierarchical_stage1_leaf_clauses: int = Field(
+        default=4,
+        ge=2,
+        le=16,
+        description="Target maximum structural clause budget per leaf segment in recursive D-depth Stage-1 decomposition.",
+    )
+    dynamic_budget_mode: str = Field(
+        default="auto",
+        description="Search/decomposition/repair budgeting mode: 'auto' (dynamically derived from graph diameter, conformal entropy, clause complexity, and monotone CEGIS progress) or 'fixed' (static configured ceilings).",
+    )
+    dynamic_few_shot_k: int = Field(
+        default=2,
+        ge=0,
+        le=6,
+        description="Maximum number of dynamic universe-derived few-shot exemplars injected into Stage 1.",
+    )
+    grammar_backend: str = Field(
+        default="llama_gbnf",
+        description="Structured grammar engine backend: 'llama_gbnf' (cached LlamaGrammar GBNF compiler).",
+    )
+    allow_remote_model_code: bool = Field(
+        default=False,
+        description="Allow loading custom Python model code from remote/non-local paths (default False for supply-chain safety).",
+    )
+    allow_local_custom_model_code: bool = Field(
+        default=False,
+        description="Allow loading custom Python modeling files ONLY when strictly required by config.json auto_map and residing under MODELS_DIR.",
+    )
+    allowed_external_syntax_checkers: List[str] = Field(
+        default_factory=list,
+        description="Optional override allowlist of bare binary names permitted by ExternalCommandDriver.check_syntax.",
+    )
+    llm_quant_preference: str = Field(
+        default="auto",
+        description="GGUF quantization selection policy when multiple variants exist: 'auto' (highest precision fitting GPU-resident VRAM), 'q4', 'q6', 'q8', or 'f16'.",
     )
     max_coercion_hops: int = Field(default=4, ge=0, le=8)
-    ambiguity_temperature: float = Field(default=0.10, gt=0.0)
-    ambiguity_entropy_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
-    ambiguity_margin_threshold: float = Field(default=0.15, ge=0.0, le=1.0)
+    ambiguity_temperature: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description="Optional override for softmax posterior temperature; None auto-derives from calibrated conformal scale.",
+    )
+    ambiguity_entropy_threshold: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional override for normalized entropy ambiguity cutoff; None uses top-2 Shannon information deficit <= conformal_alpha.",
+    )
+    ambiguity_margin_threshold: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional override for probability margin ambiguity cutoff; None uses top-2 Shannon information deficit <= conformal_alpha.",
+    )
     allow_model_estimated_scalars: bool = Field(
         default=False,
         description=(
@@ -370,10 +549,18 @@ class StrataSettings(BaseSettings):
         description="Softmax temperature scaling for BipartiteAStarGNN candidate logits.",
     )
     gnn_scorer_weight: float = Field(
-        default=0.35,
+        default=1.0,
         ge=0.0,
         le=5.0,
-        description="Prior blending weight for optional GNN choice probabilities in CategoricalPlanner.",
+        description="Unit Bayes/MDL log-likelihood ratio weight (nats) for optional GNN choice probabilities in CategoricalPlanner.",
+    )
+    enable_tool_extensions: bool = Field(
+        default=False,
+        description=(
+            "Master flag for optional end-to-end Software Tool Extensions (Option B: SMT contracts, "
+            "behavioral oracle, micro-universe probing, effect calculus). Default False keeps runs "
+            "strictly within the Core Paper Engine scope (Option A)."
+        ),
     )
     enable_witness_cegis: bool = Field(
         default=True,
@@ -400,6 +587,18 @@ class StrataSettings(BaseSettings):
     enable_semantic_entailment_gate: bool = Field(
         default=True,
         description="Enable GBNF binary semantic entailment verification on borderline H_0 derivations.",
+    )
+    enable_dynamic_contract_synthesis: bool = Field(
+        default=True,
+        description="Enable Layer S dynamic Hoare contract synthesis and SMT-filtered assertions in J2.",
+    )
+    enable_behavioral_oracle: bool = Field(
+        default=True,
+        description="Enable Layer M dynamic metamorphic & boundary behavioral oracle in J2.",
+    )
+    enable_micro_universe_injection: bool = Field(
+        default=True,
+        description="Enable Layer U live contract-probed micro-universe injection in open-world mode (closed_verified stays strictly closed).",
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -474,7 +673,7 @@ def register_strata_runtime_flags(parser: Any) -> None:
         "--decision-model",
         type=str,
         default=None,
-        help="Optional dedicated System-One decision model (e.g. valen-decision-1.5-2b) for native decision roles",
+        help="Optional dedicated System-One decision model (e.g. <local-decision-model>) for native decision roles",
     )
     parser.add_argument(
         "--decision-roles",
@@ -486,7 +685,7 @@ def register_strata_runtime_flags(parser: Any) -> None:
         "--reranker-cascade-model",
         type=str,
         default=None,
-        help="Optional secondary cascade reranker/decision model (e.g. valen-decision-1.5-2b)",
+        help="Optional secondary cascade reranker/decision model (e.g. <local-decision-model>)",
     )
     parser.add_argument(
         "--reranker-cascade-band",
@@ -518,6 +717,58 @@ def register_strata_runtime_flags(parser: Any) -> None:
         default=False,
         help="Disable dynamic conformal transfer/calibration on small (<5 non-core) universes",
     )
+    parser.add_argument(
+        "--no-j2-type-constrained-decoding",
+        action="store_true",
+        default=False,
+        help="Disable incremental import/attribute type-constrained token masking in Tier-2 elaboration",
+    )
+    parser.add_argument(
+        "--no-weighted-hole-search",
+        action="store_true",
+        default=False,
+        help="Disable neural-weighted Shannon-MDL ranking in typed-hole enumerative search",
+    )
+    parser.add_argument(
+        "--no-dynamic-few-shot",
+        action="store_true",
+        default=False,
+        help="Disable dynamic universe-derived few-shot exemplar retrieval in Stage 1",
+    )
+    parser.add_argument(
+        "--no-tygar-abstraction",
+        action="store_true",
+        default=False,
+        help="Disable TYGAR coarse-to-fine carrier-head abstraction pruning in PrerequisiteGraph",
+    )
+    parser.add_argument(
+        "--grammar-backend",
+        choices=["llama_gbnf", "auto"],
+        default=None,
+        help="Structured grammar engine backend (default: llama_gbnf)",
+    )
+    parser.add_argument(
+        "--tool-extensions",
+        action="store_true",
+        default=False,
+        help=(
+            "Enable optional end-to-end Software Tool Extensions (Option B: SMT contracts, "
+            "behavioral oracle, micro-universe probing, effect calculus). Disabled by default "
+            "in Core Paper Mode (Option A)."
+        ),
+    )
+    parser.add_argument(
+        "--llm-quant-preference",
+        choices=["auto", "q4", "q6", "q8", "f16"],
+        default=None,
+        help="GGUF quantization selection policy when multiple variants exist (default: auto)",
+    )
+    parser.add_argument(
+        "--allow-remote-model-code",
+        action="store_true",
+        default=False,
+        help="Allow loading remote custom Python modeling code outside MODELS_DIR",
+    )
 
 
 def apply_strata_runtime_flags(args: Any, target_settings: Any = None) -> None:
@@ -548,6 +799,25 @@ def apply_strata_runtime_flags(args: Any, target_settings: Any = None) -> None:
         st.elaboration_best_of_k = max(1, min(8, int(args.elaboration_best_of_k)))
     if bool(getattr(args, "no_small_universe_calibration", False)):
         st.enable_dynamic_small_universe_calibration = False
+    if bool(getattr(args, "no_j2_type_constrained_decoding", False)):
+        st.enable_j2_type_constrained_decoding = False
+    if bool(getattr(args, "no_weighted_hole_search", False)):
+        st.enable_weighted_hole_search = False
+    if bool(getattr(args, "no_dynamic_few_shot", False)):
+        st.enable_dynamic_few_shot = False
+    if bool(getattr(args, "no_tygar_abstraction", False)):
+        st.enable_tygar_abstraction = False
+    if getattr(args, "grammar_backend", None) is not None:
+        st.grammar_backend = str(args.grammar_backend)
+    if getattr(args, "llm_quant_preference", None) is not None:
+        st.llm_quant_preference = str(args.llm_quant_preference)
+    if bool(getattr(args, "allow_remote_model_code", False)):
+        st.allow_remote_model_code = True
+    if bool(getattr(args, "tool_extensions", False)):
+        st.enable_tool_extensions = True
+        st.enable_dynamic_contract_synthesis = True
+        st.enable_behavioral_oracle = True
+        st.enable_micro_universe_injection = True
 
 
 def active_strata_flags_metadata(target_settings: Any = None) -> Dict[str, Any]:
@@ -564,8 +834,17 @@ def active_strata_flags_metadata(target_settings: Any = None) -> Dict[str, Any]:
         "reranker_cascade_band": st.reranker_cascade_band,
         "rrf_dense_weight_mode": st.retrieval_rrf_dense_weight_mode,
         "max_coercion_hops": int(st.max_coercion_hops),
+        "max_prerequisite_hops": int(st.max_prerequisite_hops),
         "elaboration_best_of_k": int(st.elaboration_best_of_k),
         "small_universe_calibration": bool(st.enable_dynamic_small_universe_calibration),
+        "j2_type_constrained_decoding": bool(st.enable_j2_type_constrained_decoding),
+        "weighted_hole_search": bool(st.enable_weighted_hole_search),
+        "dynamic_few_shot": bool(st.enable_dynamic_few_shot),
+        "tygar_abstraction": bool(st.enable_tygar_abstraction),
+        "grammar_backend": str(st.grammar_backend),
+        "enable_tool_extensions": bool(getattr(st, "enable_tool_extensions", False)),
+        "llm_quant_preference": str(st.llm_quant_preference),
+        "allow_remote_model_code": bool(st.allow_remote_model_code),
     }
 
 

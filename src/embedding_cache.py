@@ -4,7 +4,6 @@ and contiguous BLAS cosine vector index for STRATA Layer 1 retrieval.
 """
 from __future__ import annotations
 
-import array
 import hashlib
 import math
 from pathlib import Path
@@ -111,6 +110,8 @@ class PersistentEmbeddingCache:
         )
         conn.commit()
         self._conn = conn
+        import atexit
+        atexit.register(self.close)
         return conn
 
     def close(self) -> None:
@@ -118,7 +119,7 @@ class PersistentEmbeddingCache:
             if self._conn is not None:
                 try:
                     self._conn.close()
-                except Exception:
+                except sqlite3.Error:
                     pass
                 self._conn = None
 
@@ -259,6 +260,10 @@ def wrap_persistent_embed_fn(
 
         if missing_texts:
             computed = embed_fn(missing_texts, mode="document")
+            if len(computed) != len(missing_hashes):
+                raise RuntimeError(
+                    f"Embedder returned {len(computed)} vectors for {len(missing_hashes)} inputs."
+                )
             to_store: List[Tuple[str, Sequence[float]]] = []
             for h, vec in zip(missing_hashes, computed):
                 to_store.append((h, vec))
@@ -357,10 +362,6 @@ class DenseVectorIndex:
             return out
         return [self.score_query(qv) for qv in q_vecs]
 
-
-# Keep array imported if future binary paths need it without triggering unused warnings;
-# remove unused binding cleanly:
-del array
 
 __all__ = [
     "PersistentEmbeddingCache",

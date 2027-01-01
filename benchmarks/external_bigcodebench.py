@@ -22,7 +22,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -55,7 +55,7 @@ from benchmarks.process_telemetry import (  # noqa: E402
     compute_run_summary,
     sanitize_run_tag,
 )
-from benchmarks.run_local import LlamaTelemetry, _infer_params_b  # noqa: E402
+from benchmarks.run_local import LlamaTelemetry, _infer_params_b, infer_gguf_quant  # noqa: E402
 from benchmarks.skill_docs import build_messages_for_arm  # noqa: E402
 
 BCB_DATASET = "bigcode/bigcodebench"
@@ -255,6 +255,21 @@ def _split_top_level_commas(inner: str) -> List[str]:
 
 def _normalize_bcb_return_carrier(raw_type: str) -> str:
     t = str(raw_type or "").strip().strip("`")
+    low_outer = t.lower()
+    if low_outer.startswith(("optional[", "typing.optional[")) and t.endswith("]"):
+        inner = t[t.find("[") + 1 : -1].strip()
+        norm_inner = _normalize_bcb_return_carrier(inner)
+        if norm_inner.lower().startswith("union[") and norm_inner.endswith("]"):
+            inner_parts = _split_top_level_commas(norm_inner[6:-1])
+            if not any(p.strip().lower() in ("none", "nonetype") for p in inner_parts):
+                inner_parts.append("None")
+            return f"Union[{', '.join(inner_parts)}]"
+        return f"Union[{norm_inner}, None]"
+    if low_outer.startswith(("union[", "typing.union[")) and t.endswith("]"):
+        inner = t[t.find("[") + 1 : -1].strip()
+        parts = [_normalize_bcb_return_carrier(p) for p in _split_top_level_commas(inner) if p.strip()]
+        if parts:
+            return f"Union[{', '.join(parts)}]"
     if "." in t and "[" not in t:
         t = t.rsplit(".", 1)[-1].strip()
     low = t.lower()
@@ -268,6 +283,8 @@ def _normalize_bcb_return_carrier(raw_type: str) -> str:
         return "Figure"
     if low in ("np.ndarray", "ndarray", "numpy.ndarray"):
         return "ndarray"
+    if low in ("none", "nonetype"):
+        return "None"
     return t or "any"
 
 
@@ -376,8 +393,15 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
             if not base_tok or not all(seg.isidentifier() for seg in base_tok.split(".")):
                 continue
             norm = _normalize_bcb_return_carrier(head_tok)
+            rhs_low = ln.split(":", 1)[1].lower()
+            if (
+                ("or none" in rhs_low or "none if" in rhs_low or "none when" in rhs_low)
+                and not any(p.strip().lower() in ("none", "nonetype") for p in _split_top_level_commas(norm[6:-1]) if norm.lower().startswith("union["))
+                and norm.lower() not in ("none", "nonetype", "any")
+            ):
+                norm = f"Union[{norm}, None]"
             norm_head = norm.split("[", 1)[0].strip().lower()
-            is_known = norm_head in _known_type_heads or "." in head_tok or "[" in head_tok
+            is_known = norm_head in _known_type_heads or norm_head in ("union", "optional") or "." in head_tok or "[" in head_tok
             if norm and norm != "any" and is_known:
                 if top_item_ind is None:
                     top_item_ind = ind
@@ -387,7 +411,15 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
         if len(item_carriers) >= 2:
             return len(item_carriers), item_carriers
         first = ret_lines[0][1].strip()
-        if "tuple" in first.lower() or first.startswith("("):
+        first_head = first.split(":", 1)[0].strip().lower()
+        _is_explicit_tuple_head = (
+            first.startswith("(")
+            or first_head == "tuple"
+            or first_head.startswith("tuple ")
+            or first_head.startswith("tuple[")
+            or first_head.startswith("a tuple")
+        )
+        if _is_explicit_tuple_head:
             if "(" in first and ")" in first:
                 lpar = first.find("(")
                 rpar = first.rfind(")")
@@ -395,7 +427,7 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
                     elems = _split_top_level_commas(first[lpar + 1 : rpar])
                     if len(elems) >= 2:
                         return len(elems), [_normalize_bcb_return_carrier(e) for e in elems]
-            if "tuple" in first.lower():
+            if not first.startswith("("):
                 return -2, []
         if len(item_carriers) == 1:
             return 1, item_carriers
@@ -444,17 +476,36 @@ def _fetch_bcb_rows(cache_file: Path, *, max_fetch: int = 300) -> List[Dict[str,
     return rows
 
 
+def _load_frozen_task_ids_file(path_str: str) -> List[str]:
+    """Load an ordered frozen task ID list from a JSON array or newline-delimited text file."""
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Task IDs file not found: {p}")
+    raw = p.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise ValueError(f"Expected JSON array in {p}")
+        return [str(x).strip() for x in data if str(x).strip()]
+    return [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
 def load_bigcodebench_tasks(
     *,
     max_tasks: int = 40,
+    max_fetch: int = 300,
     cache_dir: Optional[Path] = None,
     filter_mode: str = "all",
     modules_dir: Optional[Path] = None,
     expansion_ledger_path: Optional[Path] = None,
+    frozen_task_ids: Optional[Sequence[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Fetch/cache BigCodeBench-Instruct tasks overlapping STRATA's library universe or strictly in-domain."""
     cdir = Path(cache_dir or (ROOT_DIR / "test_logs" / "bcb_cache"))
-    raw_rows = _fetch_bcb_rows(cdir / f"bcb_{BCB_SPLIT}_300.jsonl", max_fetch=300)
+    fetch_cap = max(1, int(max_fetch))
+    raw_rows = _fetch_bcb_rows(cdir / f"bcb_{BCB_SPLIT}_{fetch_cap}.jsonl", max_fetch=fetch_cap)
 
     eff_mods_dir = Path(modules_dir or (ROOT_DIR / "modules"))
     loaded_tokens, _ = load_universe_import_tokens(eff_mods_dir)
@@ -463,6 +514,31 @@ def load_bigcodebench_tasks(
         ledger_md = generate_expansion_ledger_markdown(eff_mods_dir, bcb_rows=raw_rows)
         Path(expansion_ledger_path).parent.mkdir(parents=True, exist_ok=True)
         Path(expansion_ledger_path).write_text(ledger_md, encoding="utf-8")
+
+    want_frozen = [str(tid).strip() for tid in (frozen_task_ids or ()) if str(tid).strip()]
+    if want_frozen:
+        by_id: Dict[str, Dict[str, Any]] = {}
+        for row in raw_rows:
+            libs = sorted(extract_bcb_required_domains(row))
+            missing = [lb for lb in libs if lb not in loaded_tokens]
+            prim_lib = next((lb for lb in libs if lb in loaded_tokens or lb in OVERLAP_LIBS), libs[0] if libs else "misc")
+            tid = str(row.get("task_id") or "").replace("/", "_")
+            by_id[tid] = {
+                "id": tid,
+                "group": f"bcb_{prim_lib}",
+                "kind": "bcb_exec",
+                "expected": "synthesize",
+                "domain_set": "default",
+                "libs": libs,
+                "required_domains": libs,
+                "missing_domains": missing,
+                "entry_point": str(row.get("entry_point") or "task_func"),
+                "prompt": str(row.get("instruct_prompt") or ""),
+                "code_prompt": str(row.get("code_prompt") or ""),
+                "canonical_solution": str(row.get("canonical_solution") or ""),
+                "test": str(row.get("test") or ""),
+            }
+        return [by_id[tid] for tid in want_frozen if tid in by_id]
 
     filtered: List[Dict[str, Any]] = []
     for row in raw_rows:
@@ -614,8 +690,21 @@ def _run_bcb_strata(
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
+    j2_llm_name = str(getattr(args, "j2_llm", "") or "").strip()
+    router_gen_fn: Any = None
+    router_close_fn: Any = None
+    j2_gen_fn: Any = None
     with ProcessResourceMonitor() as init_mon:
-        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        mm.initialize_profile(
+            spec.code,
+            embedder_name=args.embedder or "",
+            llm_name=(j2_llm_name or args.llm or ""),
+        )
+        if j2_llm_name and args.llm:
+            from benchmarks.hetero_helper import load_cpu_router_generate_fn
+            from profile_adapters import make_generate_fn
+            router_gen_fn, router_close_fn = load_cpu_router_generate_fn(args.llm)
+            j2_gen_fn = make_generate_fn(mm)
         rr_obj = (
             build_reranker(
                 model_name_or_path=settings.reranker_model,
@@ -631,6 +720,7 @@ def _run_bcb_strata(
 
     resolved_llm = mm.llm_name or args.llm or "unknown"
     resolved_embedder = mm.embedder_name or args.embedder or None
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     params_b = _infer_params_b(resolved_llm, fallback=7.6)
     arm_id = f"strata_{spec.code}{rr_tag}"
     model_id = f"bcb_strata_{spec.code.lower()}{rr_tag}_{resolved_llm}"
@@ -662,6 +752,8 @@ def _run_bcb_strata(
         reranker=rr_obj,
         sandbox=None,
         embed_fn_override=embed_override,
+        generate_fn_override=router_gen_fn,
+        j2_generate_fn=j2_gen_fn,
     )
     if spec.uses_embedder:
         pipe.retriever._ensure_doc_index()
@@ -683,10 +775,6 @@ def _run_bcb_strata(
                 instruct_prompt=str(task.get("prompt") or ""),
             )
             strata_prompt = task["prompt"]
-            if ret_arity <= -2:
-                strata_prompt = f"{strata_prompt.rstrip()}\nNote: Return a tuple of values."
-            elif ret_arity >= 2:
-                strata_prompt = f"{strata_prompt.rstrip()}\nNote: Return a {ret_arity}-tuple."
             with ProcessResourceMonitor() as task_mon:
                 res = pipe.run(
                     strata_prompt,
@@ -697,6 +785,7 @@ def _run_bcb_strata(
                     function_defaults=fn_defaults or None,
                     expected_return_arity=ret_arity,
                     expected_return_carriers=ret_carriers,
+                    allow_external_open_world=True,
                 )
                 code = res.code or ""
 
@@ -719,6 +808,18 @@ def _run_bcb_strata(
                 else:
                     ev = evaluate_bigcodebench_code(code, task, timeout=float(args.timeout))
 
+                _core_raw = getattr(res, "core_candidate_code", None)
+                if _core_raw is None or (str(_core_raw) == str(code)):
+                    _core_passed = bool(ev["passed"])
+                    _core_status = str(ev["status"])
+                elif not str(_core_raw).strip():
+                    _core_passed = False
+                    _core_status = "CORE_REFUSED"
+                else:
+                    _core_ev = evaluate_bigcodebench_code(str(_core_raw), task, timeout=float(args.timeout))
+                    _core_passed = bool(_core_ev["passed"])
+                    _core_status = str(_core_ev["status"])
+
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
             llm_wall_ms = round(hook.llm_wall_ms, 2)
@@ -730,7 +831,7 @@ def _run_bcb_strata(
                     "family": "STRATA",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -742,6 +843,19 @@ def _run_bcb_strata(
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
                     "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
+                    "upgrade_attribution": dict(getattr(res, "upgrade_attribution", None) or {}),
+                    "security_blocked": bool(ev.get("refusal_kind", res.refusal_kind) == "SECURITY_VIOLATION"),
+                    "core_paper_passed": _core_passed,
+                    "core_paper_status": _core_status,
+                    "diagnostic_preview": getattr(res, "diagnostic_preview", None),
+                    "assumptions": [
+                        a.to_dict() if hasattr(a, "to_dict") else str(a)
+                        for a in (getattr(res, "assumptions", ()) or ())
+                    ],
+                    "session_probed_morphisms": list(getattr(res, "session_probed_morphisms", ()) or ()),
+                    "hybrid_j1_anchor_steps": list(getattr(res, "hybrid_j1_anchor_steps", ()) or ()),
+                    "degraded_components": list(getattr(res, "degraded_components", ()) or ()),
+                    "constrained_decoding_active": bool(getattr(res, "constrained_decoding_active", False)),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -778,6 +892,8 @@ def _run_bcb_strata(
                     print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
                 break
     finally:
+        if router_close_fn is not None:
+            router_close_fn()
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
@@ -809,7 +925,7 @@ def _run_bcb_strata(
                 "family": "STRATA",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -838,7 +954,8 @@ def _run_bcb_gguf(
 ) -> Path:
     from config import settings
     from hardware import HardwareProfiler
-    from inference import ModelManager, select_optimal_embedder, select_optimal_llm
+    import contextlib
+    from inference import ModelManager, _call_llama_chat_no_think, _strip_thinking_blocks, select_optimal_embedder, select_optimal_llm
     from profile_adapters import make_embed_fn
 
     context_mode = "rag_skill_md" if args.arm == "rag_skill_md_gguf" else "pure"
@@ -883,6 +1000,7 @@ def _run_bcb_gguf(
                 print(f"[warn] BigCodeBench RAG embedder unavailable ({exc}); falling back to BM25.")
 
         mm._load_llm(resolved_llm, HardwareProfiler.get_optimal_device(), logits_all=False)
+    quant_tag = infer_gguf_quant(mm=mm, llm_name=resolved_llm)
     init_ms = round((time.perf_counter() - t_init0) * 1000.0, 2)
     gpu_after_init = read_gpu_vram_mb()
 
@@ -911,9 +1029,9 @@ def _run_bcb_gguf(
                     }
                     if args.seed is not None:
                         chat_kw["seed"] = int(args.seed)
-                    resp = mm.llm.create_chat_completion(**chat_kw)
+                    resp = _call_llama_chat_no_think(mm.llm, getattr(mm, "_llm_lock", None) or contextlib.nullcontext(), chat_kw)
                     msg = (resp.get("choices") or [{}])[0].get("message") or {}
-                    raw_reply = str(msg.get("content") or "").strip()
+                    raw_reply = _strip_thinking_blocks(str(msg.get("content") or "")).strip()
                     code = extract_code_clean(raw_reply)
                     ev = evaluate_bigcodebench_code(code, task, timeout=float(args.timeout))
                 except Exception as exc:
@@ -930,7 +1048,7 @@ def _run_bcb_gguf(
                     "family": "Local-GGUF",
                     "params_b": params_b,
                     "active_params_b": params_b,
-                    "quant": "Q4_K_M",
+                    "quant": quant_tag,
                     "task_id": task["id"],
                     "group": task["group"],
                     "kind": task["kind"],
@@ -999,7 +1117,7 @@ def _run_bcb_gguf(
                 "family": "Local-GGUF",
                 "params_b": params_b,
                 "active_params_b": params_b,
-                "quant": "Q4_K_M",
+                "quant": quant_tag,
                 "seed": args.seed,
                 "run_tag": str(getattr(args, "run_tag", "") or ""),
                 "init": init_dict,
@@ -1023,6 +1141,7 @@ def main() -> None:
     ap.add_argument("--arm", choices=["strata", "pure_gguf", "rag_skill_md_gguf"], default="strata")
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="E")
     ap.add_argument("--llm", default="")
+    ap.add_argument("--j2-llm", default="", help="Optional larger GPU J2 model; runs --llm as CPU router")
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
@@ -1033,6 +1152,7 @@ def main() -> None:
         help="Optional reranker or decision model name (e.g. valen-decision-1.5-2b); defaults to models/rerankers default",
     )
     ap.add_argument("--max-tasks", type=int, default=40)
+    ap.add_argument("--max-fetch", type=int, default=300, help="Maximum BigCodeBench rows fetched/cached from HF")
     ap.add_argument(
         "--filter-mode",
         choices=["all", "in_domain", "basis_complete"],
@@ -1048,8 +1168,11 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--emit-refusal-preview", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
+    ap.add_argument("--task-ids-file", default="", help="Optional JSON array or newline-delimited frozen task IDs file")
+    ap.add_argument("--save-task-ids", default="", help="Optional path to save the selected frozen task IDs as JSON")
     ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
     ap.add_argument("--cache-dir", default="test_logs/bcb_cache")
     ap.add_argument("--out-dir", default="test_logs/icml_phase6/6.3_bigcodebench")
@@ -1060,19 +1183,28 @@ def main() -> None:
     from config import settings
     if args.allow_estimated_scalars:
         settings.allow_model_estimated_scalars = True
+    if args.emit_refusal_preview:
+        settings.emit_refusal_preview = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    frozen_ids = _load_frozen_task_ids_file(args.task_ids_file) if args.task_ids_file.strip() else None
     tasks = load_bigcodebench_tasks(
         max_tasks=int(args.max_tasks),
+        max_fetch=int(args.max_fetch),
         cache_dir=Path(args.cache_dir),
         filter_mode=str(args.filter_mode),
         modules_dir=Path(args.modules_dir),
         expansion_ledger_path=Path(args.write_expansion_ledger) if args.write_expansion_ledger else None,
+        frozen_task_ids=frozen_ids,
     )
     if args.task_ids.strip():
         want_ids = {t.strip() for t in args.task_ids.split(",") if t.strip()}
         tasks = [t for t in tasks if str(t.get("id", "")) in want_ids]
+    if args.save_task_ids.strip():
+        save_p = Path(args.save_task_ids)
+        save_p.parent.mkdir(parents=True, exist_ok=True)
+        save_p.write_text(json.dumps([t["id"] for t in tasks], indent=2), encoding="utf-8")
     print(f"[BigCodeBench] Arm={args.arm} | Filter={args.filter_mode} | Tasks={len(tasks)}")
 
     hook = LlamaTelemetry()

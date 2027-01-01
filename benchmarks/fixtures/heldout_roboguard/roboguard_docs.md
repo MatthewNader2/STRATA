@@ -9,11 +9,11 @@ All public functions live under `roboguard` (`import roboguard`). Pay strict att
 ### 1. `roboguard.init_controller(controller_id: str, max_torque_nm: float = 25.0) -> ArmController`
 Opens and acquires an `ArmController` handle (`arm_initialized`, **resource_mode: acquire**).
 - **Parameters**:
-  - `controller_id` (`str`, required): Manipulator cell identifier (e.g. `"CELL-R1"`).
+  - `controller_id` (`str`, required): Manipulator cell identifier (e.g. `"CELL-DEMO-00"`).
   - `max_torque_nm` (`float`, optional, default `25.0`, unit `Nm`, range `(0, 50]`): Torque cap in Newton-meters.
 - **Returns**: `ArmController` (`arm_initialized`).
 
-### 2. `roboguard.verify_interlock(controller: ArmController, clearance_mm: float = 25.0, safety_token: str) -> InterlockToken`
+### 2. `roboguard.verify_interlock(controller: ArmController, *, clearance_mm: float = 25.0, safety_token: str) -> InterlockToken`
 Verifies hardware safety interlocks on a borrowed `ArmController` (`arm_initialized`).
 - **Precondition**: Requires explicit non-empty `safety_token` and `clearance_mm >= 10.0`.
 - **Parameters**:
