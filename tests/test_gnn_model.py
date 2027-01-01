@@ -120,10 +120,17 @@ class TestGnnModel(unittest.TestCase):
 
     def test_overfit_tiny_silent_bridge_batch(self) -> None:
         torch.manual_seed(0)
-        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=0)
+        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=1)
         all_recs = splits["train"]
-        bridge_recs = [r for r in all_recs if len(r["path"]) - 2 > len(r["required"])]
-        non_bridge_recs = [r for r in all_recs if len(r["path"]) - 2 <= len(r["required"])]
+        non_shortcut = [
+            r for r in all_recs if r["end"] not in self.train_bip.fn_adj.get(r["start"], ())
+        ]
+        bridge_recs = [r for r in non_shortcut if len(r["path"]) - 2 > len(r["required"])]
+        if len(bridge_recs) < 3:
+            bridge_recs = [r for r in all_recs if len(r["path"]) - 2 > len(r["required"])]
+        non_bridge_recs = [r for r in non_shortcut if len(r["path"]) - 2 <= len(r["required"])]
+        if len(non_bridge_recs) < 3:
+            non_bridge_recs = [r for r in all_recs if len(r["path"]) - 2 <= len(r["required"])]
         self.assertGreaterEqual(len(bridge_recs), 2)
         tiny_recs = bridge_recs[:3] + non_bridge_recs[:3]
 

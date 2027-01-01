@@ -28,6 +28,10 @@ BOUNDARY_VERIFIED = "BOUNDARY_VERIFIED"
 WITNESS_PASSED = "WITNESS_PASSED"
 SANDBOX_EXECUTED = "SANDBOX_EXECUTED"
 OPEN_WORLD = "OPEN_WORLD"
+CONTRACTS_VERIFIED = "CONTRACTS_VERIFIED"
+ORACLE_PASSED = "ORACLE_PASSED"
+EFFECT_ROW_VERIFIED = "EFFECT_ROW_VERIFIED"
+MICRO_UNIVERSE_PROBED = "MICRO_UNIVERSE_PROBED"
 
 CORE_OBLIGATIONS: Tuple[str, ...] = (
     SYNTAX_VALID,
@@ -37,12 +41,16 @@ CORE_OBLIGATIONS: Tuple[str, ...] = (
     TYPESTATE_VERIFIED,
     LINEAR_RESOURCES_VERIFIED,
     EFFECTS_VERIFIED,
+    EFFECT_ROW_VERIFIED,
     REFINEMENTS_VERIFIED,
     EXTRA_AXES_VERIFIED,
     COMPILER_TYPECHECKED,
     BOUNDARY_VERIFIED,
+    CONTRACTS_VERIFIED,
     WITNESS_PASSED,
+    ORACLE_PASSED,
     SANDBOX_EXECUTED,
+    MICRO_UNIVERSE_PROBED,
     OPEN_WORLD,
 )
 
@@ -88,12 +96,16 @@ class AssuranceVector:
         object.__setattr__(self, "max_order", order)
 
     def leq(self, other: "AssuranceVector") -> bool:
-        """Partial order self <= other (bot <= everything; otherwise subset of obligations)."""
+        """Partial order self <= other (bot <= everything; otherwise subset of obligations, axes, and order)."""
         if self.refused:
             return True
         if other.refused:
             return False
-        return set(self.obligations).issubset(other.obligations)
+        return (
+            set(self.obligations).issubset(other.obligations)
+            and set(self.active_axes).issubset(other.active_axes)
+            and self.max_order <= other.max_order
+        )
 
     def join(self, other: "AssuranceVector") -> "AssuranceVector":
         """Least upper bound (union of obligations established by independent checks on one artifact)."""
@@ -119,7 +131,7 @@ class AssuranceVector:
             obligations=tuple(sorted(set(self.obligations) & set(other.obligations))),
             refused=False,
             active_axes=shared_axes,
-            max_order=max(self.max_order, other.max_order),
+            max_order=min(self.max_order, other.max_order),
         )
 
     def with_obligations(self, *obs: str) -> "AssuranceVector":
@@ -193,8 +205,8 @@ class AssuranceLattice:
         *,
         active_axes: Iterable[str] = (),
         max_order: int = 0,
-        has_refinements: bool = True,
-        has_effects: bool = True,
+        has_refinements: bool = False,
+        has_effects: bool = False,
         compiler_checked: bool = False,
         witness_passed: bool = False,
         sandbox_executed: bool = False,
@@ -344,6 +356,21 @@ class AssuranceLattice:
         return AssuranceLattice.bottom()
 
     @staticmethod
+    def from_pog(
+        pog: Any,
+        *,
+        active_axes: Iterable[str] = (),
+        max_order: int = 0,
+    ) -> AssuranceVector:
+        """Project a live `ProofObligationGraph` honestly into an `AssuranceVector`."""
+        if pog is None or not hasattr(pog, "to_assurance_vector"):
+            return AssuranceLattice.bottom()
+        return pog.to_assurance_vector(
+            active_axes=_norm_axes(active_axes),
+            max_order=max_order,
+        )
+
+    @staticmethod
     def compose_sequential(vectors: Sequence[AssuranceVector]) -> AssuranceVector:
         """Compositional meet across sequentially composed sub-components."""
         if not vectors:
@@ -359,11 +386,15 @@ class AssuranceLattice:
 __all__ = [
     "BOUNDARY_VERIFIED",
     "COMPILER_TYPECHECKED",
+    "CONTRACTS_VERIFIED",
     "CORE_OBLIGATIONS",
     "EFFECTS_VERIFIED",
+    "EFFECT_ROW_VERIFIED",
     "EXTRA_AXES_VERIFIED",
     "LINEAR_RESOURCES_VERIFIED",
+    "MICRO_UNIVERSE_PROBED",
     "OPEN_WORLD",
+    "ORACLE_PASSED",
     "REFINEMENTS_VERIFIED",
     "SANDBOX_EXECUTED",
     "SECURITY_CLEAN",

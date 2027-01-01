@@ -98,12 +98,12 @@ QUICK_PROFILE_SHORTCUTS: Tuple[Tuple[str, str], ...] = tuple(
 
 
 def _parse_bool_flag(arg: str, current: bool) -> bool:
-    s = str(arg or "").strip().lower()
-    if s in ("1", "true", "on", "yes", "enable", "enabled"):
-        return True
-    if s in ("0", "false", "off", "no", "disable", "disabled"):
-        return False
-    return not current
+    try:
+        from .utils import parse_bool_flag
+    except (ImportError, ValueError):
+        from utils import parse_bool_flag
+    parsed = parse_bool_flag(arg, default=None)
+    return (not current) if parsed is None else parsed
 
 
 def _format_step_lines(steps: List[Any], indent: str = "") -> List[str]:
@@ -566,11 +566,9 @@ class StrataShell(cmd.Cmd):
         t0 = time.perf_counter()
         ensure_universe_compiled(modules_dir=self.modules_dir, db_path=db_path)
         self.compiled_universe: CompiledUniverse = load_compiled_universe(db_path)
-        fixtures_dir = Path(__file__).resolve().parent.parent / "benchmarks" / "fixtures" / "media"
-        asset_dirs = [fixtures_dir] if fixtures_dir.is_dir() else []
         self.sandbox = GEVRSandbox(
             allowed_capabilities=self.allowed_capabilities,
-            asset_dirs=asset_dirs,
+            asset_dirs=[],
         )
         load_ms = (time.perf_counter() - t0) * 1000.0
         if self.interactive:

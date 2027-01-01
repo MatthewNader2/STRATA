@@ -13,7 +13,9 @@ import base64
 import builtins
 import contextlib
 import ctypes
+import errno as _errno
 import importlib
+import inspect as _inspect
 import io as _io
 import json
 import logging
@@ -75,7 +77,12 @@ class _SecurityASTVisitor(_UnifiedSecurityASTVisitor):
         super().__init__(policy=policy)
 
 
-def _enforce_posix_resource_limits(max_memory_mb: int = 8192, max_cpu_seconds: int = 30) -> None:
+def _enforce_posix_resource_limits(
+    max_memory_mb: int = 3072,
+    max_cpu_seconds: int = 30,
+    max_fsize_mb: int = 64,
+    max_nofile: int = 256,
+) -> None:
     if _resource is None:
         return
     try:
@@ -96,8 +103,17 @@ def _enforce_posix_resource_limits(max_memory_mb: int = 8192, max_cpu_seconds: i
             _resource.setrlimit(_resource.RLIMIT_DATA, (target_data, target_data))
         if hasattr(_resource, "RLIMIT_CORE"):
             _resource.setrlimit(_resource.RLIMIT_CORE, (0, 0))
+        if hasattr(_resource, "RLIMIT_FSIZE"):
+            fsize_b = max(1, int(max_fsize_mb)) * 1024 * 1024
+            _, hard_fs = _resource.getrlimit(_resource.RLIMIT_FSIZE)
+            t_fs = fsize_b if hard_fs == _resource.RLIM_INFINITY else min(fsize_b, hard_fs)
+            _resource.setrlimit(_resource.RLIMIT_FSIZE, (t_fs, t_fs))
+        if hasattr(_resource, "RLIMIT_NOFILE"):
+            _, hard_nf = _resource.getrlimit(_resource.RLIMIT_NOFILE)
+            t_nf = int(max_nofile) if hard_nf == _resource.RLIM_INFINITY else min(int(max_nofile), hard_nf)
+            _resource.setrlimit(_resource.RLIMIT_NOFILE, (t_nf, t_nf))
     except (OSError, ValueError) as exc:
-        logger.debug("[SANDBOX] RLIMIT_AS/DATA/CORE setup skipped: %s", exc)
+        logger.debug("[SANDBOX] RLIMIT setup skipped: %s", exc)
 
     try:
         cpu_s = max(1, int(max_cpu_seconds))
@@ -152,6 +168,11 @@ def _apply_linux_kernel_confinement(
     enforced: List[str] = []
     try:
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+        libc.prctl.restype = ctypes.c_int
+        libc.unshare.argtypes = [ctypes.c_int]
+        libc.unshare.restype = ctypes.c_int
+        libc.syscall.restype = ctypes.c_long
     except OSError as exc:
         logger.debug("[SANDBOX] libc load skipped: %s", exc)
         return "rlimit_process_isolated", enforced
@@ -210,10 +231,8 @@ def _apply_linux_kernel_confinement(
                             except OSError:
                                 pass
 
-                # Writable ephemeral sandbox dir (+ /dev/shm when present).
+                # Writable ephemeral sandbox dir only (never grant RWX on shared host /dev/shm).
                 _add_path_rule(str(ephemeral_root), _LANDLOCK_FS_ALL_V1)
-                if os.path.isdir("/dev/shm"):
-                    _add_path_rule("/dev/shm", _LANDLOCK_FS_ALL_V1)
 
                 # Safe character devices required by stdlib / C extensions.
                 for dev_file in ("/dev/null", "/dev/urandom", "/dev/zero", "/dev/random"):
@@ -256,11 +275,16 @@ def _apply_linux_kernel_confinement(
     return "rlimit_process_isolated", enforced
 
 
-def _disable_network_sockets(allow_network: bool = False) -> None:
+def _disable_network_sockets(
+    allow_network: bool = False,
+    policy_denials: Optional[List[str]] = None,
+) -> None:
     if allow_network:
         return
 
     def _blocked_socket(*args: Any, **kwargs: Any) -> Any:
+        if policy_denials is not None:
+            policy_denials.append("net")
         raise SecurityViolationError(
             "Network socket creation is prohibited in the sandbox unless the 'net' capability is granted."
         )
@@ -273,6 +297,7 @@ def _create_confined_open(
     allowed_read_roots: Set[str],
     allowed_write_roots: Set[str],
     allowed_write_files: Set[str],
+    policy_denials: Optional[List[str]] = None,
 ) -> Callable[..., Any]:
     real_open = builtins.open
 
@@ -299,6 +324,8 @@ def _create_confined_open(
             except Exception:
                 in_stdlib = False
             if not in_stdlib:
+                if policy_denials is not None:
+                    policy_denials.append("fs")
                 raise SecurityViolationError("Opening raw file descriptors is prohibited in the sandbox.")
             return real_open(file, mode, *args, **kwargs)
         raw_str = os.fspath(file)
@@ -308,12 +335,16 @@ def _create_confined_open(
         resolved = Path(raw_str).resolve()
         res_str = str(resolved)
         if res_str == "/proc" or res_str.startswith("/proc/") or res_str == "/sys" or res_str.startswith("/sys/"):
+            if policy_denials is not None:
+                policy_denials.append("fs")
             raise SecurityViolationError(
                 f"Sandbox access denied for kernel virtual filesystem path '{raw_str}'."
             )
         is_write = any(m in mode for m in ("w", "a", "x", "+"))
         if is_write:
             if res_str not in allowed_write_files and not _is_under(resolved, allowed_write_roots):
+                if policy_denials is not None:
+                    policy_denials.append("fs")
                 raise SecurityViolationError(
                     f"Sandbox write access denied for path '{raw_str}'."
                 )
@@ -323,6 +354,8 @@ def _create_confined_open(
                 and not _is_under(resolved, allowed_read_roots)
                 and res_str not in allowed_write_files
             ):
+                if policy_denials is not None:
+                    policy_denials.append("fs")
                 raise SecurityViolationError(
                     f"Sandbox read access denied for arbitrary filesystem path '{raw_str}'."
                 )
@@ -419,6 +452,12 @@ def _create_sanitized_os(
             target = _require_ephemeral(path_arg, "listdir")
             return _real_os.listdir(str(target))
 
+        @staticmethod
+        def urandom(size: int) -> bytes:
+            if not isinstance(size, int) or isinstance(size, bool) or size < 0 or size > 1_048_576:
+                raise SecurityViolationError("os.urandom size must be an integer in [0, 1048576].")
+            return _real_os.urandom(size)
+
         def __getattr__(self, name: str) -> Any:
             if name in _SAFE_OS_CONSTANTS:
                 return getattr(_real_os, name)
@@ -451,7 +490,7 @@ def _create_restricted_import(
             return sanitized_os_path if fromlist else sanitized_os
 
         if root_module == "os":
-            allowed_os_items = set(_SAFE_OS_CONSTANTS) | {"path", "environ", "getenv", "getcwd", "fspath", "mkdir", "makedirs", "listdir"}
+            allowed_os_items = set(_SAFE_OS_CONSTANTS) | {"path", "environ", "getenv", "getcwd", "fspath", "mkdir", "makedirs", "listdir", "urandom"}
             for item in fromlist or ():
                 if item == "*" or item not in allowed_os_items:
                     raise SecurityViolationError(f"Importing '{item}' from 'os' is prohibited in sandbox.")
@@ -681,6 +720,13 @@ def _zygote_loop(req_conn: Any, resp_conn: Any) -> None:
     For each job, forks an isolated grandchild to execute `_sandbox_worker_exec`
     with zero CUDA/thread contamination while communicating strictly via bounded JSON bytes.
     """
+    # Scrub sensitive host environment variables at zygote startup before handling any jobs.
+    try:
+        _zig_env = {k: os.environ[k] for k in _SAFE_INHERITED_ENV_KEYS if k in os.environ}
+        os.environ.clear()
+        os.environ.update(_zig_env)
+    except OSError:
+        pass
     try:
         while True:
             try:
@@ -705,6 +751,10 @@ def _zygote_loop(req_conn: Any, resp_conn: Any) -> None:
                 continue
 
             if pid == 0:
+                try:
+                    os.setsid()
+                except OSError:
+                    pass
                 try:
                     os.close(r_fd)
                 except OSError:
@@ -771,9 +821,12 @@ def _zygote_loop(req_conn: Any, resp_conn: Any) -> None:
 
             if timed_out:
                 try:
-                    os.kill(pid, signal.SIGKILL)
+                    os.killpg(pid, signal.SIGKILL)
                 except ProcessLookupError:
-                    pass
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
 
             exitcode = 1
             try:
@@ -1004,6 +1057,142 @@ def _apply_declarative_runtime_setups(
                 fn()
 
 
+_EXTRINSIC_MRO_NAMES: Set[str] = {
+    "ModuleNotFoundError",
+    "ImportError",
+    "FileNotFoundError",
+    "FileExistsError",
+    "PermissionError",
+    "TimeoutError",
+    "ConnectionError",
+    "URLError",
+}
+_EXTRINSIC_ERRNOS: Set[int] = {
+    _errno.ENOENT,
+    _errno.EACCES,
+    _errno.EEXIST,
+    _errno.ETIMEDOUT,
+}
+_AST_EXPR_KINDS = (ast.Call, ast.Subscript, ast.BinOp, ast.UnaryOp, ast.Compare, ast.Attribute)
+_AST_STMT_KINDS = (ast.For, ast.Assign, ast.AugAssign, ast.Return, ast.Assert, ast.Import, ast.ImportFrom)
+
+
+def _find_failing_ast_node(parsed_ast: Optional[ast.AST], lineno: Optional[int]) -> Optional[ast.AST]:
+    if parsed_ast is None or lineno is None:
+        return None
+    best_expr: Optional[Tuple[Tuple[int, int], ast.AST]] = None
+    best_stmt: Optional[Tuple[Tuple[int, int], ast.AST]] = None
+    for node in ast.walk(parsed_ast):
+        ln = getattr(node, "lineno", None)
+        end_ln = getattr(node, "end_lineno", ln)
+        if ln is None:
+            continue
+        if not (ln <= lineno <= (end_ln if end_ln is not None else ln)):
+            continue
+        span = int((end_ln if end_ln is not None else ln) - ln)
+        col = int(getattr(node, "col_offset", 0) or 0)
+        key = (span, -col)
+        if isinstance(node, _AST_EXPR_KINDS):
+            if best_expr is None or key < best_expr[0]:
+                best_expr = (key, node)
+        elif isinstance(node, _AST_STMT_KINDS):
+            if best_stmt is None or key < best_stmt[0]:
+                best_stmt = (key, node)
+    if best_expr is not None:
+        return best_expr[1]
+    if best_stmt is not None:
+        return best_stmt[1]
+    return None
+
+
+def _check_call_signature_valid(
+    node: Optional[ast.AST],
+    exec_globals: Optional[Dict[str, Any]],
+) -> Optional[bool]:
+    if not isinstance(node, ast.Call):
+        return None
+    if any(isinstance(a, ast.Starred) for a in node.args) or any(kw.arg is None for kw in node.keywords):
+        return None
+    callee: Any = None
+    found = False
+    if isinstance(node.func, ast.Name):
+        fn_name = node.func.id
+        if isinstance(exec_globals, dict) and fn_name in exec_globals:
+            callee = exec_globals[fn_name]
+            found = True
+        elif fn_name in builtins.__dict__:
+            callee = builtins.__dict__[fn_name]
+            found = True
+    if not found:
+        return None
+    if not callable(callee):
+        return False
+    try:
+        sig = _inspect.signature(callee)
+        sig.bind(*([None] * len(node.args)), **{kw.arg: None for kw in node.keywords if kw.arg})
+        return True
+    except TypeError:
+        return False
+    except (ValueError, Exception):
+        return None
+
+
+def _build_exception_meta(
+    exc: BaseException,
+    parsed_ast: Optional[ast.AST] = None,
+    *,
+    is_security_policy: bool = False,
+    exec_globals: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Extract structured, locale-independent exception metadata from Python exception & traceback."""
+    exc_type = type(exc)
+    mro = [c.__name__ for c in exc_type.__mro__ if isinstance(c, type)]
+    raw_errno = getattr(exc, "errno", None)
+    errno_val = int(raw_errno) if isinstance(raw_errno, int) else None
+
+    if isinstance(exc, SyntaxError):
+        return {
+            "type_name": exc_type.__name__,
+            "module": exc_type.__module__,
+            "mro": mro,
+            "origin_frame": "user_code",
+            "ast_node_kind": "Syntax",
+            "call_signature_valid": None,
+            "is_security_policy": bool(is_security_policy),
+            "errno": errno_val,
+        }
+
+    origin_frame = "harness"
+    user_lineno: Optional[int] = None
+    tb = exc.__traceback__
+    if tb is not None:
+        frames = traceback.extract_tb(tb)
+        sb_frames = [f for f in frames if f.filename == "<sandbox>"]
+        if sb_frames:
+            user_lineno = sb_frames[-1].lineno
+            if frames and frames[-1].filename == "<sandbox>":
+                origin_frame = "user_code"
+            else:
+                origin_frame = "external_lib"
+    failing_node = _find_failing_ast_node(parsed_ast, user_lineno)
+    ast_kind = type(failing_node).__name__ if failing_node is not None else None
+    call_sig_ok = (
+        _check_call_signature_valid(failing_node, exec_globals)
+        if isinstance(exc, TypeError) and isinstance(failing_node, ast.Call)
+        else None
+    )
+    return {
+        "type_name": exc_type.__name__,
+        "module": exc_type.__module__,
+        "mro": mro,
+        "origin_frame": origin_frame,
+        "ast_node_kind": ast_kind,
+        "call_signature_valid": call_sig_ok,
+        "is_security_policy": bool(is_security_policy),
+        "errno": errno_val,
+    }
+
+
 def _sandbox_worker_exec(
     code_str: str,
     context: Dict[str, Any],
@@ -1139,7 +1328,10 @@ def _sandbox_worker_exec(
                     rel_str = str(asset_item or "").strip()
                     if not rel_str or os.path.isabs(rel_str):
                         continue
-                    src_p = (Path(orig_cwd) / rel_str).resolve()
+                    orig_cwd_res = Path(orig_cwd).resolve()
+                    src_p = (orig_cwd_res / rel_str).resolve()
+                    if not src_p.is_relative_to(orig_cwd_res):
+                        continue
                 dst_p = (ephemeral_root_p / rel_str).resolve()
                 if not src_p.is_file() or not dst_p.is_relative_to(ephemeral_root_p):
                     continue
@@ -1164,7 +1356,8 @@ def _sandbox_worker_exec(
 
             _enforce_posix_resource_limits(max_memory_mb=max_memory_mb, max_cpu_seconds=max_cpu_seconds)
             allow_net = bool(allowed_caps_set & {"net", "net.http", "net.tcp", "net.all"})
-            _disable_network_sockets(allow_network=allow_net)
+            policy_denials: List[str] = []
+            _disable_network_sockets(allow_network=allow_net, policy_denials=policy_denials)
             os.chdir(ephemeral_dir)
             isolation_tier, kernel_enforcements = _apply_linux_kernel_confinement(
                 ephemeral_root_p,
@@ -1176,6 +1369,7 @@ def _sandbox_worker_exec(
                 allowed_read_roots=allowed_read_roots,
                 allowed_write_roots=allowed_write_roots,
                 allowed_write_files=allowed_write_files,
+                policy_denials=policy_denials,
             )
             orig_builtins_open = builtins.open
             orig_io_open = _io.open
@@ -1269,6 +1463,10 @@ def _sandbox_worker_exec(
             })
 
         except SecurityViolationError as sec_err:
+            denials_u = list(dict.fromkeys(locals().get("policy_denials") or ()))
+            meta_sec = _build_exception_meta(sec_err, locals().get("parsed_ast"), is_security_policy=True)
+            if denials_u:
+                meta_sec["policy_denials"] = denials_u
             _send_payload({
                 "success": False,
                 "returncode": 1,
@@ -1276,6 +1474,8 @@ def _sandbox_worker_exec(
                 "stderr": captured_stderr.getvalue(),
                 "error": f"SecurityViolation: {sec_err}",
                 "error_kind": "security",
+                "confinement": True,
+                "exception_meta": meta_sec,
                 "results": {},
             })
         except MemoryError as mem_err:
@@ -1286,16 +1486,29 @@ def _sandbox_worker_exec(
                 "stderr": captured_stderr.getvalue(),
                 "error": f"MemoryError: Sandbox exceeded RLIMIT_AS ({max_memory_mb} MB): {mem_err}",
                 "error_kind": "memory",
+                "exception_meta": _build_exception_meta(mem_err, locals().get("parsed_ast")),
                 "results": {},
             })
         except Exception as exc:
+            denials_u = list(dict.fromkeys(locals().get("policy_denials") or ()))
+            has_policy_denial = bool(denials_u)
+            meta_exc = _build_exception_meta(
+                exc,
+                locals().get("parsed_ast"),
+                exec_globals=locals().get("exec_globals"),
+                is_security_policy=has_policy_denial,
+            )
+            if has_policy_denial:
+                meta_exc["policy_denials"] = denials_u
             _send_payload({
                 "success": False,
                 "returncode": 1,
                 "stdout": captured_stdout.getvalue(),
                 "stderr": captured_stderr.getvalue(),
                 "error": f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}",
-                "error_kind": "runtime",
+                "error_kind": "security" if has_policy_denial else "runtime",
+                "confinement": has_policy_denial,
+                "exception_meta": meta_exc,
                 "results": {},
             })
         finally:
@@ -1316,15 +1529,6 @@ class GEVRSandbox:
     Hardened execution sandbox with strict process isolation, POSIX resource limits,
     network/filesystem confinement, timeout enforcement, and declarative runtime setups.
     """
-
-    _EXTRINSIC_ERROR_MARKERS: Tuple[str, ...] = (
-        "ModuleNotFoundError",
-        "ImportError",
-        "FileNotFoundError",
-        "FileExistsError",
-        "PermissionError",
-        "No such file or directory",
-    )
 
     def __init__(
         self,
@@ -1565,6 +1769,7 @@ class GEVRSandbox:
             "stderr": "",
             "error": "",
             "error_kind": None,
+            "exception_meta": {},
             "extrinsic": False,
             "results": {},
             "egress": {},
@@ -1590,13 +1795,30 @@ class GEVRSandbox:
         envelope["stderr"] = str(payload.get("stderr", "") or "")
         envelope["error"] = str(payload.get("error", "") or "")
         envelope["error_kind"] = payload.get("error_kind") or (None if envelope["success"] else "runtime")
+        envelope["confinement"] = bool(payload.get("confinement", False))
+        envelope["exception_meta"] = dict(payload.get("exception_meta") or {})
         envelope["results"] = dict(payload.get("results", {}) or {})
         envelope["egress_bytes"] = dict(payload.get("egress_bytes") or {})
         envelope["isolation_tier"] = str(payload.get("isolation_tier") or "rlimit_process_isolated")
         envelope["kernel_enforcements"] = list(payload.get("kernel_enforcements") or [])
 
-        if envelope["error"]:
-            envelope["extrinsic"] = any(m in envelope["error"] for m in self._EXTRINSIC_ERROR_MARKERS)
+        exc_meta = envelope["exception_meta"]
+        if exc_meta:
+            mro_names = set(exc_meta.get("mro") or ())
+            if exc_meta.get("type_name"):
+                mro_names.add(str(exc_meta["type_name"]))
+            errno_v = exc_meta.get("errno")
+            envelope["extrinsic"] = bool(
+                envelope["confinement"]
+                or bool(exc_meta.get("is_security_policy", False))
+                or (mro_names & _EXTRINSIC_MRO_NAMES)
+                or (isinstance(errno_v, int) and errno_v in _EXTRINSIC_ERRNOS)
+            )
+        elif envelope["confinement"]:
+            envelope["extrinsic"] = True
+        elif envelope["error"]:
+            exc_head = str(envelope["error"]).strip().splitlines()[0].split(":", 1)[0].strip()
+            envelope["extrinsic"] = exc_head in _EXTRINSIC_MRO_NAMES
 
         payload_egress = payload.get("egress") or {}
         if egress_paths:

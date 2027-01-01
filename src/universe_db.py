@@ -60,7 +60,7 @@ except (ImportError, ValueError):
         parse_effect_grade,
     )
 
-COMPILER_SCHEMA_VERSION = "8"
+COMPILER_SCHEMA_VERSION = "9"
 
 _SLOT_EXACT_DEFAULTS: Dict[str, Any] = {
     "typestate": "any",
@@ -102,6 +102,7 @@ _COERCION_SPEC_DEFAULTS: Dict[str, Any] = {
 
 _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "module_name": "",
+    "sub_namespace": None,
     "docstring": "",
     "code_template": "",
     "code_templates": {},
@@ -121,7 +122,12 @@ _MORPHISM_VIEW_DEFAULTS: Dict[str, Any] = {
     "inverse_of": None,
     "is_natural_transformation": False,
     "prerequisite_safe": False,
+    "requires_explicit_intent": False,
+    "row_effect": None,
+    "row_key_slots": [],
+    "deprecated_replacement": None,
     "is_synthetic_fixture": False,
+    "provenance": "compiled_manifest",
 }
 
 
@@ -202,6 +208,7 @@ class CompiledSlotView(dict):
             "value_class": self.get("value_class") or derive_value_class(self),
             "module": mod,
             "unit": self.get("unit"),
+            "axes": _to_plain_value(self.get("axes")) if isinstance(self.get("axes"), dict) else {},
             "qualifier_tags": list(self.get("qualifier_tags") or ()),
             "isotropic_arity": self.get("isotropic_arity"),
             "mutates_property": self.get("mutates_property"),
@@ -330,7 +337,7 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
                 needs_reset = True
         if not needs_reset and "module_metadata" in existing_tables:
             mm_cols = {row[1] for row in cur.execute("PRAGMA table_info(module_metadata)").fetchall()}
-            if "aliases_json" not in mm_cols or "depends_on_json" not in mm_cols:
+            if "aliases_json" not in mm_cols or "depends_on_json" not in mm_cols or "description" not in mm_cols:
                 needs_reset = True
 
         if needs_reset:
@@ -408,7 +415,8 @@ def init_sqlite_db(db_path: Path, clean: bool = False) -> None:
                 property_schema_json TEXT NOT NULL DEFAULT '{}',
                 axis_schema_json     TEXT NOT NULL DEFAULT '{}',
                 effect_grades_json   TEXT NOT NULL DEFAULT '{}',
-                pure_methods_json    TEXT NOT NULL DEFAULT '[]'
+                pure_methods_json    TEXT NOT NULL DEFAULT '[]',
+                description          TEXT NOT NULL DEFAULT ''
             )
         """)
         cur.execute("""
@@ -609,7 +617,15 @@ def ensure_universe_compiled(modules_dir: Union[str, Path] = "modules", db_path:
         init_sqlite_db(tmp_db, clean=True)
         written = compile_database(output_db=str(tmp_db), module_filter=None, modules_dir=str(modules_path))
         record_modules_fingerprint(tmp_db, current_fp)
+        with contextlib.closing(sqlite3.connect(str(tmp_db))) as _ckpt_conn:
+            _ckpt_conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
         target_db.parent.mkdir(parents=True, exist_ok=True)
+        for _old_sc in (Path(f"{target_db}-wal"), Path(f"{target_db}-shm")):
+            try:
+                if _old_sc.exists():
+                    _old_sc.unlink()
+            except OSError:
+                pass
         os.replace(tmp_db, target_db)
         print(f"[*] Compilation Complete: {written} total verified morphisms compiled into '{target_db}'.")
         return True
@@ -641,6 +657,8 @@ class CompiledUniverse:
     axis_schema: Dict[str, AxisAlgebraSpec] = field(default_factory=dict)
     effect_grades: Dict[str, EffectGrade] = field(default_factory=dict)
     pure_methods_by_module: Dict[str, List[str]] = field(default_factory=dict)
+    module_descriptions: Dict[str, str] = field(default_factory=dict)
+    module_volume_metrics: Dict[str, Dict[str, float]] = field(default_factory=dict)
     trait_instances: List[Dict[str, Any]] = field(default_factory=list)
     core_modules: Set[str] = field(default_factory=set)
     module_runtime_setups: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -756,6 +774,7 @@ def _universe_from_fast_bundle(
         axis_schema=ax_schema,
         effect_grades=eff_grades,
         pure_methods_by_module=dict(bundle.get("pure_methods_by_module") or {}),
+        module_volume_metrics=dict(bundle.get("module_volume_metrics") or {}),
         trait_instances=list(bundle.get("trait_instances") or ()),
         core_modules=set(bundle.get("core_modules") or ()),
         module_runtime_setups=dict(bundle.get("module_runtime_setups") or {}),
@@ -796,7 +815,7 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
             try:
                 for k, v in cur.execute(
                     "SELECT key, value FROM universe_meta "
-                    "WHERE key IN ('compiler_schema', 'modules_fingerprint', 'compiled_fast_bundle')"
+                    "WHERE key IN ('compiler_schema', 'modules_fingerprint', 'compiled_fast_bundle', 'module_volume_metrics')"
                 ).fetchall():
                     if k is not None and v is not None:
                         meta_map[str(k)] = str(v)
@@ -946,6 +965,7 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
             has_ax_col = "axis_schema_json" in mm_cols
             has_eg_col = "effect_grades_json" in mm_cols
             has_pm_col = "pure_methods_json" in mm_cols
+            has_desc_col = "description" in mm_cols
             aliases_expr = "aliases_json" if has_aliases_col else "'[]'"
             traits_expr = "trait_instances_json" if has_traits_col else "'[]'"
             deps_expr = "depends_on_json" if has_deps_col else "'[]'"
@@ -953,16 +973,20 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
             ax_expr = "axis_schema_json" if has_ax_col else "'{}'"
             eg_expr = "effect_grades_json" if has_eg_col else "'{}'"
             pm_expr = "pure_methods_json" if has_pm_col else "'[]'"
+            desc_expr = "description" if has_desc_col else "''"
             mm_sql = (
                 f"SELECT module_name, is_core, imports_json, top_types_json, runtime_setup_json, language_spec_json, "
-                f"{aliases_expr}, {traits_expr}, {deps_expr}, {ps_expr}, {ax_expr}, {eg_expr}, {pm_expr} "
+                f"{aliases_expr}, {traits_expr}, {deps_expr}, {ps_expr}, {ax_expr}, {eg_expr}, {pm_expr}, {desc_expr} "
                 "FROM module_metadata ORDER BY is_core DESC, module_name ASC"
             )
             pure_methods_by_module: Dict[str, List[str]] = {}
-            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json, deps_json, ps_json, ax_json, eg_json, pm_json in cur.execute(mm_sql).fetchall():
+            module_descriptions: Dict[str, str] = {}
+            for mod_name, is_core_val, imp_json, top_json, rs_json, ls_json, aliases_json, traits_json, deps_json, ps_json, ax_json, eg_json, pm_json, desc_val in cur.execute(mm_sql).fetchall():
                 mod_l = str(mod_name or "").strip().lower()
                 if not mod_l:
                     continue
+                if desc_val:
+                    module_descriptions[mod_l] = str(desc_val).strip()
                 if bool(is_core_val):
                     core_modules.add(mod_l)
                 imps = _load_json_safe(imp_json, [])
@@ -1087,6 +1111,8 @@ def load_compiled_universe(db_path: Union[str, Path], *, validate: bool = False)
         axis_schema=axis_schema,
         effect_grades=effect_grades,
         pure_methods_by_module=pure_methods_by_module if "module_metadata" in tables else {},
+        module_descriptions=module_descriptions if "module_metadata" in tables else {},
+        module_volume_metrics=_load_json_safe(meta_map.get("module_volume_metrics"), {}),
         trait_instances=trait_instances,
         core_modules=core_modules,
         module_runtime_setups=module_runtime_setups,

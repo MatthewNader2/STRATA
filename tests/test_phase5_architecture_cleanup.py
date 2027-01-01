@@ -103,9 +103,9 @@ def test_hardcodes_purged_from_config_inference_and_reranker(
     discovered = inf_mod._discover_local_embedders()
     assert discovered == ["zzz-native-model", "aaa-remote-model"]
 
-    # 3. _normalize_json_to_schema honors schema default / enum[0] (no hardcoded "call" override).
+    # 3. _normalize_json_to_schema honors explicit schema default and NEVER fabricates enum[0].
     sch_no_def: dict[str, Any] = {"type": "string", "enum": ["alpha", "call", "beta"]}
-    assert inf_mod._normalize_json_to_schema(None, sch_no_def) == "alpha"
+    assert inf_mod._normalize_json_to_schema(None, sch_no_def) is None
     sch_with_def: dict[str, Any] = {"type": "string", "enum": ["alpha", "call", "beta"], "default": "beta"}
     assert inf_mod._normalize_json_to_schema(None, sch_with_def) == "beta"
 

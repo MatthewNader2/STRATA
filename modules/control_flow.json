@@ -123,11 +123,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Comma-separated parameter names for the anonymous lambda.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "expression": {
           "carrier": "Callable[..., R]",
@@ -189,11 +189,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Identifier assigned to the generated class type.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "init_params": {
           "carrier": "str",
@@ -205,11 +205,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Comma-separated constructor parameter names for __init__.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "init_assignments": {
           "carrier": "str",
@@ -221,11 +221,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Attribute initialization statements executed in __init__.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "method_name": {
           "carrier": "str",
@@ -237,11 +237,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Name of the member method defined on the class.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "method_params": {
           "carrier": "str",
@@ -253,11 +253,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Comma-separated parameter names after self for the member method.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "method_body": {
           "carrier": "Callable[..., R]",
@@ -319,11 +319,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Identifier assigned to the recursive fixpoint function.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "base_predicate": {
           "carrier": "Callable[[T], bool]",
@@ -430,11 +430,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": true,
           "description": "Identifier assigned to the divide-and-conquer function.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "base_predicate": {
           "carrier": "Callable[[T], bool]",
@@ -1092,6 +1092,21 @@
         "import functools"
       ],
       "domain": {
+        "accumulator": {
+          "carrier": "Callable[[S, T], S]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "dtype": "opaque"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Binary fold operator combining (state, element) -> next_state.",
+          "slot_role": "functional_operator"
+        },
         "collection": {
           "carrier": "List[T]",
           "typestate": "any",
@@ -1107,21 +1122,6 @@
           "required": true,
           "description": "Input list folded sequentially left to right.",
           "slot_role": "data_input"
-        },
-        "accumulator": {
-          "carrier": "Callable[[S, T], S]",
-          "typestate": "any",
-          "accepted_states": [],
-          "properties": {
-            "dtype": "opaque"
-          },
-          "property_polymorphic": false,
-          "invariants": [],
-          "value_class": "data",
-          "resource_mode": "borrow",
-          "required": true,
-          "description": "Binary fold operator combining (state, element) -> next_state.",
-          "slot_role": "functional_operator"
         },
         "initial": {
           "carrier": "S",
@@ -1155,7 +1155,7 @@
           "description": "Final reduced state after folding the entire collection."
         }
       },
-      "primary_domain_slot": "collection",
+      "primary_domain_slot": "accumulator",
       "primary_codomain_slot": "accumulated_state",
       "effects": [],
       "mutation_type": "combinator",
@@ -2030,7 +2030,7 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "data",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": true,
           "description": "Discrete discriminator value matched against case literals.",
@@ -2205,12 +2205,12 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
           "description": "Exception class name caught by the except clause.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "data": {
           "carrier": "T",
@@ -2317,12 +2317,12 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
           "description": "Exception class name caught before executing finalizer.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "data": {
           "carrier": "T",
@@ -2429,12 +2429,12 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "literal",
+          "value_class": "identifier",
           "resource_mode": "value",
           "required": false,
           "default_value": "Exception",
           "description": "Exception class name caught from action.",
-          "slot_role": "literal_parameter"
+          "slot_role": "source_identifier"
         },
         "data": {
           "carrier": "T",

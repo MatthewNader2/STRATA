@@ -1,0 +1,159 @@
+{
+  "suite": "multilang_v1",
+  "description": "Language-agnostic Profile-0 / Profile-E task suite over STRATA's existing Rust, HTML5, TypeScript/React, WASM, and IFC Schema v8 manifests.",
+  "tasks": [
+    {
+      "id": "rust_vec_slice_sum",
+      "language": "rust",
+      "manifests": ["benchmarks/fixtures/multilang/rust/rust_core.json", "benchmarks/fixtures/multilang/rust/rust_analytics.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["RUST_VEC_CREATE", "RUST_VEC_TO_SLICE", "RUST_SLICE_SUM"],
+      "formal_program": "v = RUST_VEC_CREATE(values=[1, 2, 3]); s = RUST_VEC_TO_SLICE(vec=v); total = RUST_SLICE_SUM(slice=s, scale=2)",
+      "prompt": "Create a Rust vector from [1, 2, 3], convert it to a slice, and sum it scaled by 2."
+    },
+    {
+      "id": "rust_buf_linear_roundtrip",
+      "language": "rust",
+      "manifests": ["benchmarks/fixtures/multilang/rust/rust_core.json", "benchmarks/fixtures/multilang/rust/rust_analytics.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["RUST_BUF_OPEN", "RUST_BUF_PUSH_TOTAL", "RUST_BUF_PRINT_FIRST", "RUST_BUF_DROP"],
+      "formal_program": "b = RUST_BUF_OPEN(capacity=16); b2 = RUST_BUF_PUSH_TOTAL(buf=b, value=42); RUST_BUF_PRINT_FIRST(buf=b2); RUST_BUF_DROP(buf=b)",
+      "prompt": "Allocate a Rust buffer of capacity 16, push 42, print the first entry, and drop the buffer."
+    },
+    {
+      "id": "rust_buf_missing_drop_refusal",
+      "language": "rust",
+      "manifests": ["benchmarks/fixtures/multilang/rust/rust_core.json", "benchmarks/fixtures/multilang/rust/rust_analytics.json"],
+      "expected": "refuse",
+      "expected_refusal": ["UNCLOSED_RESOURCE", "UNDER_SPECIFIED", "UNCOMPOSABLE_TYPES"],
+      "formal_program": "b = RUST_BUF_OPEN(capacity=8); RUST_BUF_PRINT_FIRST(buf=b)",
+      "prompt": "Allocate a Rust buffer of capacity 8 and print its first entry without releasing it."
+    },
+    {
+      "id": "rust_closure_double_map",
+      "language": "rust",
+      "manifests": ["benchmarks/fixtures/multilang/rust/rust_core.json", "benchmarks/fixtures/multilang/rust/rust_lifetimes.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["RUST_MAP_INT_CLOSURE"],
+      "formal_program": "out = RUST_MAP_INT_CLOSURE(cb=RUST_DOUBLE_I64, val=7)",
+      "prompt": "Apply the i64 doubling closure to 7 in Rust."
+    },
+    {
+      "id": "rust_type_mismatch_refusal",
+      "language": "rust",
+      "manifests": ["benchmarks/fixtures/multilang/rust/rust_core.json", "benchmarks/fixtures/multilang/rust/rust_analytics.json"],
+      "expected": "refuse",
+      "expected_refusal": ["UNCOMPOSABLE_TYPES", "TYPE_MISMATCH"],
+      "formal_program": "total = RUST_SLICE_SUM(slice=42, scale=2)",
+      "prompt": "Pass integer 42 directly where a RustSlice is required."
+    },
+    {
+      "id": "html_doc_card",
+      "language": "html",
+      "manifests": ["benchmarks/fixtures/multilang/html/html_core.json", "benchmarks/fixtures/multilang/html/html_components.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["HTML_DOC_OPEN", "HTML_HEADING", "HTML_CARD", "HTML_DOC_CLOSE"],
+      "formal_program": "HTML_DOC_OPEN(title=\"Demo\", lang=\"en\"); HTML_HEADING(level=1, text=\"Hello\"); HTML_CARD(heading=\"Summary\", body=\"Ready\", theme=\"light\"); HTML_DOC_CLOSE()",
+      "prompt": "Open an English HTML document titled \"Demo\", add heading \"Hello\" at level 1, render a light card with heading \"Summary\" and body \"Ready\", and close the document."
+    },
+    {
+      "id": "html_unclosed_doc_refusal",
+      "language": "html",
+      "manifests": ["benchmarks/fixtures/multilang/html/html_core.json", "benchmarks/fixtures/multilang/html/html_components.json"],
+      "expected": "refuse",
+      "expected_refusal": ["UNCLOSED_RESOURCE", "UNCOMPOSABLE_TYPES", "UNDER_SPECIFIED"],
+      "formal_program": "HTML_DOC_OPEN(title=\"Broken\", lang=\"en\"); HTML_HEADING(level=2, text=\"Oops\")",
+      "prompt": "Open an HTML document titled \"Broken\" and add a heading without closing the document."
+    },
+    {
+      "id": "ts_react_click_component",
+      "language": "typescript",
+      "manifests": ["benchmarks/fixtures/multilang/ts_react/ts_react.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["TS_REACT_ON_CLICK"],
+      "formal_program": "node = TS_REACT_ON_CLICK(label=\"Save\", handler=TS_REACT_DISPATCH_CLICK)",
+      "prompt": "Render a React button labeled \"Save\" wired to the click dispatch handler."
+    },
+    {
+      "id": "ts_react_audited_handler",
+      "language": "typescript",
+      "manifests": ["benchmarks/fixtures/multilang/ts_react/ts_react.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["TS_REACT_AUDIT_WRAPPER", "TS_REACT_ON_CLICK"],
+      "formal_program": "h = TS_REACT_AUDIT_WRAPPER(inner=TS_REACT_DISPATCH_CLICK); node = TS_REACT_ON_CLICK(label=\"Submit\", handler=h)",
+      "prompt": "Wrap the click dispatcher with the audit wrapper and bind it to a React button labeled \"Submit\"."
+    },
+    {
+      "id": "ts_react_ood_refusal",
+      "language": "typescript",
+      "manifests": ["benchmarks/fixtures/multilang/ts_react/ts_react.json"],
+      "expected": "refuse",
+      "expected_refusal": ["NO_MATCHING_OPERATION", "OUT_OF_UNIVERSE"],
+      "formal_program": "out = UNKNOWN_TS_GRAPHQL_MUTATION(query=\"mutation{}\")",
+      "prompt": "Execute a GraphQL mutation against an external endpoint."
+    },
+    {
+      "id": "wasm_alloc_compute_free",
+      "language": "wasm",
+      "manifests": ["benchmarks/fixtures/multilang/wasm/wasm_core.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["WASM_MEM_ALLOC", "WASM_COMPUTE_SHALLOW", "WASM_EMIT_BOUNDED", "WASM_MEM_FREE"],
+      "formal_program": "m = WASM_MEM_ALLOC(); r = WASM_COMPUTE_SHALLOW(mem=m); out = WASM_EMIT_BOUNDED(val=r); WASM_MEM_FREE(mem=m)",
+      "prompt": "Allocate WASM linear memory, compute the shallow result, emit the bounded i32 value, and free the memory."
+    },
+    {
+      "id": "ifc_secret_declassify_public",
+      "language": "ifc",
+      "manifests": ["benchmarks/fixtures/multilang/ifc/ifc_policy.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["IFC_READ_SECRET", "IFC_DECLASSIFY", "IFC_WRITE_PUBLIC_SINK"],
+      "formal_program": "s = IFC_READ_SECRET(); p = IFC_DECLASSIFY(sec=s); out = IFC_WRITE_PUBLIC_SINK(rec=p)",
+      "prompt": "Read a secret record, explicitly declassify it, and write it to the public sink."
+    },
+    {
+      "id": "ifc_secret_leak_refusal",
+      "language": "ifc",
+      "manifests": ["benchmarks/fixtures/multilang/ifc/ifc_policy_strict.json"],
+      "expected": "refuse",
+      "expected_refusal": ["UNCOMPOSABLE_TYPES", "REFINEMENT_VIOLATION", "QUALIFIER_VIOLATION", "DOMAIN_VIOLATION"],
+      "formal_program": "s = IFC_READ_SECRET(); out = IFC_WRITE_PUBLIC_SINK(rec=s)",
+      "prompt": "Read a secret record and write it directly to the public sink without declassifying."
+    },
+    {
+      "id": "json_config_build_validate",
+      "language": "json",
+      "manifests": ["benchmarks/fixtures/multilang/declarative/json_config.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["CFG_DEFINE_SERVICE", "CFG_BUILD_DOC", "CFG_VALIDATE_DOC"],
+      "formal_program": "svc = CFG_DEFINE_SERVICE(name=\"api\", port=8080); doc = CFG_BUILD_DOC(version=\"1.0\", svc=svc); valid = CFG_VALIDATE_DOC(doc=doc)",
+      "prompt": "Define service \"api\" on port 8080, assemble config version \"1.0\", and validate it against the schema."
+    },
+    {
+      "id": "flutter_scaffold_button",
+      "language": "dart",
+      "manifests": ["benchmarks/fixtures/multilang/flutter/flutter_ui.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["FLUTTER_ELEVATED_BUTTON", "FLUTTER_SCAFFOLD"],
+      "formal_program": "btn = FLUTTER_ELEVATED_BUTTON(label=\"Save\", on_tap=FLUTTER_DEFAULT_TAP); page = FLUTTER_SCAFFOLD(title=\"Editor\", body=btn)",
+      "prompt": "Build a Flutter scaffold titled \"Editor\" containing a \"Save\" ElevatedButton bound to the default tap callback."
+    },
+    {
+      "id": "rest_authed_get_page",
+      "language": "openapi",
+      "manifests": ["benchmarks/fixtures/multilang/rest/rest_openapi.json"],
+      "expected": "synthesize",
+      "expected_morphisms": ["REST_OPEN_SESSION", "REST_AUTHENTICATE", "REST_GET_PAGE", "REST_CLOSE_SESSION"],
+      "formal_program": "s = REST_OPEN_SESSION(base_url=\"https://api.example\"); a = REST_AUTHENTICATE(session=s, token=\"tok\"); p = REST_GET_PAGE(session=a, path=\"/items\"); REST_CLOSE_SESSION(session=s)",
+      "prompt": "Open an API session, authenticate with token \"tok\", fetch \"/items\", and close the session."
+    },
+    {
+      "id": "rest_unauth_get_refusal",
+      "language": "openapi",
+      "manifests": ["benchmarks/fixtures/multilang/rest/rest_openapi.json"],
+      "expected": "refuse",
+      "expected_refusal": ["UNCOMPOSABLE_TYPES", "TYPESTATE_MISMATCH", "UNCLOSED_RESOURCE"],
+      "formal_program": "s = REST_OPEN_SESSION(base_url=\"https://api.example\"); p = REST_GET_PAGE(session=s, path=\"/items\"); REST_CLOSE_SESSION(session=s)",
+      "prompt": "Attempt to fetch \"/items\" using an unauthenticated API session."
+    }
+  ]
+}

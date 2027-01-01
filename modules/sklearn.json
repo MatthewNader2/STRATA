@@ -217,6 +217,55 @@
     },
     "modelformat": {
       "parent": "model_format"
+    },
+    "Bunch": {
+      "parent": "object",
+      "kind": "composite"
+    },
+    "KMeans": {
+      "parent": "BaseEstimator"
+    },
+    "MiniBatchKMeans": {
+      "parent": "BaseEstimator"
+    },
+    "DBSCAN": {
+      "parent": "BaseEstimator"
+    },
+    "PCA": {
+      "parent": "BaseEstimator"
+    },
+    "StandardScaler": {
+      "parent": "BaseEstimator"
+    },
+    "MinMaxScaler": {
+      "parent": "BaseEstimator"
+    },
+    "TfidfVectorizer": {
+      "parent": "BaseEstimator"
+    },
+    "CountVectorizer": {
+      "parent": "BaseEstimator"
+    },
+    "LogisticRegression": {
+      "parent": "BaseEstimator"
+    },
+    "LinearRegression": {
+      "parent": "BaseEstimator"
+    },
+    "Ridge": {
+      "parent": "BaseEstimator"
+    },
+    "Lasso": {
+      "parent": "BaseEstimator"
+    },
+    "RandomForestClassifier": {
+      "parent": "BaseEstimator"
+    },
+    "RandomForestRegressor": {
+      "parent": "BaseEstimator"
+    },
+    "Pipeline": {
+      "parent": "BaseEstimator"
     }
   },
   "top_types": [],
@@ -1842,7 +1891,7 @@
           "module": "sklearn"
         }
       },
-      "primary_domain_slot": "void",
+      "primary_domain_slot": null,
       "primary_codomain_slot": "X",
       "effects": [
         "loads_in_memory_dataset",
@@ -3509,7 +3558,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3534,7 +3583,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3617,7 +3666,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3689,7 +3738,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3713,7 +3762,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3801,7 +3850,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -3825,7 +3874,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -5476,7 +5525,7 @@
       },
       "codomain": {},
       "primary_domain_slot": "model",
-      "primary_codomain_slot": "void",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_binary_to_filesystem"
       ],
@@ -5596,7 +5645,7 @@
           "module": "sklearn"
         }
       },
-      "primary_domain_slot": "void",
+      "primary_domain_slot": null,
       "primary_codomain_slot": "X",
       "effects": [
         "loads_wine_dataset",
@@ -5665,7 +5714,7 @@
           "module": "sklearn"
         }
       },
-      "primary_domain_slot": "void",
+      "primary_domain_slot": null,
       "primary_codomain_slot": "X",
       "effects": [
         "loads_cancer_dataset",
@@ -5734,7 +5783,7 @@
           "module": "sklearn"
         }
       },
-      "primary_domain_slot": "void",
+      "primary_domain_slot": null,
       "primary_codomain_slot": "X",
       "effects": [
         "loads_digits_dataset",
@@ -6920,7 +6969,7 @@
       ],
       "domain": {
         "corpus": {
-          "carrier": "List[str]",
+          "carrier": "Union[List[str], sequence, Series, ndarray]",
           "typestate": "sklearn::raw_dataset",
           "accepted_states": [],
           "properties": {
@@ -7906,7 +7955,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -7930,7 +7979,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -8692,7 +8741,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -8717,7 +8766,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -8973,7 +9022,7 @@
       ],
       "domain": {
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::scaled_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -8997,7 +9046,7 @@
           "module": "sklearn"
         },
         "y": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_train_targets",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -10765,7 +10814,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -11191,7 +11240,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -11333,7 +11382,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -11683,7 +11732,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -11751,7 +11800,7 @@
           "module": "sklearn"
         },
         "X": {
-          "carrier": "ndarray",
+          "carrier": "array-like",
           "typestate": "sklearn::split_test_features",
           "accepted_states": [
             "numpy::ndarray_generic",
@@ -12432,7 +12481,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12447,7 +12496,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12478,7 +12527,7 @@
           "slot_role": "literal_parameter"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12527,7 +12576,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12542,7 +12591,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12557,7 +12606,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12622,7 +12671,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12637,7 +12686,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12652,7 +12701,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12717,7 +12766,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12732,7 +12781,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12747,7 +12796,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12812,7 +12861,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12827,7 +12876,7 @@
           "slot_role": "data_input"
         },
         "y_score": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12858,7 +12907,7 @@
           "slot_role": "literal_parameter"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12907,7 +12956,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12922,7 +12971,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -12937,7 +12986,7 @@
           "slot_role": "data_input"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13002,7 +13051,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13017,7 +13066,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13032,7 +13081,7 @@
           "slot_role": "data_input"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13097,7 +13146,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "Union[ndarray, Series, list, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13112,7 +13161,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "Union[ndarray, Series, list, sequence]",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13127,7 +13176,7 @@
           "slot_role": "data_input"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13192,7 +13241,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13207,7 +13256,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13222,7 +13271,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13237,7 +13286,7 @@
           "slot_role": "literal_parameter"
         },
         "sample_weight": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13286,7 +13335,7 @@
       ],
       "domain": {
         "y_true": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13301,7 +13350,7 @@
           "slot_role": "data_input"
         },
         "y_pred": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13316,7 +13365,7 @@
           "slot_role": "data_input"
         },
         "labels": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13331,7 +13380,7 @@
           "slot_role": "literal_parameter"
         },
         "target_names": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13459,10 +13508,11 @@
       ],
       "domain": {
         "estimator": {
-          "carrier": "any",
-          "typestate": "any",
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
           "accepted_states": [
-            "any"
+            "unfit_estimator",
+            "fit_estimator"
           ],
           "properties": {},
           "property_polymorphic": false,
@@ -13474,7 +13524,7 @@
           "slot_role": "data_input"
         },
         "X": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13489,7 +13539,7 @@
           "slot_role": "data_input"
         },
         "y": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13504,7 +13554,7 @@
           "slot_role": "literal_parameter"
         },
         "groups": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13602,7 +13652,7 @@
           "slot_role": "literal_parameter"
         },
         "drop": {
-          "carrier": "any",
+          "carrier": "array-like",
           "typestate": "any",
           "accepted_states": [
             "any"
@@ -13963,6 +14013,716 @@
       },
       "primary_domain_slot": "transformer",
       "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_MULTILABEL_BINARIZER",
+      "module_name": "sklearn",
+      "docstring": "Instantiate a MultiLabelBinarizer encoder.",
+      "code_template": "{out} = MultiLabelBinarizer(sparse_output={sparse_output})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.preprocessing import MultiLabelBinarizer"
+      ],
+      "domain": {
+        "sparse_output": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Emit sparse matrix when True.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "MultiLabelBinarizer instance.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "sparse_output",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_COUNT_VECTORIZER",
+      "module_name": "sklearn",
+      "docstring": "Instantiate a CountVectorizer text feature extractor.",
+      "code_template": "{out} = CountVectorizer(lowercase={lowercase})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.feature_extraction.text import CountVectorizer"
+      ],
+      "domain": {
+        "lowercase": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Convert tokens to lowercase.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "CountVectorizer instance.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "lowercase",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_SELECT_FROM_MODEL",
+      "module_name": "sklearn",
+      "docstring": "Instantiate SelectFromModel meta-transformer for feature selection.",
+      "code_template": "{out} = SelectFromModel({estimator}, threshold={threshold})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.feature_selection import SelectFromModel"
+      ],
+      "domain": {
+        "estimator": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::fit_estimator",
+          "accepted_states": [
+            "fit_estimator",
+            "unfit_estimator"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Base estimator providing feature importances.",
+          "slot_role": "data_input"
+        },
+        "threshold": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional selection threshold.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "SelectFromModel instance.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "estimator",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_COSINE_SIMILARITY",
+      "module_name": "sklearn",
+      "docstring": "Compute pairwise cosine similarity matrix.",
+      "code_template": "{out} = cosine_similarity({X}, {Y})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.metrics.pairwise import cosine_similarity"
+      ],
+      "domain": {
+        "X": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "First feature matrix.",
+          "slot_role": "data_input"
+        },
+        "Y": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional second feature matrix.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Pairwise cosine similarity matrix.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "X",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_LINEAR_SVC",
+      "module_name": "sklearn",
+      "docstring": "Instantiate a LinearSVC classification estimator.",
+      "code_template": "{out} = LinearSVC(C={C}, max_iter={max_iter})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.svm import LinearSVC"
+      ],
+      "domain": {
+        "C": {
+          "carrier": "float",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=0"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1.0,
+          "description": "Regularization parameter.",
+          "slot_role": "literal_parameter"
+        },
+        "max_iter": {
+          "carrier": "int",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [
+            "min=1"
+          ],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": 1000,
+          "description": "Maximum solver iterations.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "LinearSVC estimator.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "C",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_DICT_VECTORIZER",
+      "module_name": "sklearn",
+      "docstring": "Instantiate a DictVectorizer mapping feature dicts to arrays.",
+      "code_template": "{out} = DictVectorizer(sparse={sparse})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.feature_extraction import DictVectorizer"
+      ],
+      "domain": {
+        "sparse": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": true,
+          "description": "Emit sparse matrix when True.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "DictVectorizer instance.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "sparse",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_CALIBRATED_CV",
+      "module_name": "sklearn",
+      "docstring": "Instantiate CalibratedClassifierCV probability calibrator.",
+      "code_template": "{out} = CalibratedClassifierCV(estimator={estimator}, method={method})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.calibration import CalibratedClassifierCV"
+      ],
+      "domain": {
+        "estimator": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Classifier to calibrate.",
+          "slot_role": "data_input"
+        },
+        "method": {
+          "carrier": "str",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "enum",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": "sigmoid",
+          "enum_values": [
+            "sigmoid",
+            "isotonic"
+          ],
+          "description": "Calibration method.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "CalibratedClassifierCV instance.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "estimator",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_CROSS_VAL_PREDICT",
+      "module_name": "sklearn",
+      "docstring": "Generate cross-validated estimates for each input point.",
+      "code_template": "{out} = cross_val_predict({estimator}, {X}, {y})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.model_selection import cross_val_predict"
+      ],
+      "domain": {
+        "estimator": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::unfit_estimator",
+          "accepted_states": [
+            "unfit_estimator",
+            "fit_estimator"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Estimator implementing fit and predict.",
+          "slot_role": "data_input"
+        },
+        "X": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Feature matrix.",
+          "slot_role": "data_input"
+        },
+        "y": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": false,
+          "description": "Optional target array.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Cross-validated predictions.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "estimator",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_LOAD_DIABETES",
+      "module_name": "sklearn",
+      "docstring": "Load the bundled diabetes regression dataset.",
+      "code_template": "{out} = load_diabetes(as_frame={as_frame})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.datasets import load_diabetes"
+      ],
+      "domain": {
+        "as_frame": {
+          "carrier": "bool",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "literal",
+          "resource_mode": "value",
+          "required": false,
+          "default_value": false,
+          "description": "Return pandas DataFrame/Series when True.",
+          "slot_role": "literal_parameter"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "Bunch",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Dataset bunch object.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "as_frame",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_GET_FEATURE_NAMES_OUT",
+      "module_name": "sklearn",
+      "docstring": "Retrieve output feature names from a fitted transformer.",
+      "code_template": "{out} = {transformer}.get_feature_names_out()",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn"
+      ],
+      "domain": {
+        "transformer": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::fit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fitted feature transformer.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Array of output feature names.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "transformer",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_GET_SUPPORT",
+      "module_name": "sklearn",
+      "docstring": "Retrieve boolean mask of selected features.",
+      "code_template": "{out} = {selector}.get_support()",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn"
+      ],
+      "domain": {
+        "selector": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::fit_estimator",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Fitted feature selector.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Boolean selection mask.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "selector",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "SK_TOARRAY",
+      "module_name": "sklearn",
+      "docstring": "Convert a sparse matrix representation into a dense array.",
+      "code_template": "{out} = {mat}.toarray()",
+      "code_templates": {},
+      "dependencies": [
+        "import sklearn"
+      ],
+      "domain": {
+        "mat": {
+          "carrier": "array-like",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Sparse matrix object.",
+          "slot_role": "data_input"
+        }
+      },
+      "codomain": {
+        "out": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "Dense numpy array.",
+          "slot_role": "data_output"
+        }
+      },
+      "primary_domain_slot": "mat",
+      "primary_codomain_slot": "out",
+      "effects": [],
+      "mutation_type": "pure",
+      "is_context_manager": false
+    },
+    {
+      "morphism_id": "sklearn.feature_extraction.text.TfidfVectorizer.transform",
+      "module_name": "sklearn",
+      "docstring": "Transform documents to document-term TF-IDF matrix using a fitted TfidfVectorizer.",
+      "code_template": "{output_var} = {vectorizer}.transform({raw_documents})",
+      "code_templates": {},
+      "dependencies": [
+        "from sklearn.feature_extraction.text import TfidfVectorizer"
+      ],
+      "domain": {
+        "vectorizer": {
+          "carrier": "BaseEstimator",
+          "typestate": "sklearn::fit_transformer",
+          "accepted_states": [
+            "fit_transformer",
+            "fitted_estimator",
+            "fit_estimator"
+          ],
+          "properties": {},
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Fitted TfidfVectorizer instance.",
+          "slot_role": "receiver",
+          "module": "sklearn"
+        },
+        "raw_documents": {
+          "carrier": "Union[List[str], sequence, Series, ndarray]",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 1,
+            "dtype": "str"
+          },
+          "property_polymorphic": true,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "borrow",
+          "required": true,
+          "description": "Iterable of document strings to transform.",
+          "slot_role": "data_input",
+          "module": "sklearn"
+        }
+      },
+      "codomain": {
+        "output_var": {
+          "carrier": "ndarray",
+          "typestate": "any",
+          "accepted_states": [],
+          "properties": {
+            "rank": 2,
+            "dtype": "float64"
+          },
+          "property_polymorphic": false,
+          "invariants": [],
+          "value_class": "data",
+          "resource_mode": "value",
+          "required": true,
+          "description": "TF-IDF weighted document-term matrix.",
+          "slot_role": "data_output",
+          "module": "sklearn"
+        }
+      },
+      "primary_domain_slot": "vectorizer",
+      "primary_codomain_slot": "output_var",
       "effects": [],
       "mutation_type": "pure",
       "is_context_manager": false

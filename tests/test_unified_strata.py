@@ -710,13 +710,22 @@ def test_wave2_witness_confinement_guards_fit_typestate_and_manifest_apis() -> N
     w_ok_sec, w_msg_sec = pipe_con._run_public_witness("def f():\n    pass\n", ("", "f()"))
     assert w_ok_sec and w_msg_sec == "WITNESS_INAPPLICABLE"
 
-    # Wrapped ValueError containing sandbox confinement notice still returns WITNESS_INAPPLICABLE
+    # Wrapped ValueError originating from sandbox security policy still returns WITNESS_INAPPLICABLE
     pipe_wrapped_net = StrataPipeline.from_modules(
         [py_core],
         has_llm=False,
         sandbox_exec_fn=lambda *_a, **_k: {
             "success": False,
             "error": "ValueError: An error occurred: <urlopen error Network socket creation is prohibited in the sandbox>",
+            "error_kind": "security",
+            "exception_meta": {
+                "type_name": "ValueError",
+                "mro": ["ValueError", "Exception", "BaseException"],
+                "origin_frame": "harness",
+                "ast_node_kind": None,
+                "is_security_policy": True,
+                "errno": None,
+            },
         },
     )
     w_ok_net, w_msg_net = pipe_wrapped_net._run_public_witness("def f():\n    pass\n", ("", "f()"))
@@ -1054,14 +1063,14 @@ def test_v9_type_directed_witness_synthesis_and_cegis_monotonicity() -> None:
     )
     assert w_core is not None
     setup_c, post_c = w_core
-    assert "_strata_res = fn_core(5, ['sample', 'sample', 'sample'])" in post_c
+    assert "_strata_res = fn_core(1, ['a', 'a'])" in post_c
     assert "len(_strata_res) == 2" in post_c
 
     widget_maker = MorphismSpec(
         morphism_id="WIDGET_MAKE",
         module_name="widgets",
         docstring="construct a widget",
-        code_template="{w} = make_widget({label})",
+        code_template="{w} = widgets.make_widget({label})",
         dependencies=["import widgets"],
         domain={"label": SlotSpec(carrier="str", value_class="literal", required=True, default_value="w0")},
         codomain={"w": SlotSpec(carrier="Widget", value_class="data")},

@@ -101,8 +101,8 @@ def test_grounding_numbers_paths_booleans_and_enums() -> None:
     binder = SchemaGroundedBinder(lambda *_a, **_kw: json.dumps({"n1": {"instruments": {"value": ["guitars"], "span": "guitars"}, "detail": {"value": True, "span": "detail description"}}}))
     bres = binder.bind(prog, {"n1": [m]})
     params = bres.program.terms[0].params
-    assert params["instruments"].value == ["Guitars"] and params["instruments"].provenance == "prompt"
-    assert params["detail"].value is True and params["detail"].provenance == "prompt"
+    assert params["instruments"].value == ["Guitars"] and params["instruments"].provenance == "prompt_derived"
+    assert params["detail"].value is True and params["detail"].provenance == "prompt_derived"
 
 
 def test_subcapability_resolution_and_raii_vacuity_guard() -> None:
@@ -464,8 +464,9 @@ def test_choice_penalty_does_not_inflate_h0_semantic_nll() -> None:
     assert res.ok and res.chosen_derivation is not None
     assert [s.morphism_id for s in res.chosen_derivation.steps] == ["OP_VALID", "OP_SINK"]
     # Without the fix, ch_pen (~2.297) pushed semantic_nll (~2.56) above E_H0 (~1.196).
+    # With T2.4 bounded relative log-odds prior (kappa_max = 1.5), mdl_cost is strictly > 0 and bounded.
     assert res.chosen_derivation.semantic_nll < 1.196
-    assert res.chosen_derivation.mdl_cost > 1.0
+    assert 0.0 < res.chosen_derivation.mdl_cost <= 1.5
 
 
 def test_bounded_unit_prerequisite_chain_and_tie_refusal() -> None:

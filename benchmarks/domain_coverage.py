@@ -189,6 +189,13 @@ def load_universe_import_tokens(modules_dir: Path) -> Tuple[Set[str], Dict[str, 
             al_s = str(al or "").strip().lower()
             if al_s:
                 tokens.add(al_s)
+        if bool(data.get("is_core", False)):
+            lang_spec = data.get("language_spec")
+            if isinstance(lang_spec, dict):
+                for std_m in lang_spec.get("core_stdlib_modules") or ():
+                    sm = str(std_m or "").strip().lower()
+                    if sm:
+                        tokens.add(sm)
         per_module[mod_name] = tokens
         all_tokens.update(tokens)
 

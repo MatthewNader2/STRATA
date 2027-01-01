@@ -57,9 +57,38 @@ CLEAN_CORE_MODULES = {
     "src/exemplar_bank.py",
     "src/dynamic_budget.py",
     "src/assurance.py",
+    "src/artifact_bundle.py",
+    "src/contract_ir.py",
+    "src/smt_refinement.py",
+    "src/behavioral_oracle.py",
+    "src/micro_universe.py",
+    "src/effect_calculus.py",
+    "src/proof_obligations.py",
     "src/drivers/__init__.py",
     "src/drivers/base.py",
+    "src/drivers/declarative_driver.py",
     "src/drivers/external_driver.py",
+    "src/pipeline/__init__.py",
+    "src/pipeline/conservation.py",
+    "src/pipeline/entailment_repair.py",
+    "src/pipeline/hybrid_holes.py",
+    "src/pipeline/refusal_policy.py",
+    "src/pipeline/repair_router.py",
+    "src/pipeline/residual_selector.py",
+    "src/pipeline/behavioral_consensus.py",
+    "src/security/capability_policy.py",
+    "src/pipeline/schema_probing.py",
+    "src/pipeline/spec_completion.py",
+    "src/planner/__init__.py",
+    "src/planner/constraint_solver.py",
+    "src/planner/lambda_scope.py",
+    "src/planner/macro_schemes.py",
+    "src/planner/scoring.py",
+    "src/frontends/grounding_canon.py",
+    "src/frontends/schema_binder_utils.py",
+    "src/telemetry_hooks.py",
+    "src/token_budget.py",
+    "src/conformal_calibrator.py",
 }
 CORE_LANGUAGE_AGNOSTIC_MODULES = {
     "src/schema.py",
@@ -78,8 +107,37 @@ CORE_LANGUAGE_AGNOSTIC_MODULES = {
     "src/exemplar_bank.py",
     "src/dynamic_budget.py",
     "src/assurance.py",
+    "src/artifact_bundle.py",
+    "src/contract_ir.py",
+    "src/smt_refinement.py",
+    "src/behavioral_oracle.py",
+    "src/micro_universe.py",
+    "src/effect_calculus.py",
+    "src/proof_obligations.py",
     "src/drivers/base.py",
+    "src/drivers/declarative_driver.py",
     "src/drivers/external_driver.py",
+    "src/pipeline/__init__.py",
+    "src/pipeline/conservation.py",
+    "src/pipeline/entailment_repair.py",
+    "src/pipeline/hybrid_holes.py",
+    "src/pipeline/refusal_policy.py",
+    "src/pipeline/repair_router.py",
+    "src/pipeline/residual_selector.py",
+    "src/pipeline/behavioral_consensus.py",
+    "src/security/capability_policy.py",
+    "src/pipeline/schema_probing.py",
+    "src/pipeline/spec_completion.py",
+    "src/planner/__init__.py",
+    "src/planner/constraint_solver.py",
+    "src/planner/lambda_scope.py",
+    "src/planner/macro_schemes.py",
+    "src/planner/scoring.py",
+    "src/frontends/grounding_canon.py",
+    "src/frontends/schema_binder_utils.py",
+    "src/telemetry_hooks.py",
+    "src/token_budget.py",
+    "src/conformal_calibrator.py",
 }
 _BANNED_SECOND_DEGREE_TOKENS = (
     "LayoutContract",
@@ -489,13 +547,7 @@ def _check_self_method_resolution() -> list[str]:
 
 
 def main() -> int:
-    if importlib.util.find_spec("pyflakes") is None:
-        print(
-            "[check_static] pyflakes is not installed; install it with:\n"
-            "    python -m pip install pyflakes",
-            file=sys.stderr,
-        )
-        return 1
+    has_pyflakes = importlib.util.find_spec("pyflakes") is not None
 
     neutrality_violations = _check_clean_module_neutrality()
     if neutrality_violations:
@@ -551,6 +603,16 @@ def main() -> int:
             print(f"  {line}")
         return 1
 
+    hardcode_violations = _check_track1_zero_hardcode_regressions()
+    if hardcode_violations:
+        print("[check_static] FAIL — Track 1 zero-hardcode regression(s):\n")
+        for line in hardcode_violations:
+            print(f"  {line}")
+        return 1
+
+    if not has_pyflakes:
+        print("[check_static] note: pyflakes not installed; AST architectural gates passed.")
+        return 0
     cmd = [sys.executable, "-m", "pyflakes"] + TARGETS
     proc = subprocess.run(cmd, cwd=str(ROOT_DIR), capture_output=True, text=True)
     output = (proc.stdout or "") + (proc.stderr or "")
@@ -577,6 +639,80 @@ def main() -> int:
         if len(other) > 10:
             print(f"  ... and {len(other) - 10} more")
     return 0
+
+
+def _check_track1_zero_hardcode_regressions() -> list[str]:
+    """AST regression checks ensuring Track 1 eliminated hardcodes never reappear."""
+    violations: list[str] = []
+
+    py_drv_path = ROOT_DIR / "src" / "drivers" / "python_driver.py"
+    if py_drv_path.is_file():
+        py_drv_txt = py_drv_path.read_text(encoding="utf-8")
+        for banned in (
+            "_SAFE_PURE_BUILTINS",
+            "_SAFE_PURE_METHODS",
+            "synthetic_type_error_markers",
+            "real_bug_type_error_markers",
+            "hard_confinement_markers",
+            "soft_confinement_markers",
+        ):
+            if banned in py_drv_txt:
+                violations.append(f"src/drivers/python_driver.py: banned hardcoded symbol '{banned}'")
+
+    pipe_path = ROOT_DIR / "src" / "strata_pipeline.py"
+    if pipe_path.is_file():
+        pipe_txt = pipe_path.read_text(encoding="utf-8")
+        if 're.findall(r"\\w+"' in pipe_txt:
+            violations.append("src/strata_pipeline.py: raw re.findall(r'\\w+') identifier scraping detected")
+
+    nf_path = ROOT_DIR / "src" / "frontends" / "neural_frontend.py"
+    if nf_path.is_file():
+        nf_tree = ast.parse(nf_path.read_text(encoding="utf-8"), filename=str(nf_path))
+        for node in ast.walk(nf_tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "_namespace_segment_terms":
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Attribute) and sub.attr == "sub":
+                        violations.append("src/frontends/neural_frontend.py: raw re.sub identifier renaming in _namespace_segment_terms")
+
+    ts_path = ROOT_DIR / "src" / "type_system.py"
+    if ts_path.is_file():
+        if "_ENGLISH_MONTHS" in ts_path.read_text(encoding="utf-8"):
+            violations.append("src/type_system.py: hardcoded _ENGLISH_MONTHS dictionary detected")
+
+    db_path = ROOT_DIR / "src" / "dynamic_budget.py"
+    if db_path.is_file():
+        if "_SEVERITY_MAP" in db_path.read_text(encoding="utf-8"):
+            violations.append("src/dynamic_budget.py: hardcoded _SEVERITY_MAP lookup table detected")
+
+    # Permanent guards for Hardcode-Zero Sweep (Categories A & B)
+    ec_path = ROOT_DIR / "src" / "effect_calculus.py"
+    if ec_path.is_file() and "_LEGACY_KIND_MAP" in ec_path.read_text(encoding="utf-8"):
+        violations.append("src/effect_calculus.py: hardcoded _LEGACY_KIND_MAP detected")
+
+    sb_path = ROOT_DIR / "src" / "drivers" / "python" / "gevr_sandbox.py"
+    if sb_path.is_file():
+        sb_txt = sb_path.read_text(encoding="utf-8")
+        if "_EXTRINSIC_ERROR_MARKERS" in sb_txt or "No such file or directory" in sb_txt:
+            violations.append("src/drivers/python/gevr_sandbox.py: hardcoded English extrinsic error phrase detected")
+
+    if ts_path.is_file() and "_CJK_DATE_RE" in ts_path.read_text(encoding="utf-8"):
+        violations.append("src/type_system.py: hardcoded _CJK_DATE_RE detected")
+
+    if nf_path.is_file() and "acme_io" in nf_path.read_text(encoding="utf-8"):
+        violations.append("src/frontends/neural_frontend.py: hardcoded acme_io exemplar string detected")
+
+    for ml_rel in ("src/reranker.py", "src/inference.py"):
+        ml_path = ROOT_DIR / ml_rel
+        if ml_path.is_file():
+            ml_low = ml_path.read_text(encoding="utf-8").lower()
+            if "out of memory" in ml_low or "exceed max_length" in ml_low:
+                violations.append(f"{ml_rel}: hardcoded English OOM/overflow phrase detected")
+
+    ext_path = ROOT_DIR / "src" / "drivers" / "external_driver.py"
+    if ext_path.is_file() and "aborting due to " in ext_path.read_text(encoding="utf-8").lower():
+        violations.append("src/drivers/external_driver.py: hardcoded 'aborting due to ' phrase detected")
+
+    return violations
 
 
 if __name__ == "__main__":

@@ -6,20 +6,32 @@ universe retrieval, structured control-flow planning, and algebraic slot lowerin
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional, Set
+from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+PROMPT_PROVENANCES: Tuple[str, ...] = ("prompt", "prompt_derived")
+GROUNDED_PROVENANCES: Tuple[str, ...] = ("prompt", "prompt_derived", "schema_closed", "default")
+GROUNDED_OR_ESTIMATED_PROVENANCES: Tuple[str, ...] = (
+    "prompt",
+    "prompt_derived",
+    "schema_closed",
+    "default",
+    "estimated",
+)
 
 
 class TermArg(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     value: Any = None
-    provenance: Literal["prompt", "schema_closed", "estimated", "default", "missing"] = "prompt"
+    provenance: Literal["prompt", "prompt_derived", "schema_closed", "estimated", "default", "missing"] = "prompt"
     value_class: Literal["literal", "external_asset", "identifier", "enum", "expr"] = "literal"
+    derivation_evidence: Optional[str] = None
 
     @model_validator(mode="after")
     def _validate_asset_honesty(self) -> "TermArg":
-        if self.value_class == "external_asset" and self.provenance in ("estimated", "schema_closed"):
+        if self.value_class == "external_asset" and self.provenance in ("estimated", "schema_closed", "prompt_derived"):
             raise ValueError("External assets cannot be estimated or fabricated; use provenance='missing'.")
         if self.provenance == "missing" and self.value is not None:
             raise ValueError("Missing parameter must have value=None.")
@@ -191,6 +203,9 @@ IntentTerm.model_rebuild()
 
 
 __all__ = [
+    "PROMPT_PROVENANCES",
+    "GROUNDED_PROVENANCES",
+    "GROUNDED_OR_ESTIMATED_PROVENANCES",
     "TermArg",
     "IntentTerm",
     "ProgramTerm",

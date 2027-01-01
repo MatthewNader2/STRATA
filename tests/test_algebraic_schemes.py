@@ -607,7 +607,7 @@ def test_few_shot_exemplar_leakage_triggers_zero_shot_retry() -> None:
                     "terms": [
                         {
                             "id": "n1",
-                            "intent": "invoke acme_op",
+                            "intent": "op_k",
                             "inputs": ["a"],
                             "outputs": ["result"],
                             "params": {"N": 3},
@@ -642,7 +642,7 @@ def test_few_shot_exemplar_leakage_triggers_zero_shot_retry() -> None:
     )
     assert res.ok and res.term is not None
     assert len(calls) == 2 and calls[0] > 0 and calls[1] == 0
-    assert "acme_op" not in res.term.terms[0].intent
+    assert "op_k" not in res.term.terms[0].intent
     assert any("few-shot exemplar leakage" in w for w in res.warnings)
 
     # Legitimate domain step named "save output" must NOT falsely trigger exemplar contamination

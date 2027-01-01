@@ -538,15 +538,32 @@ def test_honest_schema_closed_provenance() -> None:
     binder = SchemaGroundedBinder(_gen, grounding_mode="schema_aware")
     res = binder.bind(prog, cands)
     params = res.program.terms[0].params
-    assert params["mode"].provenance == "schema_closed"
-    assert params["flag"].provenance == "schema_closed"
+    # Bare ungrounded enum/bool absent from the prompt must NOT bypass grounding
+    assert "mode" not in params
+    assert "flag" not in params
 
-    # Lowering preserves honest SCHEMA_CLOSED provenance label
+    # Explicit TermArg with honest schema_closed provenance preserves SCHEMA_CLOSED during lowering
+    prog_closed = ProgramTerm(
+        source_mode="slm_compiled",
+        raw_prompt="run mode operation now",
+        terms=[
+            IntentTerm(
+                id="t1",
+                kind="call",
+                intent="run mode op",
+                outputs=["r1"],
+                params={
+                    "mode": TermArg(value="FAST", provenance="schema_closed", value_class="enum"),
+                    "flag": TermArg(value=True, provenance="schema_closed", value_class="literal"),
+                },
+            )
+        ],
+    )
     lattice = CarrierLattice()
     planner = CategoricalPlanner(coercion_graph=CoercionSubcategory(edges=[], lattice=lattice), lattice=lattice, morphisms=[m_op])
-    dres = planner.derive(res.program, cands)
+    dres = planner.derive(prog_closed, cands)
     assert dres.ok and dres.chosen_derivation is not None
-    lres = lower_and_emit(dres.chosen_derivation, res.program)
+    lres = lower_and_emit(dres.chosen_derivation, prog_closed)
     assert lres.ok
     st = lres.steps[0]
     assert st.param_provenance["mode"] == "SCHEMA_CLOSED"

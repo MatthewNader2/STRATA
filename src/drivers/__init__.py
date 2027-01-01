@@ -6,11 +6,23 @@ from __future__ import annotations
 from typing import Any, Optional
 
 try:
-    from .base import ElaborationOutcome, LanguageDriver
+    from .base import ArtifactDriver, ElaborationOutcome, LanguageDriver
+    from .declarative_driver import DeclarativeArtifactDriver
     from .external_driver import ExternalCommandDriver
+    from ..language_backend import (
+        active_language_context,
+        get_active_language_backend,
+        get_language_backend,
+    )
 except (ImportError, ValueError):
-    from drivers.base import ElaborationOutcome, LanguageDriver
+    from drivers.base import ArtifactDriver, ElaborationOutcome, LanguageDriver
+    from drivers.declarative_driver import DeclarativeArtifactDriver
     from drivers.external_driver import ExternalCommandDriver
+    from language_backend import (
+        active_language_context,
+        get_active_language_backend,
+        get_language_backend,
+    )
 
 
 def get_language_driver(spec: Optional[Any] = None) -> LanguageDriver:
@@ -28,6 +40,9 @@ def get_language_driver(spec: Optional[Any] = None) -> LanguageDriver:
 
     drv_name = str(getattr(spec, "driver", "") or "").strip().lower()
     ast_be = str(getattr(spec, "ast_backend", "") or "").strip().lower()
+    art_kind = str(getattr(spec, "artifact_kind", "") or "").strip().lower()
+    if drv_name == "declarative" or art_kind in ("declarative_tree", "protocol"):
+        return DeclarativeArtifactDriver(spec)
     if drv_name == "python" or ast_be == "python_ast":
         try:
             from .python_driver import PythonLanguageDriver
@@ -39,8 +54,13 @@ def get_language_driver(spec: Optional[Any] = None) -> LanguageDriver:
 
 
 __all__ = [
+    "ArtifactDriver",
+    "DeclarativeArtifactDriver",
     "ElaborationOutcome",
     "ExternalCommandDriver",
     "LanguageDriver",
+    "active_language_context",
+    "get_active_language_backend",
+    "get_language_backend",
     "get_language_driver",
 ]

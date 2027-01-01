@@ -180,6 +180,8 @@ def _get_or_init_strata_pipeline(
     pipe_cache: Dict[str, Any],
     embed_vec_cache: Dict[Tuple[str, str], List[float]],
     timeout: float,
+    generate_fn_override: Any = None,
+    j2_generate_fn: Any = None,
 ) -> Any:
     if domain_set in pipe_cache:
         return pipe_cache[domain_set]
@@ -213,6 +215,8 @@ def _get_or_init_strata_pipeline(
             sandbox=sandbox,
             timeout=timeout,
             embed_fn_override=embed_override,
+            generate_fn_override=generate_fn_override,
+            j2_generate_fn=j2_generate_fn,
         )
     else:
         modules = [
@@ -227,6 +231,8 @@ def _get_or_init_strata_pipeline(
             sandbox=sandbox,
             timeout=timeout,
             embed_fn_override=embed_override,
+            generate_fn_override=generate_fn_override,
+            j2_generate_fn=j2_generate_fn,
         )
     if spec.uses_embedder:
         pipe.retriever._ensure_doc_index()
@@ -266,8 +272,21 @@ def _run_strata_arm(
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
+    j2_llm_name = str(getattr(args, "j2_llm", "") or "").strip()
+    router_gen_fn: Any = None
+    router_close_fn: Any = None
+    j2_gen_fn: Any = None
     with ProcessResourceMonitor() as init_mon:
-        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        mm.initialize_profile(
+            spec.code,
+            embedder_name=args.embedder or "",
+            llm_name=(j2_llm_name or args.llm or ""),
+        )
+        if j2_llm_name and args.llm:
+            from benchmarks.hetero_helper import load_cpu_router_generate_fn
+            from profile_adapters import make_generate_fn
+            router_gen_fn, router_close_fn = load_cpu_router_generate_fn(args.llm)
+            j2_gen_fn = make_generate_fn(mm)
         rr_obj = (
             build_reranker(
                 model_name_or_path=settings.reranker_model,
@@ -317,6 +336,8 @@ def _run_strata_arm(
                 pipe_cache=pipe_cache,
                 embed_vec_cache=embed_vec_cache,
                 timeout=float(args.timeout),
+                generate_fn_override=router_gen_fn,
+                j2_generate_fn=j2_gen_fn,
             )
             hook.reset()
             cpu0 = read_cpu_times()
@@ -342,6 +363,21 @@ def _run_strata_arm(
                 else:
                     ev = evaluate_task_response("", code, task, timeout=float(args.timeout))
 
+                _core_raw = getattr(res, "core_candidate_code", None)
+                if _core_raw is None or (str(_core_raw) == str(code)):
+                    _core_passed = bool(ev["passed"])
+                    _core_status = str(ev["status"])
+                elif not str(_core_raw).strip():
+                    _core_passed = False
+                    _core_status = "CORE_REFUSED"
+                elif expected in ("clarify", "refuse"):
+                    _core_passed = False
+                    _core_status = "UNEXPECTED_SYNTHESIS"
+                else:
+                    _core_ev = evaluate_task_response("", str(_core_raw), task, timeout=float(args.timeout))
+                    _core_passed = bool(_core_ev["passed"])
+                    _core_status = str(_core_ev["status"])
+
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
             llm_wall_ms = round(hook.llm_wall_ms, 2)
@@ -366,6 +402,19 @@ def _run_strata_arm(
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
                     "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
+                    "upgrade_attribution": dict(getattr(res, "upgrade_attribution", None) or {}),
+                    "security_blocked": bool(ev.get("refusal_kind", res.refusal_kind) == "SECURITY_VIOLATION"),
+                    "core_paper_passed": _core_passed,
+                    "core_paper_status": _core_status,
+                    "diagnostic_preview": getattr(res, "diagnostic_preview", None),
+                    "assumptions": [
+                        a.to_dict() if hasattr(a, "to_dict") else str(a)
+                        for a in (getattr(res, "assumptions", ()) or ())
+                    ],
+                    "session_probed_morphisms": list(getattr(res, "session_probed_morphisms", ()) or ()),
+                    "hybrid_j1_anchor_steps": list(getattr(res, "hybrid_j1_anchor_steps", ()) or ()),
+                    "degraded_components": list(getattr(res, "degraded_components", ()) or ()),
+                    "constrained_decoding_active": bool(getattr(res, "constrained_decoding_active", False)),
                     "exact_refusal_match": ev.get("exact_refusal_match"),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
@@ -403,6 +452,8 @@ def _run_strata_arm(
                     print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
                 break
     finally:
+        if router_close_fn is not None:
+            router_close_fn()
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
@@ -712,6 +763,7 @@ def main() -> None:
     ap.add_argument("--suite", default="v2_expanded", help="Suite name from benchmarks/suites.py")
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="O", help="STRATA profile for --arm strata")
     ap.add_argument("--llm", default="", help="Override local GGUF model folder name")
+    ap.add_argument("--j2-llm", default="", help="Optional larger GPU J2 model folder name; runs --llm as CPU router")
     ap.add_argument("--embedder", default="", help="Override embedder model folder name")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None, help="Force enable neural reranker")
     ap.add_argument("--no-reranker", dest="reranker", action="store_false", help="Force disable neural reranker")
@@ -730,6 +782,7 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=45.0, help="Sandbox timeout seconds")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed forwarded to GGUF completions & recorded")
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False, help="Allow SLM to propose valid omitted required scalars")
+    ap.add_argument("--emit-refusal-preview", action="store_true", default=False, help="Emit non-certified diagnostic preview on ambiguous refusals (OFF by default)")
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--run-tag", default="", help="Optional tag appended to output filename and recorded in JSON to distinguish flag variants")
@@ -741,6 +794,8 @@ def main() -> None:
     from config import settings
     if args.allow_estimated_scalars:
         settings.allow_model_estimated_scalars = True
+    if args.emit_refusal_preview:
+        settings.emit_refusal_preview = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -20,10 +20,12 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 try:
     from ..config import settings
     from ..schema import get_attr
+    from ..token_budget import fit_text_to_token_budget
     from .base import ElaborationOutcome, LanguageDriver
 except (ImportError, ValueError):
     from config import settings
     from schema import get_attr
+    from token_budget import fit_text_to_token_budget
     from drivers.base import ElaborationOutcome, LanguageDriver
 
 
@@ -45,41 +47,14 @@ _TEXT_DIAG_PAREN_RE = re.compile(
     r"^(?P<file>[^(\n]+)\((?P<line>\d+),(?P<col>\d+)\):\s*(?P<level>error|warning)\s*(?P<code>[A-Za-z0-9_-]+)?:\s*(?P<msg>.+)$",
     re.IGNORECASE,
 )
-_SYNTAX_DIAG_TOKENS = (
-    "unexpected token",
-    "expected `;`",
-    "expected ';'",
-    "expected identifier",
-    "expected expression",
-    "expected item",
-    "expected `{`",
-    "expected `}`",
-    "expected `)`",
-    "syntax error",
-    "parse error",
-    "unclosed delimiter",
-    "unterminated",
-)
-_TYPE_DIAG_TOKENS = (
-    "mismatched types",
-    "type mismatch",
-    "incompatible",
-    "expected type",
-    "cannot convert",
-    "does not satisfy",
-    "trait bound",
-    "borrow",
-    "lifetime",
-    "cannot find",
-    "undeclared",
-    "undefined reference",
-    "unknown type",
-    "not assignable",
-    "argument",
-    "arity",
-    "no method named",
-    "has no member",
-)
+_RUST_SYNTAX_CODES: Set[str] = {"E0001", "E0583", "E0601", "E0760", "E0761", "E0762", "E0763", "E0764", "E0765", "E0766"}
+_RUST_TYPE_CODES: Set[str] = {
+    "E0271", "E0277", "E0282", "E0283", "E0284", "E0308", "E0369", "E0382",
+    "E0384", "E0412", "E0425", "E0432", "E0433", "E0495", "E0499", "E0502",
+    "E0505", "E0506", "E0507", "E0596", "E0597", "E0599", "E0600", "E0605",
+    "E0606", "E0609", "E0614", "E0615", "E0616", "E0618", "E0621", "E0631",
+}
+_STRUCTURAL_DELIM_RE = re.compile(r"expected\s+['\"`][^'\"`]{1,4}['\"`]", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -205,17 +180,17 @@ def parse_compiler_diagnostics(
             if d is not None:
                 parsed_json.append(d)
     if parsed_json:
-        errs = [
+        concrete_errs = [
             d
             for d in parsed_json
-            if d.level == "error"
-            and not d.message.lower().startswith("aborting due to ")
+            if d.level == "error" and (d.code is not None or d.line is not None)
         ]
+        if concrete_errs:
+            return concrete_errs
+        errs = [d for d in parsed_json if d.level == "error"]
         if errs:
             return errs
-        non_summary = [
-            d for d in parsed_json if not d.message.lower().startswith("aborting due to ")
-        ]
+        non_summary = [d for d in parsed_json if (d.code is not None or d.line is not None)]
         return non_summary or parsed_json
 
     text_diags: List[CompilerDiagnostic] = []
@@ -245,7 +220,7 @@ def parse_compiler_diagnostics(
         errs = [d for d in text_diags if d.level == "error"]
         return errs or text_diags
 
-    fallback = " ".join(ln.strip() for ln in raw_lines if ln.strip())[:400]
+    fallback = fit_text_to_token_budget(" ".join(ln.strip() for ln in raw_lines if ln.strip()), 128)
     if not fallback:
         return []
     return [
@@ -260,13 +235,38 @@ def parse_compiler_diagnostics(
     ]
 
 
-def classify_compiler_refusal_kind(diags: Sequence[CompilerDiagnostic]) -> str:
-    """Classify structured compiler diagnostics into canonical STRATA refusal categories."""
-    blob = " ".join(f"{d.code or ''} {d.message}" for d in diags).lower()
-    if any(tok in blob for tok in _SYNTAX_DIAG_TOKENS):
+def classify_compiler_refusal_kind(
+    diags: Sequence[CompilerDiagnostic],
+    *,
+    spec: Optional[Any] = None,
+) -> str:
+    """Classify structured compiler diagnostics via manifest-declared code taxonomy first."""
+    syn_codes = {str(c).strip().upper() for c in (getattr(spec, "syntax_error_codes", None) or ())}
+    typ_codes = {str(c).strip().upper() for c in (getattr(spec, "type_error_codes", None) or ())}
+    syn_prefs = tuple(str(p).strip().upper() for p in (getattr(spec, "syntax_code_prefixes", None) or ()) if str(p).strip())
+    typ_prefs = tuple(str(p).strip().upper() for p in (getattr(spec, "type_code_prefixes", None) or ()) if str(p).strip())
+    has_spec_codes = bool(syn_codes or typ_codes or syn_prefs or typ_prefs)
+
+    for d in diags:
+        code = str(d.code or "").strip().upper()
+        if not code:
+            continue
+        if code in syn_codes or (syn_prefs and code.startswith(syn_prefs)):
+            return "SYNTAX_ERROR"
+        if code in typ_codes or (typ_prefs and code.startswith(typ_prefs)):
+            return "TYPE_MISMATCH"
+        if not has_spec_codes:
+            if code in _RUST_SYNTAX_CODES or (code.startswith("TS1") and len(code) == 6):
+                return "SYNTAX_ERROR"
+            if code in _RUST_TYPE_CODES or (code.startswith(("TS2", "TS7")) and len(code) == 6):
+                return "TYPE_MISMATCH"
+            if code.startswith("CS1") or code.startswith("PY_SYN"):
+                return "SYNTAX_ERROR"
+            if code.startswith("CS0") or code.startswith("PY_TYP"):
+                return "TYPE_MISMATCH"
+    blob = " ".join(d.message for d in diags).lower()
+    if _STRUCTURAL_DELIM_RE.search(blob):
         return "SYNTAX_ERROR"
-    if any(tok in blob for tok in _TYPE_DIAG_TOKENS):
-        return "TYPE_MISMATCH"
     return "COMPILER_ERROR"
 
 
@@ -300,14 +300,15 @@ class GenericSignatureIndex:
             loaded_modules={str(x).strip().lower() for x in loaded_modules if str(x).strip()},
         )
 
-    def format_api_card(self, morphisms: Sequence[Any]) -> str:
+    def format_api_card(self, morphisms: Sequence[Any], *, max_doc_tokens: Optional[int] = None) -> str:
         lines: List[str] = []
         for m in morphisms:
             mid = str(get_attr(m, "morphism_id", "") or "").strip()
-            doc = str(get_attr(m, "docstring", "") or "").strip()
+            raw_doc = str(get_attr(m, "docstring", "") or "").strip()
+            doc = fit_text_to_token_budget(raw_doc, max_doc_tokens) if (max_doc_tokens is not None and raw_doc) else raw_doc
             tpl = str(get_attr(m, "code_template", "") or "").strip()
             if mid and tpl:
-                lines.append(f"- {mid}: `{tpl}` — {doc[:120]}")
+                lines.append(f"- {mid}: `{tpl}` — {doc}")
         return "\n".join(lines)
 
 
@@ -353,25 +354,49 @@ class ExternalCommandDriver(LanguageDriver):
                 out_file = os.path.join(tmpd, "candidate.out")
                 with open(src_file, "w", encoding="utf-8") as fh:
                     fh.write(src_text + "\n")
+                for tok in cmd_tpl[1:]:
+                    tok_s = str(tok).strip()
+                    if tok_s in ("-c", "-e", "--eval", "--command", "-m"):
+                        return -1, "", "", f"Forbidden interpreter execution flag '{tok_s}' in external checker command."
                 cmd = [resolved_exe] + [
                     str(tok).replace("{src}", src_file).replace("{out}", out_file)
                     for tok in cmd_tpl[1:]
                 ]
+                def _ext_preexec() -> None:
+                    try:
+                        import resource as _res
+                        mem_b = 2048 * 1024 * 1024
+                        if hasattr(_res, "RLIMIT_AS"):
+                            _, h_as = _res.getrlimit(_res.RLIMIT_AS)
+                            _res.setrlimit(_res.RLIMIT_AS, (mem_b if h_as == _res.RLIM_INFINITY else min(mem_b, h_as),) * 2)
+                        if hasattr(_res, "RLIMIT_CPU"):
+                            cpu_s = max(2, int(timeout))
+                            _, h_cpu = _res.getrlimit(_res.RLIMIT_CPU)
+                            _res.setrlimit(_res.RLIMIT_CPU, (cpu_s if h_cpu == _res.RLIM_INFINITY else min(cpu_s, h_cpu),) * 2)
+                        if hasattr(_res, "RLIMIT_FSIZE"):
+                            fs_b = 64 * 1024 * 1024
+                            _, h_fs = _res.getrlimit(_res.RLIMIT_FSIZE)
+                            _res.setrlimit(_res.RLIMIT_FSIZE, (fs_b if h_fs == _res.RLIM_INFINITY else min(fs_b, h_fs),) * 2)
+                    except (ImportError, OSError, ValueError):
+                        pass
                 clean_env: Dict[str, str] = {
                     "PATH": os.environ.get("PATH", ""),
                     "LANG": "C.UTF-8",
+                    "TMPDIR": tmpd,
                 }
-                for env_k in ("HOME", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR"):
+                for env_k in ("RUSTUP_HOME", "CARGO_HOME"):
                     val = os.environ.get(env_k)
                     if val:
                         clean_env[env_k] = val
                 proc = subprocess.run(
                     cmd,
+                    cwd=tmpd,
                     capture_output=True,
                     text=True,
                     timeout=float(timeout),
                     check=False,
                     env=clean_env,
+                    preexec_fn=_ext_preexec if os.name == "posix" else None,
                 )
                 return proc.returncode, proc.stdout or "", proc.stderr or "", None
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
@@ -427,7 +452,9 @@ class ExternalCommandDriver(LanguageDriver):
         module_aliases: Optional[Dict[str, Sequence[str]]] = None,
         carrier_prototypes: Optional[Dict[str, Any]] = None,
         core_stdlib_modules: Optional[Sequence[str]] = None,
+        trait_instances: Optional[Sequence[Any]] = None,
     ) -> GenericSignatureIndex:
+        del trait_instances
         del module_aliases, carrier_prototypes, core_stdlib_modules
         return GenericSignatureIndex.build(morphisms, loaded_modules)
 
@@ -451,6 +478,8 @@ class ExternalCommandDriver(LanguageDriver):
         is_function_body: bool = False,
         strip_pure_fixture_clobbers: bool = False,
         allow_external_open_world: bool = False,
+        preserve_raw_if_unmodified: bool = False,
+        function_body_locals: Sequence[str] = (),
     ) -> ElaborationOutcome:
         del (
             universe_index,
@@ -469,6 +498,8 @@ class ExternalCommandDriver(LanguageDriver):
             is_function_body,
             strip_pure_fixture_clobbers,
             allow_external_open_world,
+            preserve_raw_if_unmodified,
+            function_body_locals,
         )
         code = self.extract_code_block(raw_text)
         if not code.strip():
@@ -503,7 +534,7 @@ class ExternalCommandDriver(LanguageDriver):
                 return ElaborationOutcome(
                     ok=False,
                     code="",
-                    refusal_kind=classify_compiler_refusal_kind(diags),
+                    refusal_kind=classify_compiler_refusal_kind(diags, spec=self.spec),
                     diagnostics=[d.format_short() for d in diags[:6]] or ["External compiler type-check failed."],
                 )
         ok_syn, syn_err = self.check_syntax(code)

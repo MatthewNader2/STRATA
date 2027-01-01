@@ -17,9 +17,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.gnn.dataset import HELD_OUT
-from src.gnn.graph_builder import BipartiteGraph, load_lattice, build_bipartite
-from src.gnn.model import (
+from experiments.gnn.dataset import HELD_OUT
+from experiments.gnn.graph_builder import BipartiteGraph, load_lattice, build_bipartite
+from experiments.gnn.model import (
     BipartiteAStarGNN,
     GraphTensors,
     advance_clause_idx,
@@ -27,12 +27,12 @@ from src.gnn.model import (
     encode_prompt_clauses,
     resolve_device,
 )
-from src.gnn.search import gnn_beam_search, greedy_cosine_rollout
-from src.gnn.train import PreparedTraj, _run_trajectory_batch, load_jsonl, prepare_trajectories
+from experiments.gnn.search import gnn_beam_search, greedy_cosine_rollout
+from experiments.gnn.train import PreparedTraj, _run_trajectory_batch, load_jsonl, prepare_trajectories
 
 
 def _load_checkpoint(ckpt_path: str, dev: torch.device) -> Tuple[BipartiteAStarGNN, dict]:
-    payload = torch.load(ckpt_path, map_location=dev, weights_only=False)
+    payload = torch.load(ckpt_path, map_location=dev, weights_only=True)
     cfg = payload["config"]
     model = BipartiteAStarGNN(
         feat_dim=cfg["feat_dim"],

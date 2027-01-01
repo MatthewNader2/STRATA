@@ -20,6 +20,15 @@
     },
     "canvas": {
       "parent": "object"
+    },
+    "FacetGrid": {
+      "parent": "object"
+    },
+    "JointGrid": {
+      "parent": "object"
+    },
+    "PairGrid": {
+      "parent": "object"
     }
   },
   "top_types": [],
@@ -543,8 +552,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "context",
+      "primary_codomain_slot": null,
       "effects": [
         "modifies_global_rcparams"
       ],
@@ -588,8 +597,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "style",
+      "primary_codomain_slot": null,
       "effects": [
         "modifies_global_rcparams"
       ],
@@ -652,8 +661,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "context",
+      "primary_codomain_slot": null,
       "effects": [
         "modifies_global_rcparams"
       ],
@@ -719,8 +728,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "palette",
+      "primary_codomain_slot": null,
       "effects": [
         "modifies_color_cycle"
       ],
@@ -783,7 +792,8 @@
           "expression": "data.ndim == 2",
           "target": "data",
           "description": "Loaded dataset must be a 2D tabular structure."
-        }
+        },
+        "io_network"
       ],
       "mutation_type": "pure",
       "is_context_manager": false
@@ -886,7 +896,7 @@
       ],
       "domain": {
         "data": {
-          "carrier": "DataFrame",
+          "carrier": "Union[DataFrame, Series, array-like]",
           "typestate": "pandas::dataframe_2d_generic",
           "accepted_states": [],
           "properties": {
@@ -992,7 +1002,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_to_axes",
@@ -1123,7 +1133,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -1251,7 +1261,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_to_axes",
@@ -1378,7 +1388,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_lines_to_axes"
@@ -1522,7 +1532,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -1649,7 +1659,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_lines_to_axes"
@@ -1758,7 +1768,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_line_collections_to_axes"
@@ -1886,7 +1896,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_facetgrid"
@@ -2036,7 +2046,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_and_lines_to_axes"
@@ -2176,7 +2186,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_and_lines_to_axes",
@@ -2300,7 +2310,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_to_axes"
@@ -2441,7 +2451,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_and_lines_to_axes"
@@ -2581,7 +2591,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_patches_and_lines_to_axes",
@@ -2729,7 +2739,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -2874,7 +2884,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes",
@@ -3003,7 +3013,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -3147,7 +3157,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -3290,7 +3300,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -3435,7 +3445,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_lines_and_collections_to_axes"
@@ -3568,7 +3578,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_facetgrid"
@@ -3694,7 +3704,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -3874,7 +3884,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes",
@@ -4004,7 +4014,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_lines_and_polycollections_to_axes"
@@ -4161,7 +4171,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_lines_and_legend_to_axes"
@@ -4305,7 +4315,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_facetgrid"
@@ -4325,8 +4335,8 @@
       ],
       "domain": {
         "data": {
-          "carrier": "DataFrame",
-          "typestate": "pandas::dataframe_2d_generic",
+          "carrier": "Union[DataFrame, ndarray]",
+          "typestate": "any",
           "accepted_states": [],
           "properties": {
             "rank": 2,
@@ -4387,18 +4397,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "enum",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": false,
           "default_value": "viridis",
-          "enum_values": [
-            "viridis",
-            "plasma",
-            "coolwarm",
-            "vlag",
-            "icefire",
-            "magma"
-          ],
+          "enum_values": [],
           "description": "Colormap name.",
           "module": "seaborn"
         },
@@ -4455,7 +4458,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_and_text_to_axes"
@@ -4475,8 +4478,8 @@
       ],
       "domain": {
         "data": {
-          "carrier": "DataFrame",
-          "typestate": "pandas::dataframe_2d_generic",
+          "carrier": "Union[DataFrame, ndarray]",
+          "typestate": "any",
           "accepted_states": [],
           "properties": {
             "rank": 2,
@@ -4518,16 +4521,11 @@
           },
           "property_polymorphic": false,
           "invariants": [],
-          "value_class": "enum",
+          "value_class": "literal",
           "resource_mode": "value",
           "required": false,
           "default_value": "coolwarm",
-          "enum_values": [
-            "coolwarm",
-            "vlag",
-            "Spectral",
-            "RdBu_r"
-          ],
+          "enum_values": [],
           "description": "Diverging colormap name.",
           "module": "seaborn"
         },
@@ -4604,7 +4602,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "adds_collections_to_axes"
@@ -4749,7 +4747,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "performs_scipy_linkage",
@@ -4856,7 +4854,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_facetgrid"
@@ -4944,7 +4942,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "populates_facet_axes"
@@ -5015,7 +5013,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "populates_facet_axes"
@@ -5086,7 +5084,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "appends_legend_to_grid"
@@ -5177,7 +5175,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_pairwise_axes_matrix"
@@ -5265,7 +5263,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "populates_pairgrid_axes"
@@ -5370,7 +5368,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "populates_pairgrid_axes"
@@ -5482,7 +5480,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_pairgrid"
@@ -5571,7 +5569,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_joint_and_marginal_axes"
@@ -5659,7 +5657,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "grid",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "populates_joint_and_marginal_axes"
@@ -5773,7 +5771,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_jointgrid"
@@ -5917,7 +5915,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "fits_linear_model",
@@ -6043,7 +6041,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "fits_polynomial_model",
@@ -6187,7 +6185,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "fits_logistic_model",
@@ -6311,7 +6309,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "computes_residuals",
@@ -6453,7 +6451,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "data",
       "primary_codomain_slot": "grid_out",
       "effects": [
         "creates_figure_and_facetgrid"
@@ -6596,7 +6594,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "ax",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "hides_axes_spines"
@@ -6732,7 +6730,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "ax",
       "primary_codomain_slot": "ax_out",
       "effects": [
         "repositions_legend"
@@ -6806,8 +6804,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "grid",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_image_file_to_disk"
       ],
@@ -6880,8 +6878,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "grid",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_image_file_to_disk"
       ],
@@ -6954,8 +6952,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "grid",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_image_file_to_disk"
       ],
@@ -7048,8 +7046,8 @@
         }
       },
       "codomain": {},
-      "primary_domain_slot": "port_0",
-      "primary_codomain_slot": "void",
+      "primary_domain_slot": "ax",
+      "primary_codomain_slot": null,
       "effects": [
         "writes_image_file_to_disk"
       ],
@@ -7100,7 +7098,7 @@
           "module": "seaborn"
         }
       },
-      "primary_domain_slot": "port_0",
+      "primary_domain_slot": "ax",
       "primary_codomain_slot": "fig_out",
       "effects": [],
       "mutation_type": "pure",
@@ -7276,9 +7274,12 @@
     "sns"
   ],
   "depends_on": [
-    "python_core",
-    "numpy",
     "matplotlib",
-    "pandas"
-  ]
+    "numpy",
+    "pandas",
+    "python_core"
+  ],
+  "effect_grades": {
+    "io_network": "external_io"
+  }
 }

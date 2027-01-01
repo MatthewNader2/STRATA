@@ -442,6 +442,22 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
             bm25_rows,
         )
 
+    # M0.4: Compute compile-time universe volume & crowding diagnostics (V_sem, rho, V_cat)
+    module_volume_metrics: Dict[str, Dict[str, float]] = {}
+    try:
+        from optimization.retrieval_opt import compute_module_volume_diagnostics as _comp_mod_vol
+
+        if morph_views:
+            diag = _comp_mod_vol(morph_views, docs_list, dim=128)
+            if diag.get("global"):
+                module_volume_metrics["__global__"] = diag["global"]
+            for mod_k, vm in (diag.get("per_module") or {}).items():
+                module_volume_metrics[mod_k] = {
+                    k: float(v) for k, v in vm.items() if isinstance(v, (int, float))
+                }
+    except Exception as _vol_exc:
+        print(f"[compile_universe] warning: volume diagnostics skipped: {_vol_exc}", file=sys.stderr)
+
     now = time.time()
     cur.executemany(
         "INSERT OR REPLACE INTO universe_meta (key, value, timestamp) VALUES (?, ?, ?)",
@@ -451,6 +467,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
             ("bm25_oov_idf", str(ret._oov_idf), now),
             ("bm25_idf_json", _compact_json(ret._idf), now),
             ("bm25_df_json", _compact_json(ret._df), now),
+            ("module_volume_metrics", _compact_json(module_volume_metrics), now),
         ],
     )
     if modules_fingerprint is not None:
@@ -477,6 +494,7 @@ def _rebuild_derived_indices(cur: sqlite3.Cursor, *, modules_fingerprint: Option
         "axis_schema": axis_schema_dump,
         "effect_grades": effect_grades_dump,
         "pure_methods_by_module": pure_methods_by_module_dump,
+        "module_volume_metrics": module_volume_metrics,
         "trait_instances": trait_instances,
         "core_modules": sorted(core_modules),
         "module_runtime_setups": module_runtime_setups,
@@ -629,8 +647,8 @@ def compile_database(
             cur.execute(
                 "INSERT OR REPLACE INTO module_metadata "
                 "(module_name, version, is_core, imports_json, top_types_json, runtime_setup_json, "
-                "language_spec_json, aliases_json, trait_instances_json, depends_on_json, property_schema_json, axis_schema_json, effect_grades_json, pure_methods_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "language_spec_json, aliases_json, trait_instances_json, depends_on_json, property_schema_json, axis_schema_json, effect_grades_json, pure_methods_json, description) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     mod,
                     manifest.version,
@@ -646,6 +664,7 @@ def compile_database(
                     ax_json,
                     eg_json,
                     pm_json,
+                    str(getattr(manifest, "description", "") or "").strip(),
                 ),
             )
 

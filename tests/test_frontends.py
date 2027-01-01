@@ -466,7 +466,19 @@ def test_stage2_asset_channel_leakage_and_enum_grounding_guards() -> None:
     assert "rail_id" not in bound_p, f"Asset leaked into literal slot: {bound_p}"
     assert "channel" not in bound_p, f"1-char opaque enum should not pass ungrounded: {bound_p}"
     assert "code" not in bound_p, f"Numeric enum should not pass ungrounded: {bound_p}"
-    assert bound_p["currency"].value == "USD"
+    # Bare ungrounded enum without prompt evidence span must NOT bypass grounding
+    assert "currency" not in bound_p, f"Bare ungrounded enum should not bypass grounding: {bound_p}"
+
+    # When SLM cites a verbatim prompt evidence span, normalized enum grounding succeeds
+    def _gen_with_span(_user: str, _schema: Dict[str, Any], _sys: str, **_kw: Any) -> str:
+        return json.dumps({
+            "n1": {
+                "currency": {"value": "USD", "span": "dollars"},
+            }
+        })
+
+    res_span = SchemaGroundedBinder(_gen_with_span, grounding_mode="schema_aware").bind(prog, cands)
+    assert res_span.program.terms[0].params["currency"].value == "USD"
 
     # 1b. Even when program.assets is empty, a prompt file path must not leak into a non-asset slot
     prog_no_assets = ProgramTerm(
@@ -479,7 +491,7 @@ def test_stage2_asset_channel_leakage_and_enum_grounding_guards() -> None:
     res_no_assets = SchemaGroundedBinder(_gen_bad, grounding_mode="schema_aware").bind(prog_no_assets, cands)
     bound_no_assets = res_no_assets.program.terms[0].params
     assert "rail_id" not in bound_no_assets, f"Prompt asset leaked with empty program.assets: {bound_no_assets}"
-    assert bound_no_assets["currency"].value == "USD"
+    assert "currency" not in bound_no_assets, f"Bare ungrounded enum bypassed grounding: {bound_no_assets}"
 
     # 2. PythonASTBackend.safe_builtins keeps core type-check/diagnostic builtins
     u = load_compiled_universe("modules/universe.db")

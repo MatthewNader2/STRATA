@@ -16,10 +16,12 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 try:
     from .schema import TOP_CARRIERS, derive_value_class, get_attr
-    from .type_system import parse_carrier
+    from .type_system import RefinementAlgebra, parse_carrier
+    from .witness_synthesizer import synthesize_value_from_refinement
 except (ImportError, ValueError):
     from schema import TOP_CARRIERS, derive_value_class, get_attr
-    from type_system import parse_carrier
+    from type_system import RefinementAlgebra, parse_carrier
+    from witness_synthesizer import synthesize_value_from_refinement
 
 _WORD_RE = re.compile(r"[a-z0-9_]+")
 
@@ -45,26 +47,29 @@ def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return dot / (math.sqrt(na) * math.sqrt(nb))
 
 
-def _sample_value_for_slot(slot: Any) -> Any:
-    """Derive a neutral schematic placeholder literal purely from slot metadata."""
+def _sample_value_for_slot(slot: Any, *, lattice: Any = None) -> Any:
+    """Derive a neutral schematic placeholder literal purely from slot metadata and lattice."""
     default_v = get_attr(slot, "default_value", None)
     if default_v is not None and not isinstance(default_v, (dict, set)):
         return default_v
     invs = get_attr(slot, "invariants", None) or ()
+    ref_strs: List[str] = []
     for inv in invs:
         if isinstance(inv, dict) and inv.get("kind") == "enum" and inv.get("values"):
             return inv["values"][0]
-        if isinstance(inv, str) and inv.lower().startswith("enum:"):
-            vals = [v.strip() for v in inv.split(":", 1)[1].split(",") if v.strip()]
-            if vals:
-                return vals[0]
-    carrier_h = parse_carrier(str(get_attr(slot, "carrier", "") or "")).head.lower()
-    if carrier_h in ("bool", "boolean"):
-        return True
-    if carrier_h in ("int", "integer", "i32", "i64", "u32", "u64", "usize"):
-        return 4
-    if carrier_h in ("float", "double", "number", "f32", "f64"):
-        return 1.5
+        if isinstance(inv, str):
+            if inv.lower().startswith("enum:"):
+                vals = [v.strip() for v in inv.split(":", 1)[1].split(",") if v.strip()]
+                if vals:
+                    return vals[0]
+            else:
+                ref_strs.append(inv)
+    raw_carrier = str(get_attr(slot, "carrier", "") or "").strip()
+    if raw_carrier:
+        ref = RefinementAlgebra.from_invariants(ref_strs) if ref_strs else None
+        synth = synthesize_value_from_refinement(raw_carrier, ref, lattice=lattice)
+        if synth is not None:
+            return synth
     return "sample_val"
 
 
@@ -386,13 +391,44 @@ class UniverseExemplarBank:
             return []
         scored.sort(key=lambda item: (-item[0], item[1]))
 
-        # Select diverse step counts when k >= 2 so Stage 1 sees both 1-step and chained examples.
+        # Select diverse step counts when k >= 2, then maximize marginal semantic volume
+        # via greedy submodular log-det selection (1 - 1/e diversity guarantee).
         chosen: List[UniverseExemplar] = []
         if k >= 2:
             best_1 = next((item[2] for item in scored if item[2].step_count == 1), None)
             best_2 = next((item[2] for item in scored if item[2].step_count >= 2), None)
             if best_1 is not None and best_2 is not None:
                 chosen = [best_2, best_1]
+        if len(chosen) < k and len(scored) > k and k >= 2:
+            pool_items = scored[: min(len(scored), max(12, 4 * k))]
+            seen_ids = {c.morphism_ids for c in chosen}
+            rem_items = [it for it in pool_items if it[2].morphism_ids not in seen_ids]
+            need = k - len(chosen)
+            if rem_items:
+                try:
+                    try:
+                        from .optimization.submodular_opt import select_submodular_vendi_subset
+                        from .optimization.retrieval_opt import build_tfidf_projection_embeddings
+                    except (ImportError, ValueError):
+                        from optimization.submodular_opt import select_submodular_vendi_subset
+                        from optimization.retrieval_opt import build_tfidf_projection_embeddings
+                    if self._vectors is not None and all(it[1] < len(self._vectors) for it in rem_items):
+                        mat = [self._vectors[it[1]] for it in rem_items]
+                    else:
+                        mat = build_tfidf_projection_embeddings(
+                            [it[2].prompt for it in rem_items], dim=64, seed=42
+                        )
+                    sel_res = select_submodular_vendi_subset(
+                        mat,
+                        need,
+                        relevance_scores=[it[0] for it in rem_items],
+                        relevance_weight=0.5,
+                    )
+                    for local_i in sel_res.selected_indices:
+                        chosen.append(rem_items[local_i][2])
+                        seen_ids.add(rem_items[local_i][2].morphism_ids)
+                except Exception:
+                    pass
         if not chosen:
             chosen = [item[2] for item in scored[:k]]
         elif len(chosen) < k:

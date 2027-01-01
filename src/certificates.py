@@ -18,6 +18,7 @@ try:
     from .assurance import AssuranceLattice, AssuranceVector
     from .coercion_graph import CoercionSubcategory
     from .drivers import get_language_driver
+    from .proof_obligations import ProofObligationGraph
     from .schema import get_attr
     from .type_system import CarrierLattice, UnitAlgebra
     from .universe_db import load_compiled_universe
@@ -25,11 +26,13 @@ except (ImportError, ValueError):
     from assurance import AssuranceLattice, AssuranceVector
     from coercion_graph import CoercionSubcategory
     from drivers import get_language_driver
+    from proof_obligations import ProofObligationGraph
     from schema import get_attr
     from type_system import CarrierLattice, UnitAlgebra
     from universe_db import load_compiled_universe
 
-CERTIFICATE_SCHEMA_VERSION = "strata_certificate_v1"
+CERTIFICATE_SCHEMA_VERSION = "strata_certificate_v2"
+SUPPORTED_CERTIFICATE_VERSIONS = ("strata_certificate_v1", "strata_certificate_v2")
 KNOWN_CERTIFICATE_TIERS = (
     "CERTIFIED_SMC",
     "COMPILER_VERIFIED",
@@ -167,8 +170,16 @@ def build_derivation_certificate(
     initial_env: Optional[Dict[str, Any]] = None,
     active_axes: Optional[Sequence[str]] = None,
     assurance_vector: Optional[Dict[str, Any]] = None,
+    proof_obligation_graph: Optional[Any] = None,
+    smt_witnesses: Optional[Sequence[Dict[str, Any]]] = None,
+    metamorphic_summary: Optional[Dict[str, Any]] = None,
+    effect_row: Optional[Any] = None,
+    session_probed_morphisms: Optional[Sequence[str]] = None,
+    degraded_components: Optional[Sequence[str]] = None,
+    constrained_decoding_active: Optional[bool] = None,
+    hybrid_j1_anchor_steps: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Build a replayable, hash-sealed `strata_certificate_v1` dictionary for a `PipelineRunResult`."""
+    """Build a replayable, hash-sealed `strata_certificate_v2` dictionary for a `PipelineRunResult`."""
     lang = str(language or "python").strip().lower()
     code = str(getattr(result, "code", "") or "")
     deriv = getattr(result, "derivation", None)
@@ -205,14 +216,56 @@ def build_derivation_certificate(
     )
     raw_av = assurance_vector if assurance_vector is not None else getattr(result, "assurance_vector", None)
     if isinstance(raw_av, dict):
-        eff_av = AssuranceVector.from_dict(raw_av).to_dict()
+        av_obj = AssuranceVector.from_dict(raw_av)
     else:
-        eff_av = AssuranceLattice.from_tier(
+        av_obj = AssuranceLattice.from_tier(
             tier,
             active_axes=eff_axes,
             max_order=max_order,
             sandbox_executed=bool(getattr(result, "sandbox_result", None)),
-        ).to_dict()
+        )
+    eff_av = av_obj.to_dict()
+
+    if isinstance(proof_obligation_graph, ProofObligationGraph):
+        pog_obj = proof_obligation_graph
+    elif isinstance(proof_obligation_graph, dict):
+        pog_obj = ProofObligationGraph.from_dict(proof_obligation_graph)
+    else:
+        pog_obj = ProofObligationGraph.from_assurance_vector(
+            av_obj,
+            refusal_kind=getattr(result, "refusal_kind", None),
+            diagnostic=str(getattr(result, "error", "") or ""),
+        )
+    pog_dict = pog_obj.to_dict()
+    pog_sha = pog_obj.digest()
+    if effect_row is not None and hasattr(effect_row, "to_dict"):
+        eff_row_dict: Optional[Dict[str, Any]] = effect_row.to_dict()
+    elif isinstance(effect_row, dict):
+        eff_row_dict = dict(effect_row)
+    else:
+        eff_row_dict = None
+    sess_probed = list(
+        session_probed_morphisms
+        if session_probed_morphisms is not None
+        else (getattr(result, "session_probed_morphisms", None) or ())
+    )
+    degraded_list = list(
+        degraded_components
+        if degraded_components is not None
+        else (getattr(result, "degraded_components", None) or ())
+    )
+    constr_active = bool(
+        constrained_decoding_active
+        if constrained_decoding_active is not None
+        else getattr(result, "constrained_decoding_active", False)
+    )
+    hybrid_anchors = list(
+        hybrid_j1_anchor_steps
+        if hybrid_j1_anchor_steps is not None
+        else (getattr(result, "hybrid_j1_anchor_steps", None) or ())
+    )
+    tool_exts = list(getattr(result, "tool_extensions_enabled", None) or ())
+    assumptions_list = list(getattr(result, "assumptions", None) or ())
     payload: Dict[str, Any] = {
         "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "certificate_tier": tier,
@@ -229,6 +282,18 @@ def build_derivation_certificate(
         "max_order": max_order,
         "active_axes": eff_axes,
         "assurance_vector": eff_av,
+        "proof_obligation_graph": pog_dict,
+        "pog_sha256": pog_sha,
+        "tool_extensions_enabled": tool_exts,
+        "assumption_scoped": bool(tier == "ASSUMPTION_SCOPED"),
+        "assumptions": assumptions_list,
+        "smt_witnesses": list(smt_witnesses or ()),
+        "metamorphic_summary": dict(metamorphic_summary) if isinstance(metamorphic_summary, dict) else None,
+        "effect_row": eff_row_dict,
+        "session_probed_morphisms": sess_probed,
+        "degraded_components": degraded_list,
+        "constrained_decoding_active": constr_active,
+        "hybrid_j1_anchor_steps": hybrid_anchors,
         "dynamic_budget": getattr(result, "dynamic_budget", None),
         "derivation_steps": ser_steps,
         "lowered_steps": lowered_out,
@@ -409,10 +474,11 @@ def verify_certificate(
         )
 
     tier = str(cert.get("certificate_tier") or "UNKNOWN").strip()
-    schema_ok = cert.get("schema_version") == CERTIFICATE_SCHEMA_VERSION
+    schema_ver = cert.get("schema_version")
+    schema_ok = schema_ver in SUPPORTED_CERTIFICATE_VERSIONS
     checks["schema_valid"] = schema_ok
     if not schema_ok:
-        errors.append(f"INVALID_SCHEMA_VERSION:{cert.get('schema_version')!r}")
+        errors.append(f"INVALID_SCHEMA_VERSION:{schema_ver!r}")
 
     unsigned = {k: v for k, v in cert.items() if k != "certificate_sha256"}
     expected_cert_hash = _sha256_hex(_canonical_json_bytes(unsigned))
@@ -495,11 +561,98 @@ def verify_certificate(
         checks["syntax_valid"] = bool(syn_ok)
         if not syn_ok:
             errors.append(f"SYNTAX_ERROR:{syn_err or 'invalid syntax'}")
+
+        # Real replay: static security policy check
+        allowed_roots: Set[str] = set()
+        for mid in call_ids:
+            m_obj = morphism_by_id.get(mid)
+            if m_obj is None:
+                continue
+            mod_nm = str(get_attr(m_obj, "module_name", "") or "").strip()
+            if mod_nm:
+                allowed_roots.add(mod_nm.split(".", 1)[0])
+        sec_ok, sec_err = driver.validate_security(code) if code.strip() else (False, "Empty code")
+        checks["security_valid"] = bool(sec_ok)
+        if not sec_ok:
+            errors.append(f"SECURITY_VIOLATION:{sec_err or 'policy denied'}")
+
+        # Real replay: verify emitted code matches declared derivation steps
+        match_ok, match_err = (
+            driver.verify_code_matches_derivation(code, steps, morphism_by_id)
+            if (steps_present and len(missing_mids) == 0 and bool(syn_ok))
+            else (False, "PREREQUISITE_FAILED")
+        )
+        checks["code_matches_derivation"] = bool(match_ok)
+        if not match_ok and match_err != "PREREQUISITE_FAILED":
+            errors.append(f"CODE_DERIVATION_MISMATCH:{match_err}")
+
+        # Real replay: scope & linear resource closure check over derivation steps
+        replay_env: Set[str] = set((cert.get("initial_env") or {}).keys())
+        open_linear_vars: Set[str] = set()
+        scope_errors: List[str] = []
+
+        def _replay_steps(seq: Sequence[Any], env_set: Set[str], lin_set: Set[str]) -> None:
+            for st in seq:
+                if not isinstance(st, dict):
+                    continue
+                kind = str(st.get("kind") or "call")
+                if kind == "call":
+                    mid = str(st.get("morphism_id") or "")
+                    m_obj = morphism_by_id.get(mid) if mid else None
+                    wiring = st.get("domain_wiring") or {}
+                    dom = (get_attr(m_obj, "domain", None) or {}) if m_obj is not None else {}
+                    if isinstance(wiring, dict):
+                        for sk, sv in wiring.items():
+                            if not isinstance(sv, str) or not sv.strip():
+                                continue
+                            s_tok = sv.strip()
+                            slot_obj = dom.get(sk) if isinstance(dom, dict) else None
+                            rmode = str(get_attr(slot_obj, "resource_mode", "value") or "value").strip().lower()
+                            if rmode in ("consume", "linear", "move") and s_tok in lin_set:
+                                lin_set.discard(s_tok)
+                    out_v = str(st.get("output_var") or "").strip()
+                    if out_v:
+                        env_set.add(out_v)
+                        if m_obj is not None:
+                            cod = get_attr(m_obj, "codomain", None) or {}
+                            if isinstance(cod, dict):
+                                for c_slot in cod.values():
+                                    crm = str(get_attr(c_slot, "resource_mode", "value") or "value").strip().lower()
+                                    if crm in ("linear", "owned", "affine_linear"):
+                                        lin_set.add(out_v)
+                    for ov in (st.get("output_vars") or {}).values() if isinstance(st.get("output_vars"), dict) else ():
+                        if ov:
+                            env_set.add(str(ov).strip())
+                elif kind == "loop":
+                    body = st.get("body_steps") or ()
+                    body_lin = set()
+                    _replay_steps(body, set(env_set), body_lin)
+                    if body_lin:
+                        scope_errors.append(f"UNBALANCED_LOOP_RESOURCES:{sorted(body_lin)}")
+                elif kind == "branch":
+                    b_lin = set()
+                    e_lin = set()
+                    _replay_steps(st.get("body_steps") or (), set(env_set), b_lin)
+                    _replay_steps(st.get("else_steps") or (), set(env_set), e_lin)
+                    if b_lin != e_lin:
+                        scope_errors.append("UNBALANCED_BRANCH_RESOURCES")
+
+        _replay_steps(steps, replay_env, open_linear_vars)
+        lin_closed = (len(open_linear_vars) == 0) and (len(scope_errors) == 0)
+        checks["linear_resources_closed"] = lin_closed
+        for se in scope_errors:
+            errors.append(se)
+        if open_linear_vars:
+            errors.append(f"UNCLOSED_RESOURCE:{sorted(open_linear_vars)}")
+
         strict_certified = (
             ok_flag
             and steps_present
             and len(missing_mids) == 0
             and bool(syn_ok)
+            and bool(sec_ok)
+            and bool(match_ok)
+            and lin_closed
             and schema_ok
             and cert_hash_ok
             and code_hash_ok
@@ -567,6 +720,23 @@ def verify_certificate(
             except Exception as exc:
                 checks["boundary_replay"] = False
                 errors.append(f"BOUNDARY_REPLAY_ERROR:{exc}")
+    elif tier == "ASSUMPTION_SCOPED":
+        ok_flag = cert.get("ok") is True and bool(code.strip())
+        assump = list(cert.get("assumptions") or ())
+        has_assumptions = len(assump) > 0 and bool(cert.get("assumption_scoped", False))
+        checks["assumptions_recorded"] = has_assumptions
+        if not has_assumptions:
+            errors.append("MISSING_ASSUMPTION_LEDGER")
+        syn_ok, syn_err = driver.check_syntax(code) if code.strip() else (False, "Empty code")
+        checks["syntax_valid"] = bool(syn_ok)
+        if not syn_ok:
+            errors.append(f"SYNTAX_ERROR:{syn_err or 'invalid syntax'}")
+        sec_ok, sec_err = driver.validate_security(code) if code.strip() else (False, "Empty code")
+        checks["security_valid"] = bool(sec_ok)
+        if not sec_ok:
+            errors.append(f"SECURITY_VIOLATION:{sec_err or 'policy denied'}")
+        # ASSUMPTION_SCOPED is explicitly NEVER strict_certified (relative to unstated user intent).
+        strict_certified = False
     elif tier == "REFUSED":
         ref_ok = (cert.get("ok") is False) and (not code.strip())
         checks["refusal_consistent"] = ref_ok
@@ -583,6 +753,7 @@ def verify_certificate(
         errors.append(f"UNKNOWN_CERTIFICATE_TIER:{tier}")
 
     av_out: Optional[Dict[str, Any]] = None
+    av_obj: Optional[AssuranceVector] = None
     raw_cert_av = cert.get("assurance_vector")
     if isinstance(raw_cert_av, dict):
         av_obj = AssuranceVector.from_dict(raw_cert_av)
@@ -591,6 +762,30 @@ def verify_certificate(
         if not av_ok:
             errors.append("ASSURANCE_VECTOR_TIER_MISMATCH")
         av_out = av_obj.to_dict()
+
+    if schema_ver == "strata_certificate_v2":
+        raw_pog = cert.get("proof_obligation_graph")
+        if isinstance(raw_pog, dict):
+            pog_obj = ProofObligationGraph.from_dict(raw_pog)
+            acyc_ok, _ = pog_obj.validate_acyclic()
+            dig_ok = bool(cert.get("pog_sha256")) and cert.get("pog_sha256") == pog_obj.digest()
+            checks["pog_valid"] = bool(acyc_ok and dig_ok)
+            if not acyc_ok:
+                errors.append("INVALID_POG_CYCLE")
+            if not dig_ok:
+                errors.append("TAMPERED_POG_DIGEST")
+            if av_obj is not None:
+                if not av_obj.refused:
+                    cons_ok = not pog_obj.has_failures()
+                else:
+                    cons_ok = pog_obj.to_assurance_vector().canonical_tier() != "CERTIFIED_SMC"
+                checks["pog_consistent_with_assurance"] = cons_ok
+                if not cons_ok:
+                    errors.append("POG_ASSURANCE_MISMATCH")
+        else:
+            checks["pog_valid"] = False
+            errors.append("MISSING_POG")
+        checks["session_provenance_recorded"] = isinstance(cert.get("session_probed_morphisms"), list)
 
     if require_certified and not strict_certified:
         errors.append("NOT_STRICTLY_CERTIFIED")
@@ -612,6 +807,7 @@ __all__ = [
     "CERTIFICATE_SCHEMA_VERSION",
     "CertificateVerificationResult",
     "KNOWN_CERTIFICATE_TIERS",
+    "SUPPORTED_CERTIFICATE_VERSIONS",
     "build_derivation_certificate",
     "compute_universe_digest",
     "seal_certificate_hash",

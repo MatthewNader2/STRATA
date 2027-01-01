@@ -259,6 +259,40 @@ def _parse_carrier_cached(s: str) -> CarrierType:
                 args=tuple(parse_carrier(a) for a in arg_strs),
             )
 
+    # Parse arrow exponential types `A -> B` consistently with `Callable[[A], B]`
+    if "->" in s and not s.startswith("["):
+        _depth_ar = 0
+        _arrow_pos = -1
+        for _i_ar in range(len(s) - 1):
+            _ch_ar = s[_i_ar]
+            if _ch_ar in "([":
+                _depth_ar += 1
+            elif _ch_ar in ")]":
+                _depth_ar = max(0, _depth_ar - 1)
+            elif _depth_ar == 0 and s[_i_ar : _i_ar + 2] == "->":
+                _arrow_pos = _i_ar
+                break
+        if _arrow_pos > 0:
+            _lhs_ar = s[:_arrow_pos].strip()
+            _rhs_ar = s[_arrow_pos + 2 :].strip()
+            if _lhs_ar.startswith("(") and _lhs_ar.endswith(")"):
+                _inner_ar = _lhs_ar[1:-1].strip()
+                _p_strs = _split_top_level_commas(_inner_ar) if _inner_ar else []
+            else:
+                _p_strs = [_lhs_ar]
+            if _p_strs == ["..."] or _p_strs == ["…"]:
+                _arg_node = CarrierType(head="...")
+            else:
+                _arg_node = CarrierType(
+                    head="__arglist__",
+                    args=tuple(parse_carrier(p) for p in _p_strs),
+                    is_arg_list=True,
+                )
+            return CarrierType(
+                head="callable",
+                args=(_arg_node, parse_carrier(_rhs_ar or "any")),
+            )
+
     return _parse_non_bracket_carrier(s)
 
 
@@ -556,12 +590,6 @@ class CarrierLattice:
                 if par not in dists:
                     dists[par] = d + 1
                     queue.append((par, d + 1))
-                if "::" not in par:
-                    continue
-                bare = par.split("::", 1)[1]
-                if bare and bare not in dists:
-                    dists[bare] = d + 1
-                    queue.append((bare, d + 1))
         self._type_ancestors_cache[start] = dists
         return dists
 
@@ -598,13 +626,15 @@ class CarrierLattice:
             res = False
         elif s_l in UNIVERSAL_BOTTOM_SYMBOLS or s_l == p_l:
             res = True
+        elif s_l in VOID_CARRIERS and p_l in VOID_CARRIERS:
+            res = True
         elif s_l in self.top_types:
             res = False
         else:
             ancs = self.type_ancestors(s_l)
             if p_l in ancs:
                 res = True
-            elif "::" not in p_l:
+            elif "::" not in p_l and "::" not in s_l:
                 res = any("::" in anc and anc.split("::", 1)[1] == p_l for anc in ancs)
             else:
                 res = False
@@ -621,6 +651,13 @@ class CarrierLattice:
     ) -> bool:
         if sub_ct.head in UNIVERSAL_BOTTOM_SYMBOLS:
             return True
+        # Occurs check: reject cyclic constraints `T <: F[T]`
+        def _occurs(ct: CarrierType) -> bool:
+            if ct.is_var and ct.head == var_head:
+                return True
+            return any(_occurs(a) for a in ct.args)
+        if not sub_ct.is_var and _occurs(sub_ct):
+            return False
         if sub_ct.is_var:
             if sub_ct.head == var_head:
                 return True
@@ -652,7 +689,7 @@ class CarrierLattice:
         else:
             lo_bounds[var_head] = sub_ct
         if var_head in hi_bounds:
-            return self._is_carrier_subtype(lo_bounds[var_head], hi_bounds[var_head])
+            return self._is_carrier_subtype(lo_bounds[var_head], hi_bounds[var_head], lo_bounds, hi_bounds)
         return True
 
     def _bind_var_upper(
@@ -665,6 +702,12 @@ class CarrierLattice:
     ) -> bool:
         if sup_ct.head in self.top_types:
             return True
+        def _occurs_u(ct: CarrierType) -> bool:
+            if ct.is_var and ct.head == var_head:
+                return True
+            return any(_occurs_u(a) for a in ct.args)
+        if not sup_ct.is_var and _occurs_u(sup_ct):
+            return False
         if sup_ct.is_var:
             if sup_ct.head == var_head:
                 return True
@@ -699,7 +742,7 @@ class CarrierLattice:
         else:
             hi_bounds[var_head] = sup_ct
         if var_head in lo_bounds:
-            return self._is_carrier_subtype(lo_bounds[var_head], hi_bounds[var_head])
+            return self._is_carrier_subtype(lo_bounds[var_head], hi_bounds[var_head], lo_bounds, hi_bounds)
         return True
 
     def _check_arg_with_variance(
@@ -783,7 +826,18 @@ class CarrierLattice:
 
         # Source union decomposes first: (S1 | S2) <= T  iff  S1 <= T and S2 <= T.
         if s.head == "union" and s.args:
-            return all(self._is_carrier_subtype(sa, p, lo_bounds, hi_bounds) for sa in s.args)
+            lo_c = dict(lo_bounds) if lo_bounds is not None else None
+            hi_c = dict(hi_bounds) if hi_bounds is not None else None
+            if all(self._is_carrier_subtype(sa, p, lo_c, hi_c) for sa in s.args):
+                if lo_bounds is not None and lo_c is not None:
+                    lo_bounds.update(lo_c)
+                if hi_bounds is not None and hi_c is not None:
+                    hi_bounds.update(hi_c)
+                return True
+            return False
+        if s.head == "optional" and len(s.args) == 1 and p.head == "union" and p.args:
+            opt_as_union = CarrierType(head="union", args=(s.args[0], CarrierType(head="none")))
+            return self._is_carrier_subtype(opt_as_union, p, lo_bounds, hi_bounds)
         if p.head == "union" and p.args:
             for pa in p.args:
                 lo_c = dict(lo_bounds) if lo_bounds is not None else None
@@ -1032,9 +1086,34 @@ class CarrierLattice:
             uenv.carrier_hi = hi_c
         return ok
 
+    def _join_callable(self, ca: CarrierType, cb: CarrierType) -> Optional[str]:
+        """Compute LUB of two `callable` types: contravariant in params, covariant in return."""
+        if not (len(ca.args) == 2 and len(cb.args) == 2):
+            return None
+        pa, ra = ca.args
+        pb, rb = cb.args
+        if pa.is_ellipsis or pb.is_ellipsis:
+            joined_params = CarrierType(head="...", is_ellipsis=True)
+        else:
+            if not (pa.is_arg_list and pb.is_arg_list and len(pa.args) == len(pb.args)):
+                return None
+            met_args: List[CarrierType] = []
+            for xa, xb in zip(pa.args, pb.args):
+                sa = format_carrier(xa)
+                sb = format_carrier(xb)
+                m = self.meet_carriers(sa, sb)
+                if m.lower() in UNIVERSAL_BOTTOM_SYMBOLS:
+                    return None
+                met_args.append(parse_carrier(m))
+            joined_params = CarrierType(head="()", args=tuple(met_args), is_arg_list=True)
+        joined_ret = parse_carrier(self.join_carriers(format_carrier(ra), format_carrier(rb)))
+        return format_carrier(CarrierType(head="callable", args=(joined_params, joined_ret)))
+
     def _join_same_head(self, ca: CarrierType, cb: CarrierType) -> Optional[str]:
         head = ca.head
-        if not (ca.args and cb.args and head == cb.head and head != "callable" and len(ca.args) == len(cb.args)):
+        if head == "callable" and ca.args and cb.args:
+            return self._join_callable(ca, cb)
+        if not (ca.args and cb.args and head == cb.head and len(ca.args) == len(cb.args)):
             return None
         joined_args: List[CarrierType] = []
         for idx, (xa, xb) in enumerate(zip(ca.args, cb.args)):
@@ -1080,7 +1159,7 @@ class CarrierLattice:
         ca = parse_carrier(a_s)
         cb = parse_carrier(b_s)
         same_head_attempted = False
-        if ca.args and cb.args and ca.head == cb.head and ca.head != "callable" and len(ca.args) == len(cb.args):
+        if ca.args and cb.args and ca.head == cb.head and len(ca.args) == len(cb.args):
             same_head_attempted = True
             joined = self._join_same_head(ca, cb)
             if joined is not None:
@@ -1208,7 +1287,7 @@ class CarrierLattice:
                 if anc == tgt:
                     return True
                 tgt_mod, tgt_name = self._split_ns(tgt)
-                if (not anc_mod or not tgt_mod or anc_mod == tgt_mod) and anc_name == tgt_name:
+                if (anc_mod == tgt_mod or (not anc_mod and not tgt_mod)) and anc_name == tgt_name:
                     return True
         return False
 
@@ -1307,6 +1386,20 @@ def _parse_paren_int(low: str, prefix: str) -> Optional[int]:
     return _parse_int_token(inner)
 
 
+_SHARED_SMT_ENGINE: Optional[Any] = None
+
+
+def _get_shared_smt_engine() -> Any:
+    global _SHARED_SMT_ENGINE
+    if _SHARED_SMT_ENGINE is None:
+        try:
+            from .smt_refinement import SMTRefinementEngine
+        except (ImportError, ValueError):
+            from smt_refinement import SMTRefinementEngine
+        _SHARED_SMT_ENGINE = SMTRefinementEngine()
+    return _SHARED_SMT_ENGINE
+
+
 @dataclass(frozen=True)
 class RefinementAlgebra:
     """
@@ -1331,6 +1424,7 @@ class RefinementAlgebra:
     prop_eq: Tuple[Tuple[str, str], ...] = ()
     relational_predicates: Tuple[str, ...] = ()
     unknown_predicates: Tuple[str, ...] = ()
+    disjuncts: Tuple[Tuple["RefinementAlgebra", ...], ...] = ()
     unsatisfiable: bool = False
     unsat_reason: Optional[str] = None
 
@@ -1385,6 +1479,7 @@ class RefinementAlgebra:
             or self.finite
             or self.parity is not None
             or self.divisible_by
+            or any(br._has_numeric_constraint() for grp in self.disjuncts for br in grp)
         )
 
     @classmethod
@@ -1412,7 +1507,55 @@ class RefinementAlgebra:
         prop_eq_map: Dict[str, str] = {}
         rel_preds: Set[str] = set()
         unknown_preds: Set[str] = set()
+        disjunct_groups: List[Tuple["RefinementAlgebra", ...]] = []
         unsat_reasons: List[str] = []
+
+        _CMP_SHORTHAND_RE = re.compile(r"^(>=|<=|==|!=|>|<)\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$")
+
+        def _split_disjunction(expr_s: str) -> List[str]:
+            parts: List[str] = []
+            buf: List[str] = []
+            depth = 0
+            quote: Optional[str] = None
+            i = 0
+            n_e = len(expr_s)
+            while i < n_e:
+                ch = expr_s[i]
+                if quote is not None:
+                    buf.append(ch)
+                    if ch == quote and (i == 0 or expr_s[i - 1] != "\\"):
+                        quote = None
+                    i += 1
+                    continue
+                if ch in ("'", '"'):
+                    quote = ch
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if ch in "([{":
+                    depth += 1
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if ch in ")]}" and depth > 0:
+                    depth -= 1
+                    buf.append(ch)
+                    i += 1
+                    continue
+                if depth == 0 and ch == "|":
+                    parts.append("".join(buf).strip())
+                    buf = []
+                    i += 1
+                    continue
+                if depth == 0 and expr_s[i : i + 4].lower() == " or " and buf:
+                    parts.append("".join(buf).strip())
+                    buf = []
+                    i += 4
+                    continue
+                buf.append(ch)
+                i += 1
+            parts.append("".join(buf).strip())
+            return [p for p in parts if p]
 
         _NUMERIC_OR_BOOL_KV_KEYS: Set[str] = {
             "min", "gte", "ge", "gt", "max", "lte", "le", "lt", "eq", "ne", "neq",
@@ -1441,7 +1584,36 @@ class RefinementAlgebra:
             s = str(raw or "").strip()
             if not s:
                 continue
+            disj_parts = _split_disjunction(s)
+            if len(disj_parts) > 1:
+                branches = tuple(RefinementAlgebra._from_invariants_tuple((dp,)) for dp in disj_parts)
+                sat_branches = tuple(br for br in branches if not br.unsatisfiable)
+                if not sat_branches:
+                    unsat_reasons.append(f"unsatisfiable disjunction '{s}'")
+                else:
+                    disjunct_groups.append(sat_branches)
+                continue
             low = s.lower()
+
+            m_cmp = _CMP_SHORTHAND_RE.match(low)
+            if m_cmp is not None:
+                c_op, c_num_s = m_cmp.group(1), m_cmp.group(2)
+                c_num = _parse_float_token(c_num_s)
+                if c_num is not None:
+                    if c_op == ">=":
+                        _tighten_lo(c_num, False)
+                    elif c_op == ">":
+                        _tighten_lo(c_num, True)
+                    elif c_op == "<=":
+                        _tighten_hi(c_num, False)
+                    elif c_op == "<":
+                        _tighten_hi(c_num, True)
+                    elif c_op == "==":
+                        _tighten_lo(c_num, False)
+                        _tighten_hi(c_num, False)
+                    elif c_op == "!=":
+                        ne_set.add(c_num)
+                    continue
 
             if low in ("non_empty", "nonempty"):
                 non_empty = True
@@ -1663,15 +1835,51 @@ class RefinementAlgebra:
             prop_eq=tuple(sorted(prop_eq_map.items())),
             relational_predicates=tuple(sorted(rel_preds)),
             unknown_predicates=tuple(sorted(unknown_preds)),
+            disjuncts=tuple(disjunct_groups),
             unsatisfiable=bool(unsat_reasons),
             unsat_reason="; ".join(unsat_reasons) if unsat_reasons else None,
         )
 
     def entails_status(self, other: "RefinementAlgebra", *, prod_props: Optional[Dict[str, Any]] = None) -> str:
         """Return tri-valued entailment status (SAT | UNSAT | UNDECIDED) for `self |= other`."""
+        if self.unsatisfiable:
+            return REFINEMENT_SAT
         if other.unsatisfiable:
             return REFINEMENT_UNSAT
-        if self.unsatisfiable:
+
+        if self.disjuncts:
+            # (A1 v A2) & rest |= other  iff  for every branch Ai, (Ai & rest) |= other.
+            base_self = replace(self, disjuncts=())
+            first_grp = self.disjuncts[0]
+            rest_grps = self.disjuncts[1:]
+            statuses: List[str] = []
+            for br in first_grp:
+                br_combined = (
+                    RefinementAlgebra.from_invariants(br.to_invariants() + base_self.to_invariants())
+                    if base_self.to_invariants()
+                    else br
+                )
+                if rest_grps:
+                    br_combined = replace(br_combined, disjuncts=rest_grps)
+                statuses.append(br_combined.entails_status(other, prod_props=prod_props))
+            if all(st == REFINEMENT_SAT for st in statuses):
+                return REFINEMENT_SAT
+            if any(st == REFINEMENT_UNSAT for st in statuses):
+                return REFINEMENT_UNSAT
+            return REFINEMENT_UNDECIDED
+
+        if other.disjuncts:
+            base_other = replace(other, disjuncts=())
+            base_st = self.entails_status(base_other, prod_props=prod_props)
+            if base_st != REFINEMENT_SAT:
+                return base_st
+            for grp in other.disjuncts:
+                grp_sts = [self.entails_status(br, prod_props=prod_props) for br in grp]
+                if any(st == REFINEMENT_SAT for st in grp_sts):
+                    continue
+                if any(st == REFINEMENT_UNDECIDED for st in grp_sts):
+                    return REFINEMENT_UNDECIDED
+                return REFINEMENT_UNSAT
             return REFINEMENT_SAT
 
         if other.lo is not None:
@@ -1732,15 +1940,34 @@ class RefinementAlgebra:
             if self.len_max is None or self.len_max > other.len_max:
                 return REFINEMENT_UNSAT
 
-        if other.parity == "odd" and self.parity != "odd":
-            return REFINEMENT_UNSAT
-        if other.parity == "even" and self.parity != "even" and self.effective_div_lcm % 2 != 0:
-            return REFINEMENT_UNSAT
+        is_exact_int_singleton = (
+            self.lo is not None
+            and self.hi is not None
+            and not self.lo_strict
+            and not self.hi_strict
+            and self.lo == self.hi
+            and math.isfinite(self.lo)
+            and float(self.lo).is_integer()
+        )
+        exact_int_val = int(self.lo) if is_exact_int_singleton else None
+
+        if other.parity == "odd":
+            if self.parity != "odd" and not (exact_int_val is not None and exact_int_val % 2 != 0):
+                return REFINEMENT_UNSAT
+        if other.parity == "even":
+            if (
+                self.parity != "even"
+                and self.effective_div_lcm % 2 != 0
+                and not (exact_int_val is not None and exact_int_val % 2 == 0)
+            ):
+                return REFINEMENT_UNSAT
 
         if other.divisible_by:
             self_lcm = self.effective_div_lcm
             for req_d in other.divisible_by:
-                if req_d <= 0 or self_lcm % req_d != 0:
+                if req_d <= 0:
+                    return REFINEMENT_UNSAT
+                if self_lcm % req_d != 0 and not (exact_int_val is not None and exact_int_val % req_d == 0):
                     return REFINEMENT_UNSAT
 
         if other.prop_eq:
@@ -1753,7 +1980,9 @@ class RefinementAlgebra:
 
         if other.relational_predicates:
             if not set(other.relational_predicates).issubset(set(self.relational_predicates)):
-                return REFINEMENT_UNDECIDED
+                rel_ok = self.entails_relational(other)
+                if rel_ok is not True:
+                    return REFINEMENT_UNSAT if rel_ok is False else REFINEMENT_UNDECIDED
 
         if other.unknown_predicates:
             u_set = set(self.unknown_predicates)
@@ -1761,6 +1990,69 @@ class RefinementAlgebra:
                 return REFINEMENT_UNDECIDED
 
         return REFINEMENT_SAT
+
+    def entails_relational(self, target: "RefinementAlgebra", *, var_name: str = "x") -> Optional[bool]:
+        """Prove `self |= target.relational_predicates` using the SMT/LRA refinement engine."""
+        if not target.relational_predicates:
+            return True
+
+        _rel_bin_re = re.compile(r"^(lt|lte|le|gt|gte|ge|eq|ne|neq)\s*[:=]\s*@\s*([a-z_][a-z0-9_]*)$")
+        _rel_arith_re = re.compile(
+            r"^(sum_lt|sum_lte|sum_le|sum_gt|sum_gte|sum_ge|sum_eq|prod_lt|prod_lte|prod_le|prod_gt|prod_gte|prod_ge|prod_eq)"
+            r"\s*[:=]\s*@\s*([a-z_][a-z0-9_]*)\s*[:=]\s*([^\s]+)$"
+        )
+
+        def _translate_rel_pred(pred: str) -> str:
+            p_s = str(pred or "").strip()
+            _op_map = {
+                "lt": "<", "lte": "<=", "le": "<=",
+                "gt": ">", "gte": ">=", "ge": ">=",
+                "eq": "==", "ne": "!=", "neq": "!=",
+            }
+            m_b = _rel_bin_re.match(p_s)
+            if m_b:
+                op_t = _op_map.get(m_b.group(1).lower())
+                rhs_v = m_b.group(2)
+                if op_t and rhs_v:
+                    return f"{var_name} {op_t} {rhs_v}"
+            m_a = _rel_arith_re.match(p_s)
+            if m_a:
+                head_a = m_a.group(1).lower()
+                other_v = m_a.group(2)
+                rhs_v = m_a.group(3)
+                if "_" in head_a:
+                    fn_a, op_k = head_a.split("_", 1)
+                    op_t = _op_map.get(op_k)
+                    if op_t:
+                        arith_op = "+" if fn_a == "sum" else "*"
+                        return f"{var_name} {arith_op} {other_v} {op_t} {rhs_v}"
+            return p_s
+
+        assumptions: List[str] = []
+        if self.lo is not None and math.isfinite(self.lo):
+            op = ">" if self.lo_strict else ">="
+            assumptions.append(f"{var_name} {op} {self.lo!r}")
+        if self.hi is not None and math.isfinite(self.hi):
+            op = "<" if self.hi_strict else "<="
+            assumptions.append(f"{var_name} {op} {self.hi!r}")
+        if self.effective_nonzero:
+            assumptions.append(f"{var_name} != 0")
+        for nv in self.ne_vals:
+            if math.isfinite(nv):
+                assumptions.append(f"{var_name} != {nv!r}")
+        assumptions.extend(_translate_rel_pred(p) for p in self.relational_predicates)
+        try:
+            engine = _get_shared_smt_engine()
+            saw_unknown = False
+            for pred in target.relational_predicates:
+                verdict = engine.entails(assumptions, _translate_rel_pred(pred))
+                if verdict.entailed is False:
+                    return False
+                if verdict.entailed is None:
+                    saw_unknown = True
+            return None if saw_unknown else True
+        except Exception:
+            return None
 
     def entails(self, other: "RefinementAlgebra", *, prod_props: Optional[Dict[str, Any]] = None) -> bool:
         """Return True iff `self |= other` evaluates strictly to REFINEMENT_SAT."""
@@ -1778,6 +2070,22 @@ class RefinementAlgebra:
             )
             if not matched_enum:
                 return REFINEMENT_UNSAT, f"value {val!r} not in allowed enum {list(enum_values)}"
+
+        if self.disjuncts:
+            base_self = replace(self, disjuncts=())
+            base_st, base_err = base_self.evaluate_literal(val, enum_values=enum_values)
+            if base_st != REFINEMENT_SAT:
+                return base_st, base_err
+            for grp in self.disjuncts:
+                br_results = [br.evaluate_literal(val) for br in grp]
+                if any(st == REFINEMENT_SAT for st, _ in br_results):
+                    continue
+                if any(st == REFINEMENT_UNDECIDED for st, _ in br_results):
+                    und_msg = next((msg for st, msg in br_results if st == REFINEMENT_UNDECIDED and msg), "undecidable disjunction")
+                    return REFINEMENT_UNDECIDED, und_msg
+                branch_desc = " | ".join(" ".join(br.to_invariants()) or "pred" for br in grp)
+                return REFINEMENT_UNSAT, f"value {val!r} violates ({branch_desc})"
+            return REFINEMENT_SAT, None
 
         has_num = self._has_numeric_constraint()
         eff_lmin = self.effective_len_min
@@ -2022,6 +2330,11 @@ class RefinementAlgebra:
         other_pmap = dict(other.prop_eq)
         j_prop_eq = tuple((k, v) for k, v in self.prop_eq if other_pmap.get(k) == v)
         j_unk = tuple(sorted(set(self.unknown_predicates) & set(other.unknown_predicates)))
+        j_disj: Tuple[Tuple["RefinementAlgebra", ...], ...] = ()
+        if self.disjuncts and other.disjuncts:
+            # Outer hull over matching disjunctive groups: preserve branches present on both sides.
+            common_grps = tuple(g for g in self.disjuncts if g in other.disjuncts)
+            j_disj = common_grps
 
         return RefinementAlgebra(
             lo=j_lo,
@@ -2039,6 +2352,7 @@ class RefinementAlgebra:
             prop_eq=j_prop_eq,
             relational_predicates=tuple(sorted(set(self.relational_predicates) & set(other.relational_predicates))),
             unknown_predicates=j_unk,
+            disjuncts=j_disj,
         )
 
     def to_invariants(self) -> Tuple[str, ...]:
@@ -2069,6 +2383,8 @@ class RefinementAlgebra:
             items.append(f"{pk}={pv}")
         items.extend(self.relational_predicates)
         items.extend(self.unknown_predicates)
+        for grp in self.disjuncts:
+            items.append(" | ".join(",".join(br.to_invariants()) for br in grp))
         return tuple(items)
 
 
@@ -2249,31 +2565,34 @@ class UnitAlgebra:
 class TemporalAlgebra:
     """Domain-agnostic, locale-independent calendar date normalization and grounding verifier."""
 
-    _ENGLISH_MONTHS: Dict[str, int] = {
-        "jan": 1, "january": 1,
-        "feb": 2, "february": 2,
-        "mar": 3, "march": 3,
-        "apr": 4, "april": 4,
-        "may": 5,
-        "jun": 6, "june": 6,
-        "jul": 7, "july": 7,
-        "aug": 8, "august": 8,
-        "sep": 9, "sept": 9, "september": 9,
-        "oct": 10, "october": 10,
-        "nov": 11, "november": 11,
-        "dec": 12, "december": 12,
-    }
-    _CJK_DATE_RE = re.compile(r"(\d{4})\s*[年년]\s*(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?")
+    _UNICODE_SCRIPT_DATE_RE = re.compile(
+        r"(\d{4})\s*([^\d\s:/.\-,]+)\s*(\d{1,2})\s*([^\d\s:/.\-,]+)\s*(\d{1,2})(?:\s*([^\d\s:/.\-,]+))?"
+    )
     _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?\b")
     _NUM_DATE_RE = re.compile(r"^(\d{1,4})([-/.])(\d{1,2})\2(\d{1,4})$")
     _ORDINAL_SYMBOLS: Set[str] = {"º", "ª"}
     _MONTH_TABLE_CACHE: Optional[Dict[str, int]] = None
 
+    @staticmethod
+    def _is_unicode_letter_sep(sep: Optional[str]) -> bool:
+        if not sep:
+            return True
+        return all(unicodedata.category(ch).startswith("L") for ch in sep)
+
     @classmethod
     def _month_lookup(cls) -> Dict[str, int]:
         if cls._MONTH_TABLE_CACHE is not None:
             return cls._MONTH_TABLE_CACHE
-        table = dict(cls._ENGLISH_MONTHS)
+        table: Dict[str, int] = {}
+        try:
+            with calendar.different_locale("C"):
+                for idx in range(1, 13):
+                    for raw_nm in (calendar.month_name[idx], calendar.month_abbr[idx]):
+                        norm_nm = unicodedata.normalize("NFKC", str(raw_nm or "")).strip(".").casefold()
+                        if norm_nm:
+                            table[norm_nm] = idx
+        except Exception:
+            pass
         try:
             for idx in range(1, 13):
                 for raw_nm in (calendar.month_name[idx], calendar.month_abbr[idx]):
@@ -2346,10 +2665,17 @@ class TemporalAlgebra:
         if not raw or len(raw) > 48:
             return None
 
-        # 1. CJK numeric calendar date (e.g. 2025年3月15日, 2025년 3월 15일)
-        m_cjk = cls._CJK_DATE_RE.fullmatch(raw)
-        if m_cjk is not None:
-            return cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
+        # 1. Script-agnostic Unicode letter-separated calendar date (e.g. YYYY<L>MM<L>DD<L>)
+        m_ud = cls._UNICODE_SCRIPT_DATE_RE.fullmatch(raw)
+        if (
+            m_ud is not None
+            and cls._is_unicode_letter_sep(m_ud.group(2))
+            and cls._is_unicode_letter_sep(m_ud.group(4))
+            and cls._is_unicode_letter_sep(m_ud.group(6))
+        ):
+            parsed_ud = cls._safe_date_tuple(int(m_ud.group(1)), int(m_ud.group(3)), int(m_ud.group(5)))
+            if parsed_ud is not None:
+                return parsed_ud
 
         # 2. ISO-8601 full date or timestamp
         iso_cand = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
@@ -2404,10 +2730,15 @@ class TemporalAlgebra:
             parsed = cls.parse_calendar_date(m_iso.group(0))
             if parsed is not None:
                 dates.add(parsed)
-        for m_cjk in cls._CJK_DATE_RE.finditer(raw):
-            parsed = cls._safe_date_tuple(int(m_cjk.group(1)), int(m_cjk.group(2)), int(m_cjk.group(3)))
-            if parsed is not None:
-                dates.add(parsed)
+        for m_ud in cls._UNICODE_SCRIPT_DATE_RE.finditer(raw):
+            if (
+                cls._is_unicode_letter_sep(m_ud.group(2))
+                and cls._is_unicode_letter_sep(m_ud.group(4))
+                and cls._is_unicode_letter_sep(m_ud.group(6))
+            ):
+                parsed = cls._safe_date_tuple(int(m_ud.group(1)), int(m_ud.group(3)), int(m_ud.group(5)))
+                if parsed is not None:
+                    dates.add(parsed)
         for tok in raw.split():
             core = cls._strip_unicode_edge_punct(tok)
             parsed = cls.parse_calendar_date(core)
@@ -3141,40 +3472,122 @@ def _split_top_level_args(raw: str) -> List[str]:
 
 class FractionalPermissionTable:
     """
-    Boyland fractional permissions (q in (0, 1]) over linear resource handles.
+    Boyland fractional permissions (q in (0, 1]) over linear resource handles,
+    extended with optional alias-group tracking and lexical region scoping:
     - acquire(v): perm[v] = 1
     - shared read borrow: splits q -> (q/2, q/2) allowing concurrent readers
-    - exclusive mutable borrow / release: requires perm[v] == 1
+    - exclusive mutable borrow / release: requires perm[v] == 1 and zero active
+      shared borrows across the variable's alias group
+    - lexical regions: enter_region / exit_region prevent unreleased linear handles
+      from escaping their owning region.
     """
 
     def __init__(
         self,
         perms: Optional[Dict[str, Fraction]] = None,
         children: Optional[Dict[str, Tuple[str, Fraction]]] = None,
+        *,
+        aliases: Optional[Dict[str, str]] = None,
+        region_stack: Optional[Tuple[str, ...]] = None,
+        var_regions: Optional[Dict[str, str]] = None,
     ) -> None:
         self._perms: Dict[str, Fraction] = dict(perms or {})
         self._children: Dict[str, Tuple[str, Fraction]] = dict(children or {})
+        self._aliases: Dict[str, str] = dict(aliases or {})
+        self._region_stack: Tuple[str, ...] = tuple(region_stack or ())
+        self._var_regions: Dict[str, str] = dict(var_regions or {})
 
     def copy(self) -> "FractionalPermissionTable":
-        return FractionalPermissionTable(self._perms, self._children)
+        return FractionalPermissionTable(
+            self._perms,
+            self._children,
+            aliases=self._aliases,
+            region_stack=self._region_stack,
+            var_regions=self._var_regions,
+        )
+
+    def alias_root(self, var: str) -> str:
+        cur = var
+        seen: Set[str] = set()
+        while cur in self._aliases and cur not in seen:
+            seen.add(cur)
+            cur = self._aliases[cur]
+        return cur
+
+    def alias_members(self, var: str) -> Set[str]:
+        root = self.alias_root(var)
+        members: Set[str] = {root}
+        for k in set(self._aliases.keys()) | set(self._perms.keys()):
+            if self.alias_root(k) == root:
+                members.add(k)
+        return members
+
+    def register_alias(self, alias_var: str, target_var: str) -> "FractionalPermissionTable":
+        nxt = self.copy()
+        root = nxt.alias_root(target_var)
+        if alias_var != root:
+            nxt._aliases[alias_var] = root
+        return nxt
+
+    def enter_region(self, region_id: str) -> "FractionalPermissionTable":
+        nxt = self.copy()
+        nxt._region_stack = nxt._region_stack + (str(region_id),)
+        return nxt
+
+    def exit_region(self, region_id: str) -> Tuple[Optional["FractionalPermissionTable"], Tuple[str, ...]]:
+        """
+        Pop lexical `region_id` and return `(next_table, escaping_unreleased_vars)`.
+        Returns `(None, escaping_vars)` when unreleased linear handles would escape.
+        """
+        rid = str(region_id)
+        if not self._region_stack or self._region_stack[-1] != rid:
+            return None, (f"region_mismatch:{rid}",)
+        escaping = tuple(
+            sorted(
+                v for v, r in self._var_regions.items()
+                if r == rid and self._perms.get(v, Fraction(0, 1)) > 0
+            )
+        )
+        if escaping:
+            return None, escaping
+        nxt = self.copy()
+        nxt._region_stack = nxt._region_stack[:-1]
+        for v in [k for k, r in nxt._var_regions.items() if r == rid]:
+            nxt._var_regions.pop(v, None)
+        return nxt, ()
 
     def permission_of(self, var: str) -> Fraction:
         return self._perms.get(var, Fraction(0, 1))
 
-    def acquire(self, var: str) -> "FractionalPermissionTable":
+    def acquire(self, var: str, *, region_id: Optional[str] = None) -> "FractionalPermissionTable":
         nxt = self.copy()
         nxt._perms[var] = Fraction(1, 1)
+        eff_r = str(region_id) if region_id is not None else (nxt._region_stack[-1] if nxt._region_stack else None)
+        if eff_r is not None:
+            nxt._var_regions[var] = eff_r
         return nxt
 
     def can_read_borrow(self, var: str) -> bool:
-        return self.permission_of(var) > 0
+        return self.permission_of(var) > 0 or self.permission_of(self.alias_root(var)) > 0
 
     def can_mut_borrow(self, var: str) -> bool:
-        return self.permission_of(var) == Fraction(1, 1)
+        root = self.alias_root(var)
+        # Exclusive mutable borrow requires full permission on the root and no active shared aliases.
+        if self.permission_of(var) != Fraction(1, 1) and self.permission_of(root) != Fraction(1, 1):
+            return False
+        for member in self.alias_members(var):
+            if member != var and member != root and self.permission_of(member) > 0:
+                return False
+            if any(owner == member for owner, _share in self._children.values()):
+                return False
+        return self.permission_of(root) == Fraction(1, 1)
 
     def split_shared(self, owner: str, child: str) -> Optional["FractionalPermissionTable"]:
         q = self.permission_of(owner)
         if q <= 0:
+            return None
+        if child in self._children or self.permission_of(child) > 0:
+            # Refuse silent overwrite that would leak owner's fraction
             return None
         half = q / 2
         nxt = self.copy()
@@ -3388,13 +3801,37 @@ class ShapeAlgebra:
         cur_env = dict(env or {})
         cur_eq = dict(sym_eq) if sym_eq is not None else {}
         if s1.has_ellipsis or s2.has_ellipsis:
-            tail1 = [d for d in s1.dims if not d.is_ellipsis]
-            tail2 = [d for d in s2.dims if not d.is_ellipsis]
-            k = min(len(tail1), len(tail2))
-            for idx in range(1, k + 1):
-                ok_d, _ = cls._unify_dim(tail1[-idx], tail2[-idx], cur_env, cur_eq)
-                if not ok_d:
+            def _split_ellipsis(dims: Sequence[ShapeDim]) -> Tuple[List[ShapeDim], List[ShapeDim]]:
+                for i_e, d_e in enumerate(dims):
+                    if d_e.is_ellipsis:
+                        return list(dims[:i_e]), [d for d in dims[i_e + 1 :] if not d.is_ellipsis]
+                return list(dims), []
+
+            p1, suf1 = _split_ellipsis(s1.dims)
+            p2, suf2 = _split_ellipsis(s2.dims)
+            if s1.has_ellipsis and s2.has_ellipsis:
+                kp = min(len(p1), len(p2))
+                for idx in range(kp):
+                    ok_d, _ = cls._unify_dim(p1[idx], p2[idx], cur_env, cur_eq)
+                    if not ok_d:
+                        return False, cur_env
+                ks = min(len(suf1), len(suf2))
+                for idx in range(1, ks + 1):
+                    ok_d, _ = cls._unify_dim(suf1[-idx], suf2[-idx], cur_env, cur_eq)
+                    if not ok_d:
+                        return False, cur_env
+            else:
+                e_pref, e_suf, concrete = (p1, suf1, list(s2.dims)) if s1.has_ellipsis else (p2, suf2, list(s1.dims))
+                if len(concrete) < len(e_pref) + len(e_suf):
                     return False, cur_env
+                for idx, ed in enumerate(e_pref):
+                    ok_d, _ = cls._unify_dim(ed, concrete[idx], cur_env, cur_eq)
+                    if not ok_d:
+                        return False, cur_env
+                for idx in range(1, len(e_suf) + 1):
+                    ok_d, _ = cls._unify_dim(e_suf[-idx], concrete[-idx], cur_env, cur_eq)
+                    if not ok_d:
+                        return False, cur_env
             if sym_eq is not None:
                 sym_eq.clear()
                 sym_eq.update(cur_eq)
@@ -3664,6 +4101,33 @@ class EffectRowAlgebra:
         return tuple(sorted(acc))
 
     @classmethod
+    def handle(
+        cls,
+        body_rows: Optional[Iterable[Any]],
+        handled_effects: Optional[Iterable[Any]],
+        handler_effects: Optional[Iterable[Any]] = None,
+    ) -> Tuple[str, ...]:
+        """
+        Plotkin-Pretnar algebraic effect handler discharge:
+          handle(E_body, H_discharged, E_handler) = (E_body \\ H_discharged) U E_handler.
+        """
+        remaining = set(cls.normalize(body_rows)) - set(cls.normalize(handled_effects))
+        remaining.update(cls.normalize(handler_effects))
+        return tuple(sorted(remaining))
+
+    @classmethod
+    def compose_handlers(
+        cls,
+        body_rows: Optional[Iterable[Any]],
+        handler_chain: Sequence[Tuple[Optional[Iterable[Any]], Optional[Iterable[Any]]]],
+    ) -> Tuple[str, ...]:
+        """Apply a sequence of `(handled_effects, handler_effects)` handlers inside-out."""
+        cur = cls.normalize(body_rows)
+        for handled_e, handler_e in handler_chain:
+            cur = cls.handle(cur, handled_e, handler_e)
+        return cur
+
+    @classmethod
     def entails_allowed(
         cls,
         actual_rows: Optional[Iterable[Any]],
@@ -3889,6 +4353,15 @@ class AxisAlgebra:
         return tuple(sorted(names))
 
 
+def morphism_effect_row(morphism: Any, *, bound_regions: Optional[Dict[str, str]] = None) -> Any:
+    """Project a morphism specification into a canonical row-polymorphic `EffectRow`."""
+    try:
+        from .effect_calculus import project_morphism_effect_row
+    except (ImportError, ValueError):
+        from effect_calculus import project_morphism_effect_row
+    return project_morphism_effect_row(morphism, bound_regions=bound_regions)
+
+
 __all__ = [
     "REFINEMENT_SAT",
     "REFINEMENT_UNSAT",
@@ -3918,4 +4391,5 @@ __all__ = [
     "ShapeAlgebra",
     "EffectRowAlgebra",
     "AxisAlgebra",
+    "morphism_effect_row",
 ]

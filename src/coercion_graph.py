@@ -159,6 +159,7 @@ class ObjectSignature:
             extra_axes=extra_axes,
         )
 
+
     def state_key(self) -> Tuple[Any, ...]:
         return (
             self.carrier.lower(),
@@ -175,6 +176,48 @@ class ObjectSignature:
     def endpoint_key(self) -> str:
         """Exact canonical key covering all fields read by `signatures_unify`."""
         return repr((self.state_key(), self.accepted_states, self.module, self.property_polymorphic))
+
+
+def is_object_signature(obj: Any) -> bool:
+    """Structural protocol check immune to dual-path imports (`coercion_graph` vs `src.coercion_graph`)."""
+    if isinstance(obj, ObjectSignature):
+        return True
+    if obj is None or isinstance(obj, (str, bytes, int, float, bool, list, tuple, set, dict)):
+        return False
+    cls = type(obj)
+    return (
+        cls.__name__ == "ObjectSignature"
+        and hasattr(obj, "carrier")
+        and hasattr(obj, "typestate")
+        and hasattr(obj, "properties")
+        and hasattr(obj, "resource_mode")
+    )
+
+
+def coerce_object_signature(obj: Any) -> Optional[ObjectSignature]:
+    """Re-materialize an `ObjectSignature` imported via another module alias into the canonical class."""
+    if isinstance(obj, ObjectSignature):
+        return obj
+    if not is_object_signature(obj):
+        return None
+    try:
+        return ObjectSignature(
+            carrier=str(getattr(obj, "carrier", "any") or "any"),
+            typestate=str(getattr(obj, "typestate", "any") or "any"),
+            accepted_states=tuple(getattr(obj, "accepted_states", ()) or ()),
+            module=str(getattr(obj, "module", "") or ""),
+            properties=tuple(getattr(obj, "properties", ()) or ()),
+            property_polymorphic=bool(getattr(obj, "property_polymorphic", False)),
+            invariants=tuple(getattr(obj, "invariants", ()) or ()),
+            resource_mode=str(getattr(obj, "resource_mode", "value") or "value"),
+            qualifier_tags=tuple(getattr(obj, "qualifier_tags", ()) or ()),
+            unit=getattr(obj, "unit", None),
+            extra_axes=tuple(getattr(obj, "extra_axes", ()) or ()),
+            is_type_var=bool(getattr(obj, "is_type_var", False)),
+            is_dynamic=bool(getattr(obj, "is_dynamic", False)),
+        )
+    except Exception:
+        return None
 
 
 def _carrier_free_vars(ct: Any) -> Set[str]:
@@ -619,32 +662,30 @@ class CoercionSubcategory:
             if sk != dk:
                 adj[sk].add(dk)
 
-        n_edges = len(self.edges)
-        if n_edges <= 128:
-            for e1 in self.edges:
-                d1 = e1.dst.state_key()
-                for e2 in self.edges:
-                    s2 = e2.src.state_key()
-                    d2 = e2.dst.state_key()
-                    if d1 == s2 or d1 == d2:
-                        continue
-                    if signatures_unify(e1.dst, e2.src, self.lattice):
-                        adj[d1].add(d2)
-        else:
-            edges_by_src_head: Dict[str, List[CoercionEdge]] = {}
-            for e2 in self.edges:
-                sh = parse_carrier(e2.src.carrier).head.lower()
+        edges_by_src_head: Dict[str, List[CoercionEdge]] = {}
+        wildcard_edges: List[CoercionEdge] = []
+        for e2 in self.edges:
+            sh = parse_carrier(e2.src.carrier).head.lower()
+            if not sh or sh in TOP_CARRIERS:
+                wildcard_edges.append(e2)
+            else:
                 edges_by_src_head.setdefault(sh, []).append(e2)
-            for e1 in self.edges:
-                d1 = e1.dst.state_key()
-                dh = parse_carrier(e1.dst.carrier).head.lower()
-                for e2 in edges_by_src_head.get(dh, ()):
-                    s2 = e2.src.state_key()
-                    d2 = e2.dst.state_key()
-                    if d1 == s2 or d1 == d2:
-                        continue
-                    if signatures_unify(e1.dst, e2.src, self.lattice):
-                        adj[d1].add(d2)
+        for e1 in self.edges:
+            d1 = e1.dst.state_key()
+            dh = parse_carrier(e1.dst.carrier).head.lower()
+            cand_heads = set(self.lattice.type_ancestors(dh).keys()) if (self.lattice and hasattr(self.lattice, "type_ancestors")) else {dh}
+            cand_e2s: List[CoercionEdge] = list(wildcard_edges)
+            for ch in cand_heads:
+                cand_e2s.extend(edges_by_src_head.get(ch, ()))
+            if not dh or dh in TOP_CARRIERS:
+                cand_e2s = list(self.edges)
+            for e2 in cand_e2s:
+                s2 = e2.src.state_key()
+                d2 = e2.dst.state_key()
+                if d1 == s2 or d1 == d2:
+                    continue
+                if signatures_unify(e1.dst, e2.src, self.lattice):
+                    adj[d1].add(d2)
 
         diam = 1
         nodes = list(adj.keys())
@@ -1076,10 +1117,6 @@ class CoercionSubcategory:
         return out
 
 
-def _has_forbidden_prereq_effect(morphism: Any, effect_grade_map: Optional[Dict[str, EffectGrade]] = None) -> bool:
-    return morphism_effect_grade(morphism, effect_grade_map) > EffectGrade.ALLOC
-
-
 @dataclass(frozen=True)
 class PrerequisiteEdge:
     morphism: Any
@@ -1106,6 +1143,7 @@ class UnitPrerequisiteEdge:
     dst: ObjectSignature
     all_codomain_sigs: Tuple[Tuple[str, ObjectSignature], ...]
     cost: float
+    bound_prereq_params: Tuple[Tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1294,12 +1332,21 @@ class PrerequisiteGraph:
             q_idx += 1
             if d >= max_hops:
                 continue
-            for mod in active_mods:
-                preds = self._rev_head_adj.get(mod, {}).get(cur_h, ())
-                for ph in preds:
-                    if ph not in dists or d + 1 < dists[ph]:
-                        dists[ph] = d + 1
-                        queue.append((ph, d + 1))
+            expand_heads: Set[str] = {cur_h}
+            if self.lattice is not None and hasattr(self.lattice, "type_parents"):
+                # Propagate upward along lattice subtyping: if sub <: cur_h, predecessors producing sub also reach cur_h.
+                if hasattr(self.lattice, "_type_descendants"):
+                    try:
+                        expand_heads.update(self.lattice._type_descendants(cur_h).keys())
+                    except (ValueError, TypeError, KeyError):
+                        pass
+            for eh in expand_heads:
+                for mod in active_mods:
+                    preds = self._rev_head_adj.get(mod, {}).get(eh, ())
+                    for ph in preds:
+                        if ph not in dists or d + 1 < dists[ph]:
+                            dists[ph] = d + 1
+                            queue.append((ph, d + 1))
 
         self._abstract_dist_cache[cache_k] = dists
         return dists
@@ -1424,6 +1471,8 @@ class PrerequisiteGraph:
                 continue
 
             is_explicit_safe = bool(get_attr(morphism, "prerequisite_safe", False))
+            if bool(get_attr(morphism, "requires_explicit_intent", False)):
+                continue
             is_resource_edge = (src.resource_mode in ("acquire", "borrow", "borrow_mut")) or (
                 dst.resource_mode in ("acquire", "borrow", "borrow_mut")
             )
@@ -1634,8 +1683,13 @@ class PrerequisiteGraph:
         abstract_dists: Optional[Dict[str, int]] = None
         if use_tygar and src_head and dst_head and src_head not in TOP_CARRIERS and dst_head not in TOP_CARRIERS:
             abstract_dists = self._compute_abstract_distances(dst_head, target_mods, allowed_modules, max_hops)
-            # Only prune early when src_head is strictly unreachable AND no subtype/top edge bridges it.
+            # Check src_head and its supertypes (subtype inherits prerequisite edges of its supertype).
             src_min = abstract_dists.get(src_head)
+            if src_min is None and self.lattice is not None and hasattr(self.lattice, "type_ancestors"):
+                for anc_h in self.lattice.type_ancestors(src_head).keys():
+                    d_anc = abstract_dists.get(anc_h)
+                    if d_anc is not None and (src_min is None or d_anc < src_min):
+                        src_min = d_anc
             if src_min is None:
                 has_top_bridge = any(
                     (parse_carrier(e.src.carrier).head.lower() in TOP_CARRIERS)
@@ -1844,11 +1898,133 @@ def build_carrier_entry_prototypes(
     return prototypes
 
 
+@dataclass(frozen=True)
+class PropertyLensMacro:
+    """
+    Domain-agnostic polymorphic lens macro `(project -> transform -> inject)` derived
+    purely from manifest `property_schema` carriers and loaded getter/setter morphisms.
+    """
+
+    carrier_head: str
+    property_name: str
+    getter_morphism_id: str
+    setter_morphism_id: str
+    value_carrier: str = "any"
+
+
+def build_property_lens_macros(
+    morphisms: Sequence[Any],
+    lattice: Any,
+) -> Tuple[PropertyLensMacro, ...]:
+    """
+    Discover polymorphic `(getter, setter)` lens pairs declared across `morphisms`
+    for carriers carrying either a manifest `property_schema` key OR a required
+    `identifier`-classed key slot (zero library/domain hardcoding):
+      - getter: `(owner: C, key: K) -> E`  (1 required data input, 1 required key, codomain E != C)
+      - setter: `(owner: C, key: K, val: E_in) -> C` (2 required data inputs, 1 required key,
+                E <: E_in, codomain C)
+    """
+    prop_schema = getattr(lattice, "property_schema", None) or {}
+    if not morphisms:
+        return ()
+    schema_keys = {str(k).strip().lower() for k in prop_schema.keys() if str(k).strip()}
+    # Keyed by (mod, owner_head, p_key)
+    getters: Dict[Tuple[str, str, str], List[Tuple[str, str]]] = {}
+    setters: Dict[Tuple[str, str, str], List[Tuple[str, str]]] = {}
+
+    for m in morphisms:
+        mid = str(_get(m, "morphism_id", None) or "").strip()
+        if not mid:
+            continue
+        m_mut = str(_get(m, "mutation_type", "pure") or "pure").strip().lower()
+        if m_mut not in ("pure", "immutable", ""):
+            continue
+        if _get(m, "ambient_effects", None):
+            continue
+        raw_dom = _get(m, "domain", None) or {}
+        raw_cod = _get(m, "codomain", None) or {}
+        if not isinstance(raw_dom, dict) or not isinstance(raw_cod, dict):
+            continue
+        mod = str(_get(m, "module_name", None) or "").strip().lower()
+        req_dom = [
+            (str(k), v, _derive_value_class(v), ObjectSignature.from_slot(v, mod))
+            for k, v in raw_dom.items()
+            if bool(_get(v, "required", True)) and _get(v, "default_value", None) is None
+        ]
+        data_dom = [(k, sig) for k, _v, vc, sig in req_dom if vc == "data"]
+        key_dom = [
+            k.strip().lower()
+            for k, _v, vc, _sig in req_dom
+            if vc == "identifier" or k.strip().lower() in schema_keys
+        ]
+        other_req = [
+            k for k, _v, vc, _sig in req_dom
+            if vc != "data" and vc != "identifier" and k.strip().lower() not in schema_keys
+        ]
+        cod_list = [(str(k), ObjectSignature.from_slot(v, mod)) for k, v in raw_cod.items()]
+        if not data_dom or not cod_list or len(key_dom) != 1 or other_req:
+            continue
+        p_key = key_dom[0]
+        owner_head = parse_carrier(data_dom[0][1].carrier).head
+        if not owner_head or owner_head in TOP_CARRIERS:
+            continue
+        cod_head = parse_carrier(cod_list[0][1].carrier).head
+        if not cod_head:
+            continue
+        if len(data_dom) == 1 and cod_head != owner_head and cod_head not in TOP_CARRIERS:
+            getters.setdefault((mod, owner_head, p_key), []).append((mid, cod_list[0][1].carrier))
+        elif len(data_dom) == 2 and cod_head == owner_head:
+            val_in_car = data_dom[1][1].carrier
+            setters.setdefault((mod, owner_head, p_key), []).append((mid, val_in_car))
+
+    macros: List[PropertyLensMacro] = []
+    seen_keys: Set[Tuple[str, str, str]] = set()
+    for key in sorted(set(getters.keys()) & set(setters.keys())):
+        _mod, owner_head, p_key = key
+        best_pair: Optional[Tuple[Tuple[int, int, str, str], PropertyLensMacro]] = None
+        for g_mid, g_val_car in getters[key]:
+            g_head = parse_carrier(g_val_car).head
+            for s_mid, s_val_car in setters[key]:
+                try:
+                    ok_sub = (
+                        lattice.is_subtype(g_val_car, s_val_car)
+                        if lattice is not None
+                        else g_val_car.lower() == s_val_car.lower()
+                    )
+                except Exception:
+                    ok_sub = False
+                if not ok_sub:
+                    continue
+                s_head = parse_carrier(s_val_car).head
+                exact_pen = 0 if g_head == s_head else 1
+                rank = (exact_pen, len(g_mid) + len(s_mid), g_mid, s_mid)
+                cand_macro = PropertyLensMacro(
+                    carrier_head=owner_head,
+                    property_name=p_key,
+                    getter_morphism_id=g_mid,
+                    setter_morphism_id=s_mid,
+                    value_carrier=g_val_car,
+                )
+                if best_pair is None or rank < best_pair[0]:
+                    best_pair = (rank, cand_macro)
+        if best_pair is not None:
+            m_obj = best_pair[1]
+            sig_k = (m_obj.carrier_head, m_obj.property_name, m_obj.value_carrier.lower())
+            if sig_k not in seen_keys:
+                seen_keys.add(sig_k)
+                macros.append(m_obj)
+    return tuple(macros)
+
+
 __all__ = [
     "TOP_CARRIERS",
     "TOP_STATES",
     "CarrierLattice",
+    "PropertyLensMacro",
+    "build_property_lens_macros",
     "ObjectSignature",
+    "is_object_signature",
+    "coerce_object_signature",
     "instantiate_signature",
     "signatures_unify",
     "propagate_polymorphic_signature",

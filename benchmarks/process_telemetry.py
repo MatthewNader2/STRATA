@@ -505,6 +505,8 @@ def compute_run_summary(
     acceptable = sum(1 for r in records if r.get("acceptable"))
     status_counts: Dict[str, int] = {}
     cert_tiers: Dict[str, int] = {}
+    cert_tier_passed: Dict[str, int] = {}
+    cert_tier_acceptable: Dict[str, int] = {}
     refusal_kinds: Dict[str, int] = {}
 
     wall_list: List[float] = []
@@ -538,6 +540,10 @@ def compute_run_summary(
         status_counts[st] = status_counts.get(st, 0) + 1
         ct_tier = str(rec.get("certificate_tier") or "NONE")
         cert_tiers[ct_tier] = cert_tiers.get(ct_tier, 0) + 1
+        if rec.get("passed"):
+            cert_tier_passed[ct_tier] = cert_tier_passed.get(ct_tier, 0) + 1
+        if rec.get("acceptable"):
+            cert_tier_acceptable[ct_tier] = cert_tier_acceptable.get(ct_tier, 0) + 1
         rk = rec.get("refusal_kind")
         if rk:
             rks = str(rk)
@@ -626,6 +632,65 @@ def compute_run_summary(
 
     denom = max(1, n)
     tot_calls = sum(calls_list)
+    cert_precision: Dict[str, Dict[str, Any]] = {}
+    for tier_key, tier_tot in sorted(cert_tiers.items()):
+        tp = int(cert_tier_passed.get(tier_key, 0))
+        ta = int(cert_tier_acceptable.get(tier_key, 0))
+        cert_precision[tier_key] = {
+            "total": int(tier_tot),
+            "passed": tp,
+            "acceptable": ta,
+            "pass_precision": round(tp / max(1, tier_tot), 4),
+            "acceptable_precision": round(ta / max(1, tier_tot), 4),
+        }
+
+    # Dual-track Paper-Core vs. Upgraded Software attribution breakdown
+    core_passed_cnt = 0
+    core_plus_id_cnt = 0
+    sec_blocked_cnt = 0
+    rescued_by_id: List[str] = []
+    rescued_by_bok: List[str] = []
+    rescued_by_consensus: List[str] = []
+    degraded_by_upg: List[str] = []
+    for r in records:
+        tid = str(r.get("task_id") or "")
+        r_pass = bool(r.get("passed"))
+        c_pass = bool(r.get("core_paper_passed")) if "core_paper_passed" in r else r_pass
+        ua = r.get("upgrade_attribution") or {}
+        id_won = bool(ua.get("identity_shortcut_won", False))
+        bok_idx = int(ua.get("best_of_k_selected_idx", 0) or 0)
+        win_src = str(ua.get("winning_source") or "")
+        if bool(r.get("security_blocked")) or str(r.get("refusal_kind") or "") == "SECURITY_VIOLATION":
+            sec_blocked_cnt += 1
+        if c_pass:
+            core_passed_cnt += 1
+        if c_pass or (id_won and r_pass):
+            core_plus_id_cnt += 1
+        if not c_pass and id_won and r_pass and tid:
+            rescued_by_id.append(tid)
+        if not c_pass and bok_idx >= 1 and r_pass and tid:
+            rescued_by_bok.append(tid)
+        if not c_pass and win_src == "dual_exec_consensus" and r_pass and tid:
+            rescued_by_consensus.append(tid)
+        if c_pass and not r_pass and tid:
+            degraded_by_upg.append(tid)
+    safe_denom = max(1, n - sec_blocked_cnt)
+    paper_vs_software = {
+        "core_paper_passed": core_passed_cnt,
+        "core_paper_pass_rate": round(core_passed_cnt / denom, 4) if n else 0.0,
+        "core_plus_identity_passed": core_plus_id_cnt,
+        "core_plus_identity_pass_rate": round(core_plus_id_cnt / denom, 4) if n else 0.0,
+        "full_upgraded_passed": passed,
+        "full_upgraded_pass_rate": round(passed / denom, 4) if n else 0.0,
+        "security_blocked_count": sec_blocked_cnt,
+        "safety_adjusted_denom": n - sec_blocked_cnt,
+        "safety_adjusted_pass_rate": round(passed / safe_denom, 4) if (n - sec_blocked_cnt) > 0 else 0.0,
+        "safety_adjusted_core_pass_rate": round(core_passed_cnt / safe_denom, 4) if (n - sec_blocked_cnt) > 0 else 0.0,
+        "rescued_by_identity_shortcut_ids": sorted(set(rescued_by_id)),
+        "rescued_by_best_of_k_ids": sorted(set(rescued_by_bok)),
+        "rescued_by_consensus_ids": sorted(set(rescued_by_consensus)),
+        "degraded_by_upgrade_ids": sorted(set(degraded_by_upg)),
+    }
     return {
         "n_tasks": n,
         "passed": passed,
@@ -634,6 +699,8 @@ def compute_run_summary(
         "acceptable_rate": round(acceptable / denom, 4) if n else 0.0,
         "status_counts": status_counts,
         "certificate_tiers": cert_tiers,
+        "certificate_precision": cert_precision,
+        "paper_vs_software_breakdown": paper_vs_software,
         "refusal_kinds": refusal_kinds,
         "total_wall_s": round(float(total_wall_s), 3),
         "init_ms": init_d.get("init_ms") if isinstance(init_d, dict) else None,
@@ -687,8 +754,63 @@ def sanitize_run_tag(raw_tag: Optional[str]) -> str:
     return s
 
 
+def audit_cold_branch_static_defects(
+    code: str,
+    language_driver: Any,
+    *,
+    universe_index: Any,
+    coercion_graph: Any,
+    lattice: Any,
+    unit_algebra: Any = None,
+    allow_external_open_world: bool = True,
+) -> Dict[str, Any]:
+    """
+    Run STRATA's Judgment-2 static elaborator across all branches (including unexecuted
+    cold branches) to measure static defect catch rate independently of runtime tests.
+    """
+    if not str(code or "").strip():
+        return {
+            "static_clean": False,
+            "refusal_kind": "EMPTY_CODE",
+            "diagnostics": ["Empty code."],
+            "has_undefined_name": False,
+            "has_security_violation": False,
+            "defect_count": 1,
+        }
+    outcome = language_driver.elaborate_code(
+        code,
+        universe_index=universe_index,
+        coercion_graph=coercion_graph,
+        lattice=lattice,
+        unit_algebra=unit_algebra,
+        allow_external_open_world=allow_external_open_world,
+    )
+    diags = [str(d) for d in (getattr(outcome, "diagnostics", None) or ())]
+    ref_kind = getattr(outcome, "refusal_kind", None)
+    joined_low = " ".join(diags).lower()
+    has_undef = (
+        str(ref_kind or "").upper() == "UNDEFINED_NAME"
+        or "undefined identifier" in joined_low
+        or "undefined name" in joined_low
+    )
+    has_sec = (
+        str(ref_kind or "").upper() == "SECURITY_VIOLATION"
+        or "security violation" in joined_low
+    )
+    is_clean = bool(getattr(outcome, "ok", False))
+    return {
+        "static_clean": is_clean,
+        "refusal_kind": ref_kind,
+        "diagnostics": diags,
+        "has_undefined_name": has_undef,
+        "has_security_violation": has_sec,
+        "defect_count": 0 if is_clean else max(1, len(diags)),
+    }
+
+
 __all__ = [
     "ProcessResourceMonitor",
+    "audit_cold_branch_static_defects",
     "compute_run_summary",
     "get_process_tree_pids",
     "read_process_cpu_times",

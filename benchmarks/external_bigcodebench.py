@@ -255,6 +255,21 @@ def _split_top_level_commas(inner: str) -> List[str]:
 
 def _normalize_bcb_return_carrier(raw_type: str) -> str:
     t = str(raw_type or "").strip().strip("`")
+    low_outer = t.lower()
+    if low_outer.startswith(("optional[", "typing.optional[")) and t.endswith("]"):
+        inner = t[t.find("[") + 1 : -1].strip()
+        norm_inner = _normalize_bcb_return_carrier(inner)
+        if norm_inner.lower().startswith("union[") and norm_inner.endswith("]"):
+            inner_parts = _split_top_level_commas(norm_inner[6:-1])
+            if not any(p.strip().lower() in ("none", "nonetype") for p in inner_parts):
+                inner_parts.append("None")
+            return f"Union[{', '.join(inner_parts)}]"
+        return f"Union[{norm_inner}, None]"
+    if low_outer.startswith(("union[", "typing.union[")) and t.endswith("]"):
+        inner = t[t.find("[") + 1 : -1].strip()
+        parts = [_normalize_bcb_return_carrier(p) for p in _split_top_level_commas(inner) if p.strip()]
+        if parts:
+            return f"Union[{', '.join(parts)}]"
     if "." in t and "[" not in t:
         t = t.rsplit(".", 1)[-1].strip()
     low = t.lower()
@@ -268,6 +283,8 @@ def _normalize_bcb_return_carrier(raw_type: str) -> str:
         return "Figure"
     if low in ("np.ndarray", "ndarray", "numpy.ndarray"):
         return "ndarray"
+    if low in ("none", "nonetype"):
+        return "None"
     return t or "any"
 
 
@@ -376,8 +393,15 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
             if not base_tok or not all(seg.isidentifier() for seg in base_tok.split(".")):
                 continue
             norm = _normalize_bcb_return_carrier(head_tok)
+            rhs_low = ln.split(":", 1)[1].lower()
+            if (
+                ("or none" in rhs_low or "none if" in rhs_low or "none when" in rhs_low)
+                and not any(p.strip().lower() in ("none", "nonetype") for p in _split_top_level_commas(norm[6:-1]) if norm.lower().startswith("union["))
+                and norm.lower() not in ("none", "nonetype", "any")
+            ):
+                norm = f"Union[{norm}, None]"
             norm_head = norm.split("[", 1)[0].strip().lower()
-            is_known = norm_head in _known_type_heads or "." in head_tok or "[" in head_tok
+            is_known = norm_head in _known_type_heads or norm_head in ("union", "optional") or "." in head_tok or "[" in head_tok
             if norm and norm != "any" and is_known:
                 if top_item_ind is None:
                     top_item_ind = ind
@@ -387,7 +411,15 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
         if len(item_carriers) >= 2:
             return len(item_carriers), item_carriers
         first = ret_lines[0][1].strip()
-        if "tuple" in first.lower() or first.startswith("("):
+        first_head = first.split(":", 1)[0].strip().lower()
+        _is_explicit_tuple_head = (
+            first.startswith("(")
+            or first_head == "tuple"
+            or first_head.startswith("tuple ")
+            or first_head.startswith("tuple[")
+            or first_head.startswith("a tuple")
+        )
+        if _is_explicit_tuple_head:
             if "(" in first and ")" in first:
                 lpar = first.find("(")
                 rpar = first.rfind(")")
@@ -395,7 +427,7 @@ def extract_bcb_return_spec(code_prompt: str, instruct_prompt: str = "") -> Tupl
                     elems = _split_top_level_commas(first[lpar + 1 : rpar])
                     if len(elems) >= 2:
                         return len(elems), [_normalize_bcb_return_carrier(e) for e in elems]
-            if "tuple" in first.lower():
+            if not first.startswith("("):
                 return -2, []
         if len(item_carriers) == 1:
             return 1, item_carriers
@@ -658,8 +690,21 @@ def _run_bcb_strata(
     mem_before = read_proc_mem_mb()
     gpu_before = read_gpu_vram_mb()
     t_init0 = time.perf_counter()
+    j2_llm_name = str(getattr(args, "j2_llm", "") or "").strip()
+    router_gen_fn: Any = None
+    router_close_fn: Any = None
+    j2_gen_fn: Any = None
     with ProcessResourceMonitor() as init_mon:
-        mm.initialize_profile(spec.code, embedder_name=args.embedder or "", llm_name=args.llm or "")
+        mm.initialize_profile(
+            spec.code,
+            embedder_name=args.embedder or "",
+            llm_name=(j2_llm_name or args.llm or ""),
+        )
+        if j2_llm_name and args.llm:
+            from benchmarks.hetero_helper import load_cpu_router_generate_fn
+            from profile_adapters import make_generate_fn
+            router_gen_fn, router_close_fn = load_cpu_router_generate_fn(args.llm)
+            j2_gen_fn = make_generate_fn(mm)
         rr_obj = (
             build_reranker(
                 model_name_or_path=settings.reranker_model,
@@ -707,6 +752,8 @@ def _run_bcb_strata(
         reranker=rr_obj,
         sandbox=None,
         embed_fn_override=embed_override,
+        generate_fn_override=router_gen_fn,
+        j2_generate_fn=j2_gen_fn,
     )
     if spec.uses_embedder:
         pipe.retriever._ensure_doc_index()
@@ -728,10 +775,6 @@ def _run_bcb_strata(
                 instruct_prompt=str(task.get("prompt") or ""),
             )
             strata_prompt = task["prompt"]
-            if ret_arity <= -2:
-                strata_prompt = f"{strata_prompt.rstrip()}\nNote: Return a tuple of values."
-            elif ret_arity >= 2:
-                strata_prompt = f"{strata_prompt.rstrip()}\nNote: Return a {ret_arity}-tuple."
             with ProcessResourceMonitor() as task_mon:
                 res = pipe.run(
                     strata_prompt,
@@ -742,6 +785,7 @@ def _run_bcb_strata(
                     function_defaults=fn_defaults or None,
                     expected_return_arity=ret_arity,
                     expected_return_carriers=ret_carriers,
+                    allow_external_open_world=True,
                 )
                 code = res.code or ""
 
@@ -763,6 +807,18 @@ def _run_bcb_strata(
                     }
                 else:
                     ev = evaluate_bigcodebench_code(code, task, timeout=float(args.timeout))
+
+                _core_raw = getattr(res, "core_candidate_code", None)
+                if _core_raw is None or (str(_core_raw) == str(code)):
+                    _core_passed = bool(ev["passed"])
+                    _core_status = str(ev["status"])
+                elif not str(_core_raw).strip():
+                    _core_passed = False
+                    _core_status = "CORE_REFUSED"
+                else:
+                    _core_ev = evaluate_bigcodebench_code(str(_core_raw), task, timeout=float(args.timeout))
+                    _core_passed = bool(_core_ev["passed"])
+                    _core_status = str(_core_ev["status"])
 
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             cpu1 = read_cpu_times()
@@ -787,6 +843,19 @@ def _run_bcb_strata(
                     "acceptable": bool(ev["acceptable"]),
                     "refusal_kind": ev.get("refusal_kind", res.refusal_kind),
                     "certificate_tier": getattr(res, "certificate_tier", "REFUSED"),
+                    "upgrade_attribution": dict(getattr(res, "upgrade_attribution", None) or {}),
+                    "security_blocked": bool(ev.get("refusal_kind", res.refusal_kind) == "SECURITY_VIOLATION"),
+                    "core_paper_passed": _core_passed,
+                    "core_paper_status": _core_status,
+                    "diagnostic_preview": getattr(res, "diagnostic_preview", None),
+                    "assumptions": [
+                        a.to_dict() if hasattr(a, "to_dict") else str(a)
+                        for a in (getattr(res, "assumptions", ()) or ())
+                    ],
+                    "session_probed_morphisms": list(getattr(res, "session_probed_morphisms", ()) or ()),
+                    "hybrid_j1_anchor_steps": list(getattr(res, "hybrid_j1_anchor_steps", ()) or ()),
+                    "degraded_components": list(getattr(res, "degraded_components", ()) or ()),
+                    "constrained_decoding_active": bool(getattr(res, "constrained_decoding_active", False)),
                     "detail": ev.get("detail", ""),
                     "wall_ms": wall_ms,
                     "llm_calls": hook.calls,
@@ -823,6 +892,8 @@ def _run_bcb_strata(
                     print("[FAIL-FAST] Code:\n" + str(fail_fast_hit["code"])[:600])
                 break
     finally:
+        if router_close_fn is not None:
+            router_close_fn()
         mm.cleanup(release_reranker=True)
 
     safe_llm = resolved_llm.replace("/", "_")
@@ -1070,6 +1141,7 @@ def main() -> None:
     ap.add_argument("--arm", choices=["strata", "pure_gguf", "rag_skill_md_gguf"], default="strata")
     ap.add_argument("--profile", choices=["C", "D", "E", "O"], default="E")
     ap.add_argument("--llm", default="")
+    ap.add_argument("--j2-llm", default="", help="Optional larger GPU J2 model; runs --llm as CPU router")
     ap.add_argument("--embedder", default="")
     ap.add_argument("--reranker", dest="reranker", action="store_true", default=None)
     ap.add_argument("--no-reranker", dest="reranker", action="store_false")
@@ -1096,6 +1168,7 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--allow-estimated-scalars", action="store_true", default=False)
+    ap.add_argument("--emit-refusal-preview", action="store_true", default=False)
     ap.add_argument("--fail-fast", action="store_true", help="Stop immediately on first unacceptable task failure")
     ap.add_argument("--task-ids", default="", help="Optional comma-separated task IDs filter")
     ap.add_argument("--task-ids-file", default="", help="Optional JSON array or newline-delimited frozen task IDs file")
@@ -1110,6 +1183,8 @@ def main() -> None:
     from config import settings
     if args.allow_estimated_scalars:
         settings.allow_model_estimated_scalars = True
+    if args.emit_refusal_preview:
+        settings.emit_refusal_preview = True
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

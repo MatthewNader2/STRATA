@@ -6,6 +6,12 @@ GGUF Llama models, and first-token logprob choice scoring) driven by
 `ProfileSpec` and `StrataSettings`.
 """
 from __future__ import annotations
+import logging as _strata_logging
+try:
+    from .telemetry_hooks import log_swallowed_exception as _log_swallowed
+except (ImportError, ValueError):
+    from telemetry_hooks import log_swallowed_exception as _log_swallowed
+_strata_mod_logger = _strata_logging.getLogger("strata.inference")
 
 import gc
 import inspect
@@ -20,12 +26,12 @@ try:
     from .config import MODELS_DIR, ProfileSpec, resolve_profile_spec, settings
     from .hardware import HardwareProfiler
     from .log_config import get_logger
-    from .utils import extract_json_object, is_split_gguf_shard
+    from .utils import extract_json_object, is_oom_error, is_split_gguf_shard
 except (ImportError, ValueError):
     from config import MODELS_DIR, ProfileSpec, resolve_profile_spec, settings
     from hardware import HardwareProfiler
     from log_config import get_logger
-    from utils import extract_json_object, is_split_gguf_shard
+    from utils import extract_json_object, is_oom_error, is_split_gguf_shard
 
 logger = get_logger("inference")
 
@@ -58,8 +64,8 @@ def _trim_host_memory() -> None:
             import ctypes
             libc = ctypes.CDLL("libc.so.6")
             libc.malloc_trim(0)
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L61", _sw_exc)
 
 
 def _resolve_kv_cache_ggml_type(kv_type_str: str) -> Optional[int]:
@@ -396,12 +402,6 @@ def _normalize_item_to_schema(elem: Any, item_sch: Dict[str, Any], idx: int, dep
             patched = dict(elem)
             if "id" in req and (not isinstance(patched.get("id"), str) or not str(patched.get("id")).strip()):
                 patched["id"] = f"n{idx + 1}"
-            if "intent" in req and (not isinstance(patched.get("intent"), str) or not str(patched.get("intent")).strip()):
-                for alt_k in ("operation", "op", "action", "name", "tool", "function", "description"):
-                    alt_v = patched.get(alt_k)
-                    if isinstance(alt_v, str) and alt_v.strip():
-                        patched["intent"] = alt_v.strip()
-                        break
             elem = patched
     return _normalize_json_to_schema(elem, eff_sch, depth + 1)
 
@@ -436,7 +436,7 @@ def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth
             schema_default = schema.get("default")
             if schema_default in enum_opts:
                 return schema_default
-            return enum_opts[0]
+            return val
     if primary_t == "string":
         if val is None and not allows_null:
             return ""
@@ -444,10 +444,6 @@ def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth
             return str(val)
         if isinstance(val, (list, tuple)) and val and all(isinstance(x, (str, int, float, bool)) for x in val):
             return str(val[0]) if len(val) == 1 else ", ".join(str(x) for x in val)
-        if isinstance(val, dict) and val:
-            scalars = [str(v) for v in val.values() if isinstance(v, (str, int, float, bool))]
-            if scalars:
-                return scalars[0]
         return val
     if primary_t == "array" or ("items" in schema and primary_t is None):
         item_sch = schema.get("items")
@@ -507,7 +503,8 @@ def _normalize_json_to_schema(val: Any, schema: Optional[Dict[str, Any]], _depth
                         and out[pk] not in p_sch["enum"]
                     ):
                         p_default = p_sch.get("default")
-                        out[pk] = p_default if p_default in p_sch["enum"] else p_sch["enum"][0]
+                        if p_default in p_sch["enum"]:
+                            out[pk] = p_default
                     out[pk] = _normalize_json_to_schema(out[pk], p_sch, _depth + 1)
                 if add_p is False:
                     for extra_k in [k for k in out.keys() if k not in props]:
@@ -617,8 +614,8 @@ def _get_no_think_chat_handler(llm: Any) -> Optional[Any]:
         handler = formatter.to_chat_handler()
         try:
             setattr(llm, "_strata_no_think_handler", handler)
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L614", _sw_exc)
         return handler
     except Exception:
         return None
@@ -646,6 +643,11 @@ def _call_llama_chat_no_think(
         kw["chat_template_kwargs"] = ctk
 
     with lock:
+        if kw.get("seed") is not None and callable(getattr(llm, "reset", None)):
+            try:
+                llm.reset()
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "inference:L647", _sw_exc)
         if disable_thinking and not supports_ctk:
             nt_handler = _get_no_think_chat_handler(llm)
             if nt_handler is not None and hasattr(llm, "chat_handler"):
@@ -914,29 +916,50 @@ def resolve_trust_remote_code(model_path: str) -> bool:
         return True
     raise PermissionError(
         f"Model '{model_path}' requires custom Python code (config.json auto_map). "
-        "Enable STRATA_ALLOW_REMOTE_MODEL_CODE=1 or place vetted weights under MODELS_DIR."
+        "Enable STRATA_ALLOW_REMOTE_MODEL_CODE=1 or enable STRATA_ALLOW_LOCAL_CUSTOM_MODEL_CODE=1 for vetted weights under MODELS_DIR."
     )
 
 
 def _gguf_quant_rank(filename: str) -> Tuple[int, str]:
     """Extract numeric precision rank from a GGUF filename quantization tag (higher = higher precision)."""
     low = os.path.basename(filename).lower()
-    if "f32" in low:
-        return (100, "f32")
-    if "bf16" in low or "f16" in low or "fp16" in low:
-        return (90, "f16")
-    if "q8" in low:
-        return (80, "q8")
-    if "q6" in low:
-        return (60, "q6")
-    if "q5" in low:
-        return (50, "q5")
-    if "q4" in low:
-        return (40, "q4")
-    if "q3" in low:
-        return (30, "q3")
-    if "q2" in low:
-        return (20, "q2")
+    ordered = (
+        ("f32", 100, "f32"),
+        ("fp32", 100, "f32"),
+        ("bf16", 92, "bf16"),
+        ("f16", 90, "f16"),
+        ("fp16", 90, "f16"),
+        ("q8_0", 82, "q8_0"),
+        ("q8", 80, "q8"),
+        ("q6_k_l", 64, "q6_k_l"),
+        ("q6_k", 62, "q6_k"),
+        ("q6", 60, "q6"),
+        ("q5_k_m", 54, "q5_k_m"),
+        ("q5_k_s", 52, "q5_k_s"),
+        ("q5_1", 51, "q5_1"),
+        ("q5_0", 50, "q5_0"),
+        ("q5", 50, "q5"),
+        ("q4_k_m", 44, "q4_k_m"),
+        ("q4_k_s", 42, "q4_k_s"),
+        ("q4_1", 41, "q4_1"),
+        ("q4_0", 40, "q4_0"),
+        ("iq4_nl", 39, "iq4_nl"),
+        ("iq4_xs", 38, "iq4_xs"),
+        ("q4", 40, "q4"),
+        ("q3_k_l", 34, "q3_k_l"),
+        ("q3_k_m", 32, "q3_k_m"),
+        ("q3_k_s", 30, "q3_k_s"),
+        ("iq3_m", 29, "iq3_m"),
+        ("iq3_xs", 28, "iq3_xs"),
+        ("iq3_xxs", 27, "iq3_xxs"),
+        ("q3", 30, "q3"),
+        ("q2_k", 22, "q2_k"),
+        ("iq2_xs", 20, "iq2_xs"),
+        ("q2", 20, "q2"),
+    )
+    for tok, rank, lbl in ordered:
+        if tok in low:
+            return (rank, lbl)
     return (45, "unknown")
 
 
@@ -976,8 +999,8 @@ def _select_best_gguf_file(llm_dir: str, device: str, requested_ctx: int) -> str
             # Fallback to smallest available GGUF when tight on VRAM.
             smallest = min(pool, key=lambda f: os.path.getsize(os.path.join(llm_dir, f)))
             return os.path.join(llm_dir, smallest)
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L973", _sw_exc)
     return os.path.join(llm_dir, pool_ranked[0])
 
 
@@ -991,6 +1014,7 @@ def _generate_llama_with_optional_schema(
     disable_thinking: Optional[bool] = None,
     attach_schema_hint: Optional[bool] = None,
     logits_processor: Optional[Any] = None,
+    schema_decode_mode: Optional[str] = None,
 ) -> str:
     """Run llama_cpp chat completion with cached GBNF JSON Schema enforcement, optional logits_processor, and per-call thinking control."""
     eff_dt = (
@@ -1021,8 +1045,30 @@ def _generate_llama_with_optional_schema(
         return raw_txt
 
     hinted_msgs = _attach_schema_hint_messages(messages, schema, attach_schema_hint=attach_schema_hint)
-    decode_mode = str(getattr(settings, "llm_schema_decode_mode", "three_pass_fallback") or "three_pass_fallback").strip().lower()
-    eff_max_tok = min(int(kwargs.get("max_tokens", 1536) or 1536), 1536)
+    decode_mode = str(
+        schema_decode_mode
+        if schema_decode_mode is not None
+        else (getattr(settings, "llm_schema_decode_mode", "three_pass_fallback") or "three_pass_fallback")
+    ).strip().lower()
+    eff_cfg_max = int(getattr(settings, "llm_max_tokens", 1536) or 1536)
+    eff_max_tok = int(kwargs.get("max_tokens", eff_cfg_max) or eff_cfg_max)
+
+    if decode_mode in ("gbnf_only", "direct_gbnf"):
+        gbnf_kwargs = dict(kwargs)
+        gbnf_kwargs["messages"] = [dict(m) for m in hinted_msgs]
+        gbnf_kwargs["temperature"] = 0.0
+        gbnf_kwargs["repeat_penalty"] = 1.0
+        gbnf_kwargs["max_tokens"] = eff_max_tok
+        _apply_schema_grammar(llm, gbnf_kwargs, schema)
+        response = _call_llama_chat_no_think(
+            llm, lock, gbnf_kwargs, disable_thinking_override=eff_dt
+        )
+        _record_chat_usage(response, usage_out)
+        raw = (response["choices"][0]["message"]["content"] or "").strip()
+        validated = _parse_and_validate_schema_output(raw, schema)
+        if validated is not None:
+            return validated
+        raise ValueError("Structured LLM output failed single-pass GBNF JSON schema validation.")
 
     if decode_mode != "three_pass_fallback":
         try:
@@ -1079,6 +1125,20 @@ def _generate_llama_with_optional_schema(
         validated = _parse_and_validate_schema_output(raw, schema)
         if validated is not None:
             return validated
+        gbnf_retry_kwargs = dict(gbnf_kwargs)
+        gbnf_retry_kwargs["messages"] = [dict(m) for m in hinted_msgs] + [
+            {
+                "role": "user",
+                "content": "Return ONLY a valid minified JSON object matching every required schema field.",
+            }
+        ]
+        gbnf_retry_kwargs["temperature"] = 0.15
+        gbnf_retry_resp = _call_llama_chat_no_think(llm, lock, gbnf_retry_kwargs, disable_thinking_override=eff_dt)
+        _record_chat_usage(gbnf_retry_resp, usage_out)
+        gbnf_retry_raw = (gbnf_retry_resp["choices"][0]["message"]["content"] or "").strip()
+        validated_gbnf_retry = _parse_and_validate_schema_output(gbnf_retry_raw, schema)
+        if validated_gbnf_retry is not None:
+            return validated_gbnf_retry
         raise ValueError("Structured LLM output failed JSON schema validation.")
 
     try:
@@ -1131,6 +1191,20 @@ def _generate_llama_with_optional_schema(
     validated = _parse_and_validate_schema_output(raw, schema)
     if validated is not None:
         return validated
+    gbnf_retry2 = dict(gbnf_kwargs)
+    gbnf_retry2["messages"] = [dict(m) for m in hinted_msgs] + [
+        {
+            "role": "user",
+            "content": "Return ONLY a valid minified JSON object matching every required schema field.",
+        }
+    ]
+    gbnf_retry2["temperature"] = 0.15
+    resp2 = _call_llama_chat_no_think(llm, lock, gbnf_retry2, disable_thinking_override=eff_dt)
+    _record_chat_usage(resp2, usage_out)
+    raw2 = (resp2["choices"][0]["message"]["content"] or "").strip()
+    validated2 = _parse_and_validate_schema_output(raw2, schema)
+    if validated2 is not None:
+        return validated2
     raise ValueError("Structured LLM output failed JSON schema validation.")
 
 
@@ -1149,8 +1223,8 @@ def _has_retrieval_prompt_metadata(emb_path: str) -> bool:
             keys_l = {str(k).strip().lower() for k in prompts.keys()}
             if "retrieval" in keys_l or ("query" in keys_l and "document" in keys_l):
                 return True
-    except Exception:
-        pass
+    except Exception as _sw_exc:
+        _log_swallowed(_strata_mod_logger, "inference:L1168", _sw_exc)
     return False
 
 
@@ -1340,8 +1414,8 @@ def _encode_with_modes(
                 sc = {}
                 setattr(model, "_working_encode_sig", sc)
             sc[prompt_name] = (p_name, t_name)
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L1359", _sw_exc)
 
     for p_name, t_name in attempts:
         try:
@@ -1353,8 +1427,7 @@ def _encode_with_modes(
             last_sig_error = arg_err
             continue
         except Exception as err:
-            is_oom = has_torch and isinstance(err, torch.cuda.OutOfMemoryError)
-            if not is_oom and "out of memory" not in str(err).lower():
+            if not is_oom_error(err):
                 raise err
             if has_torch and torch.cuda.is_available():
                 gc.collect()
@@ -1372,8 +1445,7 @@ def _encode_with_modes(
                 last_sig_error = arg_err
                 continue
             except Exception as sub_err:
-                is_sub_oom = has_torch and isinstance(sub_err, torch.cuda.OutOfMemoryError)
-                if is_sub_oom or "out of memory" in str(sub_err).lower():
+                if is_oom_error(sub_err):
                     if has_torch and torch.cuda.is_available():
                         gc.collect()
                         torch.cuda.empty_cache()
@@ -1389,7 +1461,29 @@ def _encode_with_modes(
                 res = model.encode(missing_texts, convert_to_numpy=True)
             computed = res.tolist() if hasattr(res, "tolist") else [list(r) for r in res]
         except Exception as final_err:
-            raise final_err from last_sig_error
+            if is_oom_error(final_err) and has_torch and torch.cuda.is_available():
+                gc.collect()
+                torch.cuda.empty_cache()
+                orig_dev = None
+                try:
+                    orig_dev = getattr(model, "device", None)
+                    model.to("cpu")
+                    if lock is not None:
+                        with lock:
+                            res = model.encode(missing_texts, convert_to_numpy=True)
+                    else:
+                        res = model.encode(missing_texts, convert_to_numpy=True)
+                    computed = res.tolist() if hasattr(res, "tolist") else [list(r) for r in res]
+                except Exception:
+                    raise final_err from last_sig_error
+                finally:
+                    if orig_dev is not None and str(orig_dev) != "cpu":
+                        try:
+                            model.to(orig_dev)
+                        except Exception:
+                            pass
+            else:
+                raise final_err from last_sig_error
 
     with _GLOBAL_EMBED_CACHE_LOCK:
         max_size = settings.max_embedding_cache_size
@@ -1420,7 +1514,8 @@ def _resolve_embedder_task(emb_path: str) -> Optional[str]:
         try:
             with open(cfg_file, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
-        except Exception:
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L1437", _sw_exc)
             continue
         if not isinstance(data, dict):
             continue
@@ -1481,8 +1576,8 @@ def _cast_embedder_half_precision(model: Any, device: str) -> Any:
         target_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
         model = model.to(target_dtype)
         torch.cuda.empty_cache()
-    except Exception:
-        pass
+    except Exception as _sw_exc:
+        _log_swallowed(_strata_mod_logger, "inference:L1498", _sw_exc)
     return model
 
 
@@ -1496,8 +1591,8 @@ def resolve_embedding_dimension(model: Any) -> int:
             dim = int(modern())
             if dim > 0:
                 return dim
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L1513", _sw_exc)
     legacy = getattr(model, "get_sentence_embedding_dimension", None)
     if callable(legacy):
         try:
@@ -1506,8 +1601,8 @@ def resolve_embedding_dimension(model: Any) -> int:
                 dim = int(legacy())
             if dim > 0:
                 return dim
-        except Exception:
-            pass
+        except Exception as _sw_exc:
+            _log_swallowed(_strata_mod_logger, "inference:L1523", _sw_exc)
     vecs = _encode_with_modes(model, ["strata dimension probe"], mode="document")
     dim = len(vecs[0]) if vecs and vecs[0] else 0
     if dim > 0:
@@ -1636,8 +1731,8 @@ class ModelManager:
                     from reranker import LocalReranker
                 if hasattr(LocalReranker, "offload_shared_to_cpu"):
                     LocalReranker.offload_shared_to_cpu()
-            except Exception:
-                pass
+            except Exception as _sw_exc:
+                _log_swallowed(_strata_mod_logger, "inference:L1653", _sw_exc)
             if _ensure_torch() and torch is not None and torch.cuda.is_available():
                 gc.collect()
                 torch.cuda.empty_cache()
@@ -1671,8 +1766,8 @@ class ModelManager:
             if self.llm is not None:
                 try:
                     self.llm.close()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "inference:L1688", _sw_exc)
                 self.llm = None
             self.llm_name = ""
             self.llm_model_path = ""
@@ -1690,8 +1785,8 @@ class ModelManager:
                     except (ImportError, ValueError):
                         from reranker import LocalReranker
                     LocalReranker.release_shared()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "inference:L1707", _sw_exc)
 
             gc.collect()
             if TORCH_AVAILABLE and torch is not None and torch.cuda.is_available():
@@ -1718,8 +1813,8 @@ class ModelManager:
                 if self.llm is not None:
                     try:
                         self.llm.close()
-                    except Exception:
-                        pass
+                    except Exception as _sw_exc:
+                        _log_swallowed(_strata_mod_logger, "inference:L1735", _sw_exc)
                 self.llm = None
                 self.llm_name = ""
                 self._llm_logits_all = False
@@ -1745,8 +1840,8 @@ class ModelManager:
                     if self.llm is not None:
                         try:
                             self.llm.close()
-                        except Exception:
-                            pass
+                        except Exception as _sw_exc:
+                            _log_swallowed(_strata_mod_logger, "inference:L1762", _sw_exc)
                         self.llm = None
                     self._llm_logits_all = False
                     self._load_llm(target_llm, device, logits_all=need_logits)
@@ -1758,8 +1853,8 @@ class ModelManager:
                     except (ImportError, ValueError):
                         from reranker import LocalReranker
                     LocalReranker.release_shared()
-                except Exception:
-                    pass
+                except Exception as _sw_exc:
+                    _log_swallowed(_strata_mod_logger, "inference:L1775", _sw_exc)
 
             self.active_spec = spec
             self.current_profile_name = spec.code
@@ -1814,6 +1909,7 @@ class ModelManager:
         seed: Optional[int] = None,
         attach_schema_hint: Optional[bool] = None,
         logits_processor: Optional[Any] = None,
+        schema_decode_mode: Optional[str] = None,
     ) -> str:
         if self.llm is None:
             raise RuntimeError("LLM is not loaded for the active profile.")
@@ -1848,12 +1944,19 @@ class ModelManager:
                 disable_thinking=disable_thinking,
                 attach_schema_hint=attach_schema_hint,
                 logits_processor=logits_processor,
+                schema_decode_mode=schema_decode_mode,
             )
         finally:
             self._accumulate_usage(usage_out)
 
-    def score_choices(self, prompt: str, candidates: List[str], context_desc: str = "") -> Dict[str, float]:
-        """Single-pass 1-token option-label logprob scorer over candidate operation IDs."""
+    def score_choices(
+        self,
+        prompt: str,
+        candidates: List[str],
+        context_desc: str = "",
+        candidate_docs: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, float]:
+        """Single-pass 1-token option-label logprob scorer over candidate operation cards."""
         clean_cands: List[str] = []
         seen = set()
         for c in (candidates or ()):
@@ -1870,7 +1973,18 @@ class ModelManager:
         labels = [chr(ord("A") + i) for i in range(len(capped))]
         label_to_cid = dict(zip(labels, capped))
         ctx_line = f"\nContext: {context_desc}" if context_desc else ""
-        opts_block = "\n".join(f"{lbl}) {cid}" for lbl, cid in zip(labels, capped))
+        docs_map = candidate_docs or {}
+
+        def _fmt_opt(cid: str) -> str:
+            doc = str(docs_map.get(cid, "") or "").strip()
+            if not doc or doc == cid:
+                return cid
+            compact = " ".join(doc.split())
+            if len(compact) > 160:
+                compact = compact[:157] + "..."
+            return f"{cid} — {compact}"
+
+        opts_block = "\n".join(f"{lbl}) {_fmt_opt(cid)}" for lbl, cid in zip(labels, capped))
         sys_p = (
             f"Select the single best next operation option ({labels[0]}-{labels[-1]}). "
             "Reply with ONLY the single capital letter."
