@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .graph_builder import BipartiteGraph, hash_features
+from .features import FeatureEncoder, HashFeatureEncoder
+from .graph_builder import BipartiteGraph
 
 
 def resolve_device(device: str = "auto") -> torch.device:
@@ -131,17 +132,62 @@ def encode_prompt_clauses(
     prompt_text: str,
     feat_dim: int = 256,
     device: str | torch.device = "cpu",
+    encoder: Optional[FeatureEncoder] = None,
 ) -> torch.Tensor:
-    """Splits prompt_text on ', then ' and encodes each clause with hash_features."""
+    """Splits prompt_text on ', then ' and encodes each clause with the active FeatureEncoder."""
     dev = torch.device(device)
+    enc: FeatureEncoder = encoder if encoder is not None else HashFeatureEncoder(dim=feat_dim)
+    eff_dim = int(enc.dim)
     stripped = (prompt_text or "").strip()
     if not stripped:
-        return torch.zeros((0, feat_dim), dtype=torch.float32, device=dev)
+        return torch.zeros((0, eff_dim), dtype=torch.float32, device=dev)
     clauses = [c.strip() for c in stripped.split(", then ") if c.strip()]
     if not clauses:
-        return torch.zeros((0, feat_dim), dtype=torch.float32, device=dev)
-    arr = np.stack([hash_features(c, dim=feat_dim) for c in clauses]).astype(np.float32)
+        return torch.zeros((0, eff_dim), dtype=torch.float32, device=dev)
+    arr = enc.encode_batch(clauses, mode="query").astype(np.float32)
     return torch.from_numpy(arr).to(device=dev, dtype=torch.float32)
+
+
+def compute_clause_thresholds(
+    fn_x: torch.Tensor | np.ndarray,
+    clause_vecs: torch.Tensor | np.ndarray,
+    rel_thresh: float = 0.92,
+    min_gap: float = 0.05,
+    default_thresh: float = 0.50,
+) -> List[float]:
+    """Computes graph-relative, anisotropy-invariant cosine thresholds for clause completion."""
+    if isinstance(clause_vecs, torch.Tensor):
+        cv = clause_vecs.detach().cpu().numpy()
+    else:
+        cv = np.asarray(clause_vecs, dtype=np.float32)
+
+    if cv.ndim != 2 or cv.shape[0] == 0:
+        return []
+    n_clauses = int(cv.shape[0])
+
+    if isinstance(fn_x, torch.Tensor):
+        fx = fn_x.detach().cpu().numpy()
+    else:
+        fx = np.asarray(fn_x, dtype=np.float32)
+
+    if fx.ndim != 2 or fx.shape[0] == 0:
+        return [float(default_thresh)] * n_clauses
+
+    sims = cv @ fx.T  # [n_clauses, n_fn]
+    n_fn = int(fx.shape[0])
+    thresholds: List[float] = []
+    for j in range(n_clauses):
+        row = sims[j]
+        max_j = float(np.max(row))
+        med_j = float(np.median(row))
+        gap_j = max_j - med_j
+        if max_j <= 1e-6:
+            thresholds.append(2.0)
+        elif n_fn <= 1 or gap_j < min_gap:
+            thresholds.append(max(float(default_thresh), max_j - 1e-4))
+        else:
+            thresholds.append(med_j + float(rel_thresh) * gap_j)
+    return thresholds
 
 
 def advance_clause_idx(
@@ -149,6 +195,7 @@ def advance_clause_idx(
     node_feat: torch.Tensor | np.ndarray,
     clause_vecs: torch.Tensor | np.ndarray,
     thresh: float = 0.50,
+    clause_thresholds: Optional[Sequence[float]] = None,
 ) -> int:
     """Inductively advances the clause cursor when the visited node matches the active clause."""
     n_clauses = len(clause_vecs)
@@ -160,7 +207,12 @@ def advance_clause_idx(
         nf = node_feat.detach().cpu().numpy() if isinstance(node_feat, torch.Tensor) else node_feat
         cv = clause_vecs.detach().cpu().numpy() if isinstance(clause_vecs, torch.Tensor) else clause_vecs
         sim = float(np.dot(nf, cv[c_idx]))
-    return c_idx + 1 if sim >= thresh else c_idx
+    eff_thresh = (
+        float(clause_thresholds[c_idx])
+        if (clause_thresholds is not None and c_idx < len(clause_thresholds))
+        else float(thresh)
+    )
+    return c_idx + 1 if sim >= eff_thresh else c_idx
 
 
 class BipartiteEncoderLayer(nn.Module):
@@ -261,6 +313,7 @@ class BipartiteAStarGNN(nn.Module):
         n_enc_layers: int = 2,
         n_prop_hops: int = 3,
         top_k: Optional[int] = 16,
+        use_poset: bool = True,
     ):
         super().__init__()
         self.feat_dim = feat_dim
@@ -268,6 +321,7 @@ class BipartiteAStarGNN(nn.Module):
         self.n_enc_layers = n_enc_layers
         self.n_prop_hops = n_prop_hops
         self.top_k = top_k
+        self.use_poset = bool(use_poset)
 
         self.fn_proj = nn.Sequential(
             nn.Linear(feat_dim + 2, d_model),
@@ -318,8 +372,13 @@ class BipartiteAStarGNN(nn.Module):
         """Encodes static graph structure inductively into H_fn [N_fn, d] and H_ts [N_ts, d]."""
         h_fn = self.fn_proj(torch.cat([gt.fn_x, gt.fn_deg_feat], dim=-1))
         h_ts = self.ts_proj(gt.ts_x)
+        e_poset = (
+            gt.e_poset
+            if self.use_poset
+            else torch.zeros((2, 0), dtype=torch.long, device=gt.device)
+        )
         for layer in self.enc_layers:
-            h_fn, h_ts = layer(h_fn, h_ts, gt.e_prod, gt.e_cons, gt.e_poset)
+            h_fn, h_ts = layer(h_fn, h_ts, gt.e_prod, gt.e_cons, e_poset)
         return h_fn, h_ts
 
     def compute_query_ctx(
@@ -354,7 +413,16 @@ class BipartiteAStarGNN(nn.Module):
         phi_0 = torch.zeros((bsz, gt.n_fn), dtype=torch.float32, device=device)
         phi_0.scatter_(1, end_idx.unsqueeze(1), 1.0)
 
-        sim_focus = F.relu(torch.matmul(focus_vec, gt.fn_x.t()))  # [B, N_fn]
+        raw_sim = torch.matmul(focus_vec, gt.fn_x.t())  # [B, N_fn]
+        if gt.n_fn > 1:
+            bg_sim = raw_sim.mean(dim=-1, keepdim=True)
+            max_sim = raw_sim.amax(dim=-1, keepdim=True)
+            gap = (max_sim - bg_sim).clamp(min=1e-4)
+            excess = F.relu(raw_sim - (bg_sim + 0.25 * gap))
+            norm_sim = (excess / (0.75 * gap)).clamp(0.0, 1.0)
+            sim_focus = torch.where(max_sim > 1e-4, norm_sim, torch.zeros_like(norm_sim))
+        else:
+            sim_focus = F.relu(raw_sim)
         hc = has_clause.view(bsz, 1)
         psi_0 = hc * sim_focus + (1.0 - hc) * phi_0
 
@@ -397,8 +465,16 @@ class BipartiteAStarGNN(nn.Module):
 
         cons_ts = gt.e_cons[0].unsqueeze(0).expand(double_b, -1) if gt.e_cons.shape[1] > 0 else None
         cons_fn = gt.e_cons[1] if gt.e_cons.shape[1] > 0 else None
-        pos_sub = gt.e_poset[0].unsqueeze(0).expand(double_b, -1) if gt.e_poset.shape[1] > 0 else None
-        pos_sup = gt.e_poset[1] if gt.e_poset.shape[1] > 0 else None
+        pos_sub = (
+            gt.e_poset[0].unsqueeze(0).expand(double_b, -1)
+            if (self.use_poset and gt.e_poset.shape[1] > 0)
+            else None
+        )
+        pos_sup = (
+            gt.e_poset[1]
+            if (self.use_poset and gt.e_poset.shape[1] > 0)
+            else None
+        )
         prod_fn_2b = gt.e_prod[0].unsqueeze(0).expand(double_b, -1) if n_prod > 0 else None
         prod_ts = gt.e_prod[1] if n_prod > 0 else None
 

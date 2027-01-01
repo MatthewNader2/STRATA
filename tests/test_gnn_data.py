@@ -13,7 +13,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from experiments.gnn.dataset import HELD_OUT, generate_dataset, write_jsonl
+from experiments.gnn.dataset import (
+    HARD_HELD_OUT,
+    HELD_OUT,
+    generate_dataset,
+    generate_deep_bridge_split,
+    perturb_prompt_text,
+    resolve_held_out,
+    write_jsonl,
+)
 from experiments.gnn.graph_builder import build_bipartite, graph_stats, load_lattice
 
 
@@ -138,6 +146,45 @@ class TestGnnDataPipeline(unittest.TestCase):
                         self.assertTrue(all(data.fn_domain[cid] not in HELD_OUT for cid in path))
                     else:
                         self.assertTrue(any(data.fn_domain[cid] in HELD_OUT for cid in path))
+
+    def test_hard_held_out_deep_bridge_and_perturbation(self) -> None:
+        data = self.data
+        self.assertEqual(resolve_held_out("hard"), HARD_HELD_OUT)
+        self.assertEqual(resolve_held_out("standard"), HELD_OUT)
+        self.assertEqual(resolve_held_out(None, "cv2, sklearn"), {"cv2", "sklearn"})
+
+        splits, summary = generate_dataset(
+            data, n_train=80, n_val=20, n_test=40, seed=7, held_out=HARD_HELD_OUT
+        )
+        self.assertEqual(sorted(summary["held_out_domains"]), sorted(HARD_HELD_OUT))
+        for rec in splits["train"] + splits["val"]:
+            self.assertTrue(all(data.fn_domain[cid] not in HARD_HELD_OUT for cid in rec["path"]))
+        for rec in splits["test_heldout"]:
+            self.assertTrue(any(data.fn_domain[cid] in HARD_HELD_OUT for cid in rec["path"]))
+
+        deep = generate_deep_bridge_split(
+            data, count=50, min_dist=3, max_dist=4, target_domains=HARD_HELD_OUT, seed=11
+        )
+        self.assertGreaterEqual(len(deep), 40)
+        for rec in deep:
+            self.assertEqual(rec["required"], [])
+            self.assertEqual(rec["prompt_text"], "")
+            self.assertIn(len(rec["path"]), (4, 5))
+            self.assertEqual(rec["silent"], rec["path"][1:-1])
+            self.assertEqual(rec["steps"][0]["dist"], len(rec["path"]) - 1)
+            for u, v in zip(rec["path"][:-1], rec["path"][1:]):
+                self.assertIn(v, data.adjacency[u])
+
+        # Perturbation determinism, domain/ID stripping, non-empty clauses
+        req_rec = next(r for r in splits["test_heldout"] if r["required"])
+        p1 = perturb_prompt_text(req_rec, data, drop_rate=0.40)
+        p2 = perturb_prompt_text(req_rec, data, drop_rate=0.40)
+        self.assertEqual(p1, p2)
+        orig_clauses = [c.strip() for c in req_rec["prompt_text"].split(", then ") if c.strip()]
+        pert_clauses = [c.strip() for c in p1.split(", then ") if c.strip()]
+        self.assertEqual(len(orig_clauses), len(pert_clauses))
+        for clause in pert_clauses:
+            self.assertGreaterEqual(len(clause.split()), 1)
 
 
 if __name__ == "__main__":

@@ -120,7 +120,7 @@ class TestGnnModel(unittest.TestCase):
 
     def test_overfit_tiny_silent_bridge_batch(self) -> None:
         torch.manual_seed(0)
-        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=1)
+        splits, _ = generate_dataset(self.data, n_train=120, n_val=0, n_test=0, seed=42)
         all_recs = splits["train"]
         non_shortcut = [
             r for r in all_recs if r["end"] not in self.train_bip.fn_adj.get(r["start"], ())
