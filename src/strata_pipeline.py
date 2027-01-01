@@ -4896,7 +4896,7 @@ class StrataPipeline:
                         lambda code_s, t_spec: self._run_public_witness(
                             code_s, t_spec, is_synthetic_witness=True
                         ),
-                        prefer_identity_on_tie=False,
+                        prefer_identity_on_tie=bool(identity_shortcut_enabled),
                         hard_test_count=len(_anchor_tests),
                     )
                     upgrade_attr["dual_exec_consensus_used"] = True
@@ -4933,7 +4933,7 @@ class StrataPipeline:
                                 lambda code_s, t_spec: self._run_public_witness(
                                     code_s, t_spec, is_synthetic_witness=True
                                 ),
-                                prefer_identity_on_tie=False,
+                                prefer_identity_on_tie=bool(identity_shortcut_enabled),
                                 hard_test_count=len(_anchor_tests),
                             )
                             upgrade_attr["differential_consensus_used"] = True

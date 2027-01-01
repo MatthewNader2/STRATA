@@ -245,6 +245,7 @@ STRATA/
 ## Documentation Index
 
 - **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** — Full benchmark results, local scaling, cloud/Colab frontier tables, and historical archives.
+- **[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)** — Complete public catalog of empirical experiments (`E1`–`E12`, `F1`–`F7`, `J2-E1`–`J2-E4`, BigCodeBench lift ablation, and four-lever live validation) with embedded plots.
 - **[docs/STRATA_FORMAL_SPEC.md](docs/STRATA_FORMAL_SPEC.md)** — Graded substructural type rules, Groupoid Core $\mathrm{Iso}(\mathcal{C})$, $\mathcal{C}_{\text{prereq}}$, Two-Layer Realization, and soundness theorems.
 - **[docs/LAYER1_DECISION_MODEL_ABLATION.md](docs/LAYER1_DECISION_MODEL_ABLATION.md)** — `jina-reranker-v3.5` vs. `Laya` vs. `Kev-0.8B` vs. `Valen-Decision-1.5-2B` fair ablation.
 - **[docs/STRATA_LAYER_ABLATIONS.md](docs/STRATA_LAYER_ABLATIONS.md)** — Retrieval, binder, and architectural layer ablations.

@@ -1355,6 +1355,7 @@ class PythonLanguageDriver(LanguageDriver):
             "You are a precise Python coding assistant. Write clean, complete, directly runnable "
             "Python 3 code matching the exact function signature, inputs, and return contract requested. "
             "Do not add trailing example/demo calls or plt.show() outside the requested function. "
+            "Raise exceptions ONLY for error conditions explicitly specified in the prompt; do not invent extra defensive raises. "
             "Emit ONLY one ```python ... ``` block."
         )
 
@@ -1416,7 +1417,8 @@ class PythonLanguageDriver(LanguageDriver):
                 + "\nEmit ONLY one ```python ... ``` block containing complete runnable Python "
                 + "(do not overwrite inputs before reading; keep imports at top level). "
                 + "Do not import blocked runtime/system modules (e.g., sys, subprocess, ctypes, pickle, socket); "
-                + "exit loops or functions cleanly with return or a boolean flag instead of sys.exit()."
+                + "exit loops or functions cleanly with return or a boolean flag instead of sys.exit(). "
+                + "Raise exceptions ONLY for error conditions explicitly specified in the prompt; do not invent extra defensive raises."
             )
         return (
             "Synthesize clean, verified Python using STRATA's closed module universe.\n"
